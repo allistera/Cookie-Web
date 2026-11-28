@@ -4,7 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AUTOMATIONS_API_URL } from '../../lib/apiWorkers'
 import { useAutomationsStore } from '../automations'
 import { useInboxStore } from '../inbox'
+import { useProjectsStore } from '../projects'
 import { useTaskItemsStore } from '../taskItems'
+import { useTaskLabelsStore } from '../taskLabels'
 
 const TRIGGER = { type: 'schedule', time: '00:00', days: ['mon'], timeZone: 'Europe/London' }
 const AUTOMATION = {
@@ -198,6 +200,21 @@ describe('automations store', () => {
 
     expect(tasks.loadItems).toHaveBeenCalledWith('today', { force: true })
     expect(tasks.invalidateHistory).toHaveBeenCalledTimes(1)
+  })
+
+  it('reloads the projects and labels Tasks has loaded too, which a Todoist sync changes', async () => {
+    const projects = useProjectsStore()
+    const labels = useTaskLabelsStore()
+    const loadProjects = vi.spyOn(projects, 'loadProjects').mockResolvedValue(true)
+    const loadLabels = vi.spyOn(labels, 'loadLabels').mockResolvedValue(true)
+    projects.isLoaded = true
+    labels.isLoaded = true
+    stubApi({ 'POST /automations/run': () => ok({ run: RUN }) })
+
+    await store.runNow(AUTOMATION.id)
+
+    expect(loadProjects).toHaveBeenCalledWith({ force: true })
+    expect(loadLabels).toHaveBeenCalledWith({ force: true })
   })
 
   it('reads no task list when none has been opened, but still says tasks changed', async () => {

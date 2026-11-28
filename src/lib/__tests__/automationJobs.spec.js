@@ -9,6 +9,7 @@ import {
   localTimeZone,
   scheduleLabel,
   scheduleTrigger,
+  systemAutomation,
 } from '../automationJobs'
 import { TEMPLATE_GROUPS } from '../automationTemplates'
 import { MATERIAL_SYMBOL_NAMES } from '../iconFont'
@@ -64,6 +65,61 @@ describe('scheduleLabel', () => {
     [['sat'], 'Sat at 00:00'],
   ])('reads %j as %s', (days, label) => {
     expect(scheduleLabel({ time: '00:00', days })).toBe(label)
+  })
+})
+
+describe('scheduleLabel for an interval', () => {
+  const interval = (overrides = {}) => ({
+    type: 'interval',
+    intervalHours: 1,
+    startHour: 7,
+    endHour: 20,
+    days: ALL_DAYS,
+    timeZone: 'Europe/London',
+    ...overrides,
+  })
+
+  it.each([
+    [{}, 'Every hour from 07:00 to 20:00, every day'],
+    [
+      { intervalHours: 2, startHour: 9, endHour: 19, days: ['mon', 'tue', 'wed', 'thu', 'fri'] },
+      'Every 2 hours from 09:00 to 19:00, weekdays',
+    ],
+    [
+      { intervalHours: 12, startHour: 0, endHour: 23, days: ['sat', 'sun'] },
+      'Every 12 hours from 00:00 to 23:00, weekends',
+    ],
+    [{ days: ['wed', 'mon'] }, 'Every hour from 07:00 to 20:00, Mon, Wed'],
+    [{ days: ['sat'] }, 'Every hour from 07:00 to 20:00, Sat'],
+  ])('reads %j as %s', (overrides, label) => {
+    expect(scheduleLabel(interval(overrides))).toBe(label)
+  })
+})
+
+describe('systemAutomation', () => {
+  it('names the Settings page that owns the schedule of each one Cookie runs itself', () => {
+    expect(systemAutomation({ system: true, handler: 'todoist_sync' })).toEqual({
+      settings: '/settings/todoist',
+      where: 'Settings, Todoist',
+    })
+    expect(systemAutomation({ system: true, handler: 'ai_today' })).toEqual({
+      settings: '/settings/ai-today',
+      where: 'Settings, AI Today',
+    })
+  })
+
+  it('points a system automation it does not know at Settings', () => {
+    expect(systemAutomation({ system: true, handler: 'something_new' })).toEqual({
+      settings: '/settings',
+      where: 'Settings',
+    })
+    expect(systemAutomation({ system: true, handler: 'toString' }).settings).toBe('/settings')
+  })
+
+  it('answers nothing for an automation the person set up', () => {
+    expect(systemAutomation({ system: false, handler: 'reschedule_overdue' })).toBeNull()
+    expect(systemAutomation({ handler: 'todoist_sync' })).toBeNull()
+    expect(systemAutomation(null)).toBeNull()
   })
 })
 

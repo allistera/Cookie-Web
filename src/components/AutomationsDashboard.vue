@@ -3,7 +3,7 @@ import { computed, onMounted } from 'vue'
 
 import { useAuth } from '../composables/useAuth'
 import { chatGptUrl } from '../lib/askChatGpt'
-import { automationWhen, formatMoment } from '../lib/automationJobs'
+import { automationWhen, formatMoment, systemAutomation } from '../lib/automationJobs'
 import { NEW_AUTOMATION_SECTION, automationRoute } from '../lib/automations'
 import { greetingNameOf } from '../lib/greetingName'
 import { useAutomationsStore } from '../stores/automations'
@@ -35,6 +35,7 @@ const chatGptLink = chatGptUrl(EXAMPLE)
 
 const createRoute = automationRoute(NEW_AUTOMATION_SECTION)
 const store = useAutomationsStore()
+const hasOwn = computed(() => store.automations.some((automation) => !automation.system))
 // Read again on every visit: the schedule runs automations behind the page.
 onMounted(() => store.load())
 
@@ -86,11 +87,13 @@ function remove(automation) {
         Could not load your automations.
         <button type="button" class="dashboard-link" @click="store.load()">Try again</button>
       </p>
-      <p v-else-if="store.isLoaded && store.automations.length === 0" class="dashboard-note">
+      <!-- The ones Cookie schedules itself are always listed, so the prompt
+           to create one goes by the person's own. -->
+      <p v-else-if="store.isLoaded && !hasOwn" class="dashboard-note">
         You have no automations yet.
         <router-link class="dashboard-link" :to="createRoute">Create one</router-link>
       </p>
-      <ul v-else class="dashboard-automations">
+      <ul v-if="!store.loadFailed && store.automations.length" class="dashboard-automations">
         <li
           v-for="automation in store.automations"
           :key="automation.id"
@@ -101,7 +104,18 @@ function remove(automation) {
             <span class="dashboard-automation-name">{{ automation.name }}</span>
             <span class="dashboard-automation-when">{{ automationWhen(automation) }}</span>
           </span>
-          <label class="dashboard-switch">
+          <!-- An automation Cookie schedules itself is switched and timed by a
+               setting elsewhere, so it links there in place of the switch
+               and the bin. -->
+          <router-link
+            v-if="systemAutomation(automation)"
+            class="dashboard-link dashboard-managed"
+            :to="systemAutomation(automation).settings"
+            :aria-label="`Change ${automation.name} in ${systemAutomation(automation).where}`"
+          >
+            Change in Settings
+          </router-link>
+          <label v-else class="dashboard-switch">
             <input
               type="checkbox"
               :checked="automation.enabled"
@@ -121,6 +135,7 @@ function remove(automation) {
             Run now
           </button>
           <button
+            v-if="!automation.system"
             type="button"
             class="dashboard-delete"
             :disabled="store.busy.includes(automation.id)"
@@ -316,6 +331,10 @@ function remove(automation) {
   cursor: pointer;
 }
 
+.dashboard-managed {
+  font-size: 13px;
+}
+
 .dashboard-automations,
 .dashboard-runs {
   display: flex;
@@ -327,6 +346,10 @@ function remove(automation) {
 
 .dashboard-automations {
   gap: 12px;
+}
+
+.dashboard-note + .dashboard-automations {
+  margin-top: 16px;
 }
 
 .dashboard-automation {

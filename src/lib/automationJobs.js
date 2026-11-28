@@ -1,7 +1,9 @@
 // The automations that can be set up on Create Automation, and how a schedule
 // is written and read. Each job's `handler` is a built-in job of the
 // cookie-web-automations Worker (its src/handlers.js); a schedule is that
-// Worker's trigger: { type: 'schedule', time: 'HH:MM', days, timeZone }.
+// Worker's trigger, in one of two shapes:
+//   { type: 'schedule', time: 'HH:MM', days, timeZone }
+//   { type: 'interval', intervalHours, startHour, endHour, days, timeZone }
 
 export const AUTOMATION_JOBS = [
   {
@@ -13,6 +15,22 @@ export const AUTOMATION_JOBS = [
     defaultTime: '00:00',
   },
 ]
+
+// Automations Cookie schedules itself (the Worker's src/systemAutomations.js).
+// Each is listed and can be run, but its schedule and its switch are a
+// setting on the page named here, so the Dashboard links there instead of
+// offering an On switch or a bin.
+const SYSTEM_AUTOMATIONS = {
+  todoist_sync: { settings: '/settings/todoist', where: 'Settings, Todoist' },
+  ai_today: { settings: '/settings/ai-today', where: 'Settings, AI Today' },
+}
+
+export function systemAutomation(automation) {
+  if (!automation?.system) return null
+  return Object.hasOwn(SYSTEM_AUTOMATIONS, automation.handler)
+    ? SYSTEM_AUTOMATIONS[automation.handler]
+    : { settings: '/settings', where: 'Settings' }
+}
 
 export function automationJob(handler) {
   return AUTOMATION_JOBS.find((job) => job.handler === handler) ?? null
@@ -50,15 +68,29 @@ function sameDays(days, expected) {
   return days.length === expected.length && expected.every((id) => days.includes(id))
 }
 
-// "Every day at 00:00", "Weekdays at 07:30", "Mon, Wed at 09:00".
-export function scheduleLabel(trigger) {
+// The days a trigger runs on: one of the named sets, or the days listed.
+function daysOf(trigger) {
   const days = SCHEDULE_DAYS.filter((day) => (trigger?.days ?? []).includes(day.id))
   const ids = days.map((day) => day.id)
-  let when = days.map((day) => day.label).join(', ')
-  if (ids.length === SCHEDULE_DAYS.length) when = 'Every day'
-  else if (sameDays(ids, WEEKDAYS)) when = 'Weekdays'
-  else if (sameDays(ids, WEEKEND)) when = 'Weekends'
-  return `${when} at ${trigger?.time ?? ''}`
+  if (ids.length === SCHEDULE_DAYS.length) return { named: 'Every day' }
+  if (sameDays(ids, WEEKDAYS)) return { named: 'Weekdays' }
+  if (sameDays(ids, WEEKEND)) return { named: 'Weekends' }
+  return { list: days.map((day) => day.label).join(', ') }
+}
+
+const hourLabel = (hour) => `${String(hour).padStart(2, '0')}:00`
+
+// "Every day at 00:00", "Weekdays at 07:30", "Mon, Wed at 09:00"; for an
+// interval, "Every hour from 07:00 to 20:00, every day" or "Every 2 hours
+// from 09:00 to 19:00, Mon, Wed".
+export function scheduleLabel(trigger) {
+  const { named, list } = daysOf(trigger)
+  if (trigger?.type !== 'interval') return `${named ?? list} at ${trigger?.time ?? ''}`
+  const every = trigger.intervalHours === 1 ? 'Every hour' : `Every ${trigger.intervalHours} hours`
+  // A named set reads as words in the middle of the line; day names keep
+  // their capitals.
+  const on = named ? named.toLowerCase() : list
+  return `${every} from ${hourLabel(trigger.startHour)} to ${hourLabel(trigger.endHour)}, ${on}`
 }
 
 const MOMENT = {

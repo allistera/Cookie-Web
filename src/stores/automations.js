@@ -4,7 +4,9 @@ import { AUTOMATIONS_API_URL } from '../lib/apiWorkers'
 import { authHeaders as buildAuthHeaders } from '../lib/authHeaders'
 import { jsonRequest } from '../lib/jsonRequest'
 import { useInboxStore } from './inbox'
+import { useProjectsStore } from './projects'
 import { useTaskItemsStore } from './taskItems'
+import { useTaskLabelsStore } from './taskLabels'
 
 // The person's automations and what they did, served by the
 // cookie-web-automations Worker. Shaped after stores/todoist.js: the same
@@ -146,14 +148,21 @@ export const useAutomationsStore = defineStore('automations', {
       )
     },
 
-    // A run changes tasks on the server, behind the tasks store. The list it
-    // has loaded is read again, so going back to Tasks shows the new dates
-    // rather than the cached rows, and whatever else shows tasks is told
-    // (lib/taskMutationRefresh.js), as after a Todoist sync.
+    // A run changes tasks on the server, behind the tasks stores: an overdue
+    // run moves dates, a Todoist sync also brings projects and labels. What
+    // those stores have loaded is read again, so going back to Tasks shows
+    // the result rather than the cached rows, and whatever else shows tasks
+    // is told (lib/taskMutationRefresh.js), as after a sync from Settings.
     async refreshTasks() {
       const items = useTaskItemsStore()
+      const projects = useProjectsStore()
+      const labels = useTaskLabelsStore()
+      const reloads = []
+      if (projects.isLoaded) reloads.push(projects.loadProjects({ force: true }))
+      if (labels.isLoaded) reloads.push(labels.loadLabels({ force: true }))
+      if (items.loadedProject) reloads.push(items.loadItems(items.loadedProject, { force: true }))
       try {
-        if (items.loadedProject) await items.loadItems(items.loadedProject, { force: true })
+        await Promise.all(reloads)
       } catch (error) {
         console.error('Failed to reload tasks after an automation run:', error)
       }
