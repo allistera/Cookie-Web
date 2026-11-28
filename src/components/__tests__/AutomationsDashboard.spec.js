@@ -175,6 +175,56 @@ describe('AutomationsDashboard automations', () => {
     expect(runNow).toHaveBeenCalledWith('automation-1')
   })
 
+  const SYNC = {
+    id: 'system-1',
+    name: 'Todoist Sync',
+    handler: 'todoist_sync',
+    system: true,
+    enabled: true,
+    nextRunAt: '2026-11-29T12:00:00.000Z',
+    trigger: {
+      type: 'interval',
+      intervalHours: 1,
+      startHour: 7,
+      endHour: 20,
+      days: AUTOMATION.trigger.days,
+      timeZone: localTimeZone(),
+    },
+  }
+
+  it('lists an automation Cookie schedules itself with a link to its setting, no switch or bin', async () => {
+    const runNow = vi.spyOn(store, 'runNow').mockResolvedValue(true)
+    const wrapper = await mountLoaded([AUTOMATION, SYNC])
+    const rows = wrapper.findAll('[data-testid="dashboard-automation"]')
+
+    expect(rows).toHaveLength(2)
+    const row = rows[1]
+    expect(row.get('.dashboard-automation-name').text()).toBe('Todoist Sync')
+    expect(row.get('.dashboard-automation-when').text()).toMatch(
+      /^Every hour from 07:00 to 20:00, every day · Next run /,
+    )
+    expect(row.find('input[type="checkbox"]').exists()).toBe(false)
+    expect(row.find('.dashboard-delete').exists()).toBe(false)
+    const link = row.get('a')
+    expect(link.text()).toBe('Change in Settings')
+    expect(link.attributes('href')).toBe('/settings/todoist')
+    expect(link.attributes('aria-label')).toBe('Change Todoist Sync in Settings, Todoist')
+
+    await row.get('button').trigger('click')
+    expect(runNow).toHaveBeenCalledWith('system-1')
+    // The person's own row keeps its switch and its bin.
+    expect(rows[0].find('input[type="checkbox"]').exists()).toBe(true)
+    expect(rows[0].find('.dashboard-delete').exists()).toBe(true)
+  })
+
+  it('still invites a first automation when the only ones listed are Cookie’s own', async () => {
+    const wrapper = await mountLoaded([SYNC])
+    const list = wrapper.get('section.dashboard-list')
+
+    expect(list.get('.dashboard-note').text()).toBe('You have no automations yet. Create one')
+    expect(list.findAll('[data-testid="dashboard-automation"]')).toHaveLength(1)
+  })
+
   it('names the schedule’s time zone when the person is somewhere else', async () => {
     const elsewhere = localTimeZone() === 'Pacific/Kiritimati' ? 'Etc/GMT+12' : 'Pacific/Kiritimati'
     const wrapper = await mountLoaded([

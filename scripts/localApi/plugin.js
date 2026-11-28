@@ -3315,6 +3315,12 @@ export function localApiPlugin() {
   // Todoist mirror is left alone only while the connection syncs tasks.
   // Nothing here runs on a schedule: a run happens only through
   // POST /automations/run.
+  //
+  // The two automations Cookie schedules itself are listed after the
+  // person's own, worked out from the same settings the Worker reads: one
+  // for a connected Todoist account, switched by its hourly sync, and one
+  // for AI Today on the schedule saved in Settings (the fixture mailbox is
+  // the owner). They can be run but not changed or deleted here.
   const AUTOMATION_NAMES = { reschedule_overdue: 'Reschedule Overdue Tasks to Today' }
   const AUTOMATION_DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
   const fixtureTrigger = (input) => {
@@ -3345,18 +3351,139 @@ export function localApiPlugin() {
     next.setUTCHours(hour, minute, 0, 0)
     return next.toISOString()
   }
+  const systemRow = (id, handler, name, trigger, enabled) => ({
+    id,
+    name,
+    handler,
+    trigger,
+    enabled,
+    nextRunAt: enabled
+      ? fixtureNextRun({ time: `${String(trigger.startHour).padStart(2, '0')}:00` })
+      : null,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    system: true,
+  })
+  const fixtureSystemAutomations = (state) => {
+    const rows = []
+    if (state.todoist?.connected) {
+      rows.push(
+        systemRow(
+          'system-todoist-sync',
+          'todoist_sync',
+          'Todoist Sync',
+          {
+            type: 'interval',
+            intervalHours: 1,
+            startHour: 7,
+            endHour: 20,
+            days: AUTOMATION_DAYS,
+            timeZone: state.todoist.timeZone || 'Europe/London',
+          },
+          state.todoist.enabled !== false,
+        ),
+      )
+    }
+    const schedule = state.enrichmentSettings?.schedule ?? {
+      enabled: true,
+      days: AUTOMATION_DAYS,
+      startHour: 9,
+      endHour: 19,
+      intervalHours: 1,
+      timezone: 'Europe/London',
+    }
+    rows.push(
+      systemRow(
+        'system-ai-today',
+        'ai_today',
+        'AI Today Refresh',
+        {
+          type: 'interval',
+          intervalHours: schedule.intervalHours,
+          startHour: schedule.startHour,
+          endHour: schedule.endHour,
+          days: AUTOMATION_DAYS.filter((day) => schedule.days.includes(day)),
+          timeZone: schedule.timezone,
+        },
+        Boolean(schedule.enabled),
+      ),
+    )
+    return rows
+  }
+  // Runs another fixture route for the same session and hands back its
+  // answer, the way the Worker's jobs call cookie-web-tasks.
+  const callTasksFixture = async (req, method, path) => {
+    let status = 200
+    let raw = ''
+    const answer = {
+      get statusCode() {
+        return status
+      },
+      set statusCode(value) {
+        status = value
+      },
+      setHeader() {},
+      end(chunk = '') {
+        raw = String(chunk)
+      },
+    }
+    const call = { url: path, method, headers: req.headers, async *[Symbol.asyncIterator]() {} }
+    await handleWorkerTasksApi(call, answer)
+    return { status, body: raw ? JSON.parse(raw) : null }
+  }
+  // At most five runs per automation and thirty in all, newest first.
+  const listedRuns = (state) => {
+    const seen = new Map()
+    return state.automationRuns
+      .filter((run) => {
+        const count = (seen.get(run.automationId) ?? 0) + 1
+        seen.set(run.automationId, count)
+        return count <= 5
+      })
+      .slice(0, 30)
+  }
   const handleWorkerAutomationsApi = async (req, res) => {
     const url = new URL(req.url, 'http://localhost')
     const state = fixtureMailboxState(req, res)
+    const system = fixtureSystemAutomations(state)
     if (url.pathname === '/automation-runs') {
       if (req.method !== 'GET') return json(res, { error: 'Method not allowed' }, 405)
-      return json(res, { runs: state.automationRuns })
+      // A system automation whose setting is gone takes its runs with it.
+      const listed = new Set([...state.automations, ...system].map((row) => row.id))
+      state.automationRuns = state.automationRuns.filter((run) => listed.has(run.automationId))
+      return json(res, { runs: listedRuns(state) })
     }
     if (url.pathname === '/automations/run') {
       if (req.method !== 'POST') return json(res, { error: 'Method not allowed' }, 405)
       const { id } = await readBody(req)
-      const automation = state.automations.find((row) => row.id === id)
+      const automation = [...state.automations, ...system].find((row) => row.id === id)
       if (!automation) return json(res, { error: 'Automation not found' }, 404)
+      if (automation.system) {
+        const record = (status, summary) => {
+          const run = {
+            id: randomUUID(),
+            automationId: automation.id,
+            automationName: automation.name,
+            trigger: 'manual',
+            status,
+            summary,
+            startedAt: new Date().toISOString(),
+            finishedAt: new Date().toISOString(),
+          }
+          state.automationRuns.unshift(run)
+          return json(res, { run })
+        }
+        if (automation.handler === 'ai_today') return record('succeeded', 'Rebuilt AI Today.')
+        const sync = await callTasksFixture(req, 'POST', '/tasks/todoist/sync')
+        if (sync.status !== 200) {
+          return record('failed', sync.body?.error ?? 'The Todoist sync failed.')
+        }
+        const { tasks = 0, projects = 0 } = sync.body.todoist.lastSyncSummary ?? {}
+        const plural = (count, noun) => `${count} ${noun}${count === 1 ? '' : 's'}`
+        return record(
+          'succeeded',
+          `Synced ${plural(tasks, 'task')} and ${plural(projects, 'project')} from Todoist.`,
+        )
+      }
       // en-CA writes a date as YYYY-MM-DD.
       const today = new Intl.DateTimeFormat('en-CA', {
         timeZone: automation.trigger.timeZone,
@@ -3397,7 +3524,11 @@ export function localApiPlugin() {
       return json(res, { run })
     }
     if (url.pathname !== '/automations') return json(res, { error: 'Not Found' }, 404)
-    if (req.method === 'GET') return json(res, { automations: state.automations })
+    if (req.method === 'GET') {
+      return json(res, {
+        automations: [...state.automations.map((row) => ({ ...row, system: false })), ...system],
+      })
+    }
     if (!['POST', 'PATCH', 'DELETE'].includes(req.method)) {
       return json(res, { error: 'Method not allowed' }, 405)
     }
@@ -3419,6 +3550,9 @@ export function localApiPlugin() {
       }
       state.automations.push(automation)
       return json(res, { automation }, 201)
+    }
+    if (system.some((row) => row.id === body.id)) {
+      return json(res, { error: 'This automation is managed in Settings' }, 409)
     }
     const automation = state.automations.find((row) => row.id === body.id)
     if (!automation) return json(res, { error: 'Automation not found' }, 404)

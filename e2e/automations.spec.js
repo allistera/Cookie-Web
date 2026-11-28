@@ -60,7 +60,7 @@ test('an automation is created from its template, run now, switched off and dele
 
   await expect(page).toHaveURL(/\/automations$/)
   const dashboard = page.getByTestId('automations-dashboard')
-  const row = dashboard.getByTestId('dashboard-automation')
+  const row = ownAutomations(dashboard)
   await expect(row).toContainText('Reschedule Overdue Tasks to Today')
   await expect(row).toContainText('Weekdays at 06:30 · Next run')
   await expect(dashboard.getByRole('status')).toHaveText('No automation runs yet.')
@@ -87,6 +87,10 @@ test('an automation is created from its template, run now, switched off and dele
   await expect(dashboard.getByText('You have no automations yet.')).toBeVisible()
   await expect(dashboard.getByRole('status')).toHaveText('No automation runs yet.')
 })
+
+// The automations the person set up, without the ones Cookie schedules itself.
+const ownAutomations = (dashboard) =>
+  dashboard.getByTestId('dashboard-automation').filter({ hasText: 'Reschedule Overdue' })
 
 // The date it is now in a time zone, as YYYY-MM-DD.
 const dateIn = (timeZone) =>
@@ -126,7 +130,7 @@ test('a run decides what is overdue by the date in the automation’s own time z
 
   await page.goto('/automations')
   const dashboard = page.getByTestId('automations-dashboard')
-  const rows = dashboard.getByTestId('dashboard-automation')
+  const rows = ownAutomations(dashboard)
   // A schedule kept in another zone names it beside its times.
   await expect(rows).toContainText('Every day at 00:00 · Next run')
   await expect(rows).toContainText(`${WEST} time`)
@@ -184,7 +188,7 @@ test('a run leaves Todoist tasks alone only while Todoist syncs tasks, and Tasks
   await openApp('Automations')
   const dashboard = page.getByTestId('automations-dashboard')
   const runs = dashboard.getByTestId('dashboard-run')
-  const runNow = dashboard.getByRole('button', { name: /^Run .* now$/ })
+  const runNow = ownAutomations(dashboard).getByRole('button', { name: /^Run .* now$/ })
   await runNow.click()
   await expect(runs.first()).toContainText('Nothing was overdue. Left 1 Todoist task as it is.')
 
@@ -199,6 +203,55 @@ test('a run leaves Todoist tasks alone only while Todoist syncs tasks, and Tasks
   await openApp('Tasks')
   await expect(task).toBeVisible()
   await expect(task.locator('.task-due.overdue')).toHaveCount(0)
+})
+
+test('the Todoist sync and AI Today run as automations whose schedule is set in Settings', async ({
+  page,
+}) => {
+  await page.goto('/automations')
+  const dashboard = page.getByTestId('automations-dashboard')
+  const rows = dashboard.getByTestId('dashboard-automation')
+  // AI Today is always there for the mailbox owner; Todoist only once connected.
+  await expect(rows).toHaveCount(1)
+  const aiToday = rows.filter({ hasText: 'AI Today Refresh' })
+  await expect(aiToday).toContainText('Every hour from 09:00 to 19:00, every day')
+  // No switch and no bin: the schedule belongs to Settings.
+  await expect(aiToday.getByRole('checkbox')).toHaveCount(0)
+  await expect(aiToday.getByRole('button', { name: /^Delete / })).toHaveCount(0)
+  await expect(dashboard.getByText('You have no automations yet.')).toBeVisible()
+
+  await aiToday.getByRole('button', { name: /^Run .* now$/ }).click()
+  const runs = dashboard.getByTestId('dashboard-run')
+  await expect(runs.first()).toContainText('Rebuilt AI Today.')
+
+  // Connecting Todoist adds its automation; a run is the same sync as in Settings.
+  const todoist = '/__e2e__/tasks-api/tasks/todoist'
+  await page.request.put(todoist, { data: { token: 'fixture-token-1234' } })
+  await page.reload()
+  const sync = rows.filter({ hasText: 'Todoist Sync' })
+  await expect(sync).toContainText('Every hour from 07:00 to 20:00, every day')
+  await sync.getByRole('button', { name: /^Run .* now$/ }).click()
+  await expect(runs.first()).toContainText('Synced 3 tasks and 1 project from Todoist.')
+  const { items } = await (
+    await page.request.get('/__e2e__/tasks-api/task-items?project=inbox')
+  ).json()
+  expect(items.map((item) => item.content)).toContain('Reply to the landlord')
+
+  // Switching the hourly sync off in Settings switches the automation off.
+  await page.request.put(todoist, { data: { enabled: false } })
+  await page.reload()
+  await expect(sync).toContainText('Switched off')
+
+  // The link goes to the setting that owns the schedule.
+  await sync.getByRole('link', { name: /Change Todoist Sync in Settings/ }).click()
+  await expect(page).toHaveURL(/\/settings\/todoist$/)
+
+  // Disconnecting removes the automation and its runs; AI Today's stay.
+  await page.request.delete(todoist)
+  await page.goto('/automations')
+  await expect(rows).toHaveCount(1)
+  await expect(runs).toHaveCount(1)
+  await expect(runs.first()).toContainText('Rebuilt AI Today.')
 })
 
 const sse = (events) => events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join('')
