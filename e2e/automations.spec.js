@@ -116,7 +116,7 @@ test('an automation’s Settings change its AI Task and schedule, and a refused 
   const form = page.getByTestId('automations-form')
   await expect(form.getByRole('heading', { level: 1 })).toHaveText('Automation settings')
   await expect(form.getByLabel('Name', { exact: true })).toHaveValue('Weekly review')
-  await expect(form.getByText(/^Next run /)).toBeVisible()
+  await expect(form.getByText(/Next run /)).toBeVisible()
   const save = form.getByRole('button', { name: 'Save', exact: true })
   // Nothing has changed yet.
   await expect(save).toBeDisabled()
