@@ -51,13 +51,14 @@ const onDashboard = (wrapper) => wrapper.find('[data-testid="automations-dashboa
 const activeItems = (wrapper) => wrapper.findAll('.nav-item.active').map((item) => item.text())
 
 describe('Automations', () => {
-  it('lists Create Automation and the four pages, opening on Dashboard', async () => {
+  it('lists Create Automation and the five pages, opening on Dashboard', async () => {
     const wrapper = await mountAt('/automations')
 
     expect(wrapper.get('.compose-btn').text()).toContain('Create Automation')
     expect(wrapper.findAll('.nav-text').map((item) => item.text())).toEqual([
       'Dashboard',
       'Connections',
+      'MCP Server',
       'Templates',
       'Chat',
     ])
@@ -95,19 +96,22 @@ describe('Automations', () => {
     )
   })
 
-  it('opens the MCP setup guide from Connections', async () => {
+  it.each([
+    ['the directory of services', 'Connections', 'automations-connections'],
+    ['the MCP setup guide', 'MCP Server', 'automations-mcp-server'],
+  ])('opens %s from %s', async (_page, label, testId) => {
     const wrapper = await mountAt('/automations')
 
     await wrapper
       .findAll('.nav-item')
-      .find((item) => item.text().endsWith('Connections'))
+      .find((item) => item.text().endsWith(label))
       .trigger('click')
     await flushPromises()
     await vi.dynamicImportSettled()
     await flushPromises()
 
-    expect(activeItems(wrapper)).toEqual([expect.stringContaining('Connections')])
-    expect(wrapper.get('[data-testid="automations-connections"] h1').text()).toBe('Connections')
+    expect(activeItems(wrapper)).toEqual([expect.stringContaining(label)])
+    expect(wrapper.get(`[data-testid="${testId}"] h1`).text()).toBe(label)
   })
 
   it('opens Cookie Assistant from Chat', async () => {

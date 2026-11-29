@@ -72,9 +72,9 @@ const filteredSectionGroups = computed(() => {
 watch(
   () => route.params.section,
   (section) => {
-    // MCP clients moved to Automations > Connections; old links follow it.
+    // MCP clients moved to Automations > MCP Server; old links follow it.
     if (section === 'mcp-clients') {
-      router.replace('/automations/connections')
+      router.replace('/automations/mcp-server')
       return
     }
     if (!sections.some((candidate) => candidate.id === section)) {
