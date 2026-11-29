@@ -26,7 +26,10 @@ describe('automation connections', () => {
     for (const connection of connections) {
       expect(connection.title).not.toBe('')
       expect(connection.description).not.toBe('')
-      expect(connection.to).toMatch(/^\//)
+      expect(connection.to).toEqual({
+        path: '/automations/connection',
+        query: { id: connection.id },
+      })
       expect(connection.icons.length).toBeGreaterThan(0)
       for (const { icon } of connection.icons) expect(MATERIAL_SYMBOL_NAMES).toContain(icon)
     }
@@ -34,14 +37,14 @@ describe('automation connections', () => {
 })
 
 describe('AutomationsConnections', () => {
-  it('lists Todoist under Productivity, leading to its settings', () => {
+  it('lists Todoist under Productivity, leading to its details', () => {
     const wrapper = mountDirectory()
 
     expect(wrapper.get('h1').text()).toBe('Connections')
     expect(groupTitles(wrapper)).toEqual(['Productivity'])
     expect(cardTitles(wrapper)).toEqual(['Todoist'])
     const card = wrapper.get('.gallery-card')
-    expect(card.attributes('href')).toBe('/settings/todoist')
+    expect(card.attributes('href')).toBe('/automations/connection?id=todoist')
     expect(card.get('.gallery-app').attributes('title')).toBe('Todoist')
     expect(card.get('.gallery-author').text()).toBe('By Cookie')
     // One card fits in the row, so there is nothing more to show.
@@ -52,7 +55,7 @@ describe('AutomationsConnections', () => {
     const wrapper = mountDirectory()
     const search = wrapper.get('.gallery-search input')
 
-    await search.setValue('todoist tasks')
+    await search.setValue('todoist projects')
     expect(cardTitles(wrapper)).toEqual(['Todoist'])
     expect(wrapper.find('.gallery-empty').exists()).toBe(false)
 

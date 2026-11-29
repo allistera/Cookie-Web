@@ -10,7 +10,11 @@ import {
 } from '../lib/automations'
 
 const route = useRoute()
-const activeId = computed(() => automationSection(route.params.section).id)
+// A connection's details belong to Connections, so that row stays lit.
+const activeId = computed(() => {
+  const { id } = automationSection(route.params.section)
+  return id === 'connection' ? 'connections' : id
+})
 </script>
 
 <template>

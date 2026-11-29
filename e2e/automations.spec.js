@@ -415,7 +415,9 @@ test('Chat is Cookie Assistant on a page: ask, follow up, start again', async ({
   await expect(input).toBeFocused()
 })
 
-test('Connections lists Todoist under Productivity and opens its settings', async ({ page }) => {
+test('Connections lists Todoist, which is connected by signing in and lists its tools', async ({
+  page,
+}) => {
   await page.goto('/automations/connections')
 
   const directory = page.getByTestId('automations-connections')
@@ -429,7 +431,46 @@ test('Connections lists Todoist under Productivity and opens its settings', asyn
   await directory.getByRole('searchbox', { name: 'Search connections' }).fill('todoist')
 
   await productivity.getByRole('link', { name: /Todoist/ }).click()
-  await expect(page).toHaveURL(/\/settings\/todoist$/)
+  await expect(page).toHaveURL(/\/automations\/connection\?id=todoist$/)
+
+  const details = page.getByTestId('automations-connection')
+  await expect(details.getByRole('heading', { level: 1 })).toHaveText('Todoist')
+  const status = details.getByRole('region', { name: 'Connection' })
+  await expect(status).toContainText('Not connected.')
+  const tools = details.getByRole('region', { name: 'Tools' })
+  await expect(tools).toContainText('Connect to see the tools')
+  await expect(details.getByRole('region', { name: 'Server' })).toContainText(
+    'https://ai.todoist.net/mcp',
+  )
+  // Its row in the sidebar stays lit on the details page.
+  await expect(
+    page
+      .getByRole('complementary', { name: 'Automations sidebar' })
+      .getByRole('link', { name: 'Connections', exact: true }),
+  ).toHaveClass(/active/)
+
+  // The fixture's sign-in address comes straight back with a code, as
+  // Todoist sends the person back once they agree.
+  await status.getByRole('button', { name: 'Connect to Todoist' }).click()
+  await expect(page).toHaveURL(/\/automations\/connection\?id=todoist$/)
+  await expect(status).toContainText(/Connected since /)
+  await expect(tools.getByRole('heading', { level: 2 })).toHaveText('Tools (3)')
+  await expect(tools.getByRole('listitem')).toHaveText([
+    /find-tasks\s*Read only/,
+    /add-tasks\s*Makes changes/,
+    /complete-tasks\s*Makes changes/,
+  ])
+
+  // A used code is refused, and says so.
+  await page.goto('/automations/connection?code=fixture-code&state=stale')
+  await expect(details.getByRole('alert')).toHaveText(
+    'This sign-in is not one Cookie started, or it was already used. Start again.',
+  )
+
+  await page.goto('/automations/connection?id=todoist')
+  await status.getByRole('button', { name: 'Disconnect' }).click()
+  await expect(status).toContainText('Not connected.')
+  await expect(status.getByRole('button', { name: 'Connect to Todoist' })).toBeVisible()
 })
 
 test('MCP Server gives the Claude and Codex commands for the MCP server', async ({ page }) => {
