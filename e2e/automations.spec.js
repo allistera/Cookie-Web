@@ -25,6 +25,8 @@ test('Automations opens from the app switcher on the dashboard and reaches each 
 
   await sidebar.getByRole('link', { name: 'Connections', exact: true }).click()
   await expect(title).toHaveText('Connections')
+  await sidebar.getByRole('link', { name: 'MCP Server', exact: true }).click()
+  await expect(title).toHaveText('MCP Server')
   await sidebar.getByRole('link', { name: 'Dashboard', exact: true }).click()
   await expect(dashboard).toBeVisible()
 
@@ -413,11 +415,28 @@ test('Chat is Cookie Assistant on a page: ask, follow up, start again', async ({
   await expect(input).toBeFocused()
 })
 
-test('Connections gives the Claude and Codex commands for the MCP server', async ({ page }) => {
+test('Connections lists Todoist under Productivity and opens its settings', async ({ page }) => {
   await page.goto('/automations/connections')
 
-  const guide = page.getByTestId('automations-connections')
-  await expect(guide.getByRole('heading', { level: 1 })).toHaveText('Connections')
+  const directory = page.getByTestId('automations-connections')
+  await expect(directory.getByRole('heading', { level: 1 })).toHaveText('Connections')
+  await expect(directory.getByRole('heading', { level: 2 })).toHaveText(['Productivity'])
+  const productivity = directory.getByRole('region', { name: 'Productivity' })
+  await expect(productivity.getByRole('link')).toHaveCount(1)
+
+  await directory.getByRole('searchbox', { name: 'Search connections' }).fill('calendar')
+  await expect(directory.getByRole('status')).toHaveText('No connections match “calendar”.')
+  await directory.getByRole('searchbox', { name: 'Search connections' }).fill('todoist')
+
+  await productivity.getByRole('link', { name: /Todoist/ }).click()
+  await expect(page).toHaveURL(/\/settings\/todoist$/)
+})
+
+test('MCP Server gives the Claude and Codex commands for the MCP server', async ({ page }) => {
+  await page.goto('/automations/mcp-server')
+
+  const guide = page.getByTestId('automations-mcp-server')
+  await expect(guide.getByRole('heading', { level: 1 })).toHaveText('MCP Server')
   await expect(guide.getByRole('heading', { level: 2 })).toHaveText([
     'Server details',
     'Claude Code',

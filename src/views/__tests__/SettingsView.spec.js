@@ -441,13 +441,13 @@ describe('SettingsView', () => {
     expect(wrapper.find('.label-table').exists()).toBe(false)
   })
 
-  it('sends the old MCP clients address to Automations, Connections', async () => {
+  it('sends the old MCP clients address to Automations, MCP Server', async () => {
     const wrapper = await openView()
     const replace = vi.spyOn(router, 'replace')
 
     await openPane(wrapper, 'mcp-clients')
 
-    expect(replace).toHaveBeenCalledWith('/automations/connections')
+    expect(replace).toHaveBeenCalledWith('/automations/mcp-server')
     expect(
       wrapper.findAll('.settings-nav-item').some((item) => item.text().includes('MCP clients')),
     ).toBe(false)

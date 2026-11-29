@@ -50,7 +50,7 @@ async function copyConfirmation() {
 </script>
 
 <template>
-  <!-- The body of the Send confirmations card on Automations > Connections;
+  <!-- The body of the Send confirmations card on Automations > MCP Server;
        the card supplies the heading. -->
   <div data-testid="send-confirmation">
     <p class="settings-section-hint">

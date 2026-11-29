@@ -146,7 +146,9 @@ export const TEMPLATE_GROUPS = [
 
 // The groups a search leaves: each keeps only the templates whose title or
 // description holds every word typed, and a group with none left is dropped.
-export function searchTemplateGroups(query, groups = TEMPLATE_GROUPS) {
+// `key` names the list a group keeps its cards in, so the Connections
+// directory can search its own groups the same way.
+export function searchTemplateGroups(query, groups = TEMPLATE_GROUPS, key = 'templates') {
   const words = String(query ?? '')
     .toLowerCase()
     .split(/\s+/)
@@ -155,10 +157,10 @@ export function searchTemplateGroups(query, groups = TEMPLATE_GROUPS) {
   return groups
     .map((group) => ({
       ...group,
-      templates: group.templates.filter((template) => {
+      [key]: group[key].filter((template) => {
         const text = `${template.title} ${template.description}`.toLowerCase()
         return words.every((word) => text.includes(word))
       }),
     }))
-    .filter((group) => group.templates.length > 0)
+    .filter((group) => group[key].length > 0)
 }

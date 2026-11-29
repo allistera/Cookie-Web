@@ -3,6 +3,7 @@
 export const AUTOMATION_SECTIONS = [
   { id: 'dashboard', label: 'Dashboard', icon: 'grid_view' },
   { id: 'connections', label: 'Connections', icon: 'link' },
+  { id: 'mcp-server', label: 'MCP Server', icon: 'code' },
   { id: 'templates', label: 'Templates', icon: 'content_copy' },
   { id: 'chat', label: 'Chat', icon: 'chat_bubble' },
 ]

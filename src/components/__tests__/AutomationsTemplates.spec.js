@@ -17,8 +17,7 @@ async function mountGallery() {
 }
 
 const groupTitles = (wrapper) => wrapper.findAll('h2').map((heading) => heading.text())
-const cardTitles = (wrapper) =>
-  wrapper.findAll('.templates-card-title').map((title) => title.text())
+const cardTitles = (wrapper) => wrapper.findAll('.gallery-card-title').map((title) => title.text())
 
 describe('automation templates', () => {
   it('names every template once and only uses apps and icons that exist', () => {
@@ -59,57 +58,57 @@ describe('AutomationsTemplates', () => {
     expect(cardTitles(wrapper)).toEqual(
       TEMPLATE_GROUPS.flatMap((group) => group.templates.map((template) => template.title)),
     )
-    const first = wrapper.get('.templates-card')
+    const first = wrapper.get('.gallery-card')
     expect(first.attributes('href')).toBe('/automations/new')
     // The idea with a starting point opens Create Automation filled in from it.
     const runnable = wrapper
-      .findAll('.templates-card')
+      .findAll('.gallery-card')
       .find((card) => card.text().includes('Reschedule Overdue Tasks to Today'))
     expect(runnable.attributes('href')).toBe('/automations/new?job=reschedule_overdue')
-    expect(first.findAll('.templates-app').map((app) => app.attributes('title'))).toEqual([
+    expect(first.findAll('.gallery-app').map((app) => app.attributes('title'))).toEqual([
       'Email',
       'Calendar',
       'Tasks',
     ])
-    expect(first.get('.templates-author').text()).toBe('By Cookie')
+    expect(first.get('.gallery-author').text()).toBe('By Cookie')
     // A group without a description shows none.
-    expect(wrapper.findAll('.templates-group-head p')).toHaveLength(
+    expect(wrapper.findAll('.gallery-group-head p')).toHaveLength(
       TEMPLATE_GROUPS.filter((group) => group.description).length,
     )
   })
 
   it('narrows the gallery as the search box is typed in, and says when nothing matches', async () => {
     const { wrapper } = await mountGallery()
-    const search = wrapper.get('.templates-search input')
+    const search = wrapper.get('.gallery-search input')
 
     await search.setValue('newsletter')
     expect(groupTitles(wrapper)).toEqual(['Email'])
     expect(cardTitles(wrapper)).toEqual(['Weekly Newsletter Round-Up'])
-    expect(wrapper.find('.templates-empty').exists()).toBe(false)
+    expect(wrapper.find('.gallery-empty').exists()).toBe(false)
 
     await search.setValue('  nothing like this ')
     expect(groupTitles(wrapper)).toEqual([])
-    expect(wrapper.get('.templates-empty').text()).toBe('No ideas match “nothing like this”.')
+    expect(wrapper.get('.gallery-empty').text()).toBe('No ideas match “nothing like this”.')
   })
 
   it('lays one group out as a grid on See all and back again', async () => {
     const { wrapper } = await mountGallery()
-    const [first, second] = wrapper.findAll('.templates-group')
-    const button = first.get('.templates-see-all')
+    const [first, second] = wrapper.findAll('.gallery-group')
+    const button = first.get('.gallery-see-all')
 
     expect(button.text()).toContain('See all')
     expect(button.attributes('aria-expanded')).toBe('false')
     await button.trigger('click')
 
-    expect(first.get('.templates-row').classes()).toContain('expanded')
-    expect(second.get('.templates-row').classes()).not.toContain('expanded')
+    expect(first.get('.gallery-row').classes()).toContain('expanded')
+    expect(second.get('.gallery-row').classes()).not.toContain('expanded')
     expect(button.text()).toContain('Show less')
     expect(button.attributes('aria-expanded')).toBe('true')
 
     await button.trigger('click')
-    expect(first.get('.templates-row').classes()).not.toContain('expanded')
+    expect(first.get('.gallery-row').classes()).not.toContain('expanded')
     // Two cards fit in the row, so that group offers nothing more.
-    expect(second.find('.templates-see-all').exists()).toBe(false)
+    expect(second.find('.gallery-see-all').exists()).toBe(false)
   })
 
   it('sends a described automation to Create Automation, and nothing when empty', async () => {
