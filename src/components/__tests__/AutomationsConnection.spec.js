@@ -9,6 +9,7 @@ import { MCP_CONNECTIONS } from '../../lib/mcpConnections'
 // A stand-in for the Worker's connection routes, provided to the page in
 // place of lib/mcpConnections.js.
 const api = {
+  listConnections: vi.fn(),
   deleteConnection: vi.fn(),
   finishSignIn: vi.fn(),
   readConnection: vi.fn(),
@@ -104,6 +105,14 @@ describe('AutomationsConnection', () => {
     expect(button(wrapper, 'Connect to Todoist')).toBeUndefined()
     const tools = card(wrapper, 'connection-tools')
     expect(tools.get('h2').text()).toBe('Tools (2)')
+    // The list starts folded, and unfolds on request.
+    const toggle = tools.get('.connection-toggle')
+    expect(toggle.text()).toContain('Show tools')
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+    expect(tools.findAll('li')).toHaveLength(0)
+    await toggle.trigger('click')
+    expect(toggle.text()).toContain('Hide tools')
+    expect(toggle.attributes('aria-expanded')).toBe('true')
     expect(tools.findAll('li').map((item) => item.get('code').text())).toEqual([
       'find-tasks',
       'add-tasks',
@@ -151,7 +160,7 @@ describe('AutomationsConnection', () => {
     expect(saveConnectionToken).toHaveBeenCalledWith('todoist', 'pasted-token')
     expect(card(wrapper, 'connection-status').text()).toContain('Connected.')
     expect(wrapper.find('#connection-token').exists()).toBe(false)
-    expect(card(wrapper, 'connection-tools').findAll('li')).toHaveLength(2)
+    expect(card(wrapper, 'connection-tools').get('h2').text()).toBe('Tools (2)')
   })
 
   it('keeps the token form and says why when the server refuses the token', async () => {

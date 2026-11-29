@@ -5,13 +5,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import AutomationsForm from '../AutomationsForm.vue'
 import { localTimeZone } from '../../lib/automationJobs'
+import { MCP_CONNECTIONS } from '../../lib/mcpConnections'
 import { useAutomationsStore } from '../../stores/automations'
 
 let store
+// A stand-in for the Worker's connection list: Todoist, connected or not.
+let listConnections
 
 beforeEach(() => {
   setActivePinia(createPinia())
   store = useAutomationsStore()
+  listConnections = vi
+    .fn()
+    .mockResolvedValue([{ server: 'todoist', name: 'Todoist', connected: true }])
 })
 
 afterEach(() => vi.restoreAllMocks())
@@ -22,7 +28,9 @@ async function mountPage(path = '/automations/new') {
     routes: [{ path: '/automations/:section?', component: { template: '<div />' } }],
   })
   await router.push(path)
-  const wrapper = mount(AutomationsForm, { global: { plugins: [router] } })
+  const wrapper = mount(AutomationsForm, {
+    global: { plugins: [router], provide: { [MCP_CONNECTIONS]: { listConnections } } },
+  })
   await flushPromises()
   return { wrapper, router }
 }
@@ -32,8 +40,49 @@ const task = (wrapper) => wrapper.get('#automation-task')
 const schedule = (wrapper) => wrapper.get('#automation-schedule')
 const reading = (wrapper) => wrapper.get('#automation-schedule-reading')
 const submit = (wrapper) => wrapper.get('button[type="submit"]')
+const todoist = (wrapper) => wrapper.get('.form-connections input[type="checkbox"]')
 
 describe('AutomationsForm, creating', () => {
+  it('creates with the MCP connections that were ticked', async () => {
+    const create = vi.spyOn(store, 'create').mockResolvedValue({ id: 'automation-1' })
+    const { wrapper } = await mountPage()
+
+    expect(wrapper.get('.form-connections legend').text()).toBe('MCP Connections')
+    expect(todoist(wrapper).element.checked).toBe(false)
+    expect(todoist(wrapper).element.disabled).toBe(false)
+    await name(wrapper).setValue('Plan the day')
+    await task(wrapper).setValue('List what is due in Todoist today.')
+    await todoist(wrapper).setValue(true)
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(create).toHaveBeenCalledWith({
+      name: 'Plan the day',
+      instruction: 'List what is due in Todoist today.',
+      trigger: { type: 'cron', expression: '0 9 * * *', timeZone: localTimeZone() },
+      mcpServers: ['todoist'],
+    })
+  })
+
+  it('does not offer a service that is not connected, and says where to connect it', async () => {
+    listConnections.mockResolvedValue([{ server: 'todoist', name: 'Todoist', connected: false }])
+    const { wrapper } = await mountPage()
+
+    expect(todoist(wrapper).element.disabled).toBe(true)
+    const link = wrapper.get('.form-connections a')
+    expect(link.text()).toBe('Connect Todoist')
+    expect(link.attributes('href')).toBe('/automations/connection?id=todoist')
+  })
+
+  it('leaves the boxes usable when the connections cannot be read', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    listConnections.mockRejectedValue(new Error('offline'))
+    const { wrapper } = await mountPage()
+
+    expect(todoist(wrapper).element.disabled).toBe(false)
+    expect(wrapper.find('.form-connections a').exists()).toBe(false)
+  })
+
   it('starts empty, every day at 09:00 where the person is, with a label on every input', async () => {
     const { wrapper } = await mountPage()
 
@@ -49,6 +98,8 @@ describe('AutomationsForm, creating', () => {
       ['automation-name', 'Name'],
       ['automation-task', 'AI Task'],
       ['automation-schedule', 'Schedule (cron)'],
+      // The MCP Connections boxes are labelled by wrapping them.
+      [undefined, 'Todoist'],
     ])
     expect(task(wrapper).attributes('maxlength')).toBe('2000')
     expect(name(wrapper).attributes('maxlength')).toBe('120')
@@ -99,6 +150,7 @@ describe('AutomationsForm, creating', () => {
       name: 'Weekly review',
       instruction: 'Add a task to review the week.',
       trigger: { type: 'cron', expression: '0 17 * * fri', timeZone: localTimeZone() },
+      mcpServers: [],
     })
     expect(router.currentRoute.value.path).toBe('/automations')
   })
@@ -222,6 +274,25 @@ describe('AutomationsForm, an automation’s settings', () => {
       trigger: { type: 'cron', expression: '0 9-17/2 * * 1-5', timeZone: ZONE },
     })
     expect(router.currentRoute.value.path).toBe('/automations')
+  })
+
+  it('sends only the MCP connections when those are all that changed, and lets a lost one be unticked', async () => {
+    // Todoist was given to the automation and has since been disconnected.
+    listConnections.mockResolvedValue([{ server: 'todoist', name: 'Todoist', connected: false }])
+    loadsWith([{ ...SAVED, mcpServers: ['todoist'] }])
+    const update = vi.spyOn(store, 'update').mockResolvedValue(true)
+    const { wrapper } = await mountPage('/automations/job?id=automation-1')
+
+    expect(todoist(wrapper).element.checked).toBe(true)
+    expect(todoist(wrapper).element.disabled).toBe(false)
+    expect(submit(wrapper).element.disabled).toBe(true)
+
+    await todoist(wrapper).setValue(false)
+    expect(todoist(wrapper).element.disabled).toBe(true)
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(update).toHaveBeenCalledWith('automation-1', { mcpServers: [] })
   })
 
   it('counts a schedule written differently but stored the same as no change', async () => {

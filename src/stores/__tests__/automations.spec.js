@@ -110,7 +110,8 @@ describe('automations store', () => {
     const created = await store.create(NEW)
 
     expect(created).toEqual(AUTOMATION)
-    expect(sent).toEqual([NEW])
+    // An automation made without MCP connections is sent with none.
+    expect(sent).toEqual([{ ...NEW, mcpServers: [] }])
     expect(store.automations).toEqual([AUTOMATION])
     expect(notify).toHaveBeenCalledWith(
       '“Reschedule Overdue Tasks to Today” is switched on',

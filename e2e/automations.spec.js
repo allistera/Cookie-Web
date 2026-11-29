@@ -455,6 +455,9 @@ test('Connections lists Todoist, which is connected by signing in and lists its 
   await expect(page).toHaveURL(/\/automations\/connection\?id=todoist$/)
   await expect(status).toContainText(/Connected since /)
   await expect(tools.getByRole('heading', { level: 2 })).toHaveText('Tools (3)')
+  // The list is folded until asked for.
+  await expect(tools.getByRole('listitem')).toHaveCount(0)
+  await tools.getByRole('button', { name: 'Show tools' }).click()
   await expect(tools.getByRole('listitem')).toHaveText([
     /find-tasks\s*Read only/,
     /add-tasks\s*Makes changes/,
@@ -467,10 +470,39 @@ test('Connections lists Todoist, which is connected by signing in and lists its 
     'This sign-in is not one Cookie started, or it was already used. Start again.',
   )
 
+  // Connected, Todoist can be given to an automation in its settings.
+  await page.goto('/automations/new')
+  const form = page.getByTestId('automations-form')
+  const connections = form.getByRole('group', { name: 'MCP Connections' })
+  await form.getByLabel('Name', { exact: true }).fill('Plan the day')
+  await form.getByLabel('AI Task', { exact: true }).fill('List what is due in Todoist today.')
+  await connections.getByLabel('Todoist').check()
+  await form.getByRole('button', { name: 'Create automation' }).click()
+  await page
+    .getByTestId('automations-dashboard')
+    .getByRole('link', { name: 'Settings for Plan the day' })
+    .click()
+  await expect(connections.getByLabel('Todoist')).toBeChecked()
+  await connections.getByLabel('Todoist').uncheck()
+  await form.getByRole('button', { name: 'Save' }).click()
+  await page
+    .getByTestId('automations-dashboard')
+    .getByRole('link', { name: 'Settings for Plan the day' })
+    .click()
+  await expect(connections.getByLabel('Todoist')).not.toBeChecked()
+
   await page.goto('/automations/connection?id=todoist')
   await status.getByRole('button', { name: 'Disconnect' }).click()
   await expect(status).toContainText('Not connected.')
   await expect(status.getByRole('button', { name: 'Connect to Todoist' })).toBeVisible()
+
+  // Without the connection the box cannot be ticked, and says where to connect.
+  await page.goto('/automations/new')
+  await expect(connections.getByLabel('Todoist')).toBeDisabled()
+  await expect(connections.getByRole('link', { name: 'Connect Todoist' })).toHaveAttribute(
+    'href',
+    '/automations/connection?id=todoist',
+  )
 })
 
 test('MCP Server gives the Claude and Codex commands for the MCP server', async ({ page }) => {
