@@ -3448,6 +3448,11 @@ export function localApiPlugin() {
     return text && text.length <= 2000 ? text : null
   }
   const INSTRUCTION_RULE = 'instruction must be 1 to 2000 characters'
+  const MCP_SERVERS_RULE = 'mcpServers must be a list of servers from Connections'
+  // The MCP connections a request gives an automation, each once; null when
+  // it names anything but the one server the fixture has.
+  const fixtureMcpServers = (value) =>
+    Array.isArray(value) && value.every((id) => id === 'todoist') ? [...new Set(value)] : null
   const SYSTEM_JOBS = {
     todoist_sync: {
       id: 'system-todoist-sync',
@@ -3612,6 +3617,10 @@ export function localApiPlugin() {
     }
     if (url.pathname === '/mcp-connections' && req.method === 'GET') {
       const server = url.searchParams.get('server')
+      if (server === null) {
+        const { connected } = connection('todoist')
+        return json(res, { connections: [{ server: 'todoist', name: 'Todoist', connected }] })
+      }
       if (server !== 'todoist') return json(res, { error: 'Unknown server' }, 404)
       return json(res, { connection: connection(server) })
     }
@@ -3692,7 +3701,9 @@ export function localApiPlugin() {
           enabled: true,
           nextRunAt: fixtureNextRun(trigger),
           createdAt: new Date().toISOString(),
+          mcpServers: fixtureMcpServers(body.mcpServers ?? []),
         }
+        if (!automation.mcpServers) return json(res, { error: MCP_SERVERS_RULE }, 400)
         state.automations.push(automation)
         return json(res, { automation: { ...automation, system: false } }, 201)
       }
@@ -3710,7 +3721,7 @@ export function localApiPlugin() {
       // Field by field, as the Worker writes it: the next run moves only when
       // the schedule changes or the automation is switched back on.
       const has = (field) => Object.hasOwn(body, field)
-      if (!['name', 'instruction', 'enabled', 'trigger'].some(has)) {
+      if (!['name', 'instruction', 'enabled', 'trigger', 'mcpServers'].some(has)) {
         return json(res, { error: 'At least one change is required' }, 400)
       }
       if (has('name') && !cleanName(body.name)) {
@@ -3719,8 +3730,12 @@ export function localApiPlugin() {
       if (has('instruction') && !cleanInstruction(body.instruction)) {
         return json(res, { error: INSTRUCTION_RULE }, 400)
       }
+      if (has('mcpServers') && !fixtureMcpServers(body.mcpServers)) {
+        return json(res, { error: MCP_SERVERS_RULE }, 400)
+      }
       const trigger = has('trigger') ? fixtureTrigger(body.trigger) : null
       const wasEnabled = automation.enabled
+      if (has('mcpServers')) automation.mcpServers = fixtureMcpServers(body.mcpServers)
       if (has('name')) automation.name = cleanName(body.name)
       if (has('instruction')) automation.instruction = cleanInstruction(body.instruction)
       if (has('enabled')) automation.enabled = Boolean(body.enabled)

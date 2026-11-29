@@ -34,6 +34,8 @@ const loadError = ref('')
 const busy = ref('')
 const actionError = ref('')
 const token = ref('')
+// The tool list starts folded.
+const showTools = ref(false)
 
 const signInLabel = computed(() => `Connect to ${entry.value?.title ?? ''}`)
 const connectedText = computed(() => {
@@ -256,9 +258,28 @@ onMounted(() => {
             Tools<template v-if="connection.tools"> ({{ connection.tools.length }})</template>
           </h2>
           <p class="connection-note">
-            What {{ entry.title }}’s MCP server offers. Automations cannot call these tools yet.
+            What {{ entry.title }}’s MCP server offers. An automation is given these once
+            {{ entry.title }} is ticked under MCP Connections in its settings.
           </p>
-          <ul v-if="connection.tools?.length" class="connection-tools">
+          <!-- A server can offer dozens, so the list stays folded until asked for. -->
+          <button
+            v-if="connection.tools?.length"
+            type="button"
+            class="connection-toggle"
+            :aria-expanded="showTools"
+            aria-controls="connection-tool-list"
+            @click="showTools = !showTools"
+          >
+            <span class="material-symbols-outlined" aria-hidden="true">{{
+              showTools ? 'keyboard_arrow_down' : 'keyboard_arrow_right'
+            }}</span>
+            {{ showTools ? 'Hide tools' : 'Show tools' }}
+          </button>
+          <ul
+            v-if="connection.tools?.length && showTools"
+            id="connection-tool-list"
+            class="connection-tools"
+          >
             <li v-for="tool in connection.tools" :key="tool.name">
               <div class="connection-tool-head">
                 <code>{{ tool.name }}</code>
@@ -270,7 +291,9 @@ onMounted(() => {
               <p v-if="tool.description" class="connection-tool-text">{{ tool.description }}</p>
             </li>
           </ul>
-          <p v-else-if="connection.tools" class="connection-note">This server offers no tools.</p>
+          <p v-else-if="connection.tools && !connection.tools.length" class="connection-note">
+            This server offers no tools.
+          </p>
           <p
             v-else-if="!connection.connected && connection.auth !== 'none'"
             class="connection-note"
@@ -460,6 +483,24 @@ onMounted(() => {
   font-weight: 600;
   text-decoration: none;
   cursor: pointer;
+}
+
+.connection-toggle {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.connection-toggle .material-symbols-outlined {
+  font-size: 18px;
 }
 
 .connection-tools {

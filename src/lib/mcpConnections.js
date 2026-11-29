@@ -18,6 +18,13 @@ async function request(method, path, body) {
   return jsonRequest(`${AUTOMATIONS_API_URL}${path}`, { method, headers, body })
 }
 
+// Which servers the person is connected to: [{ server, name, connected }].
+// Nothing is asked of the servers themselves.
+async function listConnections() {
+  const { connections } = await request('GET', '/mcp-connections')
+  return connections ?? []
+}
+
 // { server, name, url, configured, auth: 'oauth' | 'token' | 'none',
 //   connected, connectedAt, tools: [{ name, title, description, readOnly }] |
 //   null, toolsError }
@@ -51,6 +58,7 @@ function deleteConnection(server) {
 }
 
 export const mcpConnections = {
+  listConnections,
   readConnection,
   startSignIn,
   finishSignIn,

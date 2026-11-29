@@ -29,10 +29,9 @@ export const CONNECTION_GROUPS = [
   },
 ]
 
+// Every connection, in the order the directory lists them.
+export const AUTOMATION_CONNECTIONS = CONNECTION_GROUPS.flatMap((group) => group.connections)
+
 export function automationConnection(id) {
-  return (
-    CONNECTION_GROUPS.flatMap((group) => group.connections).find(
-      (connection) => connection.id === id,
-    ) ?? null
-  )
+  return AUTOMATION_CONNECTIONS.find((connection) => connection.id === id) ?? null
 }

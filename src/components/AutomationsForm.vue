@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, inject, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import {
@@ -12,13 +12,15 @@ import {
   localTimeZone,
   normalizeExpression,
 } from '../lib/automationJobs'
+import { AUTOMATION_CONNECTIONS } from '../lib/automationConnections'
 import { automationRoute, automationSection } from '../lib/automations'
+import { MCP_CONNECTIONS, mcpConnections } from '../lib/mcpConnections'
 import { useAutomationsStore } from '../stores/automations'
 
 // One form for an automation, used twice: Create Automation (/automations/new,
 // filled in from a Templates card's ?job=) and an automation's settings
-// (/automations/job?id=<id>). Both ask for the same three things: a name, the
-// AI Task and a cron schedule.
+// (/automations/job?id=<id>). Both ask for the same things: a name, the AI
+// Task, a cron schedule and the MCP connections it may use.
 const route = useRoute()
 const router = useRouter()
 const store = useAutomationsStore()
@@ -34,6 +36,8 @@ const draft = reactive({
   name: job?.title ?? '',
   instruction: job?.instruction ?? '',
   expression: job?.expression ?? DEFAULT_EXPRESSION,
+  // The MCP connections it may use, by server id.
+  mcpServers: [],
 })
 // A new automation keeps time where the person is; a saved one keeps the
 // zone it was saved with, wherever the person is now.
@@ -49,13 +53,38 @@ watch(
     draft.name = row.name ?? ''
     draft.instruction = row.instruction ?? ''
     draft.expression = row.trigger?.expression ?? ''
+    draft.mcpServers = [...(row.mcpServers ?? [])]
     isFilled.value = true
   },
   { immediate: true },
 )
+// Which of the directory's servers the person has connected, by server id;
+// null until that is known. A server known not to be connected cannot be
+// ticked, only unticked.
+const api = inject(MCP_CONNECTIONS, mcpConnections)
+const connected = ref(null)
+async function loadConnections() {
+  try {
+    const connections = await api.listConnections()
+    connected.value = new Set(
+      connections.filter((connection) => connection.connected).map(({ server }) => server),
+    )
+  } catch (error) {
+    // The boxes stay usable: a run says so if a connection is missing.
+    console.error('Failed to read the MCP connections:', error)
+  }
+}
+const isConnected = (serverId) => connected.value?.has(serverId) ?? null
+function toggleServer(serverId, on) {
+  const others = draft.mcpServers.filter((server) => server !== serverId)
+  draft.mcpServers = on ? [...others, serverId] : others
+}
+const sameServers = (a, b) => a.length === b.length && a.every((server) => b.includes(server))
+
 // A direct visit or a reload lands here before anything has been read.
 onMounted(() => {
   if (isSettings && !store.isLoaded) store.load()
+  loadConnections()
 })
 
 const expression = computed(() => normalizeExpression(draft.expression))
@@ -74,6 +103,9 @@ const changes = computed(() => {
   }
   if (expression.value !== row.trigger?.expression) {
     changed.trigger = cronTrigger(expression.value, timeZone.value)
+  }
+  if (!sameServers(draft.mcpServers, row.mcpServers ?? [])) {
+    changed.mcpServers = [...draft.mcpServers]
   }
   return changed
 })
@@ -99,6 +131,7 @@ async function save() {
         name: draft.name.trim(),
         instruction: draft.instruction.trim(),
         trigger: cronTrigger(expression.value, timeZone.value),
+        mcpServers: [...draft.mcpServers],
       })
   isSaving.value = false
   if (saved) router.push(dashboardRoute)
@@ -195,6 +228,37 @@ async function save() {
             </template>
           </p>
         </div>
+
+        <fieldset class="form-field form-connections">
+          <legend>MCP Connections</legend>
+          <p id="automation-connections-hint" class="form-hint">
+            Tick a service to let this automation use it. Cookie’s AI is then given every tool that
+            service offers on each run, including ones that change or delete things there.
+          </p>
+          <ul>
+            <li v-for="connection in AUTOMATION_CONNECTIONS" :key="connection.id">
+              <label>
+                <input
+                  type="checkbox"
+                  :checked="draft.mcpServers.includes(connection.id)"
+                  :disabled="
+                    isConnected(connection.id) === false &&
+                    !draft.mcpServers.includes(connection.id)
+                  "
+                  aria-describedby="automation-connections-hint"
+                  @change="toggleServer(connection.id, $event.target.checked)"
+                />
+                {{ connection.title }}
+              </label>
+              <span v-if="isConnected(connection.id) === false" class="form-hint">
+                Not connected.
+                <router-link class="form-link" :to="connection.to"
+                  >Connect {{ connection.title }}</router-link
+                >
+              </span>
+            </li>
+          </ul>
+        </fieldset>
 
         <div class="form-actions">
           <p v-if="isMissing" class="form-hint">Give the automation a name and an AI Task.</p>
@@ -307,6 +371,54 @@ async function save() {
 
 .form-field .form-cron {
   font-family: var(--font-mono);
+}
+
+.form-connections {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.form-connections legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* A fieldset lays its children out as a block, so the gap is set here. */
+.form-connections > .form-hint {
+  margin-bottom: 10px;
+}
+
+.form-connections ul {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.form-connections li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.form-connections label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.form-connections input {
+  width: auto;
+  padding: 0;
 }
 
 .form-hint,

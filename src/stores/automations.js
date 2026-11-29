@@ -72,12 +72,14 @@ export const useAutomationsStore = defineStore('automations', {
     },
 
     // Resolves the new automation, or null when it could not be created.
-    async create({ name, instruction, trigger }) {
+    // `mcpServers` names the MCP connections it may use; left out, it has none.
+    async create({ name, instruction, trigger, mcpServers = [] }) {
       try {
         const { automation } = await this.request('POST', '/automations', {
           name,
           instruction,
           trigger,
+          mcpServers,
         })
         this.writeSeq += 1
         this.automations = [...this.automations, automation]
@@ -106,7 +108,7 @@ export const useAutomationsStore = defineStore('automations', {
     },
 
     // Sends the fields named in `changes` (name, instruction, enabled,
-    // trigger) and keeps the row the Worker answers with. Resolves false when
+    // trigger, mcpServers) and keeps the row the Worker answers with. Resolves false when
     // the change was refused, after saying why.
     update(id, changes) {
       return this.change(
