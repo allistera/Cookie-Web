@@ -7,11 +7,11 @@ import { TEMPLATE_APPS, searchTemplateGroups } from '../lib/automationTemplates'
 
 // A gallery of automation ideas. The list is hard-coded: a card, the
 // questions button and the prompt box all lead to Create Automation, where
-// only the ideas Cookie can already run are offered.
+// any idea can be written as an AI Task.
 const router = useRouter()
 const createRoute = automationRoute(NEW_AUTOMATION_SECTION)
 
-// A template Cookie can already run opens Create Automation on its job.
+// A template with a starting point opens Create Automation filled in from it.
 function templateRoute(template) {
   return template.job ? { path: createRoute, query: { job: template.job } } : createRoute
 }

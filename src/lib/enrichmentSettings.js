@@ -7,7 +7,7 @@ export const enrichmentModelOptions = [
   },
 ]
 
-export const enrichmentDayOptions = [
+const enrichmentDayOptions = [
   { value: 'mon', label: 'Mon' },
   { value: 'tue', label: 'Tue' },
   { value: 'wed', label: 'Wed' },
@@ -17,7 +17,7 @@ export const enrichmentDayOptions = [
   { value: 'sun', label: 'Sun' },
 ]
 
-export const enrichmentIntervalOptions = [1, 2, 3, 4, 6, 12]
+const enrichmentIntervalOptions = [1, 2, 3, 4, 6, 12]
 
 export const defaultEnrichmentSettings = Object.freeze({
   model: 'gpt-6-luna',

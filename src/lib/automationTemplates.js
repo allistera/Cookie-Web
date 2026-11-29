@@ -1,6 +1,6 @@
 // The automation ideas shown on Automations > Templates. Hard-coded for now:
-// a card leads to Create Automation, and only a template that names a `job`
-// can be set up there.
+// a card leads to Create Automation, and a template that names a `job` fills
+// the form in with that starting point's name, AI Task and schedule.
 
 // The Cookie apps a template touches, shown as the icons on its card.
 export const TEMPLATE_APPS = {
@@ -34,8 +34,8 @@ export const TEMPLATE_GROUPS = [
       },
       {
         id: 'reschedule-overdue',
-        // The one idea that can be set up so far: its card opens Create
-        // Automation on this job (lib/automationJobs.js).
+        // Its card opens Create Automation filled in from this starting
+        // point (lib/automationJobs.js).
         job: 'reschedule_overdue',
         title: 'Reschedule Overdue Tasks to Today',
         description:

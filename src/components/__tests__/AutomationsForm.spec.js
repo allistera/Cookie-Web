@@ -1,0 +1,303 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import AutomationsForm from '../AutomationsForm.vue'
+import { localTimeZone } from '../../lib/automationJobs'
+import { useAutomationsStore } from '../../stores/automations'
+
+let store
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+  store = useAutomationsStore()
+})
+
+afterEach(() => vi.restoreAllMocks())
+
+async function mountPage(path = '/automations/new') {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/automations/:section?', component: { template: '<div />' } }],
+  })
+  await router.push(path)
+  const wrapper = mount(AutomationsForm, { global: { plugins: [router] } })
+  await flushPromises()
+  return { wrapper, router }
+}
+
+const name = (wrapper) => wrapper.get('#automation-name')
+const task = (wrapper) => wrapper.get('#automation-task')
+const schedule = (wrapper) => wrapper.get('#automation-schedule')
+const reading = (wrapper) => wrapper.get('#automation-schedule-reading')
+const submit = (wrapper) => wrapper.get('button[type="submit"]')
+
+describe('AutomationsForm, creating', () => {
+  it('starts empty, every day at 09:00 where the person is, with a label on every input', async () => {
+    const { wrapper } = await mountPage()
+
+    expect(wrapper.get('h1').text()).toBe('Create Automation')
+    expect(name(wrapper).element.value).toBe('')
+    expect(task(wrapper).element.value).toBe('')
+    expect(schedule(wrapper).element.value).toBe('0 9 * * *')
+    expect(reading(wrapper).attributes('role')).toBe('status')
+    expect(reading(wrapper).text()).toBe(`Every day at 09:00, ${localTimeZone()} time.`)
+    expect(
+      wrapper.findAll('label').map((label) => [label.attributes('for'), label.text()]),
+    ).toEqual([
+      ['automation-name', 'Name'],
+      ['automation-task', 'AI Task'],
+      ['automation-schedule', 'Schedule (cron)'],
+    ])
+    expect(task(wrapper).attributes('maxlength')).toBe('2000')
+    expect(name(wrapper).attributes('maxlength')).toBe('120')
+    expect(wrapper.get('#automation-task-hint').text()).toBe(
+      'Cookie’s AI carries this out on every run using your tasks, and can sync Todoist and rebuild AI Today.',
+    )
+    expect(wrapper.get('#automation-schedule-hint').text()).toContain(
+      'minute, hour, day of month, month and day of week',
+    )
+    // Nothing to create yet.
+    expect(submit(wrapper).text()).toBe('Create automation')
+    expect(submit(wrapper).element.disabled).toBe(true)
+    expect(wrapper.text()).toContain('Give the automation a name and an AI Task.')
+  })
+
+  it('is filled in from the starting point a Templates card names', async () => {
+    const { wrapper } = await mountPage('/automations/new?job=reschedule_overdue')
+
+    expect(name(wrapper).element.value).toBe('Reschedule Overdue Tasks to Today')
+    expect(task(wrapper).element.value).toBe('Move every overdue task to today.')
+    expect(schedule(wrapper).element.value).toBe('0 0 * * *')
+    expect(reading(wrapper).text()).toBe(`Every day at 00:00, ${localTimeZone()} time.`)
+    expect(wrapper.get('.form-template').text()).toContain(
+      'Filled in from the “Reschedule Overdue Tasks to Today” template.',
+    )
+    expect(submit(wrapper).element.disabled).toBe(false)
+  })
+
+  it('starts empty for a starting point it does not know', async () => {
+    const { wrapper } = await mountPage('/automations/new?job=send_everything')
+
+    expect(name(wrapper).element.value).toBe('')
+    expect(wrapper.find('.form-template').exists()).toBe(false)
+  })
+
+  it('creates the automation with its AI Task and cron schedule, then goes to the Dashboard', async () => {
+    const create = vi.spyOn(store, 'create').mockResolvedValue({ id: 'automation-1' })
+    const { wrapper, router } = await mountPage()
+
+    await name(wrapper).setValue('  Weekly review ')
+    await task(wrapper).setValue('Add a task to review the week.')
+    await schedule(wrapper).setValue(' 0  17 * * FRI ')
+    expect(reading(wrapper).text()).toBe(`Fri at 17:00, ${localTimeZone()} time.`)
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(create).toHaveBeenCalledWith({
+      name: 'Weekly review',
+      instruction: 'Add a task to review the week.',
+      trigger: { type: 'cron', expression: '0 17 * * fri', timeZone: localTimeZone() },
+    })
+    expect(router.currentRoute.value.path).toBe('/automations')
+  })
+
+  it('stays on the page when the automation could not be created', async () => {
+    vi.spyOn(store, 'create').mockResolvedValue(null)
+    const { wrapper, router } = await mountPage('/automations/new?job=reschedule_overdue')
+
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(router.currentRoute.value.path).toBe('/automations/new')
+    expect(submit(wrapper).element.disabled).toBe(false)
+  })
+
+  it.each([
+    [
+      '0 9 * *',
+      'A schedule is five cron fields: minute, hour, day of month, month and day of week.',
+    ],
+    [
+      '*/15 * * * *',
+      'The minute must be one number from 0 to 59: an automation runs at most once an hour.',
+    ],
+  ])('will not save %j and says why', async (expression, problem) => {
+    const create = vi.spyOn(store, 'create')
+    const { wrapper } = await mountPage('/automations/new?job=reschedule_overdue')
+
+    await schedule(wrapper).setValue(expression)
+
+    expect(reading(wrapper).text()).toBe(problem)
+    expect(reading(wrapper).classes()).toContain('is-problem')
+    expect(submit(wrapper).element.disabled).toBe(true)
+    await wrapper.get('form').trigger('submit')
+    expect(create).not.toHaveBeenCalled()
+  })
+
+  it('names a schedule it cannot read in words without guessing, and leaves it to the Worker', async () => {
+    const { wrapper } = await mountPage('/automations/new?job=reschedule_overdue')
+
+    await schedule(wrapper).setValue('0 9 1 * *')
+
+    expect(reading(wrapper).text()).toBe(
+      `Runs on the cron schedule “0 9 1 * *”, ${localTimeZone()} time.`,
+    )
+    expect(submit(wrapper).element.disabled).toBe(false)
+  })
+})
+
+describe('AutomationsForm, an automation’s settings', () => {
+  // Kept in a zone other than the suite's, to show the saved zone is used.
+  const ZONE = localTimeZone() === 'Pacific/Kiritimati' ? 'Etc/GMT+12' : 'Pacific/Kiritimati'
+  const SAVED = {
+    id: 'automation-1',
+    name: 'Weekly review',
+    handler: 'agent',
+    instruction: 'Add a task to review the week.',
+    trigger: { type: 'cron', expression: '0 17 * * fri', timeZone: ZONE },
+    enabled: true,
+    nextRunAt: '2026-12-04T03:00:00.000Z',
+    system: false,
+  }
+
+  // What the read on a direct visit brings back.
+  function loadsWith(automations) {
+    return vi.spyOn(store, 'load').mockImplementation(async () => {
+      store.automations = automations
+      store.isLoaded = true
+      return true
+    })
+  }
+
+  it('reads the automations on a direct visit and fills the form from the saved one', async () => {
+    const load = loadsWith([SAVED])
+    const { wrapper } = await mountPage('/automations/job?id=automation-1')
+
+    expect(load).toHaveBeenCalledTimes(1)
+    expect(wrapper.get('h1').text()).toBe('Automation settings')
+    expect(wrapper.get('.form-header p').text()).toBe(
+      'Change what “Weekly review” does and when it runs.',
+    )
+    expect(name(wrapper).element.value).toBe('Weekly review')
+    expect(task(wrapper).element.value).toBe('Add a task to review the week.')
+    expect(schedule(wrapper).element.value).toBe('0 17 * * fri')
+    expect(reading(wrapper).text()).toBe(`Fri at 17:00, ${ZONE} time.`)
+    expect(wrapper.get('.form-facts').text()).toMatch(
+      new RegExp(`^Next run .*, ${ZONE.replace('+', '\\+')} time\\.$`),
+    )
+    expect(submit(wrapper).text()).toBe('Save')
+  })
+
+  it('does not read again when the automations are already loaded', async () => {
+    const load = loadsWith([SAVED])
+    store.automations = [SAVED]
+    store.isLoaded = true
+
+    const { wrapper } = await mountPage('/automations/job?id=automation-1')
+
+    expect(load).not.toHaveBeenCalled()
+    expect(name(wrapper).element.value).toBe('Weekly review')
+  })
+
+  it('saves only what changed, in the saved zone, and goes to the Dashboard', async () => {
+    loadsWith([SAVED])
+    const update = vi.spyOn(store, 'update').mockResolvedValue(true)
+    const { wrapper, router } = await mountPage('/automations/job?id=automation-1')
+
+    // Nothing has changed yet.
+    expect(submit(wrapper).element.disabled).toBe(true)
+    await task(wrapper).setValue('Add a task to review the week, and move anything overdue.')
+    await schedule(wrapper).setValue('0 9-17/2 * * 1-5')
+    expect(reading(wrapper).text()).toBe(
+      `Every 2 hours from 09:00 to 17:00, weekdays, ${ZONE} time.`,
+    )
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(update).toHaveBeenCalledTimes(1)
+    expect(update).toHaveBeenCalledWith('automation-1', {
+      instruction: 'Add a task to review the week, and move anything overdue.',
+      trigger: { type: 'cron', expression: '0 9-17/2 * * 1-5', timeZone: ZONE },
+    })
+    expect(router.currentRoute.value.path).toBe('/automations')
+  })
+
+  it('counts a schedule written differently but stored the same as no change', async () => {
+    loadsWith([SAVED])
+    const { wrapper } = await mountPage('/automations/job?id=automation-1')
+
+    await schedule(wrapper).setValue('  0 17 * *   FRI ')
+
+    expect(submit(wrapper).element.disabled).toBe(true)
+  })
+
+  it('stays on the page when the Worker refuses the change', async () => {
+    loadsWith([SAVED])
+    vi.spyOn(store, 'update').mockResolvedValue(false)
+    const { wrapper, router } = await mountPage('/automations/job?id=automation-1')
+
+    await schedule(wrapper).setValue('0 25 * * *')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(router.currentRoute.value.fullPath).toBe('/automations/job?id=automation-1')
+    expect(schedule(wrapper).element.value).toBe('0 25 * * *')
+    expect(submit(wrapper).element.disabled).toBe(false)
+  })
+
+  it('keeps what the person typed when the automations are read again', async () => {
+    loadsWith([SAVED])
+    const { wrapper } = await mountPage('/automations/job?id=automation-1')
+
+    await name(wrapper).setValue('Friday review')
+    store.automations = [{ ...SAVED, instruction: 'Something newer.' }]
+    await flushPromises()
+
+    expect(name(wrapper).element.value).toBe('Friday review')
+    expect(task(wrapper).element.value).toBe('Add a task to review the week.')
+  })
+
+  it('says Cookie set up a system automation, which can be switched off but not deleted', async () => {
+    loadsWith([{ ...SAVED, system: true, enabled: false, nextRunAt: null }])
+    const { wrapper } = await mountPage('/automations/job?id=automation-1')
+
+    const facts = wrapper.get('.form-facts').text()
+    expect(facts).toContain('Switched off. Switch it on from the Dashboard.')
+    expect(facts).toContain(
+      'Cookie set this automation up itself. It can be switched off on the Dashboard, but not deleted.',
+    )
+  })
+
+  it('says an automation it cannot find was not found and links back to the Dashboard', async () => {
+    loadsWith([SAVED])
+    const { wrapper } = await mountPage('/automations/job?id=gone')
+
+    expect(wrapper.get('h1').text()).toBe('Automation not found')
+    expect(wrapper.find('form').exists()).toBe(false)
+    const back = wrapper.get('a')
+    expect(back.text()).toBe('Back to the Dashboard')
+    expect(back.attributes('href')).toBe('/automations')
+  })
+
+  it('treats a missing id as not found', async () => {
+    loadsWith([SAVED])
+    const { wrapper } = await mountPage('/automations/job')
+
+    expect(wrapper.get('h1').text()).toBe('Automation not found')
+  })
+
+  it('offers another go when the automations could not be read', async () => {
+    const load = vi.spyOn(store, 'load').mockImplementation(async () => {
+      store.loadFailed = true
+      return false
+    })
+    const { wrapper } = await mountPage('/automations/job?id=automation-1')
+
+    const alert = wrapper.get('[role="alert"]')
+    expect(alert.text()).toContain('Could not load your automations.')
+    await alert.get('button').trigger('click')
+    expect(load).toHaveBeenCalledTimes(2)
+  })
+})

@@ -3,8 +3,12 @@ import { computed, onMounted } from 'vue'
 
 import { useAuth } from '../composables/useAuth'
 import { chatGptUrl } from '../lib/askChatGpt'
-import { automationWhen, formatMoment, systemAutomation } from '../lib/automationJobs'
-import { NEW_AUTOMATION_SECTION, automationRoute } from '../lib/automations'
+import { automationWhen, formatMoment } from '../lib/automationJobs'
+import {
+  NEW_AUTOMATION_SECTION,
+  automationRoute,
+  automationSettingsRoute,
+} from '../lib/automations'
 import { greetingNameOf } from '../lib/greetingName'
 import { useAutomationsStore } from '../stores/automations'
 
@@ -104,18 +108,7 @@ function remove(automation) {
             <span class="dashboard-automation-name">{{ automation.name }}</span>
             <span class="dashboard-automation-when">{{ automationWhen(automation) }}</span>
           </span>
-          <!-- An automation Cookie schedules itself is switched and timed by a
-               setting elsewhere, so it links there in place of the switch
-               and the bin. -->
-          <router-link
-            v-if="systemAutomation(automation)"
-            class="dashboard-link dashboard-managed"
-            :to="systemAutomation(automation).settings"
-            :aria-label="`Change ${automation.name} in ${systemAutomation(automation).where}`"
-          >
-            Change in Settings
-          </router-link>
-          <label v-else class="dashboard-switch">
+          <label class="dashboard-switch">
             <input
               type="checkbox"
               :checked="automation.enabled"
@@ -125,6 +118,13 @@ function remove(automation) {
             />
             On
           </label>
+          <router-link
+            class="dashboard-link dashboard-settings"
+            :to="automationSettingsRoute(automation.id)"
+            :aria-label="`Settings for ${automation.name}`"
+          >
+            Settings
+          </router-link>
           <button
             type="button"
             class="btn btn-secondary"
@@ -134,6 +134,8 @@ function remove(automation) {
           >
             Run now
           </button>
+          <!-- Cookie sets its own automations up itself and would add a
+               deleted one back, so those are switched off instead. -->
           <button
             v-if="!automation.system"
             type="button"
@@ -331,7 +333,7 @@ function remove(automation) {
   cursor: pointer;
 }
 
-.dashboard-managed {
+.dashboard-settings {
   font-size: 13px;
 }
 
@@ -428,7 +430,11 @@ function remove(automation) {
   height: 10px;
   margin-top: 6px;
   border-radius: 50%;
-  background-color: var(--accent);
+  background-color: var(--text-secondary);
+}
+
+.dashboard-run.is-succeeded .dashboard-run-dot {
+  background-color: var(--text-green);
 }
 
 .dashboard-run.is-failed .dashboard-run-dot {

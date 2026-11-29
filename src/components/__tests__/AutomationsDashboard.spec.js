@@ -12,16 +12,17 @@ import { useAutomationsStore } from '../../stores/automations'
 const AUTOMATION = {
   id: 'automation-1',
   name: 'Reschedule Overdue Tasks to Today',
-  handler: 'reschedule_overdue',
+  handler: 'agent',
+  instruction: 'Move every overdue task to today.',
   trigger: {
-    type: 'schedule',
-    time: '00:00',
-    days: ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'],
+    type: 'cron',
+    expression: '0 0 * * *',
     // Wherever the suite runs: a schedule made in the zone the person is in.
     timeZone: localTimeZone(),
   },
   enabled: true,
   nextRunAt: '2026-11-29T12:00:00.000Z',
+  system: false,
 }
 const RUN = {
   id: 'run-1',
@@ -48,6 +49,18 @@ beforeEach(() => {
   })
 })
 
+// A plain anchor in place of the router's link, writing a route object's
+// query into its href as the router would.
+const RouterLinkStub = {
+  props: ['to'],
+  computed: {
+    href() {
+      return this.to?.path ? `${this.to.path}?${new URLSearchParams(this.to.query)}` : this.to
+    },
+  },
+  template: '<a :href="href"><slot /></a>',
+}
+
 // Local time, as the page reads it: a Saturday afternoon unless told otherwise.
 function mountAt(hour, user = { name: 'Allister Antosik' }) {
   vi.useFakeTimers()
@@ -55,7 +68,7 @@ function mountAt(hour, user = { name: 'Allister Antosik' }) {
   return mount(AutomationsDashboard, {
     global: {
       provide: { [AUTH0_INJECTION_KEY]: { user: ref(user) } },
-      stubs: { RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } },
+      stubs: { RouterLink: RouterLinkStub },
     },
   })
 }
@@ -141,7 +154,7 @@ describe('AutomationsDashboard automations', () => {
     expect(list.get('a').attributes('href')).toBe('/automations/new')
   })
 
-  it('lists each automation with its schedule and next run', async () => {
+  it('lists each automation with its schedule, next run, switch and Settings link', async () => {
     const row = (await mountLoaded()).get('[data-testid="dashboard-automation"]')
 
     expect(row.get('.dashboard-automation-name').text()).toBe('Reschedule Overdue Tasks to Today')
@@ -149,6 +162,18 @@ describe('AutomationsDashboard automations', () => {
       /^Every day at 00:00 · Next run Sun,? 29 Nov,? \d\d:\d\d$/,
     )
     expect(row.get('input[type="checkbox"]').element.checked).toBe(true)
+    const settings = row.get('a.dashboard-settings')
+    expect(settings.text()).toBe('Settings')
+    expect(settings.attributes('aria-label')).toBe('Settings for Reschedule Overdue Tasks to Today')
+    expect(settings.attributes('href')).toBe('/automations/job?id=automation-1')
+    expect(row.text()).not.toContain('Change in Settings')
+  })
+
+  it('writes a schedule it cannot put in words as the cron expression', async () => {
+    const monthly = { ...AUTOMATION, trigger: { ...AUTOMATION.trigger, expression: '0 9 1 * *' } }
+    const wrapper = await mountLoaded([monthly])
+
+    expect(wrapper.get('.dashboard-automation-when').text()).toMatch(/^0 9 1 \* \* · Next run /)
   })
 
   it('says an automation is switched off instead of naming a next run', async () => {
@@ -179,21 +204,16 @@ describe('AutomationsDashboard automations', () => {
     id: 'system-1',
     name: 'Todoist Sync',
     handler: 'todoist_sync',
+    instruction: 'Sync my Todoist account with Cookie.',
     system: true,
     enabled: true,
     nextRunAt: '2026-11-29T12:00:00.000Z',
-    trigger: {
-      type: 'interval',
-      intervalHours: 1,
-      startHour: 7,
-      endHour: 20,
-      days: AUTOMATION.trigger.days,
-      timeZone: localTimeZone(),
-    },
+    trigger: { type: 'cron', expression: '0 7-20 * * *', timeZone: localTimeZone() },
   }
 
-  it('lists an automation Cookie schedules itself with a link to its setting, no switch or bin', async () => {
+  it('lists an automation Cookie sets up itself with a switch and Settings, but no bin', async () => {
     const runNow = vi.spyOn(store, 'runNow').mockResolvedValue(true)
+    const setEnabled = vi.spyOn(store, 'setEnabled').mockResolvedValue(true)
     const wrapper = await mountLoaded([AUTOMATION, SYNC])
     const rows = wrapper.findAll('[data-testid="dashboard-automation"]')
 
@@ -203,17 +223,17 @@ describe('AutomationsDashboard automations', () => {
     expect(row.get('.dashboard-automation-when').text()).toMatch(
       /^Every hour from 07:00 to 20:00, every day · Next run /,
     )
-    expect(row.find('input[type="checkbox"]').exists()).toBe(false)
     expect(row.find('.dashboard-delete').exists()).toBe(false)
-    const link = row.get('a')
-    expect(link.text()).toBe('Change in Settings')
-    expect(link.attributes('href')).toBe('/settings/todoist')
-    expect(link.attributes('aria-label')).toBe('Change Todoist Sync in Settings, Todoist')
+    const link = row.get('a.dashboard-settings')
+    expect(link.text()).toBe('Settings')
+    expect(link.attributes('href')).toBe('/automations/job?id=system-1')
+    expect(link.attributes('aria-label')).toBe('Settings for Todoist Sync')
 
-    await row.get('button').trigger('click')
+    await row.get('.dashboard-switch input').setValue(false)
+    expect(setEnabled).toHaveBeenCalledWith('system-1', false)
+    await row.get('button[aria-label="Run Todoist Sync now"]').trigger('click')
     expect(runNow).toHaveBeenCalledWith('system-1')
-    // The person's own row keeps its switch and its bin.
-    expect(rows[0].find('input[type="checkbox"]').exists()).toBe(true)
+    // The person's own row keeps its bin.
     expect(rows[0].find('.dashboard-delete').exists()).toBe(true)
   })
 
@@ -308,18 +328,26 @@ describe('AutomationsDashboard automations', () => {
     expect(remove).toHaveBeenCalledWith('automation-1')
   })
 
-  it('lists what the automations did, newest first, and marks a failure', async () => {
+  it('lists what the automations did, newest first, and marks each by how it went', async () => {
     const failed = { ...RUN, id: 'run-2', status: 'failed', summary: 'The run failed.' }
-    const wrapper = await mountLoaded([AUTOMATION], [failed, RUN])
+    const running = { ...RUN, id: 'run-3', status: 'running', summary: '' }
+    const wrapper = await mountLoaded([AUTOMATION], [running, failed, RUN])
     const runs = wrapper.findAll('[data-testid="dashboard-run"]')
 
     expect(wrapper.find('.dashboard-empty').exists()).toBe(false)
     expect(runs.map((run) => run.get('.dashboard-run-summary').text())).toEqual([
+      'Running...',
       'Failed. The run failed.',
       'Moved 2 overdue tasks to today.',
     ])
-    expect(runs[0].classes()).toContain('is-failed')
-    expect(runs[1].get('time').attributes('datetime')).toBe('2026-11-28T12:00:00.000Z')
+    // The dot is grey while running, red for a failure and green for a success.
+    expect(runs.map((run) => run.classes().find((name) => name.startsWith('is-')))).toEqual([
+      'is-running',
+      'is-failed',
+      'is-succeeded',
+    ])
+    expect(runs.every((run) => run.find('.dashboard-run-dot').exists())).toBe(true)
+    expect(runs[2].get('time').attributes('datetime')).toBe('2026-11-28T12:00:00.000Z')
   })
 
   it('offers another go when the automations could not be loaded', async () => {

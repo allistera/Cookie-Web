@@ -14,6 +14,12 @@ const defaults = {
   },
 }
 
+// The note links to Automations; a plain anchor stands in for the router.
+const mountSettings = () =>
+  mount(AiTodaySettings, {
+    global: { stubs: { RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } } },
+  })
+
 describe('AI Today settings', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
@@ -29,38 +35,47 @@ describe('AI Today settings', () => {
 
   afterEach(() => vi.unstubAllGlobals())
 
-  it('loads the Luna 09:00–19:00 default and saves editable model and schedule fields', async () => {
-    const wrapper = mount(AiTodaySettings)
+  it('loads the saved model and saves a new one with the stored schedule unchanged', async () => {
+    const wrapper = mountSettings()
     await flushPromises()
 
     expect(wrapper.get('[aria-label="AI Today model"]').element.value).toBe('gpt-6-luna')
-    expect(wrapper.get('[aria-label="Schedule start time"]').element.value).toBe('9')
-    expect(wrapper.get('[aria-label="Schedule end time"]').element.value).toBe('19')
-    expect(wrapper.findAll('.ai-today-days input:checked')).toHaveLength(7)
-
     await wrapper.get('[aria-label="AI Today model"]').setValue('gpt-6.1-terra')
-    await wrapper.get('[aria-label="Schedule interval"]').setValue('3')
     fetch.mockResolvedValueOnce({
       ok: true,
-      json: async () => ({
-        enrichmentSettings: {
-          ...defaults,
-          model: 'gpt-6.1-terra',
-          schedule: { ...defaults.schedule, intervalHours: 3 },
-        },
-      }),
+      json: async () => ({ enrichmentSettings: { ...defaults, model: 'gpt-6.1-terra' } }),
     })
     await wrapper.get('form').trigger('submit')
     await flushPromises()
 
+    // The Worker validates the whole object, so the schedule goes back as it was.
     expect(JSON.parse(fetch.mock.calls.at(-1)[1].body)).toEqual({
-      enrichmentSettings: {
-        ...defaults,
-        model: 'gpt-6.1-terra',
-        schedule: { ...defaults.schedule, intervalHours: 3 },
-      },
+      enrichmentSettings: { ...defaults, model: 'gpt-6.1-terra' },
     })
     expect(useInboxStore().enrichmentSettings.model).toBe('gpt-6.1-terra')
+  })
+
+  it('offers no schedule controls and says the schedule is set in Automations', async () => {
+    const wrapper = mountSettings()
+    await flushPromises()
+
+    expect(wrapper.find('[aria-label="Run automatically"]').exists()).toBe(false)
+    expect(wrapper.find('[aria-label="Schedule start time"]').exists()).toBe(false)
+    expect(wrapper.find('[aria-label="Schedule interval"]').exists()).toBe(false)
+    const note = wrapper.get('.ai-today-schedule-note')
+    expect(note.text()).toBe(
+      'The schedule is set in Automations, as the AI Today Refresh automation.',
+    )
+    expect(note.get('a').attributes('href')).toBe('/automations')
+  })
+
+  it('saves nothing until the model changes', async () => {
+    const wrapper = mountSettings()
+    await flushPromises()
+
+    expect(wrapper.get('button[type="submit"]').element.disabled).toBe(true)
+    await wrapper.get('[aria-label="AI Today model"]').setValue('gpt-6.1-terra')
+    expect(wrapper.get('button[type="submit"]').element.disabled).toBe(false)
   })
 
   it('shows the default model when the saved one has been retired', async () => {
@@ -68,27 +83,27 @@ describe('AI Today settings', () => {
       ok: true,
       json: async () => ({ enrichmentSettings: { ...defaults, model: 'gpt-5-nano' } }),
     })
-    const wrapper = mount(AiTodaySettings)
+    const wrapper = mountSettings()
     await flushPromises()
 
     expect(wrapper.get('[aria-label="AI Today model"]').element.value).toBe('gpt-6-luna')
   })
 
   it('keeps an edited draft after a failed save', async () => {
-    const wrapper = mount(AiTodaySettings)
+    const wrapper = mountSettings()
     await flushPromises()
-    await wrapper.get('[aria-label="Schedule start time"]').setValue('10')
+    await wrapper.get('[aria-label="AI Today model"]').setValue('gpt-6.1-terra')
     fetch.mockResolvedValueOnce({ ok: false, status: 500 })
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     expect(wrapper.get('[role="alert"]').text()).toContain('Could not save')
-    expect(wrapper.get('[aria-label="Schedule start time"]').element.value).toBe('10')
-    expect(useInboxStore().enrichmentSettings.schedule.startHour).toBe(9)
+    expect(wrapper.get('[aria-label="AI Today model"]').element.value).toBe('gpt-6.1-terra')
+    expect(useInboxStore().enrichmentSettings.model).toBe('gpt-6-luna')
   })
 
   it('disables editing after a failed load and supports retry', async () => {
     fetch.mockResolvedValueOnce({ ok: false, status: 500 })
-    const wrapper = mount(AiTodaySettings)
+    const wrapper = mountSettings()
     await flushPromises()
     expect(wrapper.get('.ai-today-settings > fieldset').element.disabled).toBe(true)
     await wrapper.get('[data-testid="retry-ai-today-settings"]').trigger('click')

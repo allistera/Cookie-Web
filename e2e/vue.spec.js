@@ -599,7 +599,9 @@ test('Settings Personalisation pane adds and removes news topics', async ({ page
   })
 })
 
-test('Settings AI Today pane changes the enrichment model and schedule', async ({ page }) => {
+test('Settings AI Today pane changes the enrichment model and leaves the schedule to Automations', async ({
+  page,
+}) => {
   const saved = []
   await page.route(`${TASKS_API_URL}/tasks/enrichment-settings`, async (route) => {
     if (route.request().method() === 'PUT') saved.push(route.request().postDataJSON())
@@ -608,24 +610,25 @@ test('Settings AI Today pane changes the enrichment model and schedule', async (
 
   await page.goto('/settings/ai-today')
   const pane = page.getByTestId('ai-today-settings-section')
-  await expect(pane).toContainText('Europe/London')
   await expect(pane.getByLabel('AI Today model')).toHaveValue('gpt-6-luna')
-  await expect(pane.getByLabel('Schedule start time')).toHaveValue('9')
-  await expect(pane.getByLabel('Schedule end time')).toHaveValue('19')
+  await expect(pane.getByLabel('Schedule start time')).toHaveCount(0)
+  await expect(pane.getByRole('link', { name: 'Automations' })).toHaveAttribute(
+    'href',
+    '/automations',
+  )
 
   await pane.getByLabel('AI Today model').selectOption('gpt-6.1-terra')
-  await pane.getByLabel('Schedule interval').selectOption('3')
   await pane.getByRole('button', { name: 'Save' }).click()
 
   await expect(page.locator('.toast', { hasText: 'AI Today settings saved.' })).toBeVisible()
+  // The stored schedule goes back unchanged, for the Worker's validation.
   expect(saved.at(-1).enrichmentSettings).toMatchObject({
     model: 'gpt-6.1-terra',
-    schedule: { startHour: 9, endHour: 19, intervalHours: 3 },
+    schedule: { startHour: 9, endHour: 19, intervalHours: 1 },
   })
 
   await page.reload()
   await expect(pane.getByLabel('AI Today model')).toHaveValue('gpt-6.1-terra')
-  await expect(pane.getByLabel('Schedule interval')).toHaveValue('3')
 })
 
 test('Settings Spam pane changes how long spam and blocked mail are kept, and the change survives a reload', async ({

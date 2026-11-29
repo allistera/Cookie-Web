@@ -102,13 +102,6 @@ export const useTodoistStore = defineStore('todoist', {
       return this.save(enabled === undefined ? { token } : { token, enabled }, 'Todoist connected.')
     },
 
-    async setEnabled(enabled) {
-      return this.save(
-        { enabled },
-        enabled ? 'Hourly Todoist sync switched on.' : 'Hourly Todoist sync switched off.',
-      )
-    },
-
     // What a run mirrors: `syncProjects` or `syncTasks`.
     async setSyncOption(option, value) {
       const what = option === 'syncProjects' ? 'projects' : 'tasks'

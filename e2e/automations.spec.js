@@ -50,11 +50,18 @@ test('an automation is created from its template, run now, switched off and dele
   await gallery.getByRole('link', { name: /Reschedule Overdue Tasks to Today/ }).click()
   await expect(page).toHaveURL(/\/automations\/new\?job=reschedule_overdue$/)
 
-  const form = page.getByTestId('automations-create')
-  await expect(form.getByRole('radio', { name: /Reschedule Overdue Tasks to Today/ })).toBeChecked()
-  await form.getByLabel('Time', { exact: true }).fill('06:30')
-  await form.getByRole('checkbox', { name: 'Sat' }).uncheck()
-  await form.getByRole('checkbox', { name: 'Sun' }).uncheck()
+  // The template fills in the standard form.
+  const form = page.getByTestId('automations-form')
+  await expect(form.getByLabel('Name', { exact: true })).toHaveValue(
+    'Reschedule Overdue Tasks to Today',
+  )
+  await expect(form.getByLabel('AI Task', { exact: true })).toHaveValue(
+    'Move every overdue task to today.',
+  )
+  const schedule = form.getByLabel('Schedule (cron)', { exact: true })
+  await expect(schedule).toHaveValue('0 0 * * *')
+  await expect(form.getByRole('status')).toContainText('Every day at 00:00')
+  await schedule.fill('30 6 * * 1-5')
   await expect(form.getByRole('status')).toContainText('Weekdays at 06:30')
   await form.getByRole('button', { name: 'Create automation' }).click()
 
@@ -68,7 +75,8 @@ test('an automation is created from its template, run now, switched off and dele
   await row.getByRole('button', { name: /^Run .* now$/ }).click()
   const run = dashboard.getByTestId('dashboard-run')
   await expect(run).toHaveCount(1)
-  await expect(run).toContainText('Moved 2 overdue tasks to today.')
+  await expect(run).toContainText('I moved 2 overdue tasks to today.')
+  await expect(run).toHaveClass(/is-succeeded/)
   // A second run finds nothing left to move.
   await row.getByRole('button', { name: /^Run .* now$/ }).click()
   await expect(run).toHaveCount(2)
@@ -88,7 +96,76 @@ test('an automation is created from its template, run now, switched off and dele
   await expect(dashboard.getByRole('status')).toHaveText('No automation runs yet.')
 })
 
-// The automations the person set up, without the ones Cookie schedules itself.
+test('an automation’s Settings change its AI Task and schedule, and a refused schedule says why', async ({
+  page,
+}) => {
+  await createAutomation(page, 'Europe/London', {
+    name: 'Weekly review',
+    instruction: 'Add a task to review the week.',
+    expression: '0 17 * * 5',
+  })
+
+  await page.goto('/automations')
+  const dashboard = page.getByTestId('automations-dashboard')
+  const row = dashboard.getByTestId('dashboard-automation').filter({ hasText: 'Weekly review' })
+  await expect(row).toContainText('Fri at 17:00 · Next run')
+  await row.getByRole('link', { name: 'Settings for Weekly review' }).click()
+  await expect(page).toHaveURL(/\/automations\/job\?id=[\w-]+$/)
+  const settingsUrl = page.url()
+
+  const form = page.getByTestId('automations-form')
+  await expect(form.getByRole('heading', { level: 1 })).toHaveText('Automation settings')
+  await expect(form.getByLabel('Name', { exact: true })).toHaveValue('Weekly review')
+  await expect(form.getByText(/^Next run /)).toBeVisible()
+  const save = form.getByRole('button', { name: 'Save', exact: true })
+  // Nothing has changed yet.
+  await expect(save).toBeDisabled()
+
+  // The form catches a minute that would run more than once an hour.
+  const schedule = form.getByLabel('Schedule (cron)', { exact: true })
+  const reading = form.getByRole('status')
+  await schedule.fill('*/5 * * * *')
+  await expect(reading).toHaveText(
+    'The minute must be one number from 0 to 59: an automation runs at most once an hour.',
+  )
+  await expect(save).toBeDisabled()
+
+  // Anything else is the Worker's to judge, and its reason is shown.
+  await schedule.fill('0 25 * * *')
+  await expect(reading).toContainText('Runs on the cron schedule “0 25 * * *”')
+  await save.click()
+  await expect(
+    page.locator('.toast', { hasText: 'The hour "25" is not a cron value' }),
+  ).toBeVisible()
+  await expect(page).toHaveURL(settingsUrl)
+
+  await form
+    .getByLabel('AI Task', { exact: true })
+    .fill('Add a task to review the week, and move anything overdue to today.')
+  await schedule.fill('0 9-17/2 * * 1-5')
+  await expect(reading).toContainText('Every 2 hours from 09:00 to 17:00, weekdays')
+  await save.click()
+
+  await expect(page).toHaveURL(/\/automations$/)
+  await expect(row).toContainText('Every 2 hours from 09:00 to 17:00, weekdays · Next run')
+  // The run follows the new AI Task.
+  await row.getByRole('button', { name: /^Run .* now$/ }).click()
+  await expect(dashboard.getByTestId('dashboard-run').first()).toContainText('Nothing was overdue.')
+
+  // Opened directly, the page reads the automation first.
+  await page.goto(settingsUrl)
+  await expect(form.getByLabel('AI Task', { exact: true })).toHaveValue(
+    'Add a task to review the week, and move anything overdue to today.',
+  )
+  await expect(schedule).toHaveValue('0 9-17/2 * * 1-5')
+
+  await page.goto('/automations/job?id=not-an-automation')
+  await expect(form.getByRole('heading', { level: 1 })).toHaveText('Automation not found')
+  await form.getByRole('link', { name: 'Back to the Dashboard' }).click()
+  await expect(page).toHaveURL(/\/automations$/)
+})
+
+// The automations the person set up, without the ones Cookie sets up itself.
 const ownAutomations = (dashboard) =>
   dashboard.getByTestId('dashboard-automation').filter({ hasText: 'Reschedule Overdue' })
 
@@ -101,17 +178,17 @@ const dateIn = (timeZone) =>
     day: '2-digit',
   }).format(new Date())
 
-const createAutomation = (page, timeZone) =>
+const createAutomation = (
+  page,
+  timeZone,
+  {
+    name = 'Reschedule Overdue Tasks to Today',
+    instruction = 'Move every overdue task to today.',
+    expression = '0 0 * * *',
+  } = {},
+) =>
   page.request.post('/__e2e__/automations-api/automations', {
-    data: {
-      handler: 'reschedule_overdue',
-      trigger: {
-        type: 'schedule',
-        time: '00:00',
-        days: ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'],
-        timeZone,
-      },
-    },
+    data: { name, instruction, trigger: { type: 'cron', expression, timeZone } },
   })
 
 test('a run decides what is overdue by the date in the automation’s own time zone', async ({
@@ -147,7 +224,7 @@ test('a run decides what is overdue by the date in the automation’s own time z
     .getByRole('button', { name: /^Run .* now$/ })
     .click()
   await expect(runs).toHaveCount(2)
-  await expect(runs.first()).toContainText('Moved 1 overdue task to today.')
+  await expect(runs.first()).toContainText('I moved 1 overdue task to today.')
 
   const { items } = await (
     await page.request.get(`/__e2e__/tasks-api/task-items?project=today&date=${dateIn(EAST)}`)
@@ -190,13 +267,13 @@ test('a run leaves Todoist tasks alone only while Todoist syncs tasks, and Tasks
   const runs = dashboard.getByTestId('dashboard-run')
   const runNow = ownAutomations(dashboard).getByRole('button', { name: /^Run .* now$/ })
   await runNow.click()
-  await expect(runs.first()).toContainText('Nothing was overdue. Left 1 Todoist task as it is.')
+  await expect(runs.first()).toContainText('Nothing was overdue. I left 1 Todoist task as it is.')
 
   // With task syncing off, Todoist no longer owns the date and the task moves.
   await page.request.put(todoist, { data: { syncTasks: false } })
   await runNow.click()
   await expect(runs).toHaveCount(2)
-  await expect(runs.first()).toContainText('Moved 1 overdue task to today.')
+  await expect(runs.first()).toContainText('I moved 1 overdue task to today.')
 
   // Back in Tasks, the same list shows the new date rather than the rows it
   // had loaded before the run.
@@ -205,7 +282,7 @@ test('a run leaves Todoist tasks alone only while Todoist syncs tasks, and Tasks
   await expect(task.locator('.task-due.overdue')).toHaveCount(0)
 })
 
-test('the Todoist sync and AI Today run as automations whose schedule is set in Settings', async ({
+test('the Todoist sync and AI Today are automations Cookie sets up, changed in their Settings', async ({
   page,
 }) => {
   await page.goto('/automations')
@@ -215,14 +292,35 @@ test('the Todoist sync and AI Today run as automations whose schedule is set in 
   await expect(rows).toHaveCount(1)
   const aiToday = rows.filter({ hasText: 'AI Today Refresh' })
   await expect(aiToday).toContainText('Every hour from 09:00 to 19:00, every day')
-  // No switch and no bin: the schedule belongs to Settings.
-  await expect(aiToday.getByRole('checkbox')).toHaveCount(0)
+  // A switch and Settings like any other, but no bin.
+  await expect(aiToday.getByRole('checkbox')).toBeChecked()
   await expect(aiToday.getByRole('button', { name: /^Delete / })).toHaveCount(0)
   await expect(dashboard.getByText('You have no automations yet.')).toBeVisible()
 
   await aiToday.getByRole('button', { name: /^Run .* now$/ }).click()
   const runs = dashboard.getByTestId('dashboard-run')
-  await expect(runs.first()).toContainText('Rebuilt AI Today.')
+  await expect(runs.first()).toContainText('I rebuilt AI Today.')
+
+  await aiToday.getByRole('link', { name: 'Settings for AI Today Refresh' }).click()
+  const form = page.getByTestId('automations-form')
+  await expect(form).toContainText('Cookie set this automation up itself.')
+  await expect(form.getByLabel('AI Task', { exact: true })).toHaveValue('Rebuild AI Today.')
+  await form.getByLabel('Schedule (cron)', { exact: true }).fill('0 8 * * *')
+  await expect(form.getByRole('status')).toContainText('Every day at 08:00, Europe/London time.')
+  await form.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page).toHaveURL(/\/automations$/)
+  await expect(aiToday).toContainText('Every day at 08:00 · Next run')
+
+  await aiToday.getByRole('checkbox').uncheck()
+  await expect(aiToday).toContainText('Switched off')
+  // Deleting one is refused in the Worker's words.
+  const refused = await page.request.delete('/__e2e__/automations-api/automations', {
+    data: { id: 'system-ai-today' },
+  })
+  expect(refused.status()).toBe(409)
+  expect(await refused.json()).toEqual({
+    error: 'Cookie sets this automation up itself. Switch it off instead.',
+  })
 
   // Connecting Todoist adds its automation; a run is the same sync as in Settings.
   const todoist = '/__e2e__/tasks-api/tasks/todoist'
@@ -231,27 +329,18 @@ test('the Todoist sync and AI Today run as automations whose schedule is set in 
   const sync = rows.filter({ hasText: 'Todoist Sync' })
   await expect(sync).toContainText('Every hour from 07:00 to 20:00, every day')
   await sync.getByRole('button', { name: /^Run .* now$/ }).click()
-  await expect(runs.first()).toContainText('Synced 3 tasks and 1 project from Todoist.')
+  await expect(runs.first()).toContainText('I synced 3 tasks and 1 project from Todoist.')
   const { items } = await (
     await page.request.get('/__e2e__/tasks-api/task-items?project=inbox')
   ).json()
   expect(items.map((item) => item.content)).toContain('Reply to the landlord')
 
-  // Switching the hourly sync off in Settings switches the automation off.
-  await page.request.put(todoist, { data: { enabled: false } })
-  await page.reload()
-  await expect(sync).toContainText('Switched off')
-
-  // The link goes to the setting that owns the schedule.
-  await sync.getByRole('link', { name: /Change Todoist Sync in Settings/ }).click()
-  await expect(page).toHaveURL(/\/settings\/todoist$/)
-
   // Disconnecting removes the automation and its runs; AI Today's stay.
   await page.request.delete(todoist)
-  await page.goto('/automations')
+  await page.reload()
   await expect(rows).toHaveCount(1)
   await expect(runs).toHaveCount(1)
-  await expect(runs.first()).toContainText('Rebuilt AI Today.')
+  await expect(runs.first()).toContainText('I rebuilt AI Today.')
 })
 
 const sse = (events) => events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join('')
