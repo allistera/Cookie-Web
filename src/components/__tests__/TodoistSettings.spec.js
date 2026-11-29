@@ -62,6 +62,12 @@ function stubFetch(handlers) {
   return calls
 }
 
+// The schedule note links to Automations; a plain anchor stands in for the router.
+const mountSettings = () =>
+  mount(TodoistSettings, {
+    global: { stubs: { RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } } },
+  })
+
 describe('TodoistSettings', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
@@ -77,7 +83,7 @@ describe('TodoistSettings', () => {
     stubFetch({
       'GET /tasks/todoist': () => jsonResponse({ todoist: { ...disconnected, configured: false } }),
     })
-    const wrapper = mount(TodoistSettings)
+    const wrapper = mountSettings()
     await flushPromises()
     expect(wrapper.text()).toContain('not set up on this Cookie deployment')
     expect(wrapper.find('[aria-label="Todoist API token"]').exists()).toBe(false)
@@ -90,7 +96,7 @@ describe('TodoistSettings', () => {
           ? jsonResponse({ error: 'down' }, 500)
           : jsonResponse({ todoist: disconnected }),
     })
-    const wrapper = mount(TodoistSettings)
+    const wrapper = mountSettings()
     await flushPromises()
     expect(wrapper.get('[role="alert"]').text()).toContain('Could not load')
     await wrapper.get('[data-testid="retry-todoist-settings"]').trigger('click')
@@ -106,7 +112,7 @@ describe('TodoistSettings', () => {
       'GET /projects': () => jsonResponse({ projects: [] }),
       'GET /task-labels': () => jsonResponse({ labels: [] }),
     })
-    const wrapper = mount(TodoistSettings)
+    const wrapper = mountSettings()
     await flushPromises()
 
     const submit = wrapper.get('button[type="submit"]')
@@ -129,7 +135,13 @@ describe('TodoistSettings', () => {
     expect(wrapper.find('form').exists()).toBe(false)
     expect(wrapper.text()).toContain('person@example.com')
     expect(wrapper.text()).toContain('Token ending in 1234')
-    expect(wrapper.get('[aria-label="Sync every hour"]').element.checked).toBe(true)
+    // The hourly sync is an automation now, switched and timed in Automations.
+    expect(wrapper.find('[aria-label="Sync every hour"]').exists()).toBe(false)
+    const note = wrapper.get('.todoist-schedule-note')
+    expect(note.text()).toBe(
+      'The hourly sync is the Todoist Sync automation: switch it off or change when it runs in Automations.',
+    )
+    expect(note.get('a').attributes('href')).toBe('/automations')
     expect(wrapper.get('.todoist-status').text()).toContain(
       '2 projects, 1 section, 14 open tasks (1 completed).',
     )
@@ -144,7 +156,7 @@ describe('TodoistSettings', () => {
           todoist: { ...synced, lastSyncSummary: { ...synced.lastSyncSummary, pushed: 3 } },
         }),
     })
-    const wrapper = mount(TodoistSettings)
+    const wrapper = mountSettings()
     await flushPromises()
 
     expect(wrapper.get('.todoist-status').text()).toContain(
@@ -157,7 +169,7 @@ describe('TodoistSettings', () => {
       'GET /tasks/todoist': () => jsonResponse({ todoist: disconnected }),
       'PUT /tasks/todoist': () => jsonResponse({ error: 'Todoist rejected that token' }, 400),
     })
-    const wrapper = mount(TodoistSettings)
+    const wrapper = mountSettings()
     await flushPromises()
     await wrapper.get('[aria-label="Todoist API token"]').setValue('nope1234')
     await wrapper.get('form').trigger('submit')
@@ -166,7 +178,7 @@ describe('TodoistSettings', () => {
     expect(useTodoistStore().settings.connected).toBe(false)
   })
 
-  it('flips the hourly schedule, syncs now and reloads the open task list', async () => {
+  it('flips what is mirrored, syncs now and reloads the open task list', async () => {
     const items = useTaskItemsStore()
     items.loadedProject = 'inbox'
     const calls = stubFetch({
@@ -177,24 +189,19 @@ describe('TodoistSettings', () => {
       'GET /task-labels': () => jsonResponse({ labels: [] }),
       'GET /task-items': () => jsonResponse({ items: [], nextCursor: null }),
     })
-    const wrapper = mount(TodoistSettings)
+    const wrapper = mountSettings()
     await flushPromises()
-
-    await wrapper.get('[aria-label="Sync every hour"]').setValue(false)
-    await flushPromises()
-    expect(calls[1]).toMatchObject({ method: 'PUT', body: { enabled: false } })
-    expect(useTodoistStore().settings.enabled).toBe(false)
 
     // Each mirror switch is its own one-field write.
     await wrapper.get('[aria-label="Sync projects"]').setValue(false)
     await flushPromises()
-    expect(calls[2]).toMatchObject({ method: 'PUT', body: { syncProjects: false } })
+    expect(calls[1]).toMatchObject({ method: 'PUT', body: { syncProjects: false } })
     expect(useTodoistStore().settings.syncProjects).toBe(false)
     expect(wrapper.get('[aria-label="Sync tasks"]').element.checked).toBe(true)
 
     await wrapper.get('[data-testid="todoist-sync-now"]').trigger('click')
     await flushPromises()
-    expect(calls.map(({ method, path }) => `${method} ${path}`).slice(3)).toEqual([
+    expect(calls.map(({ method, path }) => `${method} ${path}`).slice(2)).toEqual([
       'POST /tasks/todoist/sync',
       'GET /projects',
       'GET /task-labels',
@@ -208,7 +215,7 @@ describe('TodoistSettings', () => {
       'GET /tasks/todoist': () => jsonResponse({ todoist: synced }),
       'PUT /tasks/todoist': () => jsonResponse({ error: 'down' }, 500),
     })
-    const wrapper = mount(TodoistSettings)
+    const wrapper = mountSettings()
     await flushPromises()
 
     const box = wrapper.get('[aria-label="Sync tasks"]')
@@ -223,7 +230,7 @@ describe('TodoistSettings', () => {
     const calls = stubFetch({
       'GET /tasks/todoist': () =>
         new Promise((resolve) => {
-          releaseLoad = () => resolve(jsonResponse({ todoist: { ...synced, enabled: true } }))
+          releaseLoad = () => resolve(jsonResponse({ todoist: { ...synced, syncTasks: true } }))
         }),
       'PUT /tasks/todoist': ({ body }) => jsonResponse({ todoist: { ...synced, ...body } }),
     })
@@ -232,13 +239,13 @@ describe('TodoistSettings', () => {
     await flushPromises()
     expect(calls).toHaveLength(1)
 
-    await store.setEnabled(false)
-    expect(store.settings.enabled).toBe(false)
+    await store.setSyncOption('syncTasks', false)
+    expect(store.settings.syncTasks).toBe(false)
 
     releaseLoad()
     await loading
     await flushPromises()
-    expect(store.settings.enabled).toBe(false)
+    expect(store.settings.syncTasks).toBe(false)
   })
 
   it('shows the last failure and disconnects after a confirmation', async () => {
@@ -253,7 +260,7 @@ describe('TodoistSettings', () => {
         }),
       'DELETE /tasks/todoist': () => jsonResponse({ ok: true }),
     })
-    const wrapper = mount(TodoistSettings)
+    const wrapper = mountSettings()
     await flushPromises()
     expect(wrapper.get('.todoist-status').text()).toContain('Last sync failed')
     expect(wrapper.get('.todoist-status').text()).toContain('Todoist responded 503.')

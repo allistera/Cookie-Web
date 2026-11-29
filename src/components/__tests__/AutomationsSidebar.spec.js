@@ -22,7 +22,7 @@ async function settle() {
   await flushPromises()
 }
 
-async function mountAt(path) {
+async function mountAt(path, automations = []) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [{ path: '/automations/:section?', name: 'automations', component: AutomationsView }],
@@ -30,7 +30,12 @@ async function mountAt(path) {
   await router.push(path)
   const pinia = createPinia()
   // Dashboard reads the automations when it opens; there is no Worker here.
-  vi.spyOn(useAutomationsStore(pinia), 'load').mockResolvedValue(true)
+  const store = useAutomationsStore(pinia)
+  vi.spyOn(store, 'load').mockImplementation(async () => {
+    store.automations = automations
+    store.isLoaded = true
+    return true
+  })
   const wrapper = mount(Shell, {
     global: {
       plugins: [router, pinia],
@@ -127,9 +132,42 @@ describe('Automations', () => {
     await settle()
 
     expect(heading(wrapper)).toBe('Create Automation')
-    expect(wrapper.find('[data-testid="automations-create"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="automations-form"]').exists()).toBe(true)
     expect(onDashboard(wrapper)).toBe(false)
     expect(activeItems(wrapper)).toEqual([])
+  })
+
+  it('opens an automation’s settings in the same form, from its Settings link', async () => {
+    const automation = {
+      id: 'automation-1',
+      name: 'Weekly review',
+      handler: 'agent',
+      instruction: 'Add a task to review the week.',
+      trigger: { type: 'cron', expression: '0 17 * * fri', timeZone: 'Europe/London' },
+      enabled: true,
+      nextRunAt: '2026-12-04T17:00:00.000Z',
+      system: false,
+    }
+    const wrapper = await mountAt('/automations', [automation])
+
+    await wrapper.get('a[aria-label="Settings for Weekly review"]').trigger('click')
+    await settle()
+
+    expect(heading(wrapper)).toBe('Automation settings')
+    expect(wrapper.get('#automation-task').element.value).toBe('Add a task to review the week.')
+    expect(onDashboard(wrapper)).toBe(false)
+    expect(activeItems(wrapper)).toEqual([])
+  })
+
+  it('opens the form again, empty, when Create Automation follows a settings page', async () => {
+    const wrapper = await mountAt('/automations/job?id=gone')
+    expect(heading(wrapper)).toBe('Automation not found')
+
+    await wrapper.get('.compose-btn').trigger('click')
+    await settle()
+
+    expect(heading(wrapper)).toBe('Create Automation')
+    expect(wrapper.get('#automation-name').element.value).toBe('')
   })
 
   it('shows Dashboard for a page that does not exist', async () => {

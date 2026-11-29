@@ -9,8 +9,8 @@ const AssistantChatPage = lazyComponent(() => import('../components/AssistantCha
 const AutomationsConnections = lazyComponent(
   () => import('../components/AutomationsConnections.vue'),
 )
-const AutomationsCreate = lazyComponent(() => import('../components/AutomationsCreate.vue'))
 const AutomationsDashboard = lazyComponent(() => import('../components/AutomationsDashboard.vue'))
+const AutomationsForm = lazyComponent(() => import('../components/AutomationsForm.vue'))
 const AutomationsTemplates = lazyComponent(() => import('../components/AutomationsTemplates.vue'))
 
 const route = useRoute()
@@ -20,13 +20,18 @@ const section = computed(() => automationSection(route.params.section))
 <template>
   <!-- Dashboard greets and lists the automations and what they did,
        Connections explains how to connect an MCP client, Templates is a
-       gallery of ideas, Chat is Cookie Assistant on a page of its own and
-       Create Automation sets one up. -->
+       gallery of ideas, Chat is Cookie Assistant on a page of its own, and
+       the one form serves Create Automation and an automation's settings.
+       It is keyed by the full path so that going from one automation, or
+       template, to another starts the form afresh. -->
   <div class="automations-view" data-testid="automations-view">
     <AssistantChatPage v-if="section.id === 'chat'" />
     <AutomationsConnections v-else-if="section.id === 'connections'" />
     <AutomationsTemplates v-else-if="section.id === 'templates'" />
-    <AutomationsCreate v-else-if="section.id === 'new'" />
+    <AutomationsForm
+      v-else-if="section.id === 'new' || section.id === 'job'"
+      :key="route.fullPath"
+    />
     <AutomationsDashboard v-else />
   </div>
 </template>

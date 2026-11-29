@@ -21,7 +21,7 @@ export const useAutomationsStore = defineStore('automations', {
     // Ids with a request under way, so their controls can be held.
     busy: [],
     loadingSeq: 0,
-    // Bumped by every write that lands (create, switch, delete, run). A read
+    // Bumped by every write that lands (create, change, delete, run). A read
     // that started before such a write holds the lists as they were before
     // it and must not put them back.
     writeSeq: 0,
@@ -72,9 +72,13 @@ export const useAutomationsStore = defineStore('automations', {
     },
 
     // Resolves the new automation, or null when it could not be created.
-    async create({ handler, trigger }) {
+    async create({ name, instruction, trigger }) {
       try {
-        const { automation } = await this.request('POST', '/automations', { handler, trigger })
+        const { automation } = await this.request('POST', '/automations', {
+          name,
+          instruction,
+          trigger,
+        })
         this.writeSeq += 1
         this.automations = [...this.automations, automation]
         this.notify(`“${automation.name}” is switched on`, 'success')
@@ -101,16 +105,23 @@ export const useAutomationsStore = defineStore('automations', {
       }
     },
 
-    setEnabled(id, enabled) {
+    // Sends the fields named in `changes` (name, instruction, enabled,
+    // trigger) and keeps the row the Worker answers with. Resolves false when
+    // the change was refused, after saying why.
+    update(id, changes) {
       return this.change(
         id,
         async () => {
-          const { automation } = await this.request('PATCH', '/automations', { id, enabled })
+          const { automation } = await this.request('PATCH', '/automations', { id, ...changes })
           this.writeSeq += 1
           this.automations = this.automations.map((row) => (row.id === id ? automation : row))
         },
         'Could not change the automation',
       )
+    },
+
+    setEnabled(id, enabled) {
+      return this.update(id, { enabled })
     },
 
     remove(id) {

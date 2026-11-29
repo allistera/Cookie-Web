@@ -8,12 +8,19 @@ import { useProjectsStore } from '../projects'
 import { useTaskItemsStore } from '../taskItems'
 import { useTaskLabelsStore } from '../taskLabels'
 
-const TRIGGER = { type: 'schedule', time: '00:00', days: ['mon'], timeZone: 'Europe/London' }
+const TRIGGER = { type: 'cron', expression: '0 0 * * 1', timeZone: 'Europe/London' }
+const NEW = {
+  name: 'Reschedule Overdue Tasks to Today',
+  instruction: 'Move every overdue task to today.',
+  trigger: TRIGGER,
+}
 const AUTOMATION = {
   id: '11111111-1111-4111-8111-111111111111',
   name: 'Reschedule Overdue Tasks to Today',
-  handler: 'reschedule_overdue',
+  handler: 'agent',
+  instruction: 'Move every overdue task to today.',
   trigger: TRIGGER,
+  system: false,
   enabled: true,
   nextRunAt: '2026-11-30T00:00:00.000Z',
 }
@@ -100,10 +107,10 @@ describe('automations store', () => {
       },
     })
 
-    const created = await store.create({ handler: 'reschedule_overdue', trigger: TRIGGER })
+    const created = await store.create(NEW)
 
     expect(created).toEqual(AUTOMATION)
-    expect(sent).toEqual([{ handler: 'reschedule_overdue', trigger: TRIGGER }])
+    expect(sent).toEqual([NEW])
     expect(store.automations).toEqual([AUTOMATION])
     expect(notify).toHaveBeenCalledWith(
       '“Reschedule Overdue Tasks to Today” is switched on',
@@ -116,10 +123,76 @@ describe('automations store', () => {
       'POST /automations': () => failure(409, { error: 'An account can have 20 automations' }),
     })
 
-    expect(await store.create({ handler: 'reschedule_overdue', trigger: TRIGGER })).toBeNull()
+    expect(await store.create(NEW)).toBeNull()
 
     expect(store.automations).toEqual([])
     expect(notify).toHaveBeenCalledWith('An account can have 20 automations', 'error')
+  })
+
+  it('shows the Worker’s own words when it refuses a schedule', async () => {
+    const minute =
+      'The minute must be one number from 0 to 59: an automation runs at most once an hour'
+    stubApi({ 'POST /automations': () => failure(400, { error: minute }) })
+
+    expect(
+      await store.create({ ...NEW, trigger: { ...TRIGGER, expression: '*/5 * * * *' } }),
+    ).toBeNull()
+
+    expect(notify).toHaveBeenCalledWith(minute, 'error')
+  })
+
+  it('sends only the fields it is given in one change and keeps the row the Worker answers with', async () => {
+    store.automations = [AUTOMATION]
+    const trigger = { ...TRIGGER, expression: '0 9 * * 1-5' }
+    const changed = { ...AUTOMATION, instruction: 'Move overdue tasks.', trigger }
+    const sent = []
+    stubApi({
+      'PATCH /automations': (body) => {
+        sent.push(body)
+        return ok({ automation: changed })
+      },
+    })
+    const before = store.writeSeq
+
+    expect(await store.update(AUTOMATION.id, { instruction: 'Move overdue tasks.', trigger })).toBe(
+      true,
+    )
+
+    expect(sent).toEqual([{ id: AUTOMATION.id, instruction: 'Move overdue tasks.', trigger }])
+    expect(store.automations).toEqual([changed])
+    expect(store.writeSeq).toBe(before + 1)
+    expect(store.busy).toEqual([])
+  })
+
+  it('leaves the automation as it was and says why when a change is refused', async () => {
+    store.automations = [AUTOMATION]
+    stubApi({
+      'PATCH /automations': () => failure(400, { error: 'The hour "25" is not a cron value' }),
+    })
+
+    expect(
+      await store.update(AUTOMATION.id, { trigger: { ...TRIGGER, expression: '0 25 * * *' } }),
+    ).toBe(false)
+
+    expect(store.automations).toEqual([AUTOMATION])
+    expect(notify).toHaveBeenCalledWith('The hour "25" is not a cron value', 'error')
+  })
+
+  it('reports the Worker’s reason when a system automation cannot be deleted', async () => {
+    const system = { ...AUTOMATION, id: 'system-1', system: true }
+    store.automations = [system]
+    stubApi({
+      'DELETE /automations': () =>
+        failure(409, { error: 'Cookie sets this automation up itself. Switch it off instead.' }),
+    })
+
+    expect(await store.remove('system-1')).toBe(false)
+
+    expect(store.automations).toEqual([system])
+    expect(notify).toHaveBeenCalledWith(
+      'Cookie sets this automation up itself. Switch it off instead.',
+      'error',
+    )
   })
 
   it('switches an automation off with the row the Worker answers with', async () => {
@@ -271,8 +344,9 @@ describe('automations store', () => {
   })
 
   it.each([
-    ['a new automation', (s) => s.create({ handler: 'reschedule_overdue', trigger: TRIGGER })],
+    ['a new automation', (s) => s.create(NEW)],
     ['a switch', (s) => s.setEnabled(AUTOMATION.id, false)],
+    ['a change of settings', (s) => s.update(AUTOMATION.id, { name: 'Overdue' })],
     ['a run', (s) => s.runNow(AUTOMATION.id)],
   ])('counts %s as a write a pending read must not overwrite', async (_label, write) => {
     store.automations = [AUTOMATION]

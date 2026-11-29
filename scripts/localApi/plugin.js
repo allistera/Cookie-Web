@@ -3309,105 +3309,186 @@ export function localApiPlugin() {
   }
 
   // cookie-web-automations: the person's automations and their runs
-  // (Cookie-Worker/workers/cookie-web-automations). The one built-in job,
-  // reschedule_overdue, follows the Worker's rules on this session's fixture
-  // tasks: today is the date in the automation's own time zone, and a
-  // Todoist mirror is left alone only while the connection syncs tasks.
+  // (Cookie-Worker/workers/cookie-web-automations). An automation is a name,
+  // an AI Task (`instruction`) and a cron trigger read in its own time zone,
+  // refused with the Worker's own words for the mistakes the tests make.
   // Nothing here runs on a schedule: a run happens only through
-  // POST /automations/run.
+  // POST /automations/run, and the model is stood in for by the AI Task's
+  // words: "overdue" moves overdue tasks the way the Worker's job does (today
+  // is the date in the automation's zone, and a Todoist mirror is left alone
+  // while the connection syncs tasks), "Todoist" syncs the fixture account
+  // and "AI Today" rebuilds it.
   //
-  // The two automations Cookie schedules itself are listed after the
-  // person's own, worked out from the same settings the Worker reads: one
-  // for a connected Todoist account, switched by its hourly sync, and one
-  // for AI Today on the schedule saved in Settings (the fixture mailbox is
-  // the owner). They can be run but not changed or deleted here.
-  const AUTOMATION_NAMES = { reschedule_overdue: 'Reschedule Overdue Tasks to Today' }
-  const AUTOMATION_DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
-  const fixtureTrigger = (input) => {
-    const days = Array.isArray(input?.days)
-      ? AUTOMATION_DAYS.filter((day) => input.days.includes(day))
-      : []
-    if (
-      input?.type !== 'schedule' ||
-      !/^([01]\d|2[0-3]):[0-5]\d$/.test(String(input.time ?? '')) ||
-      !days.length ||
-      !String(input.timeZone ?? '').trim()
-    ) {
-      return null
+  // The two automations Cookie sets up itself are listed after the person's
+  // own: one for a connected Todoist account and one for AI Today (the
+  // fixture mailbox is the owner). They start on the Worker's schedules, can
+  // be changed like any other, and cannot be deleted.
+  const MAX_AUTOMATIONS = 20
+  const KEPT_BY_COOKIE = 'Cookie sets this automation up itself. Switch it off instead.'
+  const CRON_DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
+  class FixtureTriggerError extends Error {}
+  // The numbers one cron field names, as the Worker's schedule.js reads them.
+  const cronField = (field, name, min, max, words = []) => {
+    const refuse = () => new FixtureTriggerError(`The ${name} "${field}" is not a cron value`)
+    const number = (text) => {
+      if (words.includes(text)) return min + words.indexOf(text)
+      if (!/^\d{1,2}$/.test(text)) throw refuse()
+      return Number(text)
     }
-    try {
-      new Intl.DateTimeFormat('en-CA', { timeZone: String(input.timeZone).trim() })
-    } catch {
-      return null
+    const values = new Set()
+    for (const part of field.split(',')) {
+      const [range, stepText, ...rest] = part.split('/')
+      if (rest.length || stepText === '') throw refuse()
+      const step = stepText === undefined ? 1 : number(stepText)
+      let [low, high] = [min, max]
+      if (range !== '*') {
+        const ends = range.split('-')
+        if (ends.length > 2) throw refuse()
+        low = number(ends[0])
+        high = ends.length === 2 ? number(ends[1]) : stepText === undefined ? low : max
+      }
+      if (step < 1 || low < min || high > max || low > high) throw refuse()
+      for (let value = low; value <= high; value += step) values.add(value)
     }
-    return { type: 'schedule', time: input.time, days, timeZone: String(input.timeZone).trim() }
+    return values
   }
-  // The fixture's next run is tomorrow at the schedule's time in UTC: close
-  // enough to show a "Next run" line without the Worker's time-zone maths.
-  const fixtureNextRun = (trigger) => {
-    const [hour, minute] = trigger.time.split(':').map(Number)
-    const next = new Date()
-    next.setUTCDate(next.getUTCDate() + 1)
-    next.setUTCHours(hour, minute, 0, 0)
-    return next.toISOString()
-  }
-  const systemRow = (id, handler, name, trigger, enabled) => ({
-    id,
-    name,
-    handler,
-    trigger,
-    enabled,
-    nextRunAt: enabled
-      ? fixtureNextRun({ time: `${String(trigger.startHour).padStart(2, '0')}:00` })
-      : null,
-    createdAt: '2026-01-01T00:00:00.000Z',
-    system: true,
-  })
-  const fixtureSystemAutomations = (state) => {
-    const rows = []
-    if (state.todoist?.connected) {
-      rows.push(
-        systemRow(
-          'system-todoist-sync',
-          'todoist_sync',
-          'Todoist Sync',
-          {
-            type: 'interval',
-            intervalHours: 1,
-            startHour: 7,
-            endHour: 20,
-            days: AUTOMATION_DAYS,
-            timeZone: state.todoist.timeZone || 'Europe/London',
-          },
-          state.todoist.enabled !== false,
-        ),
+  const parseFixtureCron = (expression) => {
+    const fields = expression.split(' ')
+    if (fields.length !== 5) {
+      throw new FixtureTriggerError(
+        'A schedule is five cron fields: minute, hour, day of month, month and day of week',
       )
     }
-    const schedule = state.enrichmentSettings?.schedule ?? {
-      enabled: true,
-      days: AUTOMATION_DAYS,
-      startHour: 9,
-      endHour: 19,
-      intervalHours: 1,
-      timezone: 'Europe/London',
+    const [minute, hour, dayOfMonth, month, dayOfWeek] = fields
+    if (!/^\d{1,2}$/.test(minute) || Number(minute) > 59) {
+      throw new FixtureTriggerError(
+        'The minute must be one number from 0 to 59: an automation runs at most once an hour',
+      )
     }
-    rows.push(
-      systemRow(
-        'system-ai-today',
-        'ai_today',
-        'AI Today Refresh',
-        {
-          type: 'interval',
-          intervalHours: schedule.intervalHours,
-          startHour: schedule.startHour,
-          endHour: schedule.endHour,
-          days: AUTOMATION_DAYS.filter((day) => schedule.days.includes(day)),
-          timeZone: schedule.timezone,
-        },
-        Boolean(schedule.enabled),
+    return {
+      minute: Number(minute),
+      hours: cronField(hour, 'hour', 0, 23),
+      daysOfMonth: cronField(dayOfMonth, 'day of the month', 1, 31),
+      months: cronField(month, 'month', 1, 12),
+      daysOfWeek: new Set(
+        [...cronField(dayOfWeek, 'day of the week', 0, 7, CRON_DAYS)].map((day) => day % 7),
       ),
-    )
-    return rows
+      anyDayOfMonth: dayOfMonth.startsWith('*'),
+      anyDayOfWeek: dayOfWeek.startsWith('*'),
+    }
+  }
+  // The first instant after now that the trigger falls on: the first minute
+  // whose wall clock shows the cron minute, then forward an hour at a time.
+  // Close enough for a "Next run" line; the Worker also handles clock
+  // changes exactly.
+  const fixtureNextRun = (trigger, after = new Date()) => {
+    const cron = parseFixtureCron(trigger.expression)
+    const format = new Intl.DateTimeFormat('en-CA', {
+      timeZone: trigger.timeZone,
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: 'numeric',
+      hourCycle: 'h23',
+    })
+    const wall = (instant) =>
+      Object.fromEntries(
+        format
+          .formatToParts(instant)
+          .filter((part) => part.type !== 'literal')
+          .map((part) => [part.type, Number(part.value)]),
+      )
+    let instant = Math.floor(after.getTime() / 60_000) * 60_000 + 60_000
+    for (let step = 0; step < 60 && wall(instant).minute !== cron.minute; step += 1) {
+      instant += 60_000
+    }
+    // Four years and a day reaches 29 February from any date.
+    for (let step = 0; step < (4 * 366 + 1) * 24; step += 1, instant += 3_600_000) {
+      const { year, month, day, hour } = wall(instant)
+      const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay()
+      const dayOfMonth = cron.daysOfMonth.has(day)
+      const dayOfWeek = cron.daysOfWeek.has(weekday)
+      const runs =
+        cron.anyDayOfMonth || cron.anyDayOfWeek ? dayOfMonth && dayOfWeek : dayOfMonth || dayOfWeek
+      if (cron.months.has(month) && runs && cron.hours.has(hour)) {
+        return new Date(instant).toISOString()
+      }
+    }
+    throw new FixtureTriggerError('That schedule never falls on a real date')
+  }
+  const fixtureTrigger = (input) => {
+    const expression = String(input?.expression ?? '')
+      .trim()
+      .toLowerCase()
+      .split(/\s+/)
+      .join(' ')
+    if (input?.type !== 'cron' || !expression) {
+      throw new FixtureTriggerError('trigger must be a cron schedule')
+    }
+    const timeZone = String(input.timeZone ?? '').trim()
+    try {
+      new Intl.DateTimeFormat('en-CA', { timeZone: timeZone || 'invalid' })
+    } catch {
+      throw new FixtureTriggerError(
+        'trigger.timeZone must be an IANA time zone such as Europe/London',
+      )
+    }
+    const trigger = { type: 'cron', expression, timeZone }
+    fixtureNextRun(trigger)
+    return trigger
+  }
+  const cleanName = (value) =>
+    String(value ?? '')
+      .trim()
+      .slice(0, 120)
+  const cleanInstruction = (value) => {
+    const text = String(value ?? '').trim()
+    return text && text.length <= 2000 ? text : null
+  }
+  const INSTRUCTION_RULE = 'instruction must be 1 to 2000 characters'
+  const SYSTEM_JOBS = {
+    todoist_sync: {
+      id: 'system-todoist-sync',
+      name: 'Todoist Sync',
+      instruction: 'Sync my Todoist account with Cookie.',
+      expression: '0 7-20 * * *',
+    },
+    ai_today: {
+      id: 'system-ai-today',
+      name: 'AI Today Refresh',
+      instruction: 'Rebuild AI Today.',
+      expression: '0 9-19 * * *',
+    },
+  }
+  // Added once there is a reason for it and kept as the person changes it;
+  // the Todoist one goes with the connection.
+  const fixtureSystemAutomations = (state) => {
+    state.systemAutomations ??= {}
+    const wanted = state.todoist?.connected ? ['todoist_sync', 'ai_today'] : ['ai_today']
+    for (const handler of Object.keys(state.systemAutomations)) {
+      if (!wanted.includes(handler)) delete state.systemAutomations[handler]
+    }
+    for (const handler of wanted) {
+      if (state.systemAutomations[handler]) continue
+      const job = SYSTEM_JOBS[handler]
+      const timeZone =
+        handler === 'todoist_sync' ? state.todoist.timeZone || 'Europe/London' : 'Europe/London'
+      const trigger = { type: 'cron', expression: job.expression, timeZone }
+      const enabled = handler === 'ai_today' || state.todoist.enabled !== false
+      state.systemAutomations[handler] = {
+        id: job.id,
+        name: job.name,
+        handler,
+        instruction: job.instruction,
+        trigger,
+        enabled,
+        nextRunAt: enabled ? fixtureNextRun(trigger) : null,
+        createdAt: '2026-01-01T00:00:00.000Z',
+        system: true,
+      }
+    }
+    return wanted.map((handler) => state.systemAutomations[handler])
   }
   // Runs another fixture route for the same session and hands back its
   // answer, the way the Worker's jobs call cookie-web-tasks.
@@ -3430,6 +3511,64 @@ export function localApiPlugin() {
     await handleWorkerTasksApi(call, answer)
     return { status, body: raw ? JSON.parse(raw) : null }
   }
+  const counted = (count, noun) => `${count} ${noun}${count === 1 ? '' : 's'}`
+  // The overdue job: today is the date in the automation's own zone.
+  const rescheduleOverdue = (state, automation) => {
+    // en-CA writes a date as YYYY-MM-DD.
+    const today = new Intl.DateTimeFormat('en-CA', {
+      timeZone: automation.trigger.timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date())
+    const overdue = state.taskItems.filter(
+      (item) =>
+        item.kind !== 'divider' && !item.completedAt && item.dueDate && item.dueDate < today,
+    )
+    const syncsTasks = Boolean(state.todoist?.connected) && state.todoist.syncTasks !== false
+    const mirrored = overdue.filter((item) => item.todoistId && syncsTasks)
+    const own = overdue.filter((item) => !mirrored.includes(item))
+    for (const item of own) item.dueDate = today
+    const moved = own.length
+      ? `I moved ${counted(own.length, 'overdue task')} to today.`
+      : 'Nothing was overdue.'
+    if (!mirrored.length) return moved
+    const left = mirrored.length === 1 ? 'it is' : 'they are'
+    return `${moved} I left ${counted(mirrored.length, 'Todoist task')} as ${left}.`
+  }
+  // What the model would do with the AI Task, worked out from its words.
+  const runAutomation = async (req, state, automation) => {
+    const task = automation.instruction.toLowerCase()
+    const said = []
+    let failed = false
+    if (task.includes('overdue')) said.push(rescheduleOverdue(state, automation))
+    if (task.includes('todoist')) {
+      const sync = await callTasksFixture(req, 'POST', '/tasks/todoist/sync')
+      if (sync.status === 200) {
+        const { tasks = 0, projects = 0 } = sync.body.todoist.lastSyncSummary ?? {}
+        said.push(
+          `I synced ${counted(tasks, 'task')} and ${counted(projects, 'project')} from Todoist.`,
+        )
+      } else {
+        failed = true
+        said.push(`The Todoist sync failed: ${sync.body?.error ?? 'Todoist did not answer.'}`)
+      }
+    }
+    if (task.includes('ai today')) said.push('I rebuilt AI Today.')
+    if (!said.length) said.push('I read your tasks and found nothing that needed doing.')
+    const run = {
+      id: randomUUID(),
+      automationId: automation.id,
+      automationName: automation.name,
+      trigger: 'manual',
+      status: failed ? 'failed' : 'succeeded',
+      summary: said.join(' '),
+      startedAt: new Date().toISOString(),
+      finishedAt: new Date().toISOString(),
+    }
+    state.automationRuns.unshift(run)
+    return run
+  }
   // At most five runs per automation and thirty in all, newest first.
   const listedRuns = (state) => {
     const seen = new Map()
@@ -3447,7 +3586,7 @@ export function localApiPlugin() {
     const system = fixtureSystemAutomations(state)
     if (url.pathname === '/automation-runs') {
       if (req.method !== 'GET') return json(res, { error: 'Method not allowed' }, 405)
-      // A system automation whose setting is gone takes its runs with it.
+      // A system automation whose reason is gone takes its runs with it.
       const listed = new Set([...state.automations, ...system].map((row) => row.id))
       state.automationRuns = state.automationRuns.filter((run) => listed.has(run.automationId))
       return json(res, { runs: listedRuns(state) })
@@ -3457,71 +3596,7 @@ export function localApiPlugin() {
       const { id } = await readBody(req)
       const automation = [...state.automations, ...system].find((row) => row.id === id)
       if (!automation) return json(res, { error: 'Automation not found' }, 404)
-      if (automation.system) {
-        const record = (status, summary) => {
-          const run = {
-            id: randomUUID(),
-            automationId: automation.id,
-            automationName: automation.name,
-            trigger: 'manual',
-            status,
-            summary,
-            startedAt: new Date().toISOString(),
-            finishedAt: new Date().toISOString(),
-          }
-          state.automationRuns.unshift(run)
-          return json(res, { run })
-        }
-        if (automation.handler === 'ai_today') return record('succeeded', 'Rebuilt AI Today.')
-        const sync = await callTasksFixture(req, 'POST', '/tasks/todoist/sync')
-        if (sync.status !== 200) {
-          return record('failed', sync.body?.error ?? 'The Todoist sync failed.')
-        }
-        const { tasks = 0, projects = 0 } = sync.body.todoist.lastSyncSummary ?? {}
-        const plural = (count, noun) => `${count} ${noun}${count === 1 ? '' : 's'}`
-        return record(
-          'succeeded',
-          `Synced ${plural(tasks, 'task')} and ${plural(projects, 'project')} from Todoist.`,
-        )
-      }
-      // en-CA writes a date as YYYY-MM-DD.
-      const today = new Intl.DateTimeFormat('en-CA', {
-        timeZone: automation.trigger.timeZone,
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-      }).format(new Date())
-      const overdue = state.taskItems.filter(
-        (item) =>
-          item.kind !== 'divider' && !item.completedAt && item.dueDate && item.dueDate < today,
-      )
-      const syncsTasks = Boolean(state.todoist?.connected) && state.todoist.syncTasks !== false
-      const mirrored = overdue.filter((item) => item.todoistId && syncsTasks)
-      const own = overdue.filter((item) => !mirrored.includes(item))
-      for (const item of own) item.dueDate = today
-      const counted = (count, noun) => `${count} ${noun}${count === 1 ? '' : 's'}`
-      const notes = mirrored.length
-        ? [
-            `Left ${counted(mirrored.length, 'Todoist task')} as ${mirrored.length === 1 ? 'it is' : 'they are'}.`,
-          ]
-        : []
-      const run = {
-        id: randomUUID(),
-        automationId: automation.id,
-        automationName: automation.name,
-        trigger: 'manual',
-        status: 'succeeded',
-        summary: [
-          own.length
-            ? `Moved ${counted(own.length, 'overdue task')} to today.`
-            : 'Nothing was overdue.',
-          ...notes,
-        ].join(' '),
-        startedAt: new Date().toISOString(),
-        finishedAt: new Date().toISOString(),
-      }
-      state.automationRuns.unshift(run)
-      return json(res, { run })
+      return json(res, { run: await runAutomation(req, state, automation) })
     }
     if (url.pathname !== '/automations') return json(res, { error: 'Not Found' }, 404)
     if (req.method === 'GET') {
@@ -3533,45 +3608,65 @@ export function localApiPlugin() {
       return json(res, { error: 'Method not allowed' }, 405)
     }
     const body = await readBody(req)
-    if (req.method === 'POST') {
-      const trigger = fixtureTrigger(body.trigger)
-      if (!Object.hasOwn(AUTOMATION_NAMES, body.handler)) {
-        return json(res, { error: 'handler is not a known automation' }, 400)
+    try {
+      if (req.method === 'POST') {
+        const name = cleanName(body.name)
+        if (!name) return json(res, { error: 'name cannot be empty' }, 400)
+        const instruction = cleanInstruction(body.instruction)
+        if (!instruction) return json(res, { error: INSTRUCTION_RULE }, 400)
+        const trigger = fixtureTrigger(body.trigger)
+        if (state.automations.length >= MAX_AUTOMATIONS) {
+          return json(res, { error: `An account can have ${MAX_AUTOMATIONS} automations` }, 409)
+        }
+        const automation = {
+          id: randomUUID(),
+          name,
+          handler: 'agent',
+          instruction,
+          trigger,
+          enabled: true,
+          nextRunAt: fixtureNextRun(trigger),
+          createdAt: new Date().toISOString(),
+        }
+        state.automations.push(automation)
+        return json(res, { automation: { ...automation, system: false } }, 201)
       }
-      if (!trigger) return json(res, { error: 'trigger must be a schedule' }, 400)
-      const automation = {
-        id: randomUUID(),
-        name: AUTOMATION_NAMES[body.handler],
-        handler: body.handler,
-        trigger,
-        enabled: true,
-        nextRunAt: fixtureNextRun(trigger),
-        createdAt: new Date().toISOString(),
+      const automation = [...state.automations, ...system].find((row) => row.id === body.id)
+      if (!automation) return json(res, { error: 'Automation not found' }, 404)
+      if (req.method === 'DELETE') {
+        if (automation.system) return json(res, { error: KEPT_BY_COOKIE }, 409)
+        state.automations = state.automations.filter((row) => row !== automation)
+        state.automationRuns = state.automationRuns.filter(
+          (run) => run.automationId !== automation.id,
+        )
+        res.statusCode = 204
+        return res.end()
       }
-      state.automations.push(automation)
-      return json(res, { automation }, 201)
+      // Field by field, as the Worker writes it: the next run moves only when
+      // the schedule changes or the automation is switched back on.
+      const has = (field) => Object.hasOwn(body, field)
+      if (!['name', 'instruction', 'enabled', 'trigger'].some(has)) {
+        return json(res, { error: 'At least one change is required' }, 400)
+      }
+      if (has('name') && !cleanName(body.name)) {
+        return json(res, { error: 'name cannot be empty' }, 400)
+      }
+      if (has('instruction') && !cleanInstruction(body.instruction)) {
+        return json(res, { error: INSTRUCTION_RULE }, 400)
+      }
+      const trigger = has('trigger') ? fixtureTrigger(body.trigger) : null
+      const wasEnabled = automation.enabled
+      if (has('name')) automation.name = cleanName(body.name)
+      if (has('instruction')) automation.instruction = cleanInstruction(body.instruction)
+      if (has('enabled')) automation.enabled = Boolean(body.enabled)
+      if (trigger) automation.trigger = trigger
+      if (!automation.enabled) automation.nextRunAt = null
+      else if (trigger || !wasEnabled) automation.nextRunAt = fixtureNextRun(automation.trigger)
+      return json(res, { automation: { ...automation, system: Boolean(automation.system) } })
+    } catch (error) {
+      if (error instanceof FixtureTriggerError) return json(res, { error: error.message }, 400)
+      throw error
     }
-    if (system.some((row) => row.id === body.id)) {
-      return json(res, { error: 'This automation is managed in Settings' }, 409)
-    }
-    const automation = state.automations.find((row) => row.id === body.id)
-    if (!automation) return json(res, { error: 'Automation not found' }, 404)
-    if (req.method === 'DELETE') {
-      state.automations = state.automations.filter((row) => row !== automation)
-      state.automationRuns = state.automationRuns.filter(
-        (run) => run.automationId !== automation.id,
-      )
-      res.statusCode = 204
-      return res.end()
-    }
-    if (Object.hasOwn(body, 'enabled')) automation.enabled = Boolean(body.enabled)
-    if (Object.hasOwn(body, 'trigger')) {
-      const trigger = fixtureTrigger(body.trigger)
-      if (!trigger) return json(res, { error: 'trigger must be a schedule' }, 400)
-      automation.trigger = trigger
-    }
-    automation.nextRunAt = automation.enabled ? fixtureNextRun(automation.trigger) : null
-    return json(res, { automation })
   }
 
   // Same-origin adapter for the legacy /api/messages?resource=… shape. The

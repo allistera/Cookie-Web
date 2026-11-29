@@ -10,15 +10,25 @@ export const AUTOMATION_SECTIONS = [
 // Reached from the sidebar's Create Automation button rather than a nav row.
 export const NEW_AUTOMATION_SECTION = { id: 'new', label: 'Create Automation' }
 
+// One automation's settings, reached from its Dashboard row:
+// /automations/job?id=<id>.
+const JOB_SETTINGS_SECTION = { id: 'job', label: 'Automation settings' }
+
 const HOME = AUTOMATION_SECTIONS[0]
 
 // The page a route's :section names; anything unknown is the home page.
 export function automationSection(id) {
   return (
-    [...AUTOMATION_SECTIONS, NEW_AUTOMATION_SECTION].find((section) => section.id === id) ?? HOME
+    [...AUTOMATION_SECTIONS, NEW_AUTOMATION_SECTION, JOB_SETTINGS_SECTION].find(
+      (section) => section.id === id,
+    ) ?? HOME
   )
 }
 
 export function automationRoute(section) {
   return section.id === HOME.id ? '/automations' : `/automations/${section.id}`
+}
+
+export function automationSettingsRoute(id) {
+  return { path: automationRoute(JOB_SETTINGS_SECTION), query: { id } }
 }

@@ -61,7 +61,7 @@ describe('AutomationsTemplates', () => {
     )
     const first = wrapper.get('.templates-card')
     expect(first.attributes('href')).toBe('/automations/new')
-    // The one idea Cookie can already run opens Create Automation on its job.
+    // The idea with a starting point opens Create Automation filled in from it.
     const runnable = wrapper
       .findAll('.templates-card')
       .find((card) => card.text().includes('Reschedule Overdue Tasks to Today'))

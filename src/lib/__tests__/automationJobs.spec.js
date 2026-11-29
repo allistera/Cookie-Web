@@ -2,124 +2,150 @@ import { describe, expect, it } from 'vitest'
 
 import {
   AUTOMATION_JOBS,
-  SCHEDULE_DAYS,
   automationJob,
   automationWhen,
+  cronLabel,
+  cronProblem,
+  cronTrigger,
   formatMoment,
   localTimeZone,
-  scheduleLabel,
-  scheduleTrigger,
-  systemAutomation,
+  normalizeExpression,
+  scheduleText,
 } from '../automationJobs'
 import { TEMPLATE_GROUPS } from '../automationTemplates'
 import { MATERIAL_SYMBOL_NAMES } from '../iconFont'
 
-const ALL_DAYS = SCHEDULE_DAYS.map((day) => day.id)
-
 describe('automation jobs', () => {
-  it('gives every job a handler of its own, an icon the font carries and a usable time', () => {
-    const handlers = AUTOMATION_JOBS.map((job) => job.handler)
+  it('gives every starting point an id of its own, an icon the font carries and a usable schedule', () => {
+    const ids = AUTOMATION_JOBS.map((job) => job.id)
 
-    expect(new Set(handlers).size).toBe(handlers.length)
+    expect(new Set(ids).size).toBe(ids.length)
     for (const job of AUTOMATION_JOBS) {
       expect(MATERIAL_SYMBOL_NAMES).toContain(job.icon)
-      expect(job.defaultTime).toMatch(/^([01]\d|2[0-3]):[0-5]\d$/)
+      expect(job.instruction.length).toBeGreaterThan(0)
+      expect(cronProblem(job.expression)).toBeNull()
+      expect(cronLabel(job.expression)).not.toBeNull()
     }
   })
 
-  it('finds a job by its handler and nothing for anything else', () => {
-    expect(automationJob('reschedule_overdue').title).toBe('Reschedule Overdue Tasks to Today')
+  it('finds a starting point by its id and nothing for anything else', () => {
+    expect(automationJob('reschedule_overdue')).toMatchObject({
+      title: 'Reschedule Overdue Tasks to Today',
+      instruction: 'Move every overdue task to today.',
+      expression: '0 0 * * *',
+    })
     expect(automationJob('send_everything')).toBeNull()
     expect(automationJob(undefined)).toBeNull()
   })
 
-  it('backs every template that says it can be set up', () => {
+  it('backs every template that names a starting point', () => {
     const jobs = TEMPLATE_GROUPS.flatMap((group) => group.templates)
       .map((template) => template.job)
       .filter(Boolean)
 
     expect(jobs).toEqual(['reschedule_overdue'])
-    for (const handler of jobs) expect(automationJob(handler)).not.toBeNull()
+    for (const id of jobs) expect(automationJob(id)).not.toBeNull()
   })
 })
 
-describe('scheduleTrigger', () => {
-  it('writes the Worker’s trigger with the days in week order', () => {
-    expect(
-      scheduleTrigger({ time: '07:30', days: ['fri', 'mon'], timeZone: 'Europe/London' }),
-    ).toEqual({ type: 'schedule', time: '07:30', days: ['mon', 'fri'], timeZone: 'Europe/London' })
+describe('cronTrigger', () => {
+  it('writes the Worker’s trigger with the expression as the Worker stores it', () => {
+    expect(cronTrigger('  0   9 * *  MON-FRI ', 'Europe/London')).toEqual({
+      type: 'cron',
+      expression: '0 9 * * mon-fri',
+      timeZone: 'Europe/London',
+    })
   })
 
   it('keeps time in the person’s own zone unless given another', () => {
-    expect(scheduleTrigger({ time: '00:00', days: ALL_DAYS }).timeZone).toBe(localTimeZone())
+    expect(cronTrigger('0 9 * * *').timeZone).toBe(localTimeZone())
     expect(localTimeZone()).not.toBe('')
   })
-})
 
-describe('scheduleLabel', () => {
-  it.each([
-    [ALL_DAYS, 'Every day at 00:00'],
-    [['mon', 'tue', 'wed', 'thu', 'fri'], 'Weekdays at 00:00'],
-    [['sun', 'sat'], 'Weekends at 00:00'],
-    [['wed', 'mon'], 'Mon, Wed at 00:00'],
-    [['sat'], 'Sat at 00:00'],
-  ])('reads %j as %s', (days, label) => {
-    expect(scheduleLabel({ time: '00:00', days })).toBe(label)
+  it('normalises an empty expression to nothing', () => {
+    expect(normalizeExpression('   ')).toBe('')
+    expect(normalizeExpression(null)).toBe('')
   })
 })
 
-describe('scheduleLabel for an interval', () => {
-  const interval = (overrides = {}) => ({
-    type: 'interval',
-    intervalHours: 1,
-    startHour: 7,
-    endHour: 20,
-    days: ALL_DAYS,
-    timeZone: 'Europe/London',
-    ...overrides,
-  })
+describe('cronProblem', () => {
+  const FIELDS = 'A schedule is five cron fields: minute, hour, day of month, month and day of week'
+  const MINUTE =
+    'The minute must be one number from 0 to 59: an automation runs at most once an hour'
 
   it.each([
-    [{}, 'Every hour from 07:00 to 20:00, every day'],
-    [
-      { intervalHours: 2, startHour: 9, endHour: 19, days: ['mon', 'tue', 'wed', 'thu', 'fri'] },
-      'Every 2 hours from 09:00 to 19:00, weekdays',
-    ],
-    [
-      { intervalHours: 12, startHour: 0, endHour: 23, days: ['sat', 'sun'] },
-      'Every 12 hours from 00:00 to 23:00, weekends',
-    ],
-    [{ days: ['wed', 'mon'] }, 'Every hour from 07:00 to 20:00, Mon, Wed'],
-    [{ days: ['sat'] }, 'Every hour from 07:00 to 20:00, Sat'],
-  ])('reads %j as %s', (overrides, label) => {
-    expect(scheduleLabel(interval(overrides))).toBe(label)
+    ['', FIELDS],
+    ['0 9 * *', FIELDS],
+    ['0 9 * * * *', FIELDS],
+    ['* 9 * * *', MINUTE],
+    ['*/15 * * * *', MINUTE],
+    ['0,30 9 * * *', MINUTE],
+    ['60 9 * * *', MINUTE],
+  ])('refuses %j', (expression, problem) => {
+    expect(cronProblem(expression)).toBe(problem)
+  })
+
+  it('leaves everything else to the Worker', () => {
+    expect(cronProblem('0 9 * * *')).toBeNull()
+    expect(cronProblem(' 59  23 31 12 7 ')).toBeNull()
+    // Not a cron value, but the Worker reads the fields and says which.
+    expect(cronProblem('0 25 * * *')).toBeNull()
   })
 })
 
-describe('systemAutomation', () => {
-  it('names the Settings page that owns the schedule of each one Cookie runs itself', () => {
-    expect(systemAutomation({ system: true, handler: 'todoist_sync' })).toEqual({
-      settings: '/settings/todoist',
-      where: 'Settings, Todoist',
-    })
-    expect(systemAutomation({ system: true, handler: 'ai_today' })).toEqual({
-      settings: '/settings/ai-today',
-      where: 'Settings, AI Today',
-    })
+describe('cronLabel', () => {
+  it.each([
+    ['30 6 * * *', 'Every day at 06:30'],
+    ['0 0 * * *', 'Every day at 00:00'],
+    ['30 6 * * 1-5', 'Weekdays at 06:30'],
+    ['30 6 * * mon-fri', 'Weekdays at 06:30'],
+    ['0 9 * * sat,sun', 'Weekends at 09:00'],
+    ['0 9 * * 0,6', 'Weekends at 09:00'],
+    ['0 9 * * 3,1', 'Mon, Wed at 09:00'],
+    ['0 9 * * 7', 'Sun at 09:00'],
+    ['0 9 * * 5-7', 'Fri, Sat, Sun at 09:00'],
+    ['0 9 * * 1-7', 'Every day at 09:00'],
+    ['0 9,13,17 * * *', 'Every day at 09:00, 13:00 and 17:00'],
+    ['0 7-20 * * *', 'Every hour from 07:00 to 20:00, every day'],
+    ['0 9-19/2 * * 1-5', 'Every 2 hours from 09:00 to 19:00, weekdays'],
+    // The last hour it really runs at, not the end of the range.
+    ['15 9-18/2 * * mon,wed', 'Every 2 hours from 09:15 to 17:15, Mon, Wed'],
+    ['0 */6 * * *', 'Every 6 hours from 00:00 to 18:00, every day'],
+    ['0 9/4 * * *', 'Every 4 hours from 09:00 to 21:00, every day'],
+    ['0 * * * *', 'Every hour'],
+    ['30 * * * 1-5', 'Every hour at 30 minutes past, weekdays'],
+    ['1 * * * *', 'Every hour at 1 minute past'],
+    ['  0  9 *  * * ', 'Every day at 09:00'],
+  ])('reads %j as %s', (expression, label) => {
+    expect(cronLabel(expression)).toBe(label)
   })
 
-  it('points a system automation it does not know at Settings', () => {
-    expect(systemAutomation({ system: true, handler: 'something_new' })).toEqual({
-      settings: '/settings',
-      where: 'Settings',
-    })
-    expect(systemAutomation({ system: true, handler: 'toString' }).settings).toBe('/settings')
+  it.each([
+    // Days of the month and months are not read in words.
+    '0 9 1 * *',
+    '0 9 * 1 *',
+    '0 9 1,15 * *',
+    // Shapes it does not follow, or that are not cron at all.
+    '0 9-17,20 * * *',
+    '0 9 * * */2',
+    '0 9 * * fri-mon',
+    '0 25 * * *',
+    '0 17-9 * * *',
+    '0 9/0 * * *',
+    '*/5 9 * * *',
+    '0 9 * *',
+    '',
+    null,
+  ])('describes %j not at all rather than wrongly', (expression) => {
+    expect(cronLabel(expression)).toBeNull()
   })
+})
 
-  it('answers nothing for an automation the person set up', () => {
-    expect(systemAutomation({ system: false, handler: 'reschedule_overdue' })).toBeNull()
-    expect(systemAutomation({ handler: 'todoist_sync' })).toBeNull()
-    expect(systemAutomation(null)).toBeNull()
+describe('scheduleText', () => {
+  it('reads a schedule in words, or gives the expression it cannot read', () => {
+    expect(scheduleText({ type: 'cron', expression: '0 9 * * *' })).toBe('Every day at 09:00')
+    expect(scheduleText({ type: 'cron', expression: '0 9 1 * *' })).toBe('0 9 1 * *')
+    expect(scheduleText(undefined)).toBe('')
   })
 })
 
@@ -152,7 +178,7 @@ describe('automationWhen', () => {
   const automation = {
     enabled: true,
     nextRunAt: '2026-11-29T00:00:00Z',
-    trigger: { type: 'schedule', time: '00:00', days: ALL_DAYS, timeZone: 'Europe/London' },
+    trigger: { type: 'cron', expression: '0 0 * * *', timeZone: 'Europe/London' },
   }
 
   it('gives the schedule and the next run for someone in the schedule’s zone', () => {
@@ -175,6 +201,14 @@ describe('automationWhen', () => {
     expect(automationWhen(off, 'Europe/London')).toBe('Every day at 00:00 · Switched off')
     expect(automationWhen(off, 'Asia/Tokyo')).toBe(
       'Every day at 00:00 · Switched off · Europe/London time',
+    )
+  })
+
+  it('gives the expression itself for a schedule it cannot put in words', () => {
+    const monthly = { ...automation, trigger: { ...automation.trigger, expression: '0 0 1 * *' } }
+
+    expect(automationWhen(monthly, 'Europe/London')).toMatch(
+      /^0 0 1 \* \* · Next run Sun,? 29 Nov,? 00:00$/,
     )
   })
 })

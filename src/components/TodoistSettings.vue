@@ -4,8 +4,9 @@ import { computed, onMounted, ref } from 'vue'
 import { useTodoistStore } from '../stores/todoist'
 
 // Settings > Tasks > Todoist. One connection: paste the personal API token,
-// choose whether the hourly sync runs and what it mirrors (projects, tasks,
-// or both), sync on demand, or disconnect. The token itself never comes back
+// choose what the sync mirrors (projects, tasks, or both), sync on demand, or
+// disconnect. The hourly sync is the Todoist Sync automation, switched and
+// timed in Automations. The token itself never comes back
 // from the Worker; only its last characters do. Todoist is mirrored into
 // Tasks; the one thing sent back is whether a mirrored task is done.
 const store = useTodoistStore()
@@ -79,13 +80,7 @@ function cancelReplacingToken() {
   tokenDraft.value = ''
 }
 
-async function toggleEnabled(event) {
-  const enabled = Boolean(event.target.checked)
-  const saved = await store.setEnabled(enabled)
-  // A refused save leaves the box showing what is actually stored.
-  if (!saved) event.target.checked = settings.value.enabled
-}
-
+// A refused save leaves the box showing what is actually stored.
 async function toggleSyncOption(option, event) {
   const value = Boolean(event.target.checked)
   const saved = await store.setSyncOption(option, value)
@@ -114,11 +109,10 @@ onMounted(load)
     <h3 class="settings-section-title">Todoist</h3>
     <p class="settings-section-hint">
       Mirror your Todoist projects, their sections and open tasks into Tasks. Todoist stays the
-      source of truth: changes made there arrive every hour between 07:00 and 20:00 in your Todoist
-      time zone, or whenever you sync now. Completing a mirrored task here completes it in Todoist
-      too, and marking it not done reopens it there; other edits to a mirrored task are replaced by
-      the next sync. Tasks you add in Cookie are left alone. Choose below whether projects, tasks or
-      both are mirrored.
+      source of truth: changes made there arrive with each scheduled sync, or whenever you sync now.
+      Completing a mirrored task here completes it in Todoist too, and marking it not done reopens
+      it there; other edits to a mirrored task are replaced by the next sync. Tasks you add in
+      Cookie are left alone. Choose below whether projects, tasks or both are mirrored.
     </p>
 
     <p v-if="store.isLoading && !store.isLoaded" class="todoist-muted">Checking Todoist…</p>
@@ -221,19 +215,10 @@ onMounted(load)
       </form>
 
       <template v-if="settings.connected">
-        <label class="todoist-enabled">
-          <span>
-            <strong>Sync every hour</strong>
-            <small>Runs on the hour from 07:00 to 20:00 where your Todoist clock is set.</small>
-          </span>
-          <input
-            type="checkbox"
-            aria-label="Sync every hour"
-            :checked="settings.enabled"
-            :disabled="busy"
-            @change="toggleEnabled"
-          />
-        </label>
+        <p class="todoist-muted todoist-schedule-note">
+          The hourly sync is the Todoist Sync automation: switch it off or change when it runs in
+          <router-link to="/automations">Automations</router-link>.
+        </p>
 
         <label class="todoist-enabled">
           <span>
@@ -300,6 +285,12 @@ onMounted(load)
 <style scoped>
 .todoist-muted {
   color: var(--text-secondary);
+}
+.todoist-schedule-note {
+  margin: 20px 0;
+}
+.todoist-schedule-note a {
+  color: var(--accent);
 }
 .todoist-account {
   display: flex;

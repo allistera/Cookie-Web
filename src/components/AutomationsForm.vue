@@ -1,0 +1,360 @@
+<script setup>
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+
+import {
+  DEFAULT_EXPRESSION,
+  automationJob,
+  cronLabel,
+  cronProblem,
+  cronTrigger,
+  formatMoment,
+  localTimeZone,
+  normalizeExpression,
+} from '../lib/automationJobs'
+import { automationRoute, automationSection } from '../lib/automations'
+import { useAutomationsStore } from '../stores/automations'
+
+// One form for an automation, used twice: Create Automation (/automations/new,
+// filled in from a Templates card's ?job=) and an automation's settings
+// (/automations/job?id=<id>). Both ask for the same three things: a name, the
+// AI Task and a cron schedule.
+const route = useRoute()
+const router = useRouter()
+const store = useAutomationsStore()
+
+const isSettings = automationSection(route.params.section).id === 'job'
+const id = String(route.query.id ?? '')
+const automation = computed(() =>
+  isSettings ? (store.automations.find((row) => row.id === id) ?? null) : null,
+)
+
+const job = isSettings ? null : automationJob(route.query.job)
+const draft = reactive({
+  name: job?.title ?? '',
+  instruction: job?.instruction ?? '',
+  expression: job?.expression ?? DEFAULT_EXPRESSION,
+})
+// A new automation keeps time where the person is; a saved one keeps the
+// zone it was saved with, wherever the person is now.
+const timeZone = computed(() => automation.value?.trigger?.timeZone || localTimeZone())
+
+// The settings start from the saved automation once it is there, and only
+// then: a later read must not undo what the person has typed.
+const isFilled = ref(!isSettings)
+watch(
+  automation,
+  (row) => {
+    if (!row || isFilled.value) return
+    draft.name = row.name ?? ''
+    draft.instruction = row.instruction ?? ''
+    draft.expression = row.trigger?.expression ?? ''
+    isFilled.value = true
+  },
+  { immediate: true },
+)
+// A direct visit or a reload lands here before anything has been read.
+onMounted(() => {
+  if (isSettings && !store.isLoaded) store.load()
+})
+
+const expression = computed(() => normalizeExpression(draft.expression))
+const scheduleProblem = computed(() => cronProblem(draft.expression))
+const scheduleWords = computed(() => cronLabel(draft.expression))
+const isMissing = computed(() => !draft.name.trim() || !draft.instruction.trim())
+
+// Only what differs from the saved automation is sent.
+const changes = computed(() => {
+  const row = automation.value
+  const changed = {}
+  if (!row) return changed
+  if (draft.name.trim() !== row.name) changed.name = draft.name.trim()
+  if (draft.instruction.trim() !== (row.instruction ?? '')) {
+    changed.instruction = draft.instruction.trim()
+  }
+  if (expression.value !== row.trigger?.expression) {
+    changed.trigger = cronTrigger(expression.value, timeZone.value)
+  }
+  return changed
+})
+const hasChanges = computed(() => Object.keys(changes.value).length > 0)
+
+const isSaving = ref(false)
+const canSave = computed(
+  () =>
+    !isMissing.value &&
+    !scheduleProblem.value &&
+    !isSaving.value &&
+    (!isSettings || hasChanges.value),
+)
+
+const dashboardRoute = automationRoute(automationSection('dashboard'))
+
+async function save() {
+  if (!canSave.value) return
+  isSaving.value = true
+  const saved = isSettings
+    ? await store.update(id, changes.value)
+    : await store.create({
+        name: draft.name.trim(),
+        instruction: draft.instruction.trim(),
+        trigger: cronTrigger(expression.value, timeZone.value),
+      })
+  isSaving.value = false
+  if (saved) router.push(dashboardRoute)
+}
+</script>
+
+<template>
+  <div class="form-page" data-testid="automations-form">
+    <template v-if="!isSettings || automation">
+      <header class="form-header">
+        <template v-if="isSettings">
+          <h1>Automation settings</h1>
+          <p>Change what “{{ automation.name }}” does and when it runs.</p>
+        </template>
+        <template v-else>
+          <h1>Create Automation</h1>
+          <p>Give it a name, say what Cookie’s AI should do, and choose when it runs.</p>
+        </template>
+      </header>
+
+      <p v-if="job" class="form-template">
+        <span class="material-symbols-outlined" aria-hidden="true">{{ job.icon }}</span>
+        <span>Filled in from the “{{ job.title }}” template. Change anything you like.</span>
+      </p>
+
+      <div v-if="isSettings" class="form-facts">
+        <p v-if="automation.enabled && automation.nextRunAt">
+          Next run {{ formatMoment(automation.nextRunAt, timeZone) }}, {{ timeZone }} time.
+        </p>
+        <p v-else-if="!automation.enabled">Switched off. Switch it on from the Dashboard.</p>
+        <p v-if="automation.system">
+          Cookie set this automation up itself. It can be switched off on the Dashboard, but not
+          deleted.
+        </p>
+      </div>
+
+      <form v-if="isFilled" class="form-fields" @submit.prevent="save">
+        <div class="form-field">
+          <label for="automation-name">Name</label>
+          <input
+            id="automation-name"
+            v-model="draft.name"
+            type="text"
+            maxlength="120"
+            required
+            autocomplete="off"
+          />
+        </div>
+
+        <div class="form-field">
+          <label for="automation-task">AI Task</label>
+          <textarea
+            id="automation-task"
+            v-model="draft.instruction"
+            rows="4"
+            maxlength="2000"
+            required
+            aria-describedby="automation-task-hint"
+          ></textarea>
+          <p id="automation-task-hint" class="form-hint">
+            Cookie’s AI carries this out on every run using your tasks, and can sync Todoist and
+            rebuild AI Today.
+          </p>
+        </div>
+
+        <div class="form-field">
+          <label for="automation-schedule">Schedule (cron)</label>
+          <input
+            id="automation-schedule"
+            v-model="draft.expression"
+            class="form-cron"
+            type="text"
+            maxlength="100"
+            required
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+            aria-describedby="automation-schedule-hint automation-schedule-reading"
+          />
+          <p id="automation-schedule-hint" class="form-hint">
+            Five fields: minute, hour, day of month, month and day of week. The minute is a single
+            number, so an automation runs at most once an hour.
+          </p>
+          <p
+            id="automation-schedule-reading"
+            class="form-reading"
+            :class="{ 'is-problem': scheduleProblem }"
+            role="status"
+          >
+            <template v-if="scheduleProblem">{{ scheduleProblem }}.</template>
+            <template v-else-if="scheduleWords">{{ scheduleWords }}, {{ timeZone }} time.</template>
+            <template v-else>
+              Runs on the cron schedule “{{ expression }}”, {{ timeZone }} time.
+            </template>
+          </p>
+        </div>
+
+        <div class="form-actions">
+          <p v-if="isMissing" class="form-hint">Give the automation a name and an AI Task.</p>
+          <button type="submit" class="btn btn-primary" :disabled="!canSave">
+            <template v-if="isSettings">{{ isSaving ? 'Saving...' : 'Save' }}</template>
+            <template v-else>{{ isSaving ? 'Creating...' : 'Create automation' }}</template>
+          </button>
+        </div>
+      </form>
+    </template>
+
+    <p v-else-if="store.loadFailed && !store.isLoaded" class="form-note" role="alert">
+      Could not load your automations.
+      <button type="button" class="form-link" @click="store.load()">Try again</button>
+    </p>
+    <p v-else-if="!store.isLoaded" class="form-note" role="status">Loading...</p>
+    <div v-else class="form-missing">
+      <h1>Automation not found</h1>
+      <p class="form-note">
+        It may have been deleted.
+        <router-link class="form-link" :to="dashboardRoute">Back to the Dashboard</router-link>
+      </p>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.form-page {
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 32px 24px 48px;
+}
+
+.form-header h1,
+.form-missing h1 {
+  margin: 0 0 8px;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.form-header p {
+  margin: 0 0 28px;
+  color: var(--text-secondary);
+  font-size: 15px;
+}
+
+.form-template {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 24px;
+  padding: 12px 16px;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  background-color: var(--bg-card);
+  font-size: 14px;
+}
+
+.form-facts {
+  margin: 0 0 24px;
+}
+
+.form-facts p {
+  margin: 0 0 6px;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+.form-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.form-field label {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.form-field input,
+.form-field textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background-color: var(--bg-input);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 14px;
+}
+
+.form-field textarea {
+  min-height: 96px;
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.form-field input:focus-visible,
+.form-field textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.form-field .form-cron {
+  font-family: var(--font-mono);
+}
+
+.form-hint,
+.form-reading,
+.form-note {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.form-reading {
+  color: var(--text-primary);
+}
+
+.form-reading.is-problem {
+  color: var(--danger, #e5484d);
+}
+
+.form-note {
+  font-size: 15px;
+}
+
+.form-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.form-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 16px;
+}
+
+@media (max-width: 760px) {
+  .form-page {
+    padding: 20px 16px 32px;
+  }
+
+  .form-actions {
+    flex-wrap: wrap;
+  }
+}
+</style>
