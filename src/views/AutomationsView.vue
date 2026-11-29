@@ -6,6 +6,7 @@ import { automationSection } from '../lib/automations'
 import { lazyComponent } from '../router/chunkReload'
 
 const AssistantChatPage = lazyComponent(() => import('../components/AssistantChatPage.vue'))
+const AutomationsConnection = lazyComponent(() => import('../components/AutomationsConnection.vue'))
 const AutomationsConnections = lazyComponent(
   () => import('../components/AutomationsConnections.vue'),
 )
@@ -20,7 +21,9 @@ const section = computed(() => automationSection(route.params.section))
 
 <template>
   <!-- Dashboard greets and lists the automations and what they did,
-       Connections is a directory of the services Cookie connects to, MCP
+       Connections is a directory of the services Cookie connects to, with a
+       page of details for each (keyed like the form, so that coming back
+       from a sign-in starts it afresh), MCP
        Server explains how to connect an MCP client, Templates is a gallery
        of ideas, Chat is Cookie Assistant on a page of its own, and
        the one form serves Create Automation and an automation's settings.
@@ -29,6 +32,7 @@ const section = computed(() => automationSection(route.params.section))
   <div class="automations-view" data-testid="automations-view">
     <AssistantChatPage v-if="section.id === 'chat'" />
     <AutomationsConnections v-else-if="section.id === 'connections'" />
+    <AutomationsConnection v-else-if="section.id === 'connection'" :key="route.fullPath" />
     <AutomationsMcpServer v-else-if="section.id === 'mcp-server'" />
     <AutomationsTemplates v-else-if="section.id === 'templates'" />
     <AutomationsForm

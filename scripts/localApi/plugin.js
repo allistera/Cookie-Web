@@ -80,6 +80,7 @@ export function localApiPlugin() {
         todoist: null,
         automations: [],
         automationRuns: [],
+        mcpConnections: {},
         drafts: [],
         composePreferences: { revision: 0, signatureHtml: '', snippets: [] },
         savedViews: { revision: 0, views: [] },
@@ -3580,9 +3581,73 @@ export function localApiPlugin() {
       })
       .slice(0, 30)
   }
+  // The MCP connection routes of cookie-web-automations (src/mcpConnections.js).
+  // Todoist is the one server, and it offers an OAuth sign-in. No service is
+  // reached: the sign-in address leads straight back to the connection page
+  // with a code, as Todoist would send the person back after they agree.
+  const FIXTURE_MCP_TOOLS = [
+    {
+      name: 'find-tasks',
+      title: '',
+      description: 'Finds tasks by text, project or date.',
+      readOnly: true,
+    },
+    { name: 'add-tasks', title: '', description: 'Adds tasks to a project.', readOnly: false },
+    { name: 'complete-tasks', title: '', description: 'Completes tasks.', readOnly: false },
+  ]
+  const handleWorkerMcpConnectionsApi = async (req, res, url, state) => {
+    const connection = (server) => {
+      const saved = state.mcpConnections[server]
+      return {
+        server: 'todoist',
+        name: 'Todoist',
+        url: 'https://ai.todoist.net/mcp',
+        configured: true,
+        auth: 'oauth',
+        connected: Boolean(saved?.connectedAt),
+        connectedAt: saved?.connectedAt ?? null,
+        tools: saved?.connectedAt ? FIXTURE_MCP_TOOLS : null,
+        toolsError: null,
+      }
+    }
+    if (url.pathname === '/mcp-connections' && req.method === 'GET') {
+      const server = url.searchParams.get('server')
+      if (server !== 'todoist') return json(res, { error: 'Unknown server' }, 404)
+      return json(res, { connection: connection(server) })
+    }
+    const body = await readBody(req)
+    if (url.pathname === '/mcp-connections/oauth/start' && req.method === 'POST') {
+      if (body.server !== 'todoist') return json(res, { error: 'Unknown server' }, 404)
+      const pendingState = randomUUID()
+      state.mcpConnections.todoist = { ...state.mcpConnections.todoist, pendingState }
+      return json(res, {
+        authorizationUrl: `/automations/connection?code=fixture-code&state=${pendingState}`,
+      })
+    }
+    if (url.pathname === '/mcp-connections/oauth/finish' && req.method === 'POST') {
+      const saved = state.mcpConnections.todoist
+      if (!body.code || !saved?.pendingState || saved.pendingState !== body.state) {
+        return json(
+          res,
+          { error: 'This sign-in is not one Cookie started, or it was already used. Start again.' },
+          400,
+        )
+      }
+      state.mcpConnections.todoist = { connectedAt: new Date().toISOString() }
+      return json(res, { server: 'todoist' })
+    }
+    if (url.pathname === '/mcp-connections' && req.method === 'DELETE') {
+      delete state.mcpConnections[body.server]
+      return json(res, { ok: true })
+    }
+    return json(res, { error: 'Method not allowed' }, 405)
+  }
   const handleWorkerAutomationsApi = async (req, res) => {
     const url = new URL(req.url, 'http://localhost')
     const state = fixtureMailboxState(req, res)
+    if (url.pathname.startsWith('/mcp-connections')) {
+      return handleWorkerMcpConnectionsApi(req, res, url, state)
+    }
     const system = fixtureSystemAutomations(state)
     if (url.pathname === '/automation-runs') {
       if (req.method !== 'GET') return json(res, { error: 'Method not allowed' }, 405)

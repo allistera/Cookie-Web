@@ -1,6 +1,9 @@
-// The services listed on Automations > Connections. Hard-coded for now: a
-// card opens the page where that service is connected.
+import { automationConnectionRoute } from './automations'
 
+// The MCP servers listed on Automations > Connections. Hard-coded for now: a
+// card opens that connection's details, where the person signs in and sees
+// the tools the server offers. The ids are the ones the
+// cookie-web-automations Worker knows the servers by (src/mcpServers.js).
 export const CONNECTION_GROUPS = [
   {
     id: 'productivity',
@@ -11,11 +14,25 @@ export const CONNECTION_GROUPS = [
         id: 'todoist',
         title: 'Todoist',
         description:
-          'Mirrors your Todoist tasks and projects in Cookie on a schedule, and sends a task you complete or reopen here back to Todoist.',
+          'Connects Cookie to Todoist’s MCP server, which finds, adds, completes and reschedules tasks and projects in your Todoist account.',
         icons: [{ label: 'Todoist', icon: 'task_alt' }],
-        // Connected, and disconnected, in Settings.
-        to: '/settings/todoist',
+        to: automationConnectionRoute('todoist'),
+        // What the same service already does elsewhere in Cookie, so the two
+        // are not taken for one.
+        elsewhere: {
+          text: 'Mirroring your Todoist tasks into Cookie’s Tasks app is set up separately.',
+          label: 'Todoist sync settings',
+          to: '/settings/todoist',
+        },
       },
     ],
   },
 ]
+
+export function automationConnection(id) {
+  return (
+    CONNECTION_GROUPS.flatMap((group) => group.connections).find(
+      (connection) => connection.id === id,
+    ) ?? null
+  )
+}
