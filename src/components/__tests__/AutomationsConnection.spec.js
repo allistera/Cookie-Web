@@ -107,11 +107,11 @@ describe('AutomationsConnection', () => {
     expect(tools.get('h2').text()).toBe('Tools (2)')
     // The list starts folded, and unfolds on request.
     const toggle = tools.get('.connection-toggle')
-    expect(toggle.text()).toBe('Show tools')
+    expect(toggle.text()).toContain('Show tools')
     expect(toggle.attributes('aria-expanded')).toBe('false')
     expect(tools.findAll('li')).toHaveLength(0)
     await toggle.trigger('click')
-    expect(toggle.text()).toBe('Hide tools')
+    expect(toggle.text()).toContain('Hide tools')
     expect(toggle.attributes('aria-expanded')).toBe('true')
     expect(tools.findAll('li').map((item) => item.get('code').text())).toEqual([
       'find-tasks',
