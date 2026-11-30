@@ -37,13 +37,14 @@ describe('automation connections', () => {
 })
 
 describe('AutomationsConnections', () => {
-  it('lists Todoist under Productivity, leading to its details', () => {
+  it('lists the built-in Cookie connection and Todoist, leading to their details', () => {
     const wrapper = mountDirectory()
 
     expect(wrapper.get('h1').text()).toBe('Connections')
-    expect(groupTitles(wrapper)).toEqual(['Productivity'])
-    expect(cardTitles(wrapper)).toEqual(['Todoist'])
-    const card = wrapper.get('.gallery-card')
+    expect(groupTitles(wrapper)).toEqual(['Built in', 'Productivity'])
+    expect(cardTitles(wrapper)).toEqual(['Cookie', 'Todoist'])
+    const [cookie, card] = wrapper.findAll('.gallery-card')
+    expect(cookie.attributes('href')).toBe('/automations/connection?id=cookie')
     expect(card.attributes('href')).toBe('/automations/connection?id=todoist')
     expect(card.get('.gallery-app').attributes('title')).toBe('Todoist')
     expect(card.get('.gallery-author').text()).toBe('By Cookie')

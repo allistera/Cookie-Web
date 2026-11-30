@@ -12,7 +12,7 @@ import {
   localTimeZone,
   normalizeExpression,
 } from '../lib/automationJobs'
-import { AUTOMATION_CONNECTIONS } from '../lib/automationConnections'
+import { EXTERNAL_AUTOMATION_CONNECTIONS, automationConnection } from '../lib/automationConnections'
 import { automationRoute, automationSection } from '../lib/automations'
 import { MCP_CONNECTIONS, mcpConnections } from '../lib/mcpConnections'
 import { useAutomationsStore } from '../stores/automations'
@@ -36,6 +36,7 @@ const draft = reactive({
   name: job?.title ?? '',
   instruction: job?.instruction ?? '',
   expression: job?.expression ?? DEFAULT_EXPRESSION,
+  useCookieMcp: true,
   // The MCP connections it may use, by server id.
   mcpServers: [],
 })
@@ -53,6 +54,7 @@ watch(
     draft.name = row.name ?? ''
     draft.instruction = row.instruction ?? ''
     draft.expression = row.trigger?.expression ?? ''
+    draft.useCookieMcp = row.useCookieMcp ?? true
     draft.mcpServers = [...(row.mcpServers ?? [])]
     isFilled.value = true
   },
@@ -107,6 +109,7 @@ const changes = computed(() => {
   if (!sameServers(draft.mcpServers, row.mcpServers ?? [])) {
     changed.mcpServers = [...draft.mcpServers]
   }
+  if (draft.useCookieMcp !== (row.useCookieMcp ?? true)) changed.useCookieMcp = draft.useCookieMcp
   return changed
 })
 const hasChanges = computed(() => Object.keys(changes.value).length > 0)
@@ -121,6 +124,7 @@ const canSave = computed(
 )
 
 const dashboardRoute = automationRoute(automationSection('dashboard'))
+const cookieConnectionRoute = automationConnection('cookie').to
 
 async function save() {
   if (!canSave.value) return
@@ -132,6 +136,7 @@ async function save() {
         instruction: draft.instruction.trim(),
         trigger: cronTrigger(expression.value, timeZone.value),
         mcpServers: [...draft.mcpServers],
+        useCookieMcp: draft.useCookieMcp,
       })
   isSaving.value = false
   if (saved) router.push(dashboardRoute)
@@ -232,15 +237,18 @@ async function save() {
         <fieldset class="form-field form-connections">
           <legend>MCP Connections</legend>
           <p id="automation-connections-hint" class="form-hint">
-            Tick a connected service to give this automation access to all of its tools, including
+            Choose which connections this automation can use. Third-party connections can include
             tools that change or delete data.
           </p>
           <ul>
             <li>
-              <span>Cookie MCP</span>
-              <span class="form-hint">Built in for mail, calendar, tasks, and documents.</span>
+              <label>
+                <input id="automation-cookie-mcp" v-model="draft.useCookieMcp" type="checkbox" />
+                Cookie
+              </label>
+              <router-link class="form-link" :to="cookieConnectionRoute">Cookie tools</router-link>
             </li>
-            <li v-for="connection in AUTOMATION_CONNECTIONS" :key="connection.id">
+            <li v-for="connection in EXTERNAL_AUTOMATION_CONNECTIONS" :key="connection.id">
               <label>
                 <input
                   type="checkbox"

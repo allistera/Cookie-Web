@@ -21,7 +21,7 @@ const groups = computed(() =>
     v-model:query="query"
     data-testid="automations-connections"
     heading="Connections"
-    intro="Connect Cookie to the other services you use."
+    intro="Choose which services to use in your automations."
     noun="connections"
     :groups="groups"
   />
