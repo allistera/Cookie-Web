@@ -192,8 +192,8 @@ async function save() {
             aria-describedby="automation-task-hint"
           ></textarea>
           <p id="automation-task-hint" class="form-hint">
-            Cookie’s AI carries this out on every run using your tasks, and can sync Todoist and
-            rebuild AI Today.
+            Cookie follows these instructions on each run. It can also sync Todoist and rebuild AI
+            Today.
           </p>
         </div>
 
@@ -232,10 +232,14 @@ async function save() {
         <fieldset class="form-field form-connections">
           <legend>MCP Connections</legend>
           <p id="automation-connections-hint" class="form-hint">
-            Tick a service to let this automation use it. Cookie’s AI is then given every tool that
-            service offers on each run, including ones that change or delete things there.
+            Tick a connected service to give this automation access to all of its tools, including
+            tools that change or delete data.
           </p>
           <ul>
+            <li>
+              <span>Cookie MCP</span>
+              <span class="form-hint">Built in for mail, calendar, tasks, and documents.</span>
+            </li>
             <li v-for="connection in AUTOMATION_CONNECTIONS" :key="connection.id">
               <label>
                 <input

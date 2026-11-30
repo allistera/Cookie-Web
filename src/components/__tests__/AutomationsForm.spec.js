@@ -48,6 +48,10 @@ describe('AutomationsForm, creating', () => {
     const { wrapper } = await mountPage()
 
     expect(wrapper.get('.form-connections legend').text()).toBe('MCP Connections')
+    expect(wrapper.get('.form-connections li').text()).toContain('Cookie MCP')
+    expect(wrapper.get('.form-connections li .form-hint').text()).toBe(
+      'Built in for mail, calendar, tasks, and documents.',
+    )
     expect(todoist(wrapper).element.checked).toBe(false)
     expect(todoist(wrapper).element.disabled).toBe(false)
     await name(wrapper).setValue('Plan the day')
@@ -104,7 +108,7 @@ describe('AutomationsForm, creating', () => {
     expect(task(wrapper).attributes('maxlength')).toBe('2000')
     expect(name(wrapper).attributes('maxlength')).toBe('120')
     expect(wrapper.get('#automation-task-hint').text()).toBe(
-      'Cookie’s AI carries this out on every run using your tasks, and can sync Todoist and rebuild AI Today.',
+      'Cookie follows these instructions on each run. It can also sync Todoist and rebuild AI Today.',
     )
     expect(wrapper.get('#automation-schedule-hint').text()).toContain(
       'minute, hour, day of month, month and day of week',
