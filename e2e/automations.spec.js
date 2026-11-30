@@ -430,12 +430,15 @@ test('Connections lists Todoist, which is connected by signing in and lists its 
 
   const directory = page.getByTestId('automations-connections')
   await expect(directory.getByRole('heading', { level: 1 })).toHaveText('Connections')
-  await expect(directory.getByRole('heading', { level: 2 })).toHaveText(['Productivity'])
+  await expect(directory.getByRole('heading', { level: 2 })).toHaveText([
+    'Built in',
+    'Productivity',
+  ])
   const productivity = directory.getByRole('region', { name: 'Productivity' })
   await expect(productivity.getByRole('link')).toHaveCount(1)
 
-  await directory.getByRole('searchbox', { name: 'Search connections' }).fill('calendar')
-  await expect(directory.getByRole('status')).toHaveText('No connections match “calendar”.')
+  await directory.getByRole('searchbox', { name: 'Search connections' }).fill('unknown')
+  await expect(directory.getByRole('status')).toHaveText('No connections match “unknown”.')
   await directory.getByRole('searchbox', { name: 'Search connections' }).fill('todoist')
 
   await productivity.getByRole('link', { name: /Todoist/ }).click()
@@ -547,6 +550,38 @@ test('MCP Server gives the Claude and Codex commands for the MCP server', async 
       .getByRole('region', { name: 'Send confirmations' })
       .getByRole('button', { name: 'Create send confirmation' }),
   ).toBeVisible()
+})
+
+test('Cookie has its own connection and can be turned off per automation', async ({ page }) => {
+  await page.goto('/automations/connections')
+  const directory = page.getByTestId('automations-connections')
+  await directory
+    .getByRole('region', { name: 'Built in' })
+    .getByRole('link', { name: /Cookie/ })
+    .click()
+
+  const details = page.getByTestId('automations-connection')
+  await expect(details.getByRole('heading', { level: 1 })).toHaveText('Cookie')
+  await expect(details.getByText('Available through your Cookie account.')).toBeVisible()
+  await details.getByRole('button', { name: 'Show tools' }).click()
+  await expect(details.getByText('cookie_list_emails')).toBeVisible()
+
+  await page.goto('/automations/new')
+  const form = page.getByTestId('automations-form')
+  const cookie = form.getByRole('checkbox', { name: 'Cookie', exact: true })
+  await expect(cookie).toBeChecked()
+  await form.getByLabel('Name', { exact: true }).fill('Daily report')
+  await form.getByLabel('AI Task', { exact: true }).fill('Write a daily report.')
+  await cookie.uncheck()
+  await form.getByRole('button', { name: 'Create automation' }).click()
+  const settings = page.getByRole('link', { name: 'Settings for Daily report' })
+  await settings.click()
+  await expect(cookie).not.toBeChecked()
+  await cookie.check()
+  await form.getByRole('button', { name: 'Save' }).click()
+  await settings.click()
+  await page.reload()
+  await expect(cookie).toBeChecked()
 })
 
 test('Templates is a gallery of ideas that can be searched and expanded', async ({ page }) => {

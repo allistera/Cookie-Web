@@ -78,13 +78,14 @@ export const useAutomationsStore = defineStore('automations', {
 
     // Resolves the new automation, or null when it could not be created.
     // `mcpServers` names the MCP connections it may use; left out, it has none.
-    async create({ name, instruction, trigger, mcpServers = [] }) {
+    async create({ name, instruction, trigger, mcpServers = [], useCookieMcp }) {
       try {
         const { automation } = await this.request('POST', '/automations', {
           name,
           instruction,
           trigger,
           mcpServers,
+          useCookieMcp,
         })
         this.writeSeq += 1
         this.automations = [...this.automations, automation]

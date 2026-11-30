@@ -40,7 +40,8 @@ const task = (wrapper) => wrapper.get('#automation-task')
 const schedule = (wrapper) => wrapper.get('#automation-schedule')
 const reading = (wrapper) => wrapper.get('#automation-schedule-reading')
 const submit = (wrapper) => wrapper.get('button[type="submit"]')
-const todoist = (wrapper) => wrapper.get('.form-connections input[type="checkbox"]')
+const todoist = (wrapper) => wrapper.get('input[aria-describedby="automation-connections-hint"]')
+const cookie = (wrapper) => wrapper.get('#automation-cookie-mcp')
 
 describe('AutomationsForm, creating', () => {
   it('creates with the MCP connections that were ticked', async () => {
@@ -48,10 +49,8 @@ describe('AutomationsForm, creating', () => {
     const { wrapper } = await mountPage()
 
     expect(wrapper.get('.form-connections legend').text()).toBe('MCP Connections')
-    expect(wrapper.get('.form-connections li').text()).toContain('Cookie MCP')
-    expect(wrapper.get('.form-connections li .form-hint').text()).toBe(
-      'Built in for mail, calendar, tasks, and documents.',
-    )
+    expect(cookie(wrapper).element.checked).toBe(true)
+    expect(wrapper.get('a[href="/automations/connection?id=cookie"]').text()).toBe('Cookie tools')
     expect(todoist(wrapper).element.checked).toBe(false)
     expect(todoist(wrapper).element.disabled).toBe(false)
     await name(wrapper).setValue('Plan the day')
@@ -65,6 +64,7 @@ describe('AutomationsForm, creating', () => {
       instruction: 'List what is due in Todoist today.',
       trigger: { type: 'cron', expression: '0 9 * * *', timeZone: localTimeZone() },
       mcpServers: ['todoist'],
+      useCookieMcp: true,
     })
   })
 
@@ -73,7 +73,7 @@ describe('AutomationsForm, creating', () => {
     const { wrapper } = await mountPage()
 
     expect(todoist(wrapper).element.disabled).toBe(true)
-    const link = wrapper.get('.form-connections a')
+    const link = wrapper.get('a[href="/automations/connection?id=todoist"]')
     expect(link.text()).toBe('Connect Todoist')
     expect(link.attributes('href')).toBe('/automations/connection?id=todoist')
   })
@@ -84,7 +84,7 @@ describe('AutomationsForm, creating', () => {
     const { wrapper } = await mountPage()
 
     expect(todoist(wrapper).element.disabled).toBe(false)
-    expect(wrapper.find('.form-connections a').exists()).toBe(false)
+    expect(wrapper.find('a[href="/automations/connection?id=todoist"]').exists()).toBe(false)
   })
 
   it('starts empty, every day at 09:00 where the person is, with a label on every input', async () => {
@@ -103,6 +103,7 @@ describe('AutomationsForm, creating', () => {
       ['automation-task', 'AI Task'],
       ['automation-schedule', 'Schedule (cron)'],
       // The MCP Connections boxes are labelled by wrapping them.
+      [undefined, 'Cookie'],
       [undefined, 'Todoist'],
     ])
     expect(task(wrapper).attributes('maxlength')).toBe('2000')
@@ -155,6 +156,7 @@ describe('AutomationsForm, creating', () => {
       instruction: 'Add a task to review the week.',
       trigger: { type: 'cron', expression: '0 17 * * fri', timeZone: localTimeZone() },
       mcpServers: [],
+      useCookieMcp: true,
     })
     expect(router.currentRoute.value.path).toBe('/automations')
   })

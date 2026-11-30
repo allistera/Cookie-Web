@@ -162,7 +162,17 @@ onMounted(() => {
         <section class="connection-card" aria-labelledby="connection-status">
           <h2 id="connection-status">Connection</h2>
 
-          <template v-if="connection.connected">
+          <template v-if="entry.builtIn">
+            <p class="connection-state">
+              <span class="connection-dot is-on" aria-hidden="true"></span>
+              Available through your Cookie account.
+            </p>
+            <p class="connection-note">
+              Cookie is selected by default. You can turn it off under MCP Connections in any
+              automation’s settings.
+            </p>
+          </template>
+          <template v-else-if="connection.connected">
             <p class="connection-state">
               <span class="connection-dot is-on" aria-hidden="true"></span>
               {{ connectedText }}
@@ -257,7 +267,10 @@ onMounted(() => {
           <h2 id="connection-tools">
             Tools<template v-if="connection.tools"> ({{ connection.tools.length }})</template>
           </h2>
-          <p class="connection-note">
+          <p v-if="entry.builtIn" class="connection-note">
+            Tools available when Cookie is selected in an automation’s settings.
+          </p>
+          <p v-else class="connection-note">
             What {{ entry.title }}’s MCP server offers. An automation is given these once
             {{ entry.title }} is ticked under MCP Connections in its settings.
           </p>
@@ -302,7 +315,7 @@ onMounted(() => {
           </p>
         </section>
 
-        <section class="connection-card" aria-labelledby="connection-server">
+        <section v-if="!entry.builtIn" class="connection-card" aria-labelledby="connection-server">
           <h2 id="connection-server">Server</h2>
           <dl class="connection-details">
             <div>

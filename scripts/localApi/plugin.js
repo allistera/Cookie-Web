@@ -3449,6 +3449,7 @@ export function localApiPlugin() {
   }
   const INSTRUCTION_RULE = 'instruction must be 1 to 2000 characters'
   const MCP_SERVERS_RULE = 'mcpServers must be a list of servers from Connections'
+  const COOKIE_MCP_RULE = 'useCookieMcp must be a boolean'
   // The MCP connections a request gives an automation, each once; null when
   // it names anything but the one server the fixture has.
   const fixtureMcpServers = (value) =>
@@ -3628,7 +3629,24 @@ export function localApiPlugin() {
       const server = url.searchParams.get('server')
       if (server === null) {
         const { connected } = connection('todoist')
-        return json(res, { connections: [{ server: 'todoist', name: 'Todoist', connected }] })
+        return json(res, {
+          connections: [
+            { server: 'cookie', name: 'Cookie', connected: true },
+            { server: 'todoist', name: 'Todoist', connected },
+          ],
+        })
+      }
+      if (server === 'cookie') {
+        return json(res, {
+          connection: {
+            server: 'cookie',
+            name: 'Cookie',
+            configured: true,
+            auth: 'none',
+            connected: true,
+            tools: [{ name: 'cookie_list_emails', title: 'List emails', readOnly: true }],
+          },
+        })
       }
       if (server !== 'todoist') return json(res, { error: 'Unknown server' }, 404)
       return json(res, { connection: connection(server) })
@@ -3697,6 +3715,13 @@ export function localApiPlugin() {
     }
     const body = await readBody(req)
     try {
+      if (
+        req.method !== 'DELETE' &&
+        Object.hasOwn(body, 'useCookieMcp') &&
+        ![true, false].includes(body.useCookieMcp)
+      ) {
+        return json(res, { error: COOKIE_MCP_RULE }, 400)
+      }
       if (req.method === 'POST') {
         const name = cleanName(body.name)
         if (!name) return json(res, { error: 'name cannot be empty' }, 400)
@@ -3716,6 +3741,7 @@ export function localApiPlugin() {
           nextRunAt: fixtureNextRun(trigger),
           createdAt: new Date().toISOString(),
           mcpServers: fixtureMcpServers(body.mcpServers ?? []),
+          useCookieMcp: body.useCookieMcp ?? true,
         }
         if (!automation.mcpServers) return json(res, { error: MCP_SERVERS_RULE }, 400)
         state.automations.push(automation)
@@ -3735,7 +3761,7 @@ export function localApiPlugin() {
       // Field by field, as the Worker writes it: the next run moves only when
       // the schedule changes or the automation is switched back on.
       const has = (field) => Object.hasOwn(body, field)
-      if (!['name', 'instruction', 'enabled', 'trigger', 'mcpServers'].some(has)) {
+      if (!['name', 'instruction', 'enabled', 'trigger', 'mcpServers', 'useCookieMcp'].some(has)) {
         return json(res, { error: 'At least one change is required' }, 400)
       }
       if (has('name') && !cleanName(body.name)) {
@@ -3750,6 +3776,7 @@ export function localApiPlugin() {
       const trigger = has('trigger') ? fixtureTrigger(body.trigger) : null
       const wasEnabled = automation.enabled
       if (has('mcpServers')) automation.mcpServers = fixtureMcpServers(body.mcpServers)
+      if (has('useCookieMcp')) automation.useCookieMcp = body.useCookieMcp
       if (has('name')) automation.name = cleanName(body.name)
       if (has('instruction')) automation.instruction = cleanInstruction(body.instruction)
       if (has('enabled')) automation.enabled = Boolean(body.enabled)

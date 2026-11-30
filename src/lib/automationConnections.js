@@ -6,6 +6,20 @@ import { automationConnectionRoute } from './automations'
 // cookie-web-automations Worker knows the servers by (src/mcpServers.js).
 export const CONNECTION_GROUPS = [
   {
+    id: 'built-in',
+    title: 'Built in',
+    connections: [
+      {
+        id: 'cookie',
+        title: 'Cookie',
+        description: 'Use your Cookie mail, calendar, tasks, and documents in automations.',
+        icons: [{ label: 'Cookie', icon: 'smart_toy' }],
+        builtIn: true,
+        to: automationConnectionRoute('cookie'),
+      },
+    ],
+  },
+  {
     id: 'productivity',
     title: 'Productivity',
     description: 'Bring the tools you already plan your work in.',
@@ -30,7 +44,10 @@ export const CONNECTION_GROUPS = [
 ]
 
 // Every connection, in the order the directory lists them.
-export const AUTOMATION_CONNECTIONS = CONNECTION_GROUPS.flatMap((group) => group.connections)
+const AUTOMATION_CONNECTIONS = CONNECTION_GROUPS.flatMap((group) => group.connections)
+export const EXTERNAL_AUTOMATION_CONNECTIONS = AUTOMATION_CONNECTIONS.filter(
+  (connection) => !connection.builtIn,
+)
 
 export function automationConnection(id) {
   return AUTOMATION_CONNECTIONS.find((connection) => connection.id === id) ?? null
