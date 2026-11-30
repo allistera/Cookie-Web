@@ -3546,8 +3546,12 @@ export function localApiPlugin() {
   const runAutomation = async (req, state, automation) => {
     const task = automation.instruction.toLowerCase()
     const said = []
+    const logs = []
     let failed = false
-    if (task.includes('overdue')) said.push(rescheduleOverdue(state, automation))
+    if (task.includes('overdue')) {
+      said.push(rescheduleOverdue(state, automation))
+      logs.push({ tool: 'cookie_reschedule_overdue_tasks', failed: false })
+    }
     if (task.includes('todoist')) {
       const sync = await callTasksFixture(req, 'POST', '/tasks/todoist/sync')
       if (sync.status === 200) {
@@ -3559,8 +3563,12 @@ export function localApiPlugin() {
         failed = true
         said.push(`The Todoist sync failed: ${sync.body?.error ?? 'Todoist did not answer.'}`)
       }
+      logs.push({ tool: 'cookie_sync_todoist', failed })
     }
-    if (task.includes('ai today')) said.push('I rebuilt AI Today.')
+    if (task.includes('ai today')) {
+      said.push('I rebuilt AI Today.')
+      logs.push({ tool: 'cookie_refresh_ai_today', failed: false })
+    }
     if (!said.length) said.push('I read your tasks and found nothing that needed doing.')
     const run = {
       id: randomUUID(),
@@ -3572,7 +3580,7 @@ export function localApiPlugin() {
       startedAt: new Date().toISOString(),
       finishedAt: new Date().toISOString(),
     }
-    state.automationRuns.unshift(run)
+    state.automationRuns.unshift({ ...run, details: { output: '', logs } })
     return run
   }
   // At most five runs per automation and thirty in all, newest first.
@@ -3585,6 +3593,7 @@ export function localApiPlugin() {
         return count <= 5
       })
       .slice(0, 30)
+      .map(({ details: _details, ...run }) => run)
   }
   // The MCP connection routes of cookie-web-automations (src/mcpConnections.js).
   // Todoist is the one server, and it offers an OAuth sign-in. No service is
@@ -3663,6 +3672,11 @@ export function localApiPlugin() {
       // A system automation whose reason is gone takes its runs with it.
       const listed = new Set([...state.automations, ...system].map((row) => row.id))
       state.automationRuns = state.automationRuns.filter((run) => listed.has(run.automationId))
+      const id = url.searchParams.get('id')
+      if (id !== null) {
+        const run = state.automationRuns.find((row) => row.id === id)
+        return run ? json(res, { run }) : json(res, { error: 'Run not found' }, 404)
+      }
       return json(res, { runs: listedRuns(state) })
     }
     if (url.pathname === '/automations/run') {
