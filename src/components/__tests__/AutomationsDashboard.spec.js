@@ -350,6 +350,60 @@ describe('AutomationsDashboard automations', () => {
     expect(runs[2].get('time').attributes('datetime')).toBe('2026-11-28T12:00:00.000Z')
   })
 
+  it('loads the selected run’s output and tool outcomes on demand', async () => {
+    const request = vi.spyOn(store, 'request').mockResolvedValue({
+      run: {
+        ...RUN,
+        details: {
+          output: 'Moved tasks:\n- Renew passport\n- Call the bank',
+          logs: [
+            { tool: 'cookie_list_tasks', failed: false },
+            { tool: 'cookie_update_task', failed: true },
+          ],
+        },
+      },
+    })
+    const wrapper = await mountLoaded()
+    const row = wrapper.get('[data-testid="dashboard-run"]')
+    expect(request).not.toHaveBeenCalled()
+
+    await row.get('button').trigger('click')
+    await flushPromises()
+
+    expect(request).toHaveBeenCalledWith('GET', '/automation-runs?id=run-1')
+    expect(row.get('button').attributes('aria-expanded')).toBe('true')
+    expect(row.get('.run-output').text()).toContain('Renew passport')
+    const logs = row.findAll('.run-logs li')
+    expect(logs.map((entry) => entry.get('code').text())).toEqual([
+      'cookie_list_tasks',
+      'cookie_update_task',
+    ])
+    expect(logs.map((entry) => entry.get('span').text())).toEqual(['Succeeded', 'Failed'])
+
+    await row.get('button').trigger('click')
+    expect(row.find('.run-details').exists()).toBe(false)
+  })
+
+  it('lets a failed detail read be retried and shows the saved summary for older runs', async () => {
+    vi.spyOn(store, 'getRun')
+      .mockRejectedValueOnce(new Error('Offline'))
+      .mockResolvedValue({
+        ...RUN,
+        details: null,
+      })
+    const wrapper = await mountLoaded()
+    const row = wrapper.get('[data-testid="dashboard-run"]')
+    await row.get('button').trigger('click')
+    await flushPromises()
+    expect(row.get('[role="alert"]').text()).toBe('Could not load run details.')
+
+    await row.get('.run-details button').trigger('click')
+    await flushPromises()
+
+    expect(row.get('.run-output').text()).toBe(RUN.summary)
+    expect(row.get('.run-details').text()).toContain('No logs were saved for this run.')
+  })
+
   it('offers another go when the automations could not be loaded', async () => {
     const wrapper = mountAt(14)
     await flushPromises()

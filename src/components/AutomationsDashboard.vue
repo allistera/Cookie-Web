@@ -1,6 +1,7 @@
 <script setup>
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 
+import AutomationRunDetails from './AutomationRunDetails.vue'
 import { useAuth } from '../composables/useAuth'
 import { chatGptUrl } from '../lib/askChatGpt'
 import { automationWhen, formatMoment } from '../lib/automationJobs'
@@ -39,6 +40,7 @@ const chatGptLink = chatGptUrl(EXAMPLE)
 
 const createRoute = automationRoute(NEW_AUTOMATION_SECTION)
 const store = useAutomationsStore()
+const expandedRunId = ref(null)
 const hasOwn = computed(() => store.automations.some((automation) => !automation.system))
 // Read again on every visit: the schedule runs automations behind the page.
 onMounted(() => store.load())
@@ -160,20 +162,31 @@ function remove(automation) {
           :class="`is-${run.status}`"
           data-testid="dashboard-run"
         >
-          <span class="dashboard-run-dot" aria-hidden="true"></span>
-          <span class="dashboard-run-text">
-            <span class="dashboard-run-name">{{ run.automationName }}</span>
-            <span class="dashboard-run-summary">
-              <template v-if="run.status === 'running'">Running...</template>
-              <template v-else>
-                <span v-if="run.status === 'failed'" class="dashboard-run-failed">Failed.</span>
-                {{ run.summary }}
-              </template>
+          <button
+            type="button"
+            class="dashboard-run-toggle"
+            :aria-expanded="expandedRunId === run.id"
+            @click="expandedRunId = expandedRunId === run.id ? null : run.id"
+          >
+            <span class="dashboard-run-dot" aria-hidden="true"></span>
+            <span class="dashboard-run-text">
+              <span class="dashboard-run-name">{{ run.automationName }}</span>
+              <span class="dashboard-run-summary">
+                <template v-if="run.status === 'running'">Running...</template>
+                <template v-else>
+                  <span v-if="run.status === 'failed'" class="dashboard-run-failed">Failed.</span>
+                  {{ run.summary }}
+                </template>
+              </span>
             </span>
-          </span>
-          <time class="dashboard-run-time" :datetime="run.startedAt">{{
-            formatMoment(run.startedAt)
-          }}</time>
+            <time class="dashboard-run-time" :datetime="run.startedAt">{{
+              formatMoment(run.startedAt)
+            }}</time>
+            <span class="material-symbols-outlined dashboard-run-chevron" aria-hidden="true">{{
+              expandedRunId === run.id ? 'expand_less' : 'expand_more'
+            }}</span>
+          </button>
+          <AutomationRunDetails v-if="expandedRunId === run.id" :run="run" />
         </li>
       </ol>
       <div v-else class="dashboard-empty">
@@ -418,10 +431,35 @@ function remove(automation) {
   gap: 20px;
 }
 
-.dashboard-run {
+.dashboard-run-toggle {
   display: flex;
   align-items: flex-start;
-  gap: 16px;
+  gap: 12px;
+  width: 100%;
+  padding: 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dashboard-run-toggle:hover,
+.dashboard-run-toggle[aria-expanded='true'] {
+  background-color: var(--bg-input);
+}
+
+.dashboard-run-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.dashboard-run-chevron {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+  font-size: 18px;
 }
 
 .dashboard-run-dot {
@@ -539,6 +577,15 @@ function remove(automation) {
 
   .dashboard-automation-text {
     flex-basis: 100%;
+  }
+
+  .dashboard-run-toggle {
+    gap: 8px;
+  }
+
+  .dashboard-run-time {
+    flex: 0 1 auto;
+    text-align: right;
   }
 }
 </style>
