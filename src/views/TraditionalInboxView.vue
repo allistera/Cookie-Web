@@ -3016,6 +3016,36 @@ onUnmounted(() => {
           </button>
         </section>
 
+        <!-- The open email's files sit above the conversation, under the
+             invitation box, so they are found without scrolling its body. -->
+        <div
+          v-if="openEmailAttachments.length"
+          class="ni-attachments ni-attachments-top"
+          aria-label="Attachments"
+        >
+          <component
+            :is="attachment.downloadable ? 'button' : 'div'"
+            v-for="attachment in openEmailAttachments"
+            :key="attachment.id"
+            class="ni-attachment"
+            :type="attachment.downloadable ? 'button' : undefined"
+            :title="
+              attachment.downloadable
+                ? `Download ${attachment.filename}`
+                : `${attachment.filename} (download not yet available)`
+            "
+            @click="attachment.downloadable && store.downloadAttachment(attachment)"
+          >
+            <span class="material-symbols-outlined ni-attachment-icon" aria-hidden="true">
+              {{ attachmentIcon(attachment.content_type) }}
+            </span>
+            <span class="ni-attachment-name">{{ attachment.filename || 'Attachment' }}</span>
+            <span v-if="attachment.size_bytes != null" class="ni-attachment-size">{{
+              formatFileSize(attachment.size_bytes)
+            }}</span>
+          </component>
+        </div>
+
         <!-- Inline reply box: above the conversation, which runs latest first,
              so the reply sits next to the newest message rather than under the
              oldest. -->
@@ -3275,34 +3305,6 @@ onUnmounted(() => {
                 @keydown="forwardEmailKeydown"
                 @unsubscribe-link="setContentUnsubscribe"
               />
-
-              <div
-                v-if="openEmailAttachments.length"
-                class="ni-attachments"
-                aria-label="Attachments"
-              >
-                <component
-                  :is="attachment.downloadable ? 'button' : 'div'"
-                  v-for="attachment in openEmailAttachments"
-                  :key="attachment.id"
-                  class="ni-attachment"
-                  :type="attachment.downloadable ? 'button' : undefined"
-                  :title="
-                    attachment.downloadable
-                      ? `Download ${attachment.filename}`
-                      : `${attachment.filename} (download not yet available)`
-                  "
-                  @click="attachment.downloadable && store.downloadAttachment(attachment)"
-                >
-                  <span class="material-symbols-outlined ni-attachment-icon" aria-hidden="true">
-                    {{ attachmentIcon(attachment.content_type) }}
-                  </span>
-                  <span class="ni-attachment-name">{{ attachment.filename || 'Attachment' }}</span>
-                  <span v-if="attachment.size_bytes != null" class="ni-attachment-size">{{
-                    formatFileSize(attachment.size_bytes)
-                  }}</span>
-                </component>
-              </div>
             </div>
             <ThreadMessage
               v-else
