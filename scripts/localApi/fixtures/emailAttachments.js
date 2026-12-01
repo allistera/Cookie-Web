@@ -1,6 +1,6 @@
 // Fixture files for GET /messages/attachments (cookie-web-messages), in the
 // shape that Worker returns. The floor plan is the attachment of fixture-1 in
-// fixtures/messages.js, the one file /messages/attachment can download; the
+// fixtures/messages.js, the one file /messages/attachment-content can download; the
 // others exist only here.
 import { fixtureNow } from './emails.js'
 

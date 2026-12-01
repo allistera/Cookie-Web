@@ -85,20 +85,11 @@ describe('mail settings failures', () => {
     expect(store.notify).toHaveBeenCalledWith(expect.stringContaining('already exists'), 'error')
   })
 
-  it.each(['javascript:alert(1)', 'data:text/html,hello', 'invalid-url'])(
-    'rejects unsafe attachment URL %s',
-    async (url) => {
-      fetch.mockResolvedValue({ ok: true, json: async () => ({ url }) })
-      const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
-      expect(await store.downloadAttachment({ id: 'file-1', downloadable: true })).toBe(false)
-      expect(click).not.toHaveBeenCalled()
-      expect(store.notify).toHaveBeenCalledWith('Attachment download failed.', 'error')
-    },
-  )
-
-  it('reports an attachment response missing its URL', async () => {
-    fetch.mockResolvedValue({ ok: true, json: async () => ({}) })
+  it('reports an attachment whose bytes cannot be read', async () => {
+    fetch.mockResolvedValue({ ok: false, status: 404 })
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
     expect(await store.downloadAttachment({ id: 'file-1', downloadable: true })).toBe(false)
+    expect(click).not.toHaveBeenCalled()
     expect(store.notify).toHaveBeenCalledWith('Failed to download attachment.', 'error')
   })
 
