@@ -123,6 +123,10 @@ export const mailSettingsActions = {
       return failed('The reply could not be sent. Check your connection and try again.')
     }
   },
+  // Saves an attachment under the name it was sent with. The bytes come
+  // through the Worker rather than from a signed Blob URL: Blob pathnames are
+  // anonymous (…/<hash>/1) and a browser ignores `download` on a cross-origin
+  // link, so a direct link saved every file as "1" with no extension.
   async downloadAttachment(attachment) {
     if (!attachment?.id || !attachment.downloadable) return false
     const generation = this.composeGeneration
@@ -130,37 +134,24 @@ export const mailSettingsActions = {
       const headers = await this.authHeaders()
       if (generation !== this.composeGeneration) return false
       const response = await fetch(
-        `${MESSAGES_API_URL}/messages/attachment?id=${encodeURIComponent(attachment.id)}`,
+        `${MESSAGES_API_URL}/messages/attachment-content?id=${encodeURIComponent(attachment.id)}`,
         { headers },
       )
       if (!response.ok) {
-        throw new Error(`GET attachment endpoint responded ${response.status}`)
+        throw new Error(`GET attachment content endpoint responded ${response.status}`)
       }
-      const { url: rawUrl, filename } = await response.json()
+      const blob = await response.blob()
       if (generation !== this.composeGeneration) return false
-      const url = String(rawUrl ?? '')
-      if (!url) throw new Error('Attachment URL is missing')
-      // The URL is server-supplied; only a real web (or local blob) link
-      // may reach a synthetic click, so a compromised/misconfigured
-      // response can't navigate to javascript:/data:.
-      try {
-        const { protocol } = new URL(url)
-        if (protocol !== 'https:' && protocol !== 'http:' && protocol !== 'blob:') {
-          throw new Error(`Unsupported attachment URL protocol: ${protocol}`)
-        }
-      } catch (error) {
-        console.error('Rejected unsafe attachment URL:', error)
-        this.notify('Attachment download failed.', 'error')
-        return false
-      }
 
+      const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
-      link.download = filename || attachment.filename || 'attachment'
+      link.download = attachment.filename || 'attachment'
       link.rel = 'noopener'
       document.body.append(link)
       link.click()
       link.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
       return true
     } catch (error) {
       if (generation !== this.composeGeneration) return false

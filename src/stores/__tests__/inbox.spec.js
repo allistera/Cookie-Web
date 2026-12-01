@@ -5644,28 +5644,42 @@ describe('Inbox Store', () => {
     ])
   })
 
-  it('requests a signed attachment URL and starts a named browser download', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          url: 'https://store.private.blob.vercel-storage.com/file?signed=1&download=1',
-          filename: 'plan.pdf',
-        }),
-      }),
-    )
-    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  it('reads the attachment bytes and saves them under the original filename', async () => {
+    const bytes = new Blob(['%PDF'], { type: 'application/pdf' })
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, blob: async () => bytes }))
+    // jsdom has neither method; they are set on the real URL so that code
+    // building URLs with `new URL` keeps working.
+    URL.createObjectURL = vi.fn(() => 'blob:attachment')
+    URL.revokeObjectURL = vi.fn()
+    // The object URL is released on a timer, after the globals are restored.
+    vi.useFakeTimers()
+    const downloads = []
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function () {
+      downloads.push({ href: this.href, name: this.download })
+    })
     const store = useInboxStore()
 
     await expect(
-      store.downloadAttachment({ id: 'att-1', filename: 'plan.pdf', downloadable: true }),
+      store.downloadAttachment({
+        id: 'att-1',
+        filename: 'Information_Form and Benefits.docx',
+        downloadable: true,
+      }),
     ).resolves.toBe(true)
 
-    expect(fetch).toHaveBeenCalledWith(`${MESSAGES_API_URL}/messages/attachment?id=att-1`, {
+    expect(fetch).toHaveBeenCalledWith(`${MESSAGES_API_URL}/messages/attachment-content?id=att-1`, {
       headers: { Authorization: 'Bearer test-access-token' },
     })
+    expect(URL.createObjectURL).toHaveBeenCalledWith(bytes)
     expect(click).toHaveBeenCalledOnce()
+    expect(downloads).toEqual([
+      { href: 'blob:attachment', name: 'Information_Form and Benefits.docx' },
+    ])
+    vi.runAllTimers()
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:attachment')
+    vi.useRealTimers()
+    delete URL.createObjectURL
+    delete URL.revokeObjectURL
   })
 
   describe('unsubscribe', () => {

@@ -3034,24 +3034,16 @@ export function localApiPlugin() {
       const { invitationAnswers } = fixtureMailboxState(req, res)
       return json(res, fixtureInvitation(url.searchParams.get('id'), invitationAnswers))
     }
-    if (sub === 'attachment') {
+    if (sub === 'attachment-content') {
       const id = url.searchParams.get('id')
       if (id !== 'fixture-1-attachment-1') {
         return json(res, { error: 'Attachment is not available' }, 404)
       }
-      // A real http URL, not a data: URI — downloadAttachment's scheme check
-      // (inbox.js) only lets http(s)/blob URLs reach the synthetic click,
-      // exactly like the production Worker's Vercel Blob URLs.
-      return json(res, {
-        url: `http://${req.headers.host ?? 'localhost'}/__e2e__/messages-api/messages/attachment-file`,
-        filename: 'Revised-Floor-Plan.pdf',
-        contentType: 'application/pdf',
-      })
-    }
-    if (sub === 'attachment-file') {
+      // No Content-Disposition, unlike the production Worker: the saved name
+      // must come from the attachment's own filename in downloadAttachment
+      // (mailSettingsActions.js), which is what the e2e download tests check.
       res.statusCode = 200
       res.setHeader('Content-Type', 'application/pdf')
-      res.setHeader('Content-Disposition', 'attachment; filename="Revised-Floor-Plan.pdf"')
       res.end(Buffer.from('JVBERi0xLjQKJSBDb29raWUgZml4dHVyZQo=', 'base64'))
       return
     }
