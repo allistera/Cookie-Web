@@ -1,4 +1,16 @@
 import { expect, test } from './workerFixtures.js'
+import { fixtureEmailAttachments } from '../scripts/localApi/fixtures/emailAttachments.js'
+
+// How many months the listed fixture files fall in. Their dates are ages back
+// from today, so they span three months on most days and four in the first
+// days of some months (1 December: December, November, October, September).
+function fixtureMonthCount() {
+  const months = fixtureEmailAttachments().attachments.map(({ date }) => {
+    const day = new Date(date)
+    return `${day.getFullYear()}-${day.getMonth()}`
+  })
+  return new Set(months).size
+}
 
 test('Docs has an Email attachments folder listing received and sent files', async ({ page }) => {
   await page.goto('/documents')
@@ -19,7 +31,7 @@ test('Docs has an Email attachments folder listing received and sent files', asy
   // Six files; the logo inside an email's body is left out.
   await expect(rows).toHaveCount(6)
   await expect(rows.filter({ hasText: 'image001.png' })).toHaveCount(0)
-  await expect(library.locator('.attachments-month-heading')).toHaveCount(3)
+  await expect(library.locator('.attachments-month-heading')).toHaveCount(fixtureMonthCount())
   const plan = rows.filter({ hasText: 'Revised-Floor-Plan.pdf' })
   await expect(plan).toContainText('Received')
   await expect(plan).toContainText('From City Construction · Revised Floor Plan')
