@@ -2532,6 +2532,15 @@ body {
   border-top: 1px solid var(--border-color);
 }
 
+/* Above the message body rather than under it: no divider, and the gap goes
+   below the chips. */
+.ni-attachments-top {
+  margin: 0 0 18px;
+  padding-top: 0;
+  border-top: 0;
+  flex-shrink: 0;
+}
+
 .ni-attachment {
   display: flex;
   align-items: center;

@@ -83,16 +83,11 @@ watch(
     <p v-if="loadFailed" class="ni-thread-message-status">Couldn't load this message.</p>
     <p v-else-if="!body" class="ni-thread-message-status">Loading…</p>
     <template v-else>
-      <EmailBody
-        :html="body.html"
-        :text="body.text ?? ''"
-        :sender="sender"
-        :show-images="showImages"
-        body-resolved
-        @keydown="emit('keydown', $event)"
-      />
-
-      <div v-if="body.attachments?.length" class="ni-attachments" aria-label="Attachments">
+      <div
+        v-if="body.attachments?.length"
+        class="ni-attachments ni-attachments-top"
+        aria-label="Attachments"
+      >
         <component
           :is="attachment.downloadable ? 'button' : 'div'"
           v-for="attachment in body.attachments"
@@ -115,6 +110,15 @@ watch(
           }}</span>
         </component>
       </div>
+
+      <EmailBody
+        :html="body.html"
+        :text="body.text ?? ''"
+        :sender="sender"
+        :show-images="showImages"
+        body-resolved
+        @keydown="emit('keydown', $event)"
+      />
     </template>
   </article>
 </template>

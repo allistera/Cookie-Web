@@ -74,6 +74,10 @@ describe('ThreadMessage', () => {
     expect(wrapper.text()).toContain('The whole message')
     expect(wrapper.text()).toContain('alice@example.com')
     expect(wrapper.get('.ni-attachment').text()).toContain('plan.pdf')
+    // The files sit above the body, so they are seen without scrolling it.
+    expect(wrapper.text().indexOf('plan.pdf')).toBeLessThan(
+      wrapper.text().indexOf('The whole message'),
+    )
 
     await wrapper.setProps({ expanded: false })
     await wrapper.setProps({ expanded: true })
