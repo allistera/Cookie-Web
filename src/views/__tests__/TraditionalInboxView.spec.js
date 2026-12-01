@@ -5258,11 +5258,10 @@ describe('TraditionalInboxView list and reader action coverage', () => {
     expect(attachments[1].text()).toContain('Attachment')
     // The box sits above the conversation, not at the foot of the email's card.
     expect(wrapper.find('.ni-email-card .ni-attachments').exists()).toBe(false)
-    expect(
-      wrapper.get('.ni-attachments').element.compareDocumentPosition(
-        wrapper.get('.ni-conversation').element,
-      ) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy()
+    const box = wrapper.get('.ni-attachments').element
+    const thread = wrapper.get('.ni-conversation').element
+    const position = box.compareDocumentPosition(thread)
+    expect(position & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     await attachments[0].trigger('click')
     await attachments[1].trigger('click')
     expect(store.downloadAttachment).toHaveBeenCalledExactlyOnceWith(available)
