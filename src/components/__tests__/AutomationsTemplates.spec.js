@@ -59,8 +59,8 @@ describe('AutomationsTemplates', () => {
       TEMPLATE_GROUPS.flatMap((group) => group.templates.map((template) => template.title)),
     )
     const first = wrapper.get('.gallery-card')
-    expect(first.attributes('href')).toBe('/automations/new')
-    // The idea with a starting point opens Create Automation filled in from it.
+    // Each card opens Create Automation filled in from its starting point.
+    expect(first.attributes('href')).toBe('/automations/new?job=morning_digest')
     const runnable = wrapper
       .findAll('.gallery-card')
       .find((card) => card.text().includes('Reschedule Overdue Tasks to Today'))

@@ -12,7 +12,7 @@ import AutomationsGallery from './AutomationsGallery.vue'
 const router = useRouter()
 const createRoute = automationRoute(NEW_AUTOMATION_SECTION)
 
-// A template with a starting point opens Create Automation filled in from it.
+// A card opens Create Automation filled in from its template's starting point.
 function templateRoute(template) {
   return template.job ? { path: createRoute, query: { job: template.job } } : createRoute
 }
