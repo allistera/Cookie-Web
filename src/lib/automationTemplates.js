@@ -1,6 +1,6 @@
 // The automation ideas shown on Automations > Templates. Hard-coded for now:
-// a card leads to Create Automation, and a template that names a `job` fills
-// the form in with that starting point's name, AI Task and schedule.
+// a card leads to Create Automation, filled in with the name, AI Task and
+// schedule of the starting point its `job` names (lib/automationJobs.js).
 
 // The Cookie apps a template touches, shown as the icons on its card.
 export const TEMPLATE_APPS = {
@@ -20,6 +20,7 @@ export const TEMPLATE_GROUPS = [
     templates: [
       {
         id: 'morning-digest',
+        job: 'morning_digest',
         title: 'Morning Digest of Mail and Calendar',
         description:
           'Every morning, gathers the mail that arrived overnight, today’s calendar events and the tasks due today, then writes them up as one short briefing.',
@@ -27,6 +28,7 @@ export const TEMPLATE_GROUPS = [
       },
       {
         id: 'time-block-tasks',
+        job: 'time_block_tasks',
         title: 'Time Block Tasks by Calendar Availability',
         description:
           'Each morning, checks today’s tasks against your calendar and slots them into the free blocks, using each task’s estimate for its length.',
@@ -34,8 +36,6 @@ export const TEMPLATE_GROUPS = [
       },
       {
         id: 'reschedule-overdue',
-        // Its card opens Create Automation filled in from this starting
-        // point (lib/automationJobs.js).
         job: 'reschedule_overdue',
         title: 'Reschedule Overdue Tasks to Today',
         description:
@@ -44,6 +44,7 @@ export const TEMPLATE_GROUPS = [
       },
       {
         id: 'starred-mail-to-tasks',
+        job: 'starred_mail_to_tasks',
         title: 'Starred Emails to Tasks',
         description:
           'Turns each email you star into a task with a link back to the message and a due date read from what it asks for.',
@@ -58,6 +59,7 @@ export const TEMPLATE_GROUPS = [
     templates: [
       {
         id: 'eye-break',
+        job: 'eye_break',
         title: '20/20/20: Eye Break Reminder',
         description:
           'Sends a push notification every 20 minutes on weekdays to step away from the screen and rest your eyes.',
@@ -65,6 +67,7 @@ export const TEMPLATE_GROUPS = [
       },
       {
         id: 'important-sender',
+        job: 'important_sender',
         title: 'Alert Me When Someone Important Writes',
         description:
           'Sends a push notification as soon as mail arrives from a sender you have marked as important, and stays quiet for everything else.',
@@ -79,6 +82,7 @@ export const TEMPLATE_GROUPS = [
     templates: [
       {
         id: 'follow-up-unanswered',
+        job: 'follow_up_unanswered',
         title: 'Follow Up on Unanswered Sent Mail',
         description:
           'Three days after you send an email that asks a question, checks for a reply and, without one, adds a task to chase it.',
@@ -86,6 +90,7 @@ export const TEMPLATE_GROUPS = [
       },
       {
         id: 'newsletter-roundup',
+        job: 'newsletter_roundup',
         title: 'Weekly Newsletter Round-Up',
         description:
           'Every Friday, collects the week’s newsletters into one document of headlines and summaries, then marks the originals done.',
@@ -93,6 +98,7 @@ export const TEMPLATE_GROUPS = [
       },
       {
         id: 'receipts-to-document',
+        job: 'receipts_to_document',
         title: 'File Receipts in a Monthly Document',
         description:
           'When a receipt or invoice arrives, adds its sender, amount and date to that month’s expenses document.',
@@ -107,6 +113,7 @@ export const TEMPLATE_GROUPS = [
     templates: [
       {
         id: 'meeting-prep',
+        job: 'meeting_prep',
         title: 'Meeting Prep Notes',
         description:
           'An hour before each meeting, gathers recent mail from the people attending into a notes document linked from the event.',
@@ -114,6 +121,7 @@ export const TEMPLATE_GROUPS = [
       },
       {
         id: 'week-ahead',
+        job: 'week_ahead',
         title: 'Week Ahead Briefing',
         description:
           'Every Sunday evening, lists the coming week’s events and deadlines and flags the days that are already full.',
@@ -128,6 +136,7 @@ export const TEMPLATE_GROUPS = [
     templates: [
       {
         id: 'weekly-review',
+        job: 'weekly_review',
         title: 'Weekly Review Document',
         description:
           'Every Friday afternoon, writes up what you completed this week and what slipped, as a document to read before planning the next.',
@@ -135,6 +144,7 @@ export const TEMPLATE_GROUPS = [
       },
       {
         id: 'stale-task-sweep',
+        job: 'stale_task_sweep',
         title: 'Sweep Stale Tasks to Someday',
         description:
           'Once a month, finds tasks untouched for sixty days and puts them off to Someday, so the list shows what you still mean to do.',

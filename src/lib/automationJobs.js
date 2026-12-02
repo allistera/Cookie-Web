@@ -5,17 +5,115 @@
 // where the minute is a single number, so an automation runs at most once an
 // hour.
 
-// Starting points a Templates card can fill the form in with (?job=<id>).
+// Starting points a Templates card can fill the form in with (?job=<id>):
+// one for each template. The Worker runs a schedule at most once an hour, so
+// a template that reacts to something (a starred email, a meeting coming up)
+// is written as a check on a schedule.
 /** @internal */
 export const AUTOMATION_JOBS = [
   {
+    id: 'morning_digest',
+    title: 'Morning Digest of Mail and Calendar',
+    icon: 'mail',
+    instruction:
+      'Write one short morning briefing: the mail that arrived since yesterday evening, with what each message needs from me, today’s calendar events in order, and the tasks due today. Save it as a document titled “Morning Digest” with today’s date.',
+    expression: '0 7 * * *',
+  },
+  {
+    id: 'time_block_tasks',
+    title: 'Time Block Tasks by Calendar Availability',
+    icon: 'calendar_month',
+    instruction:
+      'Look at the tasks due today and at today’s calendar. Add a calendar event for each task in a free block during working hours, as long as the task’s estimate, or 30 minutes when it has none. Do not move or overlap existing events, and skip a task that already has a block today.',
+    expression: '30 7 * * *',
+  },
+  {
     id: 'reschedule_overdue',
     title: 'Reschedule Overdue Tasks to Today',
-    description:
-      'Moves every overdue task to today. Repeating schedules and times stay as they are, and tasks synced from Todoist are not moved.',
     icon: 'task_alt',
-    instruction: 'Move every overdue task to today.',
+    instruction:
+      'Move every overdue task to today.',
     expression: '0 0 * * *',
+  },
+  {
+    id: 'starred_mail_to_tasks',
+    title: 'Starred Emails to Tasks',
+    icon: 'mail',
+    instruction:
+      'For each starred email that does not yet have a task linking to it, add a task titled with what the email asks for, with a link back to the message and a due date read from what it asks for. Leave the due date empty when the email names none.',
+    expression: '0 * * * *',
+  },
+  {
+    id: 'eye_break',
+    title: '20/20/20: Eye Break Reminder',
+    icon: 'notifications',
+    instruction:
+      'Send a push notification: “Eye break: look at something 20 feet away for 20 seconds.”',
+    expression: '0 9-17 * * 1-5',
+  },
+  {
+    id: 'important_sender',
+    title: 'Alert Me When Someone Important Writes',
+    icon: 'mail',
+    instruction:
+      'Check the mail that arrived in the last hour. For each message from a sender marked as important, send a push notification with the sender’s name and the subject. Do nothing for any other mail.',
+    expression: '0 * * * *',
+  },
+  {
+    id: 'follow_up_unanswered',
+    title: 'Follow Up on Unanswered Sent Mail',
+    icon: 'mail',
+    instruction:
+      'Find the emails I sent three days ago that ask a question and have had no reply. For each one, add a task due today to chase it, with a link back to the message. Skip any that already has such a task.',
+    expression: '0 9 * * *',
+  },
+  {
+    id: 'newsletter_roundup',
+    title: 'Weekly Newsletter Round-Up',
+    icon: 'mail',
+    instruction:
+      'Collect the newsletters that arrived in the last seven days into one document titled “Newsletter Round-Up” with today’s date: for each, its headline and a summary of two or three sentences. Then mark those newsletters done.',
+    expression: '0 16 * * 5',
+  },
+  {
+    id: 'receipts_to_document',
+    title: 'File Receipts in a Monthly Document',
+    icon: 'description',
+    instruction:
+      'Find the receipts and invoices that arrived by email in the last day. Add each one’s sender, amount and date as a line in this month’s expenses document, creating the document if it is not there yet. Skip any already listed.',
+    expression: '0 18 * * *',
+  },
+  {
+    id: 'meeting_prep',
+    title: 'Meeting Prep Notes',
+    icon: 'calendar_month',
+    instruction:
+      'For each meeting that starts in the next two hours and has no prep notes yet, write a notes document: who is attending and a summary of the recent mail from each of them. Link the document from the event.',
+    expression: '0 7-18 * * 1-5',
+  },
+  {
+    id: 'week_ahead',
+    title: 'Week Ahead Briefing',
+    icon: 'calendar_month',
+    instruction:
+      'Write a briefing for the coming week as a document titled “Week Ahead” with Monday’s date: each day’s events and the tasks due that day. Flag the days that are already full.',
+    expression: '0 18 * * 0',
+  },
+  {
+    id: 'weekly_review',
+    title: 'Weekly Review Document',
+    icon: 'task_alt',
+    instruction:
+      'Write a weekly review as a document titled “Weekly Review” with today’s date: the tasks I completed this week, and the tasks that were due this week and are still open.',
+    expression: '0 15 * * 5',
+  },
+  {
+    id: 'stale_task_sweep',
+    title: 'Sweep Stale Tasks to Someday',
+    icon: 'task_alt',
+    instruction:
+      'Find the open tasks that have not been changed for sixty days and put them off to Someday. Leave repeating tasks and tasks with a due date still to come as they are.',
+    expression: '0 9 1 * *',
   },
 ]
 

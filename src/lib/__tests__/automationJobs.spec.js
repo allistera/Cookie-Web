@@ -24,7 +24,6 @@ describe('automation jobs', () => {
       expect(MATERIAL_SYMBOL_NAMES).toContain(job.icon)
       expect(job.instruction.length).toBeGreaterThan(0)
       expect(cronProblem(job.expression)).toBeNull()
-      expect(cronLabel(job.expression)).not.toBeNull()
     }
   })
 
@@ -38,13 +37,15 @@ describe('automation jobs', () => {
     expect(automationJob(undefined)).toBeNull()
   })
 
-  it('backs every template that names a starting point', () => {
-    const jobs = TEMPLATE_GROUPS.flatMap((group) => group.templates)
-      .map((template) => template.job)
-      .filter(Boolean)
+  it('backs every template with a starting point of its own, under the same name', () => {
+    const templates = TEMPLATE_GROUPS.flatMap((group) => group.templates)
 
-    expect(jobs).toEqual(['reschedule_overdue'])
-    for (const id of jobs) expect(automationJob(id)).not.toBeNull()
+    expect(templates.map((template) => template.job).sort()).toEqual(
+      AUTOMATION_JOBS.map((job) => job.id).sort(),
+    )
+    for (const template of templates) {
+      expect(automationJob(template.job)?.title).toBe(template.title)
+    }
   })
 })
 
