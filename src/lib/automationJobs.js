@@ -31,8 +31,7 @@ export const AUTOMATION_JOBS = [
     id: 'reschedule_overdue',
     title: 'Reschedule Overdue Tasks to Today',
     icon: 'task_alt',
-    instruction:
-      'Move every overdue task to today.',
+    instruction: 'Move every overdue task to today.',
     expression: '0 0 * * *',
   },
   {
