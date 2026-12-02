@@ -10,6 +10,7 @@ import { enqueueOutbox, pendingOutboxEntries, registerOutboxHandler } from '../l
 import { filterIdOf, isFilterProject, taskMatchesFilter } from '../lib/taskFilters'
 import { dealPositions, sortForList } from '../lib/taskOrder'
 import { SOMEDAY, isSomeday } from '../lib/taskSomeday'
+import { UPCOMING, isInUpcoming, upcomingEnd } from '../lib/taskUpcoming'
 import { useInboxStore } from './inbox'
 import { useProjectsStore } from './projects'
 import { useTaskCommentsStore } from './taskComments'
@@ -40,8 +41,8 @@ async function queueTaskPatch(id, payload) {
 /** @internal */
 export const TASK_PATCH = 'task-patch'
 
-// Whether a task belongs on the list for `project` ('today', 'inbox', a
-// 'label:<name>' list, a 'filter:<id>' list or a project id). Shared by the
+// Whether a task belongs on the list for `project` ('today', 'upcoming',
+// 'inbox', a 'label:<name>' list, a 'filter:<id>' list or a project id). Shared by the
 // live list (which drops rows that no longer belong after an edit) and the
 // offline overlay. A saved filter's rules live in the filters store, so
 // here a filter list keeps every row; belongsToLoadedList, which can reach
@@ -52,6 +53,8 @@ function belongsToList(item, project, items, today = localToday()) {
   if (isFilterProject(project)) return true
   // Today carries overdue tasks forward, so it is "due on or before".
   if (project === 'today') return Boolean(item.dueDate) && item.dueDate <= today
+  // Upcoming is the week ahead: today and the six days after it.
+  if (project === UPCOMING) return isInUpcoming(item.dueDate, today)
   // A label list spans every project: membership is the label itself.
   if (project.startsWith('label:')) {
     return Boolean(item.labels?.includes(project.slice('label:'.length)))
@@ -178,9 +181,12 @@ export const useTaskItemsStore = defineStore('taskItems', {
     },
 
     async loadItems(project, { force = false, preserveOnError = false } = {}) {
-      // Today and a saved filter (whose date rules are relative) are fetched
-      // for the caller's own date, and refetched once it moves on.
-      const today = project === 'today' || isFilterProject(project) ? localToday() : null
+      // Today, Upcoming and a saved filter (whose date rules are relative)
+      // are fetched for the caller's own date, and refetched once it moves on.
+      const today =
+        project === 'today' || project === UPCOMING || isFilterProject(project)
+          ? localToday()
+          : null
       if (this.loadedProject === project && this.loadedDate === today && !force) return
       // Clear the previous project's tasks and disown loadedProject before
       // the request goes out, so a switch never leaves the last project's
@@ -215,9 +221,12 @@ export const useTaskItemsStore = defineStore('taskItems', {
         // Today and a filter span every project and need the caller's own
         // date; the Worker refuses the request without one.
         const date = today ? `&date=${today}` : ''
-        const { items, nextCursor } = await this.request('GET', {
-          params: `?project=${encodeURIComponent(project)}${date}&view=page`,
-        })
+        const { items, nextCursor } =
+          project === UPCOMING
+            ? await this.requestUpcoming(today)
+            : await this.request('GET', {
+                params: `?project=${encodeURIComponent(project)}${date}&view=page`,
+              })
         if (seq !== this.loadSeq) return
         this.items = items
         this.nextCursor = nextCursor ?? null
@@ -234,6 +243,22 @@ export const useTaskItemsStore = defineStore('taskItems', {
         this.notify(error.userMessage || 'Failed to load tasks.', 'error')
       } finally {
         if (seq === this.loadSeq) this.isLoading = false
+      }
+    },
+
+    // Upcoming has no page of its own on the Worker: it is the calendar's
+    // read of every open task due inside a window, asked for the week ahead.
+    // Those rows are summaries (no labels, repeat or description), so each is
+    // marked for the panel to fetch in full when it opens, and sub-tasks are
+    // left to their parent's panel as in every other list.
+    async requestUpcoming(today) {
+      const { items } = await this.request('GET', {
+        params: `?view=calendar&from=${today}&to=${upcomingEnd(today)}`,
+      })
+      return {
+        items: (Array.isArray(items) ? items : [])
+          .filter((item) => !item.parentId)
+          .map((item) => ({ ...item, summary: true })),
       }
     },
 
@@ -515,6 +540,7 @@ export const useTaskItemsStore = defineStore('taskItems', {
           }
           const skipProjectReload =
             this.loadedProject === 'today' ||
+            this.loadedProject === UPCOMING ||
             String(this.loadedProject ?? '').startsWith('label:') ||
             isFilterProject(this.loadedProject)
           if (
@@ -744,6 +770,7 @@ export const useTaskItemsStore = defineStore('taskItems', {
         const skipReload =
           !this.loadedProject ||
           this.loadedProject === 'today' ||
+          this.loadedProject === UPCOMING ||
           String(this.loadedProject).startsWith('label:') ||
           isFilterProject(this.loadedProject)
         if (!skipReload) {
@@ -840,7 +867,25 @@ export const useTaskItemsStore = defineStore('taskItems', {
 
     async setCompleted(id, completed, { refreshCounts = true } = {}) {
       if (this.completingIds.includes(id)) return null
-      const item = this.itemById(id)
+      let item = this.itemById(id)
+      // An Upcoming row is a summary that does not say whether the task
+      // repeats, and a repeating task must move on to its next day rather
+      // than close. Read the task in full first; without that answer the
+      // completion is not sent.
+      const repeatUnknown = (row) => Boolean(row) && !Object.hasOwn(row, 'recurrence')
+      if (completed && this.loadedProject === UPCOMING && repeatUnknown(item)) {
+        this.completingIds.push(id)
+        try {
+          await this.loadDetail(id)
+        } finally {
+          this.completingIds = this.completingIds.filter((pending) => pending !== id)
+        }
+        item = this.itemById(id)
+        if (!item || repeatUnknown(item)) {
+          if (item && !this.detailErrors[id]) this.notify('Failed to update the task.', 'error')
+          return null
+        }
+      }
       const recurring = completed && item?.recurrence
       const body = recurring
         ? { completed, today: localToday(), expectedDueDate: item.dueDate }

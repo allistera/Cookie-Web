@@ -539,6 +539,18 @@ function onLabelDrop(label, event) {
         <span class="material-symbols-outlined" aria-hidden="true">today</span>
         <span class="nav-text">Today</span>
       </router-link>
+
+      <!-- Upcoming is the week ahead, a day at a time. A task is given a day
+           by dropping it on that day in the list, so the row itself takes no
+           drop. -->
+      <router-link
+        :to="{ path: '/tasks', query: { project: 'upcoming' } }"
+        class="nav-item"
+        :class="{ active: selectedProject === 'upcoming' }"
+      >
+        <span class="material-symbols-outlined" aria-hidden="true">calendar_month</span>
+        <span class="nav-text">Upcoming</span>
+      </router-link>
     </nav>
 
     <!-- Favorites gathers the shortcuts: saved filters first, then the

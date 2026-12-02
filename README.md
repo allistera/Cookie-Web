@@ -567,9 +567,21 @@ new task. The centered prompt blurs the background, supports Escape to close,
 and keeps your text if generation fails. The Tasks Worker must provide
 `POST /task-items/generate`; it uses the existing server-side AI credentials.
 
+### Upcoming tasks
+
+**Upcoming**, under Today in the Tasks sidebar, shows the week ahead: today and
+the next six days, one section per day, with the open tasks due that day from
+every project (timed tasks first). Drag a task by its grip onto another day to
+reschedule it; a Shift-click selection moves together. From the keyboard,
+Alt+Up or Alt+Down on the grip moves the task a day earlier or later within the
+week. **Display → Board** lays the same week out as a column per day. The view
+needs no Worker change: it reads `GET /task-items?view=calendar&from=…&to=…`,
+the same window read Cookie Calendar uses, and reschedules with the usual
+`PATCH /task-items`.
+
 ### Saved task filters
 
-Saved filters live in the Tasks sidebar's **Favorites** section, between Today
+Saved filters live in the Tasks sidebar's **Favorites** section, between Upcoming
 and My Projects, ahead of any favorite projects. Press the section's **+** to
 build a filter from rules on due date (overdue, today, tomorrow, the next 7
 days, any date, no date), project (including Inbox), priority, and label. Each rule reads as a sentence (`Due is Today`,

@@ -14,6 +14,7 @@ import {
 } from '../lib/taskOrder'
 import { PRIORITIES, priorityOf } from '../lib/taskPriority'
 import { SOMEDAY, isSomeday } from '../lib/taskSomeday'
+import { UPCOMING, upcomingDayAfterStep, upcomingGroups } from '../lib/taskUpcoming'
 import { useInlineEdit } from '../composables/useInlineEdit'
 import { useLocalToday } from '../composables/useLocalToday'
 import { labelChipStyle } from '../lib/taskLabels'
@@ -50,6 +51,10 @@ const isInbox = computed(() => project.value === 'inbox')
 // Today, like Inbox, is a rule rather than a project: nothing to rename,
 // describe or nest, and no single project a new task would belong to.
 const isToday = computed(() => project.value === 'today')
+// Upcoming is a rule as well: the week ahead, a group per day, from every
+// project. Its rows are ordered by day and time, so a drag there does not
+// re-arrange them; it moves a task to another day.
+const isUpcoming = computed(() => project.value === UPCOMING)
 // A label view is a rule too: it lists every task carrying the label,
 // across projects, so there is nothing to rename or describe and no single
 // project a divider could belong to.
@@ -72,7 +77,9 @@ const filterRules = computed(() =>
   ),
 )
 const filterMissing = computed(() => isFilter.value && filters.isLoaded && !currentFilter.value)
-const isRule = computed(() => isInbox.value || isToday.value || isLabel.value || isFilter.value)
+const isRule = computed(
+  () => isInbox.value || isToday.value || isUpcoming.value || isLabel.value || isFilter.value,
+)
 const current = computed(() =>
   isRule.value ? null : (projects.projectsById.get(project.value) ?? null),
 )
@@ -81,6 +88,7 @@ const ancestors = computed(() =>
 )
 const title = computed(() => {
   if (isToday.value) return 'Today'
+  if (isUpcoming.value) return 'Upcoming'
   if (isLabel.value) return `@${labelName.value}`
   if (isFilter.value) return currentFilter.value?.name ?? 'Filter'
   return isInbox.value ? 'Inbox' : (current.value?.name ?? '')
@@ -89,9 +97,10 @@ const crumb = computed(() => {
   if (isLabel.value) return 'Labels'
   return isFilter.value ? 'Favorites' : 'My Projects'
 })
-// Today has no compose row (a new task needs a home), and neither does a
-// filter: its rows are whatever the rules gather, not a list to add to.
-const canCompose = computed(() => !isToday.value && !isFilter.value)
+// Today and Upcoming have no compose row (a new task needs a home), and
+// neither does a filter: its rows are whatever the rules gather, not a list
+// to add to.
+const canCompose = computed(() => !isToday.value && !isUpcoming.value && !isFilter.value)
 
 // Today's rows come from across the tree, so each says where it lives.
 function homeOf(item) {
@@ -156,7 +165,12 @@ async function submitDividerEdit(item) {
 }
 
 const canAddDividers = computed(
-  () => taskLayout.value === 'list' && !isToday.value && !isLabel.value && !isFilter.value,
+  () =>
+    taskLayout.value === 'list' &&
+    !isToday.value &&
+    !isUpcoming.value &&
+    !isLabel.value &&
+    !isFilter.value,
 )
 // One at a time: a second click while the first is still on its way would
 // put two rules side by side.
@@ -224,7 +238,9 @@ function isOverdue(item) {
   return Boolean(item.dueDate) && item.dueDate < today.value
 }
 
+// Nor does a row in Upcoming, which sits under its day's heading.
 function showsDue(item) {
+  if (isUpcoming.value) return false
   return Boolean(item.dueDate) && (!isToday.value || isOverdue(item))
 }
 
@@ -321,7 +337,15 @@ async function nextTaskPage() {
 
 const selectedIdSet = computed(() => new Set(items.selectedIds))
 
+// Upcoming is grouped by day in either layout: day sections down the list,
+// or a column per day on the board.
 const taskGroups = computed(() => {
+  if (isUpcoming.value) {
+    return upcomingGroups(
+      visibleItems.value.filter((item) => !isDivider(item)),
+      today.value,
+    )
+  }
   if (taskLayout.value === 'list') return [{ id: 'list', items: visibleItems.value }]
   const tasks = visibleItems.value.filter((item) => !isDivider(item))
   if (grouping.value === 'priority') {
@@ -379,6 +403,7 @@ const draggedItem = computed(() =>
 )
 
 function canDropOn(item) {
+  if (isUpcoming.value) return false
   if (taskLayout.value === 'board' || draggingMany.value || isFilter.value) return false
   if (!draggedItem.value || draggedItem.value.id === item.id) return false
   return !isToday.value || draggedItem.value.dueDate === item.dueDate
@@ -437,7 +462,71 @@ function onTaskDragLeave(item) {
 function clearTaskDrag() {
   dragTaskId.value = null
   dropRowId.value = null
+  dropDay.value = null
   draggingMany.value = false
+}
+
+// --- Rescheduling by drag (Upcoming) ---
+// Each day of Upcoming takes a drop: the task, or the whole selection when
+// several were dragged together, becomes due that day. The ids are read back
+// from the drag itself, as the sidebar does, since the row's own drop
+// handler has already cleared the drag state by the time the day hears it.
+const dropDay = ref(null)
+
+function isTaskDrag(event) {
+  const types = Array.from(event.dataTransfer?.types ?? [])
+  return types.includes(TASK_DRAG_TYPE) && !types.includes(DIVIDER_DRAG_TYPE)
+}
+
+function onDayDragOver(group, event) {
+  if (!group.date || !isTaskDrag(event)) return
+  event.preventDefault()
+  event.dataTransfer.dropEffect = 'move'
+  dropDay.value = group.date
+}
+
+// Leaving for a row inside the same day is not leaving the day.
+function onDayDragLeave(group, event) {
+  if (event.currentTarget.contains(event.relatedTarget)) return
+  if (dropDay.value === group.date) dropDay.value = null
+}
+
+function draggedTaskIds(event) {
+  const many = event.dataTransfer.getData(TASKS_DRAG_TYPE)
+  if (many) {
+    try {
+      const ids = JSON.parse(many)
+      if (Array.isArray(ids) && ids.length) return ids.map(String)
+    } catch {
+      // Fall back to the single task below.
+    }
+  }
+  const id = event.dataTransfer.getData(TASK_DRAG_TYPE)
+  return id ? [id] : []
+}
+
+function onDayDrop(group, event) {
+  dropDay.value = null
+  if (!group.date || !isTaskDrag(event)) return
+  event.preventDefault()
+  const many = draggedTaskIds(event)
+  // Tasks already due that day have nowhere to go.
+  const ids = many.filter((id) => items.itemById(id)?.dueDate !== group.date)
+  clearTaskDrag()
+  if (many.length > 1) {
+    if (ids.length) items.rescheduleItems(ids, group.date)
+    items.clearSelection()
+  } else if (ids.length) {
+    items.setDueDate(ids[0], group.date)
+  }
+}
+
+async function focusGrip(id) {
+  await nextTick()
+  const grips = document.querySelectorAll('.task-grip')
+  Array.from(grips)
+    .find((grip) => grip.dataset.itemId === id)
+    ?.focus()
 }
 
 // Multi-select: Shift-click (or Shift+Enter/Space on the row from the
@@ -573,9 +662,17 @@ function onTaskDrop(item) {
 
 // The keyboard twin of a drop: Alt+ArrowUp/Down on the grip moves the row
 // one place within the rows a drag could re-arrange, under the same rules,
-// then keeps focus on the grip so the move can be repeated.
+// then keeps focus on the grip so the move can be repeated. In Upcoming it
+// moves the task a day earlier or later instead, within the week on screen.
 async function onGripKeydown(item, step) {
   if (isFilter.value) return
+  if (isUpcoming.value) {
+    const dueDate = upcomingDayAfterStep(item.dueDate, step, today.value)
+    if (!dueDate) return
+    items.setDueDate(item.id, dueDate)
+    await focusGrip(item.id)
+    return
+  }
   const group = isToday.value
     ? visibleItems.value.filter((row) => row.dueDate === item.dueDate)
     : visibleItems.value
@@ -594,11 +691,7 @@ async function onGripKeydown(item, step) {
     if (besideDivider) return
   }
   items.reorderItems(order)
-  await nextTick()
-  const grips = document.querySelectorAll('.task-grip')
-  Array.from(grips)
-    .find((grip) => grip.dataset.itemId === item.id)
-    ?.focus()
+  await focusGrip(item.id)
 }
 
 const composing = ref(false)
@@ -935,13 +1028,22 @@ async function submitDraft() {
       No tasks match this filter.
     </p>
     <div v-else :class="{ 'task-board': taskLayout === 'board' }">
+      <!-- In Upcoming each group is a day, and a task dropped anywhere on it
+           becomes due that day. -->
       <section
         v-for="group in taskGroups"
         :key="group.id"
-        :class="{ 'task-column': taskLayout === 'board' }"
+        :class="{
+          'task-column': taskLayout === 'board',
+          'task-day': isUpcoming,
+          'drop-day': isUpcoming && dropDay === group.date,
+        }"
         :aria-label="group.name"
+        @dragover="onDayDragOver(group, $event)"
+        @dragleave="onDayDragLeave(group, $event)"
+        @drop="onDayDrop(group, $event)"
       >
-        <h2 v-if="taskLayout === 'board'" class="task-column-title">
+        <h2 v-if="taskLayout === 'board' || isUpcoming" class="task-column-title">
           <span
             v-if="group.style"
             class="task-column-dot"
@@ -950,7 +1052,9 @@ async function submitDraft() {
           ></span>
           {{ group.name }} <span>{{ group.items.length }}</span>
         </h2>
-        <p v-if="taskLayout === 'board' && !group.items.length" class="tasks-empty">No tasks</p>
+        <p v-if="(taskLayout === 'board' || isUpcoming) && !group.items.length" class="tasks-empty">
+          No tasks
+        </p>
         <ul class="task-rows">
           <template v-for="(item, index) in group.items" :key="item.id">
             <li
@@ -969,14 +1073,22 @@ async function submitDraft() {
               <!-- The grip is the drag source, not the row: text in the title can
              still be selected, and the affordance says what dragging does. -->
               <button
-                v-if="taskLayout === 'list'"
+                v-if="taskLayout === 'list' || isUpcoming"
                 class="task-grip"
                 type="button"
                 draggable="true"
                 :data-item-id="item.id"
-                title="Drag to re-arrange or move (Alt+Up or Alt+Down moves it one place)"
+                :title="
+                  isUpcoming
+                    ? 'Drag to another day to reschedule (Alt+Up or Alt+Down moves it a day)'
+                    : 'Drag to re-arrange or move (Alt+Up or Alt+Down moves it one place)'
+                "
                 :aria-label="`Drag ${labelOf(item)}`"
-                aria-description="Alt+Up or Alt+Down moves it one place"
+                :aria-description="
+                  isUpcoming
+                    ? 'Alt+Up or Alt+Down moves it a day earlier or later'
+                    : 'Alt+Up or Alt+Down moves it one place'
+                "
                 aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
                 @keydown.alt.up.prevent="onGripKeydown(item, -1)"
                 @keydown.alt.down.prevent="onGripKeydown(item, 1)"
@@ -1071,7 +1183,9 @@ async function submitDraft() {
                   >
                     ↻ {{ item.recurrence }}
                   </span>
-                  <span v-if="isToday || isFilter" class="task-home">{{ homeOf(item) }}</span>
+                  <span v-if="isToday || isUpcoming || isFilter" class="task-home">{{
+                    homeOf(item)
+                  }}</span>
                 </button>
                 <button
                   class="task-delete"
@@ -1213,6 +1327,31 @@ async function submitDraft() {
   .task-column {
     flex-basis: 210px;
   }
+}
+
+/* Upcoming: a day per section in the list, a day per column on the board.
+   The day under a dragged task is outlined rather than filled, so nothing
+   shifts while the pointer moves. */
+.task-day:not(.task-column) {
+  margin-top: 20px;
+}
+.task-day:not(.task-column) .task-column-title {
+  margin-bottom: 4px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border-color);
+}
+.task-day.drop-day {
+  border-radius: 8px;
+  outline: 2px dashed var(--accent-color, #4f7c6b);
+  outline-offset: 4px;
+}
+.task-column.task-day.drop-day {
+  outline-offset: -2px;
+}
+/* The grip hangs in the list's gutter; a column has none to spare. */
+.task-column .task-grip {
+  margin-left: -6px;
+  margin-right: -4px;
 }
 
 .tasks-header {

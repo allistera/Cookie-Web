@@ -107,7 +107,8 @@ export function useCommands() {
     const isDark = resolvedTheme.value === 'dark'
     const onCalendar = route.name === 'calendar'
     const onTasks = route.name === 'tasks'
-    const onTaskList = onTasks && !!route.query.project && route.query.project !== 'today'
+    const onTaskList =
+      onTasks && !!route.query.project && !['today', 'upcoming'].includes(route.query.project)
     const documentOpen = route.name === 'documents' && !!route.params.id
     const snoozes = scheduleChoices().filter((choice) => SNOOZE_PRESETS.includes(choice.id))
     const list = [
