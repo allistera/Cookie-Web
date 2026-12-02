@@ -564,8 +564,24 @@ describe('the Today view', () => {
     await flushPromises()
 
     const links = wrapper.findAll('.tasks-views-nav .nav-item')
-    expect(links.map((link) => link.get('.nav-text').text())).toEqual(['Inbox', 'Today'])
+    expect(links.map((link) => link.get('.nav-text').text())).toEqual([
+      'Inbox',
+      'Today',
+      'Upcoming',
+    ])
     expect(links[1].attributes('href')).toBe('/tasks?project=today')
+  })
+
+  it('lists Upcoming under Today, active when the route selects it', async () => {
+    const wrapper = mountSidebar()
+    const upcoming = () => wrapper.findAll('.tasks-views-nav .nav-item')[2]
+    expect(upcoming().attributes('href')).toBe('/tasks?project=upcoming')
+    expect(upcoming().classes()).not.toContain('active')
+
+    await router.push('/tasks?project=upcoming')
+    await wrapper.vm.$nextTick()
+
+    expect(upcoming().classes()).toContain('active')
   })
 
   it('marks Today active for the bare route and when the route selects it', async () => {

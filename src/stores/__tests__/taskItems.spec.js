@@ -1390,3 +1390,86 @@ describe('cascaded single task deletion', () => {
     expect(store.selectedIds).toEqual(['p'])
   })
 })
+
+describe('the Upcoming list', () => {
+  const today = localToday()
+  const dayAfter = (days) => {
+    const [year, month, day] = today.split('-').map(Number)
+    return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10)
+  }
+  const row = (fields) => ({ projectId: null, parentId: null, completedAt: null, ...fields })
+
+  it('reads the week ahead from the calendar window, without sub-tasks', async () => {
+    stubFetch(async () => ({
+      ok: true,
+      json: async () => ({
+        items: [
+          row({ id: 'u1', content: 'Call', dueDate: today }),
+          row({ id: 'u2', content: 'Step', dueDate: today, parentId: 'elsewhere' }),
+        ],
+      }),
+    }))
+
+    await store.loadItems('upcoming')
+
+    expect(fetch.mock.calls[0][0]).toContain(
+      `/task-items?view=calendar&from=${today}&to=${dayAfter(6)}`,
+    )
+    expect(store.items.map((item) => item.id)).toEqual(['u1'])
+    expect(store.items[0].summary).toBe(true)
+    expect(store.loadedProject).toBe('upcoming')
+    expect(store.loadedDate).toBe(today)
+  })
+
+  it('keeps a task rescheduled inside the week and drops one moved past it', async () => {
+    store.loadedProject = 'upcoming'
+    store.items = [
+      row({ id: 'u1', content: 'Call', dueDate: today }),
+      row({ id: 'u2', content: 'Write', dueDate: today }),
+    ]
+    stubFetch(async (_url, options) => {
+      const body = JSON.parse(options.body)
+      return { ok: true, json: async () => ({ item: row({ id: body.id, dueDate: body.dueDate }) }) }
+    })
+
+    await store.setDueDate('u1', dayAfter(3))
+    await store.setDueDate('u2', dayAfter(7))
+
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ id: 'u1', dueDate: dayAfter(3) })
+    expect(store.items.map((item) => [item.id, item.dueDate])).toEqual([['u1', dayAfter(3)]])
+  })
+
+  it('reads a summary row in full before completing it, so a repeating task moves on', async () => {
+    store.loadedProject = 'upcoming'
+    store.items = [{ ...row({ id: 'u1', content: 'Water plants', dueDate: today }), summary: true }]
+    const full = row({ id: 'u1', content: 'Water plants', dueDate: today, recurrence: 'every day' })
+    stubFetch(async (url, options) => {
+      if (!options.method || options.method === 'GET') {
+        return { ok: true, json: async () => ({ item: full, subtasks: [] }) }
+      }
+      return { ok: true, json: async () => ({ item: { ...full, dueDate: dayAfter(1) } }) }
+    })
+
+    await store.setCompleted('u1', true)
+
+    expect(fetch.mock.calls[0][0]).toContain('view=detail&id=u1')
+    expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({
+      id: 'u1',
+      completed: true,
+      today,
+      expectedDueDate: today,
+    })
+    expect(store.items.map((item) => [item.id, item.dueDate])).toEqual([['u1', dayAfter(1)]])
+  })
+
+  it('does not complete a summary row it could not read in full', async () => {
+    store.loadedProject = 'upcoming'
+    store.items = [{ ...row({ id: 'u1', content: 'Water plants', dueDate: today }), summary: true }]
+    stubFetch(async () => ({ ok: false, status: 500, json: async () => ({ error: 'Nope' }) }))
+
+    expect(await store.setCompleted('u1', true)).toBeNull()
+
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(store.items[0].completedAt).toBeNull()
+  })
+})
