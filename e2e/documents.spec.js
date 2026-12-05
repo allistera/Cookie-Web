@@ -633,6 +633,49 @@ test('Pasted code from an IDE or a Markdown fence becomes a code block with its 
   await saved
 })
 
+test('A pasted table becomes a table block, and a table pasted into a cell fills the grid', async ({
+  page,
+}) => {
+  await page.goto('/documents')
+  await page.locator('.new-doc-button').click()
+  await page.getByRole('button', { name: /Blank document/ }).click()
+  await expect(page.locator('.document-blocks')).toHaveAttribute('aria-busy', 'false')
+
+  async function paste(target, data) {
+    await target.click()
+    await target.evaluate((element, entries) => {
+      const clipboardData = new DataTransfer()
+      for (const [type, value] of Object.entries(entries)) clipboardData.setData(type, value)
+      const event = new ClipboardEvent('paste', { bubbles: true, cancelable: true })
+      // Firefox ignores clipboardData in a synthetic event's init dict (a
+      // real paste carries it), so attach it directly.
+      Object.defineProperty(event, 'clipboardData', { value: clipboardData })
+      element.dispatchEvent(event)
+    }, data)
+  }
+
+  // A spreadsheet copy (an HTML table plus tab-separated text) replaces the
+  // empty paragraph it is pasted into.
+  await paste(page.locator('.codex-editor .ce-paragraph').last(), {
+    'text/plain': 'Item\tQty\nTea\t2',
+    'text/html':
+      '<table><tbody><tr><td>Item</td><td>Qty</td></tr><tr><td>Tea</td><td>2</td></tr></tbody></table>',
+  })
+  const cells = page.locator('.codex-editor .basic-table-editor td')
+  await expect(cells).toHaveText(['Item', 'Qty', 'Tea', '2'])
+
+  // Pasting rows into the last cell overwrites from there and grows the grid.
+  const saved = page.waitForResponse(
+    (response) =>
+      response.url().includes('/documents') &&
+      response.request().method() === 'PATCH' &&
+      (response.request().postData() || '').includes('Coffee'),
+  )
+  await paste(cells.nth(3), { 'text/plain': '3\tkg\nCoffee\t1' })
+  await expect(cells).toHaveText(['Item', 'Qty', '', 'Tea', '3', 'kg', '', 'Coffee', '1'])
+  await saved
+})
+
 test('An uploaded image is stored privately and shown through a signed link', async ({ page }) => {
   await page.goto('/documents')
   await page.locator('.new-doc-button').click()

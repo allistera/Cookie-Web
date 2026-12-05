@@ -20,6 +20,7 @@ import { KanbanBlockTool } from '../lib/kanbanBlockTool'
 import { TocBlockTool } from '../lib/tocBlockTool'
 import { createHeadingCollapse } from '../lib/headingCollapse'
 import { attachCodePaste } from '../lib/codePaste'
+import { attachTablePaste } from '../lib/tablePaste'
 import { withPrivateDocumentImages } from '../lib/documentImages'
 import { highlightScheduleLines } from '../lib/documentScheduleHighlight'
 import { MAX_DOCUMENT_TAGS, normalizeDocumentTag } from '../lib/documentTags'
@@ -108,8 +109,9 @@ const tagDraft = ref('')
 let editor = null
 // Collapsed-heading view state for the mounted editor (headingCollapse.js).
 let headingCollapse = null
-// Detaches the pasted-code interceptor (codePaste.js) for the mounted editor.
-let detachCodePaste = null
+// Detaches the pasted-code and pasted-table interceptors (codePaste.js,
+// tablePaste.js) for the mounted editor.
+let detachPaste = null
 
 // Editor.js emits a change for each block mutation. Serializing every block on
 // every keystroke makes editing cost grow with the whole document, even though
@@ -265,8 +267,8 @@ function mountEditor() {
   tagDraft.value = ''
   headingCollapse?.destroy()
   headingCollapse = null
-  detachCodePaste?.()
-  detachCodePaste = null
+  detachPaste?.()
+  detachPaste = null
   editor?.destroy?.()
   // Pinia wraps document rows in reactive proxies. Editor.js tools may clone
   // their input internally, and structuredClone cannot copy a Vue Proxy, so
@@ -306,7 +308,13 @@ function mountEditor() {
       if (!editor || !holder.value?.isConnected) return
       editorReady.value = true
       new DragDrop(editor)
-      detachCodePaste = attachCodePaste({ editor, holder: holder.value })
+      // Code is attached first so it claims a paste before the table handler.
+      const detachCode = attachCodePaste({ editor, holder: holder.value })
+      const detachTable = attachTablePaste({ editor, holder: holder.value })
+      detachPaste = () => {
+        detachCode()
+        detachTable()
+      }
       headingCollapse = createHeadingCollapse({
         editor,
         holder: holder.value,
@@ -343,8 +351,8 @@ onBeforeUnmount(() => {
   const activeEditor = editor
   headingCollapse?.destroy()
   headingCollapse = null
-  detachCodePaste?.()
-  detachCodePaste = null
+  detachPaste?.()
+  detachPaste = null
   Promise.resolve(flushPendingBlocks()).finally(() => {
     editor = null
     blockSaveScheduler.cancel()
