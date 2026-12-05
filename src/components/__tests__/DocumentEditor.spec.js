@@ -96,6 +96,55 @@ describe('DocumentEditor', () => {
     wrapper.unmount()
   })
 
+  it('appends pasted Markdown as editable blocks and saves the result', async () => {
+    const onSave = vi.fn()
+    const wrapper = mount(DocumentEditor, {
+      attachTo: document.body,
+      props: {
+        doc: {
+          id: 'markdown',
+          title: 'Notes',
+          blocks: [{ type: 'paragraph', data: { text: 'Keep me' } }],
+        },
+        onSave,
+      },
+    })
+    try {
+      await vi.waitFor(() =>
+        expect(wrapper.get('[aria-expanded].export-button').element.disabled).toBe(false),
+      )
+      await wrapper.get('[aria-expanded].export-button').trigger('click')
+      await vi.waitFor(() => expect(wrapper.find('textarea[name=markdown]').exists()).toBe(true))
+      await wrapper
+        .get('textarea[name="markdown"]')
+        .setValue('## Plan\n\n**First** and *second*\n\n- item')
+      await wrapper.get('form.markdown-import').trigger('submit')
+      expect(wrapper.find('form.markdown-import').exists()).toBe(false)
+      expect(wrapper.get('.ce-header').text()).toBe('Plan')
+      await vi.waitFor(
+        () =>
+          expect(onSave).toHaveBeenCalledWith({
+            id: 'markdown',
+            blocks: [
+              expect.objectContaining({ type: 'paragraph', data: { text: 'Keep me' } }),
+              expect.objectContaining({ type: 'header', data: { text: 'Plan', level: 2 } }),
+              expect.objectContaining({
+                type: 'paragraph',
+                data: { text: '<b>First</b> and <i>second</i>' },
+              }),
+              expect.objectContaining({
+                type: 'list',
+                data: expect.objectContaining({ style: 'unordered' }),
+              }),
+            ],
+          }),
+        { timeout: 2500 },
+      )
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
   it('hands title and tag edits to its save handler', async () => {
     const onSave = vi.fn()
     const wrapper = mount(DocumentEditor, {

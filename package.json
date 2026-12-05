@@ -40,6 +40,7 @@
     "editorjs-drag-drop": "^1.1.16",
     "highlight.js": "^11.12.0",
     "html2pdf.js": "^0.14.0",
+    "marked": "^16.4.2",
     "pinia": "^4.1.0",
     "postgres": "^3.4.9",
     "react": "^19.3.1",

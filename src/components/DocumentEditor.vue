@@ -1,5 +1,5 @@
 <script setup>
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import EmojiPicker from './EmojiPicker.vue'
 import EditorJS from '@editorjs/editorjs'
@@ -36,6 +36,8 @@ import {
   sanitizeEditorBlocks,
   sanitizeFilename,
 } from '../lib/documentExport'
+
+const DocumentMarkdownForm = defineAsyncComponent(() => import('./DocumentMarkdownForm.vue'))
 
 // "/" menu entry that stamps today's date ("Monday - 4th September") into the
 // document. It is not a real block type: on selection it swaps itself for a
@@ -107,6 +109,9 @@ const editorReady = ref(false)
 const titleEl = ref(null)
 const tags = ref([])
 const tagDraft = ref('')
+const markdownOpen = ref(false)
+const markdownButton = ref(null)
+let history = null
 let editor = null
 // Collapsed-heading view state for the mounted editor (headingCollapse.js).
 let headingCollapse = null
@@ -264,6 +269,7 @@ function onBlocksChanged() {
 function mountEditor() {
   if (!holder.value) return
   editorReady.value = false
+  markdownOpen.value = false
   // The title is contenteditable, so it is filled imperatively — a template
   // text binding would re-render on the store's own save echo and throw the
   // caret back to the start mid-typing.
@@ -309,7 +315,7 @@ function mountEditor() {
       if (!editor || !holder.value?.isConnected) return
       editorReady.value = true
       new DragDrop(editor)
-      const detachHistory = attachDocumentHistory({
+      history = attachDocumentHistory({
         editor,
         holder: holder.value,
         onRestore: onBlocksChanged,
@@ -318,7 +324,8 @@ function mountEditor() {
       const detachCode = attachCodePaste({ editor, holder: holder.value })
       const detachTable = attachTablePaste({ editor, holder: holder.value })
       detachEditorListeners = () => {
-        detachHistory()
+        history.detach()
+        history = null
         detachCode()
         detachTable()
       }
@@ -409,6 +416,24 @@ function onTitleEnter() {
   } catch {
     editor?.focus?.()
   }
+}
+
+function closeMarkdown() {
+  markdownOpen.value = false
+  markdownButton.value?.focus()
+}
+
+function insertMarkdown(blocks) {
+  if (!editorReady.value) return
+  const count = editor.blocks.getBlocksCount()
+  const last = count ? editor.blocks.getBlockByIndex(count - 1) : null
+  const replaceEmpty = last?.name === 'paragraph' && last.isEmpty
+  history.checkpoint()
+  editor.blocks.insertMany(blocks, count)
+  if (replaceEmpty) editor.blocks.delete(count - 1)
+  closeMarkdown()
+  onBlocksChanged()
+  editor.caret.setToLastBlock('end')
 }
 
 async function exportToMarkdown() {
@@ -506,6 +531,17 @@ async function exportToPDF() {
     </div>
     <div v-if="!compact" class="document-actions" aria-label="Document actions">
       <button
+        ref="markdownButton"
+        type="button"
+        class="export-button"
+        :disabled="!editorReady"
+        :aria-expanded="markdownOpen"
+        @click="markdownOpen = !markdownOpen"
+      >
+        <span class="material-symbols-outlined" aria-hidden="true">note_add</span>
+        Paste Markdown
+      </button>
+      <button
         type="button"
         class="export-button"
         title="Export to Markdown"
@@ -526,6 +562,7 @@ async function exportToPDF() {
         <span>Export PDF</span>
       </button>
     </div>
+    <DocumentMarkdownForm v-if="markdownOpen" @insert="insertMarkdown" @cancel="closeMarkdown" />
     <div ref="holder" class="document-blocks" :inert="!editorReady" :aria-busy="!editorReady"></div>
   </div>
 </template>
@@ -667,6 +704,7 @@ async function exportToPDF() {
 }
 
 .document-actions {
+  flex-wrap: wrap;
   max-width: 720px;
   margin-right: auto;
   margin-left: auto;
@@ -676,7 +714,8 @@ async function exportToPDF() {
   margin-bottom: 16px;
 }
 
-.export-button {
+.export-button,
+:deep(.markdown-import button) {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -691,7 +730,8 @@ async function exportToPDF() {
   transition: background var(--transition-fast);
 }
 
-.export-button:hover {
+.export-button:hover,
+:deep(.markdown-import button:hover) {
   background: var(--bg-hover);
   color: var(--text-primary);
 }
