@@ -1086,7 +1086,9 @@ onUnmounted(() => {
               >
                 <span>Labels</span>
                 <span class="material-symbols-outlined" aria-hidden="true">
-                  {{ labelsSection.collapsed.value ? 'keyboard_arrow_right' : 'keyboard_arrow_down' }}
+                  {{
+                    labelsSection.collapsed.value ? 'keyboard_arrow_right' : 'keyboard_arrow_down'
+                  }}
                 </span>
               </button>
             </div>
