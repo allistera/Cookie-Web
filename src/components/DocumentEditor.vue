@@ -538,7 +538,7 @@ async function exportToPDF() {
         :aria-expanded="markdownOpen"
         @click="markdownOpen = !markdownOpen"
       >
-        <span class="material-symbols-outlined" aria-hidden="true">content_paste</span>
+        <span class="material-symbols-outlined" aria-hidden="true">note_add</span>
         Paste Markdown
       </button>
       <button
