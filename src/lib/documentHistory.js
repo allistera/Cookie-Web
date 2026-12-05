@@ -96,6 +96,7 @@ export function attachDocumentHistory({ editor, holder, onRestore }) {
   }
 
   function checkpoint() {
+    redo.length = 0
     revision++
     undo.push(snapshot())
     if (undo.length > HISTORY_LIMIT) undo.shift()
@@ -113,7 +114,6 @@ export function attachDocumentHistory({ editor, holder, onRestore }) {
       group?.target === event.target && group.type === event.inputType && now - group.time < 750
     if (!continues) checkpoint()
     group = { target: event.target, type: event.inputType, time: now }
-    redo.length = 0
   }
 
   async function replay(event, forward) {
@@ -166,7 +166,6 @@ export function attachDocumentHistory({ editor, holder, onRestore }) {
       ((key === 'backspace' || key === 'delete') && !window.getSelection()?.focusOffset)
     ) {
       checkpoint()
-      redo.length = 0
     } else if (key.startsWith('arrow') || key === 'home' || key === 'end') {
       group = null
     }
@@ -175,7 +174,6 @@ export function attachDocumentHistory({ editor, holder, onRestore }) {
   function editBoundary(event) {
     if (event.target.closest(TEXT_INPUT)) {
       checkpoint()
-      redo.length = 0
       // Inline paste may issue additional beforeinput events while inserting
       // its content. Those belong to the same clipboard gesture.
       clipboardEdit = true
@@ -189,7 +187,6 @@ export function attachDocumentHistory({ editor, holder, onRestore }) {
     group = null
     if (event.target.closest('.ce-popover-item, .ce-inline-tool')) {
       checkpoint()
-      redo.length = 0
     }
   }
 
@@ -203,9 +200,10 @@ export function attachDocumentHistory({ editor, holder, onRestore }) {
   for (const [type, handler] of Object.entries(listeners))
     holder.addEventListener(type, handler, true)
   checkpoint()
-  return () => {
+  function detach() {
     detached = true
     for (const [type, handler] of Object.entries(listeners))
       holder.removeEventListener(type, handler, true)
   }
+  return { checkpoint, detach }
 }
