@@ -622,6 +622,31 @@ body {
   color: var(--text-secondary);
 }
 
+/* A section heading that folds its list away. */
+.sb-section-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.sb-section-toggle:hover,
+.sb-section-toggle:focus-visible {
+  color: var(--text-primary);
+  outline: none;
+}
+
+.sb-section-toggle .material-symbols-outlined {
+  font-size: 16px;
+}
+
 .sidebar-nav {
   display: flex;
   flex-direction: column;

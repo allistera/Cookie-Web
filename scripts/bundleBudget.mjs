@@ -47,9 +47,13 @@ export function bundleBudgetPlugin() {
         // The Automations app (its switcher item, sidebar branch and route,
         // about 350 bytes) found Vercel's build about 280 bytes under and
         // took it about 70 over, so both budgets that carry the entry moved
-        // up by 1 KB.
+        // up by 1 KB. DOMPurify 3.5 (the fix for GHSA-hrxw-jjj6-2g2j, which
+        // the email sanitiser carries in the entry) is 2 KB larger than 3.4
+        // with no change on the app side. It found Vercel's build about
+        // 180 bytes under and took it 1.8 KB over, so both budgets that carry
+        // the entry moved up by 3 KB.
         const budget = chunk.isEntry
-          ? 537_000
+          ? 540_000
           : // The inbox view statically imports the entry, so it carries the
             // same Auth0 growth: 646 KB plain, about 654 KB with Vercel's
             // Sentry debug IDs. With the window dock's share of the entry and
@@ -83,8 +87,11 @@ export function bundleBudgetPlugin() {
             // preload map and carries the automations Worker's address
             // (about 270 bytes), which found Vercel's build about 230 bytes
             // under and took it about 50 over, so the view moved up by 1 KB.
+            // DOMPurify 3.5's extra 2 KB in the entry found Vercel's build
+            // about 0.5 KB under and took it 1.5 KB over, so the view moved up
+            // by 3 KB.
             id.endsWith('/views/TraditionalInboxView.vue')
-            ? 688_000
+            ? 691_000
             : id.endsWith('/components/DocumentEditor.vue') || chunk.name === 'DocumentEditor'
               ? 1_000_000
               : chunk.name === 'facade' &&

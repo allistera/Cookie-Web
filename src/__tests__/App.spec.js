@@ -401,6 +401,26 @@ describe('application shell', () => {
     expect(wrapper.find('.left-sidebar').exists()).toBe(true)
   })
 
+  it('folds the Labels section down to its heading', async () => {
+    localStorage.removeItem('cookie-mail-labels-collapsed')
+    await render()
+    store.labels = [{ id: 'l1', name: 'Receipts', color: '#c2410c', kind: 'user' }]
+    await nextTick()
+    const toggle = wrapper.get('.left-sidebar .sb-section-toggle')
+    const nav = wrapper.get('#mail-labels-nav')
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    expect(nav.text()).toContain('Receipts')
+
+    await toggle.trigger('click')
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+    expect(nav.attributes('style')).toContain('display: none')
+    expect(localStorage.getItem('cookie-mail-labels-collapsed')).toBe('1')
+
+    await toggle.trigger('click')
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    expect(localStorage.getItem('cookie-mail-labels-collapsed')).toBeNull()
+  })
+
   it("opens The Feed as today's Newsletters, apart from the Newsletters label itself", async () => {
     await render()
     store.labels = [{ id: 'l1', name: 'Newsletters', color: '#c2410c', kind: 'user' }]
