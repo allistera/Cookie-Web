@@ -573,6 +573,47 @@ test('A heading section collapses from the hover toolbar and stays collapsed aft
   await expect(body).toBeVisible()
 })
 
+test('One undo removes a whole paragraph paste and redo restores it', async ({ page }) => {
+  await page.goto('/documents')
+  await page.locator('.new-doc-button').click()
+  await page.getByRole('button', { name: /Blank document/ }).click()
+  await waitForEditorReady(page)
+
+  const paragraphs = page.locator('.codex-editor .ce-paragraph')
+  await paragraphs.first().click()
+  await page.keyboard.type('Keep this paragraph')
+  await page.keyboard.press('Enter')
+  await paragraphs.last().evaluate((element) => {
+    const clipboardData = new DataTransfer()
+    clipboardData.setData('text/plain', 'First pasted paragraph\n\nSecond pasted paragraph')
+    const event = new ClipboardEvent('paste', { bubbles: true, cancelable: true })
+    Object.defineProperty(event, 'clipboardData', { value: clipboardData })
+    element.dispatchEvent(event)
+  })
+  const pasted = ['Keep this paragraph', 'First pasted paragraph', 'Second pasted paragraph']
+  await expect(paragraphs).toHaveText(pasted)
+  await page.keyboard.type('!')
+  await page.keyboard.press('Meta+z')
+  await expect(paragraphs).toHaveText(pasted)
+  await page.keyboard.press('Meta+z')
+  await expect(paragraphs).toHaveText(['Keep this paragraph', ''])
+  await expect(paragraphs.last()).toBeFocused()
+  await page.keyboard.press('Meta+Shift+z')
+  await expect(paragraphs).toHaveText(pasted)
+  const savedUndo = page.waitForResponse((response) => {
+    if (!response.url().includes('/documents') || response.request().method() !== 'PATCH')
+      return false
+    const blocks = response.request().postDataJSON()?.blocks
+    return blocks?.length === 1 && blocks[0].data.text === 'Keep this paragraph'
+  })
+  await page.keyboard.press('Control+z')
+  await expect(paragraphs).toHaveText(['Keep this paragraph', ''])
+  await savedUndo
+  await page.keyboard.type('New edit')
+  await page.keyboard.press('Control+Shift+z')
+  await expect(paragraphs).toHaveText(['Keep this paragraph', 'New edit'])
+})
+
 test('Pasted code from an IDE or a Markdown fence becomes a code block with its language', async ({
   page,
 }) => {
