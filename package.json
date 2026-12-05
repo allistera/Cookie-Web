@@ -94,7 +94,7 @@
     "@vercel/cli-config": {
       "zod": "4.6.7"
     },
-    "minimatch": "11.0.8",
+    "minimatch": "11.0.10",
     "glob": "14.0.6"
   }
 }
