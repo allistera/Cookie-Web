@@ -5,6 +5,7 @@ import { useRoute, useRouter } from 'vue-router'
 import AddTaskDialog from './AddTaskDialog.vue'
 import AiTaskDialog from './AiTaskDialog.vue'
 import TaskFilterEditor from './TaskFilterEditor.vue'
+import { createCollapsedSection } from '../lib/collapsedSection'
 import { getStoredExpandedIds, saveExpandedIds } from '../lib/documentsSidebarFolders'
 import { localToday } from '../lib/localDate'
 import { LABEL_PALETTE } from '../lib/labelPalette'
@@ -404,7 +405,12 @@ const newLabelOpen = ref(false)
 const newLabelName = ref('')
 const newLabelInput = ref(null)
 
+// The section folds down to its heading; adding a label opens it again so
+// the create row is on screen.
+const labelsSection = createCollapsedSection('cookie-tasks-labels-collapsed')
+
 async function showNewLabel() {
+  labelsSection.expand()
   newLabelOpen.value = true
   newLabelName.value = ''
   await nextTick()
@@ -762,7 +768,18 @@ function onLabelDrop(label, event) {
     </nav>
 
     <div class="sb-section-label tasks-projects-label">
-      <span>Labels</span>
+      <button
+        type="button"
+        class="sb-section-toggle"
+        :aria-expanded="!labelsSection.collapsed.value"
+        aria-controls="tasks-labels-nav"
+        @click="labelsSection.toggle()"
+      >
+        <span>Labels</span>
+        <span class="material-symbols-outlined" aria-hidden="true">
+          {{ labelsSection.collapsed.value ? 'keyboard_arrow_right' : 'keyboard_arrow_down' }}
+        </span>
+      </button>
       <button
         class="new-label-btn"
         type="button"
@@ -773,7 +790,12 @@ function onLabelDrop(label, event) {
         <span class="material-symbols-outlined" aria-hidden="true">add</span>
       </button>
     </div>
-    <nav class="sidebar-nav tasks-labels-nav" aria-label="Labels">
+    <nav
+      v-show="!labelsSection.collapsed.value"
+      id="tasks-labels-nav"
+      class="sidebar-nav tasks-labels-nav"
+      aria-label="Labels"
+    >
       <template v-for="label in labelsStore.labels" :key="label.id">
         <router-link
           :to="{ path: '/tasks', query: { project: `label:${label.name}` } }"

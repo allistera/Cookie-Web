@@ -10,6 +10,7 @@ import { useBucketsStore } from './stores/buckets'
 import { useSidebarWidth } from './composables/useSidebarWidth'
 import { useContactInsightsStore } from './stores/contactInsights'
 import { clearOfflineData, setOfflineOwner } from './lib/offlineCache'
+import { createCollapsedSection } from './lib/collapsedSection'
 import { drainDraftRecoveryWrites } from './lib/draftRecovery'
 import { installOutboxSync, outboxPending, refreshOutboxPending, syncOutbox } from './lib/outbox'
 import { isOnline } from './lib/connectivity'
@@ -73,6 +74,8 @@ watch(
 // A temporary sidebar width set by dragging SidebarResizer; unset keeps
 // each sidebar's own default.
 const { width: sidebarWidth } = useSidebarWidth()
+// The mail Labels section folds down to its heading.
+const labelsSection = createCollapsedSection('cookie-mail-labels-collapsed')
 const sidebarWidthStyle = computed(() =>
   sidebarWidth.value ? { '--sidebar-width': `${sidebarWidth.value}px` } : undefined,
 )
@@ -1073,8 +1076,21 @@ onUnmounted(() => {
           <SavedViewsSidebar />
 
           <template v-if="store.allLabels.length">
-            <div class="sb-section-label">Labels</div>
-            <nav class="sidebar-nav">
+            <div class="sb-section-label">
+              <button
+                type="button"
+                class="sb-section-toggle"
+                :aria-expanded="!labelsSection.collapsed.value"
+                aria-controls="mail-labels-nav"
+                @click="labelsSection.toggle()"
+              >
+                <span>Labels</span>
+                <span class="material-symbols-outlined" aria-hidden="true">
+                  {{ labelsSection.collapsed.value ? 'keyboard_arrow_right' : 'keyboard_arrow_down' }}
+                </span>
+              </button>
+            </div>
+            <nav v-show="!labelsSection.collapsed.value" id="mail-labels-nav" class="sidebar-nav">
               <router-link
                 v-for="label in store.allLabels"
                 :key="label.name"

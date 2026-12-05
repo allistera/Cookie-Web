@@ -39,7 +39,9 @@ describe('TasksSidebar', () => {
     const inbox = wrapper.get('.tasks-views-nav .nav-item')
     expect(inbox.text()).toContain('Inbox')
     expect(inbox.attributes('href')).toBe('/tasks?project=inbox')
-    const sections = wrapper.findAll('.sb-section-label > span').map((label) => label.text())
+    const sections = wrapper
+      .findAll('.sb-section-label > span, .sb-section-toggle > span:first-child')
+      .map((label) => label.text())
     expect(sections).toContain('My Projects')
   })
 
@@ -647,6 +649,31 @@ describe('the Labels section', () => {
     expect(rows[0].get('.label-dot').attributes('style')).toContain('rgb(26, 115, 232)')
   })
 
+  it('folds down to its heading, remembers that, and reopens to add a label', async () => {
+    localStorage.removeItem('cookie-tasks-labels-collapsed')
+    seedLabels([{ id: 'l1', name: 'home', color: '#1a73e8', taskCount: 0 }])
+    const wrapper = mountSidebar()
+    await flushPromises()
+    const toggle = wrapper.get('.sb-section-toggle')
+    const nav = wrapper.get('.tasks-labels-nav')
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    expect(nav.isVisible()).toBe(true)
+
+    await toggle.trigger('click')
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+    expect(nav.attributes('style')).toContain('display: none')
+    wrapper.unmount()
+
+    const again = mountSidebar()
+    await flushPromises()
+    expect(again.get('.tasks-labels-nav').attributes('style')).toContain('display: none')
+    await again.get('[aria-label="New label"]').trigger('click')
+    expect(again.get('.sb-section-toggle').attributes('aria-expanded')).toBe('true')
+    expect(again.find('[aria-label="New label name"]').exists()).toBe(true)
+    again.unmount()
+    localStorage.removeItem('cookie-tasks-labels-collapsed')
+  })
+
   it('marks the viewed label active', async () => {
     seedLabels([{ id: 'l1', name: 'home', color: '#1a73e8', taskCount: 0 }])
     await router.push('/tasks?project=label:home')
@@ -911,7 +938,9 @@ describe('the Filters section', () => {
     const wrapper = mountSidebar()
     await flushPromises()
 
-    const sections = wrapper.findAll('.sb-section-label > span').map((label) => label.text())
+    const sections = wrapper
+      .findAll('.sb-section-label > span, .sb-section-toggle > span:first-child')
+      .map((label) => label.text())
     expect(sections).toEqual(['Favorites', 'My Projects', 'Labels'])
     const rows = wrapper.findAll('.tasks-favorites-nav .filter-item')
     expect(rows.map((row) => row.get('.nav-text').text())).toEqual(['Urgent', 'Someday'])
