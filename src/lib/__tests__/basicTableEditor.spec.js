@@ -26,3 +26,31 @@ it('keeps formulas and saved workbooks on the full spreadsheet path', () => {
   expect(supportsBasicTable({ content: [['=1+1']] })).toBe(false)
   expect(supportsBasicTable({ workbook: {} })).toBe(false)
 })
+it('fills the grid from the cell a table is pasted into, growing it to fit', () => {
+  const save = vi.fn()
+  const root = basicTableEditor({ content: [['a', 'b']] }, save, vi.fn())
+  document.body.append(root)
+  const paste = (cell, text) => {
+    const event = new Event('paste', { cancelable: true })
+    event.clipboardData = { getData: (type) => (type === 'text/plain' ? text : '') }
+    cell.dispatchEvent(event)
+    return event
+  }
+  expect(paste(root.querySelectorAll('td')[1], 'x\ty\nz\t<w>').defaultPrevented).toBe(true)
+  expect(save).toHaveBeenLastCalledWith({
+    content: [
+      ['a', 'x', 'y'],
+      ['', 'z', '&lt;w&gt;'],
+    ],
+  })
+  expect([...root.querySelectorAll('td')].map((cell) => cell.textContent)).toEqual([
+    'a',
+    'x',
+    'y',
+    '',
+    'z',
+    '<w>',
+  ])
+  // Ordinary text still pastes into the one cell.
+  expect(paste(root.querySelector('td'), 'plain').defaultPrevented).toBe(false)
+})

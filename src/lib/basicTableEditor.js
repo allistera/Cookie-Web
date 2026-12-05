@@ -1,3 +1,5 @@
+import { readTablePaste } from './tablePaste'
+
 // Plain tables keep the legacy content-grid shape and need no spreadsheet runtime.
 export function supportsBasicTable(data) {
   return (
@@ -52,6 +54,24 @@ export function basicTableEditor(data, onChange, openSpreadsheet) {
             .replace(/&/g, '&amp;')
             .replace(/</g, '&lt;')
             .replace(/>/g, '&gt;')
+          save()
+        })
+        // A table pasted into a cell fills the grid from that cell onward,
+        // growing it as needed, instead of landing as one cell of tabbed text.
+        td.addEventListener('paste', (event) => {
+          const pasted = readTablePaste(event.clipboardData)
+          if (!pasted) return
+          event.preventDefault()
+          const columns = Math.max(width, column + pasted[0].length)
+          while (cells.length < rowIndex + pasted.length) cells.push([])
+          for (const target of cells) while (target.length < columns) target.push('')
+          pasted.forEach((values, r) => {
+            values.forEach((value, c) => {
+              cells[rowIndex + r][column + c] = value
+            })
+          })
+          renderRows()
+          body.rows[rowIndex]?.cells[column]?.focus()
           save()
         })
         tr.append(td)
