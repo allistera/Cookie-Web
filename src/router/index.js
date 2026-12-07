@@ -8,8 +8,9 @@ import { installRouterChunkReload } from './chunkReload'
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
+    { path: '/', redirect: '/inbox' },
     {
-      path: '/',
+      path: '/ai-today',
       name: 'ai-inbox',
       component: () => import('../views/AIInboxView.vue'),
       meta: { requiresAuth: true },

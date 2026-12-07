@@ -18,7 +18,7 @@ const test = base.extend({
 })
 
 const routes = [
-  ['Today', '/', '.ai-today-view', '[data-testid="todo-card"]'],
+  ['Today', '/ai-today', '.ai-today-view', '[data-testid="todo-card"]'],
   ['Inbox', '/inbox', '#traditionalInboxView', '.ni-row'],
   ['Calendar', '/calendar', '.calendar-view', '.calendar-list-item'],
   ['Documents', '/documents', '.documents-view', '.browser-item'],
@@ -47,7 +47,7 @@ test('switching apps produces no console errors', async ({ page }) => {
     ['Calendar', '.calendar-view'],
     ['Documents', '.documents-view'],
     ['Tasks', '.tasks-view'],
-    ['Email', '.ai-today-view'],
+    ['Email', '#traditionalInboxView'],
   ]) {
     await page.getByRole('button', { name: 'Switch Cookie app' }).hover()
     await page.getByRole('menuitem', { name: app, exact: true }).click()
