@@ -42,8 +42,7 @@ const router = createRouter({
     {
       path: '/subscriptions',
       name: 'subscriptions',
-      component: () => import('../views/SubscriptionsView.vue'),
-      meta: { requiresAuth: true },
+      redirect: { name: 'settings', params: { section: 'subscriptions' } },
     },
     {
       // Declared ahead of /documents/:id? so "file" is never read as a
