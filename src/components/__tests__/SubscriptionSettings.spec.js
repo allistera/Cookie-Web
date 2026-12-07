@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setAuth0Client } from '../../auth0-client'
 import { MESSAGES_API_URL } from '../../lib/apiWorkers'
 import { useInboxStore } from '../../stores/inbox'
-import SubscriptionsView from '../SubscriptionsView.vue'
+import SubscriptionSettings from '../SubscriptionSettings.vue'
 
 const LIST_URL = `${MESSAGES_API_URL}/messages/subscriptions`
 const ACTION_URL = `${MESSAGES_API_URL}/messages`
@@ -37,7 +37,7 @@ function stubFetch({ list, act }) {
 }
 
 async function mountView() {
-  const wrapper = mount(SubscriptionsView)
+  const wrapper = mount(SubscriptionSettings)
   await flushPromises()
   return wrapper
 }
@@ -55,7 +55,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('SubscriptionsView', () => {
+describe('SubscriptionSettings', () => {
   it('lists each sender with its address, mail count and last mail', async () => {
     stubFetch({
       list: () =>

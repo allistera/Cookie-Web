@@ -1,11 +1,15 @@
 import { expect, test } from './workerFixtures.js'
 
 test('Subscriptions lists every sender and unsubscribes from the list', async ({ page }) => {
-  await page.goto('/')
-  await page.locator('.left-sidebar .nav-item', { hasText: 'Subscriptions' }).click()
-  await expect(page).toHaveURL(/\/subscriptions$/)
+  await page.goto('/settings/account')
+  const email = page
+    .locator('.settings-nav-group')
+    .filter({ has: page.getByRole('heading', { name: 'Email', exact: true }) })
+  await email.getByRole('link', { name: 'Subscriptions', exact: true }).click()
+  await expect(page).toHaveURL(/\/settings\/subscriptions$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Subscriptions' })).toBeVisible()
 
-  const rows = page.getByTestId('subscriptions-view').locator('.subscriptions-row')
+  const rows = page.getByTestId('subscription-settings').locator('.subscriptions-row')
   // The fixture has four senders; Old Forum Digest was unsubscribed from
   // earlier and has been quiet since, so it is not listed.
   await expect(rows).toHaveCount(3)
@@ -38,7 +42,8 @@ test('Subscriptions scrolls to senders below the bottom of the window', async ({
   await page.setViewportSize({ width: 1280, height: 240 })
   await page.goto('/subscriptions')
 
-  const view = page.getByTestId('subscriptions-view')
+  await expect(page).toHaveURL(/\/settings\/subscriptions$/)
+  const view = page.getByRole('main')
   const last = view.locator('.subscriptions-row').last()
   await expect(last).toBeAttached()
   await expect(last).not.toBeInViewport()

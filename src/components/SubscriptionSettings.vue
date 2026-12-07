@@ -89,105 +89,74 @@ onMounted(load)
 </script>
 
 <template>
-  <div class="subscriptions-view" data-testid="subscriptions-view">
-    <div class="subscriptions-page">
-      <header class="subscriptions-header">
-        <h1>Subscriptions</h1>
-        <p class="subscriptions-subtitle">
-          Newsletters and mailing lists that send you mail, newest first. Unsubscribing asks the
-          sender to stop and takes it off this list; mail you already have stays where it is.
-        </p>
-      </header>
+  <div class="settings-section" data-testid="subscription-settings">
+    <p class="settings-section-hint">
+      Newsletters and mailing lists that send you mail, newest first. Unsubscribing asks the sender
+      to stop and removes them from this list. Mail you already have stays where it is.
+    </p>
 
-      <!-- Loading, then error, then empty: the empty message must never stand
-           in for a request that is still running or that failed. -->
-      <div
-        v-if="isLoading"
-        class="subscriptions-loading"
-        role="status"
-        aria-label="Loading subscriptions"
-      >
-        <div class="spinner"></div>
-      </div>
-
-      <div v-else-if="loadError" class="subscriptions-error" role="alert">
-        <p>{{ loadError }}</p>
-        <button type="button" class="btn btn-secondary" @click="load">Try again</button>
-      </div>
-
-      <div v-else-if="!subscriptions.length" class="subscriptions-empty">
-        No subscriptions left to unsubscribe from.
-      </div>
-
-      <ul v-else class="subscriptions-list">
-        <li
-          v-for="subscription in subscriptions"
-          :key="subscription.address"
-          class="subscriptions-row"
-        >
-          <div class="subscriptions-info">
-            <span class="subscriptions-name">{{ senderName(subscription) }}</span>
-            <span class="subscriptions-meta">
-              <template v-if="subscription.name">{{ subscription.address }} · </template
-              >{{ emailCount(subscription) }} · last
-              {{ formatDate(subscription.lastReceivedAt) }}
-            </span>
-          </div>
-          <span v-if="subscription.unsubscribedAt" class="subscriptions-status">
-            Unsubscribed {{ formatDate(subscription.unsubscribedAt) }}, still sending
-          </span>
-          <a
-            v-if="manualLinks.has(subscription.address)"
-            class="subscriptions-action"
-            :href="manualLinks.get(subscription.address)"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Open unsubscribe page
-          </a>
-          <button
-            v-else
-            type="button"
-            class="subscriptions-action"
-            :disabled="pending.has(subscription.address)"
-            :aria-label="`Unsubscribe from ${senderName(subscription)}`"
-            @click="unsubscribe(subscription)"
-          >
-            {{ pending.has(subscription.address) ? 'Unsubscribing…' : 'Unsubscribe' }}
-          </button>
-        </li>
-      </ul>
+    <!-- Loading, then error, then empty: the empty message must never stand
+         in for a request that is still running or that failed. -->
+    <div
+      v-if="isLoading"
+      class="subscriptions-loading"
+      role="status"
+      aria-label="Loading subscriptions"
+    >
+      <div class="spinner"></div>
     </div>
+
+    <div v-else-if="loadError" class="subscriptions-error" role="alert">
+      <p>{{ loadError }}</p>
+      <button type="button" class="btn btn-secondary" @click="load">Try again</button>
+    </div>
+
+    <div v-else-if="!subscriptions.length" class="subscriptions-empty">
+      No subscriptions left to unsubscribe from.
+    </div>
+
+    <ul v-else class="subscriptions-list">
+      <li
+        v-for="subscription in subscriptions"
+        :key="subscription.address"
+        class="subscriptions-row"
+      >
+        <div class="subscriptions-info">
+          <span class="subscriptions-name">{{ senderName(subscription) }}</span>
+          <span class="subscriptions-meta">
+            <template v-if="subscription.name">{{ subscription.address }} · </template
+            >{{ emailCount(subscription) }} · last
+            {{ formatDate(subscription.lastReceivedAt) }}
+          </span>
+        </div>
+        <span v-if="subscription.unsubscribedAt" class="subscriptions-status">
+          Unsubscribed {{ formatDate(subscription.unsubscribedAt) }}, still sending
+        </span>
+        <a
+          v-if="manualLinks.has(subscription.address)"
+          class="subscriptions-action"
+          :href="manualLinks.get(subscription.address)"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Open unsubscribe page
+        </a>
+        <button
+          v-else
+          type="button"
+          class="subscriptions-action"
+          :disabled="pending.has(subscription.address)"
+          :aria-label="`Unsubscribe from ${senderName(subscription)}`"
+          @click="unsubscribe(subscription)"
+        >
+          {{ pending.has(subscription.address) ? 'Unsubscribing…' : 'Unsubscribe' }}
+        </button>
+      </li>
+    </ul>
   </div>
 </template>
 
 <style scoped>
-/* .main-content clips what overflows it, so the view scrolls itself. The
-   scroller spans the panel, keeping the scrollbar at the panel's edge. */
-.subscriptions-view {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-}
-
-.subscriptions-page {
-  max-width: 760px;
-  margin: 0 auto;
-  padding: 32px 24px;
-}
-
-.subscriptions-header h1 {
-  margin: 0 0 4px;
-  font-size: 22px;
-  font-weight: 700;
-}
-
-.subscriptions-subtitle {
-  margin: 0 0 24px;
-  color: var(--text-secondary);
-  font-size: 14px;
-}
-
 .subscriptions-loading {
   display: flex;
   justify-content: center;
