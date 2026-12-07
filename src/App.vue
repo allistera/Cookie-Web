@@ -923,7 +923,11 @@ onUnmounted(() => {
           <div class="sb-section-label">Areas</div>
 
           <nav class="sidebar-nav">
-            <router-link to="/ai-today" class="nav-item" :class="{ active: route.name === 'ai-inbox' }">
+            <router-link
+              to="/ai-today"
+              class="nav-item"
+              :class="{ active: route.name === 'ai-inbox' }"
+            >
               <span class="material-symbols-outlined fill-icon gemini-color">auto_awesome</span>
               <span class="nav-text">AI Today</span>
             </router-link>
