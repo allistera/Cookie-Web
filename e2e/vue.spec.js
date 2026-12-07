@@ -46,6 +46,7 @@ test('The header app switcher opens the interactive Calendar views and returns t
 }) => {
   await freezeCalendarClock(page)
   await page.goto('/')
+  await expect(page.locator('#traditionalInboxView')).toBeVisible()
 
   const trigger = page.getByRole('button', { name: 'Switch Cookie app' })
   const suffix = page.locator('.logo-suffix')
@@ -117,7 +118,8 @@ test('The header app switcher opens the interactive Calendar views and returns t
   await expect(emailLink).toBeVisible()
   await emailLink.click()
 
-  await expect(page).toHaveURL(/\/$/)
+  await expect(page).toHaveURL(/\/inbox$/)
+  await expect(page.locator('#traditionalInboxView')).toBeVisible()
   await expect(suffix).toHaveText('Email')
   await expect(page.locator('.left-sidebar')).toBeVisible()
 })
@@ -498,9 +500,10 @@ test('Calendar uses the saved dark theme across the canvas, sidebar, and dialog'
   )
 })
 
-test('The root path shows AI Today to-dos, email triage, and news', async ({ page }) => {
+test('The AI Today sidebar link opens to-dos, email triage, and news', async ({ page }) => {
   await page.goto('/')
-  await expect(page).toHaveURL(/\/$/)
+  await page.getByRole('link', { name: /AI Today/ }).click()
+  await expect(page).toHaveURL(/\/ai-today$/)
   // Two built-in tasks and one email follow-up, all really gathered.
   await expect(page.getByRole('heading', { name: /Hi Allister/ })).toContainText('3 to-dos')
 
@@ -662,7 +665,7 @@ test('Settings Spam pane changes how long spam and blocked mail are kept, and th
 })
 
 test('AI Inbox: a triage row links through to its own email', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/ai-today')
 
   const firstRow = page.getByTestId('topic-sections').locator('.topic-email-row').first()
   await firstRow.locator('.email-link').click()
@@ -686,7 +689,7 @@ test('Marking a triage group Done archives its emails and removes the group', as
     await route.fallback()
   })
 
-  await page.goto('/')
+  await page.goto('/ai-today')
   const replyNeeded = page.getByTestId('topic-sections').locator('.topic-section').first()
   await expect(replyNeeded.locator('.unread-dot')).toHaveCount(2)
 
@@ -713,7 +716,7 @@ test('Marking a built-in task done removes it from AI Today and confirms with a 
     await route.fallback()
   })
 
-  await page.goto('/')
+  await page.goto('/ai-today')
   const todos = page.getByTestId('task-rows')
   const firstTask = todos.locator('.todo-row').first()
   await expect(firstTask.locator('strong')).toHaveText('Renew car insurance')
@@ -743,7 +746,7 @@ test('AI Today reschedules a to-do through its day menu', async ({ page }) => {
     await route.fallback()
   })
 
-  await page.goto('/')
+  await page.goto('/ai-today')
   const todos = page.getByTestId('task-rows')
   // The last row is the worst case: its menu opens past the bottom of both the
   // row and the card, so an ancestor that clips leaves nothing to click.
@@ -888,7 +891,7 @@ test('Browser notifications can be enabled from Notifications settings', async (
     })
   })
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: /Hi Allister/ })).toBeVisible()
+  await expect(page.locator('#traditionalInboxView')).toBeVisible()
   await page.locator('.profile-container').click()
   await page.locator('.dropdown-menu-btn', { hasText: 'Settings' }).click()
 

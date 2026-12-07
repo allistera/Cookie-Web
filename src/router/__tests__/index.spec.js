@@ -16,14 +16,15 @@ describe('router', () => {
     vi.unstubAllGlobals()
   })
 
-  it('redirects unknown paths to the AI inbox', async () => {
+  it('redirects unknown paths to the inbox', async () => {
     await router.push('/no-such-page/deeper')
-    expect(router.currentRoute.value.name).toBe('ai-inbox')
-    expect(router.currentRoute.value.fullPath).toBe('/')
+    expect(router.currentRoute.value.name).toBe('traditional-inbox')
+    expect(router.currentRoute.value.fullPath).toBe('/inbox')
   })
 
   it.each([
-    ['/', 'ai-inbox'],
+    ['/', 'traditional-inbox'],
+    ['/ai-today', 'ai-inbox'],
     ['/inbox', 'traditional-inbox'],
     ['/calendar', 'calendar'],
     ['/drafts', 'drafts'],
@@ -65,7 +66,7 @@ describe('route authentication', () => {
     setAuth0Client({ isLoading: ref(false), isAuthenticated: ref(false), loginWithRedirect })
     const failure = await router.push('/drafts')
     expect(failure).toBeTruthy()
-    expect(router.currentRoute.value.path).toBe('/')
+    expect(router.currentRoute.value.path).toBe('/inbox')
     expect(loginWithRedirect).not.toHaveBeenCalled()
   })
 
@@ -86,7 +87,7 @@ describe('route authentication', () => {
       auth.isAuthenticated.value = authenticated
       auth.isLoading.value = false
       await navigation
-      expect(router.currentRoute.value.path).toBe(authenticated ? '/scheduled' : '/')
+      expect(router.currentRoute.value.path).toBe(authenticated ? '/scheduled' : '/inbox')
     },
   )
 

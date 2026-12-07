@@ -83,7 +83,7 @@ const sidebarWidthStyle = computed(() =>
 // Which Cookie app the current route belongs to; drives the header switcher,
 // the logo suffix, and which left sidebar (if any) renders.
 const APPS = {
-  email: { label: 'Email', icon: 'mail', to: '/' },
+  email: { label: 'Email', icon: 'mail', to: '/inbox' },
   calendar: { label: 'Calendar', icon: 'calendar_month', to: '/calendar' },
   documents: { label: 'Documents', icon: 'description', to: '/documents' },
   tasks: { label: 'Tasks', icon: 'task_alt', to: '/tasks' },
@@ -923,7 +923,7 @@ onUnmounted(() => {
           <div class="sb-section-label">Areas</div>
 
           <nav class="sidebar-nav">
-            <router-link to="/" class="nav-item" :class="{ active: route.name === 'ai-inbox' }">
+            <router-link to="/ai-today" class="nav-item" :class="{ active: route.name === 'ai-inbox' }">
               <span class="material-symbols-outlined fill-icon gemini-color">auto_awesome</span>
               <span class="nav-text">AI Today</span>
             </router-link>

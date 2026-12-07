@@ -40,7 +40,8 @@ beforeEach(() => {
   router = createRouter({
     history: createMemoryHistory(),
     routes: [
-      { path: '/', name: 'ai-inbox', component: { template: '<div />' } },
+      { path: '/', redirect: '/inbox' },
+      { path: '/ai-today', name: 'ai-inbox', component: { template: '<div />' } },
       { path: '/inbox', name: 'traditional-inbox', component: { template: '<div />' } },
       { path: '/search', name: 'search', component: { template: '<div />' } },
       { path: '/subscriptions', name: 'subscriptions', component: { template: '<div />' } },
@@ -332,7 +333,7 @@ describe('application shell', () => {
     const input = wrapper.get('[aria-label=Search]')
     await input.setValue('x')
     await input.trigger('keydown', { key: 'Enter' })
-    expect(router.currentRoute.value.path).toBe('/')
+    expect(router.currentRoute.value.path).toBe('/inbox')
     await input.setValue('invoice')
     await input.trigger('keydown', { key: 'Enter' })
     await flushPromises()

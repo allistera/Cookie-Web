@@ -93,7 +93,7 @@ test("AI Today lists today's events in a card above the to-dos", async ({ page }
       },
     }),
   )
-  await page.goto('/')
+  await page.goto('/ai-today')
 
   const card = page.getByTestId('events-card')
   await expect(card.getByRole('heading', { name: "Today's Events" })).toBeVisible()
