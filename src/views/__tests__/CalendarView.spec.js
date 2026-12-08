@@ -1144,6 +1144,18 @@ describe('CalendarView', () => {
     expect(wrapper.find('.calendar-insights').exists()).toBe(true)
   })
 
+  it.each(['Thursday, July 9, 2026', 'Saturday, August 1, 2026'])(
+    'opens day view for %s from the month grid',
+    async (date) => {
+      const wrapper = await mountCalendar()
+      await wrapper.get('.calendar-view-tabs button:nth-child(3)').trigger('click')
+      await wrapper.get(`button[aria-label="View ${date}"]`).trigger('click')
+
+      expect(wrapper.get('h1').text()).toBe(date)
+      expect(wrapper.find('.day-calendar').exists()).toBe(true)
+    },
+  )
+
   it('fetches a window around the visible date and refetches when navigation leaves it', async () => {
     const wrapper = await mountCalendar()
     const fetchMock = globalThis.fetch
