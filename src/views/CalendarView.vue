@@ -710,8 +710,7 @@ const detectedConflict = computed(() => {
 function showConflict() {
   if (!detectedConflict.value) return
   const { date, startMinutes } = detectedConflict.value
-  selectedDate.value = new Date(date)
-  viewMode.value = 'day'
+  showDay(new Date(date))
   void nextTick(() => revealDayTime(startMinutes))
 }
 
@@ -1040,6 +1039,11 @@ function toggleCalendar(calendarId) {
 
 function setView(mode) {
   viewMode.value = mode
+}
+
+function showDay(date) {
+  selectedDate.value = date
+  setView('day')
 }
 
 function navigate(direction) {
@@ -2250,9 +2254,15 @@ onUnmounted(() => {
                 class="month-day"
                 :class="{ muted: !isCurrentMonth(date) }"
               >
-                <span class="month-date" :class="{ today: isToday(date) }">{{
-                  date.getDate()
-                }}</span>
+                <button
+                  type="button"
+                  class="month-date"
+                  :class="{ today: isToday(date) }"
+                  :aria-label="`View ${formatLongDate(date)}`"
+                  @click="showDay(date)"
+                >
+                  {{ date.getDate() }}
+                </button>
                 <div class="month-events">
                   <button
                     v-for="event in eventsForDate(date)"
@@ -3595,6 +3605,7 @@ onUnmounted(() => {
 }
 
 .month-day {
+  position: relative;
   min-height: 132px;
   padding: 14px 10px 10px;
   border-right: 1px solid var(--calendar-line);
@@ -3614,6 +3625,11 @@ onUnmounted(() => {
 }
 
 .month-date {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  cursor: pointer;
   width: 30px;
   height: 30px;
   border-radius: 50%;
@@ -3624,6 +3640,17 @@ onUnmounted(() => {
   font-weight: 500;
 }
 
+/* Extend the date button across the cell. Event buttons paint above it. */
+.month-date::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.month-date:hover {
+  text-decoration: underline;
+}
+
 .month-events {
   margin-top: 12px;
   display: flex;
@@ -3632,6 +3659,7 @@ onUnmounted(() => {
 }
 
 .month-event {
+  position: relative;
   width: 100%;
   min-height: 28px;
   padding: 5px 8px;
