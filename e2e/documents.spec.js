@@ -464,6 +464,7 @@ test('An Excalidraw drawing can be inserted from the document slash menu and per
   await drawingSaved
   await page.reload()
   await expect(page.getByRole('region', { name: 'Excalidraw drawing, 1 element' })).toBeVisible()
+  await page.getByRole('button', { name: 'Export', exact: true }).hover()
   const downloadReady = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Export to Markdown', exact: true }).click()
   const download = await downloadReady
@@ -546,6 +547,33 @@ test('A table of contents jump keeps the heading below the document header', asy
   await expect
     .poll(async () => (await overview.boundingBox()).y)
     .toBeGreaterThanOrEqual(bar.y + bar.height)
+})
+
+test('Document toolbar offers export formats and opens the Markdown form', async ({ page }) => {
+  await page.goto('/documents/stub-doc-scratchpad')
+  const bar = page.locator('.editor-statusbar')
+  const trigger = bar.getByRole('button', { name: 'Export', exact: true })
+  const pdf = bar.getByRole('button', { name: 'Export to PDF' })
+  await expect(trigger).toBeVisible()
+  await expect(pdf).toBeHidden()
+  await trigger.hover()
+  await pdf.hover()
+  await expect(pdf).toBeVisible()
+  const paste = bar.getByRole('button', { name: 'Paste Markdown' })
+  await paste.hover()
+  await expect(pdf).toBeHidden()
+  await trigger.focus()
+  await trigger.press('Enter')
+  await page.keyboard.press('Tab')
+  await expect(pdf).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(trigger).toBeFocused()
+  await expect(pdf).toBeHidden()
+  await paste.click()
+  const input = page.getByRole('textbox', { name: 'Markdown to append' })
+  await expect(input).toBeFocused()
+  await input.press('Escape')
+  await expect(paste).toBeFocused()
 })
 
 test('Document toolbar folds all sections and a contents link opens only its heading path', async ({

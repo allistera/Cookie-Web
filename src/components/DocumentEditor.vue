@@ -100,7 +100,7 @@ const props = defineProps({
   // directly.
   onSave: { type: Function, default: null },
 })
-const emit = defineEmits(['dirty'])
+const emit = defineEmits(['dirty', 'markdown-cancel'])
 
 const inbox = useInboxStore()
 const documents = useDocumentsStore()
@@ -110,7 +110,6 @@ const titleEl = ref(null)
 const tags = ref([])
 const tagDraft = ref('')
 const markdownOpen = ref(false)
-const markdownButton = ref(null)
 let history = null
 let editor = null
 // Collapsed-heading view state for the mounted editor (headingCollapse.js).
@@ -262,7 +261,16 @@ function setAllCollapsed(shouldCollapse) {
   headingCollapse?.setAllCollapsed(shouldCollapse)
 }
 
-defineExpose({ flushPendingBlocks, snapshot, editorReady, setAllCollapsed })
+defineExpose({
+  flushPendingBlocks,
+  snapshot,
+  editorReady,
+  setAllCollapsed,
+  markdownOpen,
+  toggleMarkdown,
+  exportToPDF,
+  exportToMarkdown,
+})
 
 function onBlocksChanged() {
   scheduleBlocksSave()
@@ -422,9 +430,13 @@ function onTitleEnter() {
   }
 }
 
-function closeMarkdown() {
+function cancelMarkdown() {
   markdownOpen.value = false
-  markdownButton.value?.focus()
+  emit('markdown-cancel')
+}
+
+function toggleMarkdown() {
+  markdownOpen.value = !markdownOpen.value
 }
 
 function insertMarkdown(blocks) {
@@ -435,7 +447,7 @@ function insertMarkdown(blocks) {
   history.checkpoint()
   editor.blocks.insertMany(blocks, count)
   if (replaceEmpty) editor.blocks.delete(count - 1)
-  closeMarkdown()
+  markdownOpen.value = false
   onBlocksChanged()
   editor.caret.setToLastBlock('end')
 }
@@ -533,40 +545,7 @@ async function exportToPDF() {
         </button>
       </form>
     </div>
-    <div v-if="!compact" class="document-actions" aria-label="Document actions">
-      <button
-        ref="markdownButton"
-        type="button"
-        class="export-button"
-        :disabled="!editorReady"
-        :aria-expanded="markdownOpen"
-        @click="markdownOpen = !markdownOpen"
-      >
-        <span class="material-symbols-outlined" aria-hidden="true">note_add</span>
-        Paste Markdown
-      </button>
-      <button
-        type="button"
-        class="export-button"
-        title="Export to Markdown"
-        aria-label="Export to Markdown"
-        @click="exportToMarkdown"
-      >
-        <span class="material-symbols-outlined">description</span>
-        <span>Export MD</span>
-      </button>
-      <button
-        type="button"
-        class="export-button"
-        title="Export to PDF"
-        aria-label="Export to PDF"
-        @click="exportToPDF"
-      >
-        <span class="material-symbols-outlined">picture_as_pdf</span>
-        <span>Export PDF</span>
-      </button>
-    </div>
-    <DocumentMarkdownForm v-if="markdownOpen" @insert="insertMarkdown" @cancel="closeMarkdown" />
+    <DocumentMarkdownForm v-if="markdownOpen" @insert="insertMarkdown" @cancel="cancelMarkdown" />
     <div ref="holder" class="document-blocks" :inert="!editorReady" :aria-busy="!editorReady"></div>
   </div>
 </template>
@@ -707,18 +686,6 @@ async function exportToPDF() {
   font-size: 16px;
 }
 
-.document-actions {
-  flex-wrap: wrap;
-  max-width: 720px;
-  margin-right: auto;
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 16px;
-}
-
-.export-button,
 :deep(.markdown-import button) {
   display: inline-flex;
   align-items: center;
@@ -734,14 +701,9 @@ async function exportToPDF() {
   transition: background var(--transition-fast);
 }
 
-.export-button:hover,
 :deep(.markdown-import button:hover) {
   background: var(--bg-hover);
   color: var(--text-primary);
-}
-
-.export-button .material-symbols-outlined {
-  font-size: 16px;
 }
 
 .document-editor.compact {

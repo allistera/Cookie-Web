@@ -14,6 +14,7 @@ import { useDocumentsStore } from '../stores/documents'
 import NewDocumentDialog from '../components/NewDocumentDialog.vue'
 import DocumentCalendarSidebar from '../components/DocumentCalendarSidebar.vue'
 import { useCalendarRail } from '../composables/useCalendarRail'
+import DocumentExportDropdown from '../components/DocumentExportDropdown.vue'
 import DocumentIcon from '../components/DocumentIcon.vue'
 import DocumentsBrowser from '../components/DocumentsBrowser.vue'
 import EmailAttachmentsFolder from '../components/EmailAttachmentsFolder.vue'
@@ -34,6 +35,7 @@ const { isOpen: calendarRailOpen } = useCalendarRail()
 const route = useRoute()
 const router = useRouter()
 const editorComponent = ref(null)
+const pasteButton = ref(null)
 const sectionActions = [
   { label: 'Collapse all sections', collapse: true, path: 'm7 3 5 5 5-5M7 21l5-5 5 5' },
   { label: 'Expand all sections', collapse: false, path: 'm7 8 5-5 5 5M7 16l5 5 5-5' },
@@ -458,6 +460,32 @@ function onEditorSave(payload) {
         </div>
         <div v-if="editorComponent?.editorReady" class="section-actions">
           <button
+            ref="pasteButton"
+            type="button"
+            aria-label="Paste Markdown"
+            title="Paste Markdown"
+            :aria-expanded="editorComponent.markdownOpen"
+            @click="editorComponent.toggleMarkdown()"
+          >
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M8 5H5v16h14V5h-3" />
+              <rect x="8" y="3" width="8" height="4" rx="1" />
+            </svg>
+          </button>
+          <DocumentExportDropdown
+            @pdf="editorComponent.exportToPDF()"
+            @markdown="editorComponent.exportToMarkdown()"
+          />
+          <button
             v-for="action in sectionActions"
             :key="action.label"
             type="button"
@@ -506,6 +534,7 @@ function onEditorSave(payload) {
           :is-daily-note="Boolean(store.openDocDailyDate)"
           @save="onEditorSave"
           @dirty="store.markContentDirty()"
+          @markdown-cancel="pasteButton?.focus()"
         />
         <!-- The app-wide calendar rail follows the note's day while it is open. -->
         <DocumentCalendarSidebar
@@ -1047,7 +1076,7 @@ function onEditorSave(payload) {
   gap: 4px;
 }
 
-.section-actions button,
+.section-actions > button,
 .document-ai-toggle,
 .document-ai-panel-header button {
   display: inline-flex;
@@ -1060,7 +1089,7 @@ function onEditorSave(payload) {
   color: var(--text-secondary);
   cursor: pointer;
 }
-.section-actions button:hover,
+.section-actions > button:hover,
 .document-ai-toggle:hover,
 .document-ai-toggle[aria-expanded='true'],
 .document-ai-panel-header button:hover {
