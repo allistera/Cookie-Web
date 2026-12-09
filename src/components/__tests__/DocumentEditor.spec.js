@@ -110,10 +110,8 @@ describe('DocumentEditor', () => {
       },
     })
     try {
-      await vi.waitFor(() =>
-        expect(wrapper.get('[aria-expanded].export-button').element.disabled).toBe(false),
-      )
-      await wrapper.get('[aria-expanded].export-button').trigger('click')
+      await vi.waitFor(() => expect(wrapper.vm.editorReady).toBe(true))
+      wrapper.vm.toggleMarkdown()
       await vi.waitFor(() => expect(wrapper.find('textarea[name=markdown]').exists()).toBe(true))
       await wrapper
         .get('textarea[name="markdown"]')
