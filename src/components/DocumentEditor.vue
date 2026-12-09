@@ -258,7 +258,11 @@ async function snapshot() {
   }
 }
 
-defineExpose({ flushPendingBlocks, snapshot })
+function setAllCollapsed(shouldCollapse) {
+  headingCollapse?.setAllCollapsed(shouldCollapse)
+}
+
+defineExpose({ flushPendingBlocks, snapshot, editorReady, setAllCollapsed })
 
 function onBlocksChanged() {
   scheduleBlocksSave()

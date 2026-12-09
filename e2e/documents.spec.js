@@ -548,6 +548,40 @@ test('A table of contents jump keeps the heading below the document header', asy
     .toBeGreaterThanOrEqual(bar.y + bar.height)
 })
 
+test('Document toolbar folds all sections and a contents link opens only its heading path', async ({
+  page,
+}) => {
+  const id = 'stub-doc-scratchpad'
+  const blocks = [
+    { type: 'toc', data: {} },
+    { type: 'header', data: { level: 1, text: 'Overview' } },
+    { type: 'header', data: { level: 2, text: 'Details' } },
+    { type: 'paragraph', data: { text: 'Nested content' } },
+    { type: 'header', data: { level: 1, text: 'Next section' } },
+    { type: 'paragraph', data: { text: 'Other content' } },
+  ]
+  await expect(
+    await page.request.patch('/__e2e__/tasks-api/documents', { data: { id, blocks } }),
+  ).toBeOK()
+  await page.goto(`/documents/${id}`)
+  const bar = page.locator('.editor-statusbar')
+  const details = page.getByRole('heading', { name: 'Details' })
+  const nested = page.getByText('Nested content', { exact: true })
+  const other = page.getByText('Other content', { exact: true })
+  await bar.getByRole('button', { name: 'Collapse all sections' }).click()
+  await expect(details).toBeHidden()
+  await expect(nested).toBeHidden()
+  await expect(other).toBeHidden()
+
+  await page.getByRole('button', { name: 'Details', exact: true }).click()
+  await expect(details).toBeFocused()
+  await expect(nested).toBeVisible()
+  await expect(other).toBeHidden()
+
+  await bar.getByRole('button', { name: 'Expand all sections' }).click()
+  await expect(other).toBeVisible()
+})
+
 test('A heading section collapses from the hover toolbar and stays collapsed after reload', async ({
   page,
 }) => {

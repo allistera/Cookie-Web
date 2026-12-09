@@ -34,6 +34,10 @@ const { isOpen: calendarRailOpen } = useCalendarRail()
 const route = useRoute()
 const router = useRouter()
 const editorComponent = ref(null)
+const sectionActions = [
+  { label: 'Collapse all sections', collapse: true, path: 'm7 3 5 5 5-5M7 21l5-5 5 5' },
+  { label: 'Expand all sections', collapse: false, path: 'm7 8 5-5 5 5M7 16l5 5 5-5' },
+]
 const isCopying = ref(false)
 const aiPanelOpen = ref(false)
 const aiDraft = ref('')
@@ -451,6 +455,30 @@ function onEditorSave(payload) {
               >{{ saveStatusText }}</span
             >
           </div>
+        </div>
+        <div v-if="editorComponent?.editorReady" class="section-actions">
+          <button
+            v-for="action in sectionActions"
+            :key="action.label"
+            type="button"
+            :aria-label="action.label"
+            :title="action.label"
+            @click="editorComponent.setAllCollapsed(action.collapse)"
+          >
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path :d="action.path" />
+            </svg>
+          </button>
         </div>
         <div v-if="store.saveState === 'error'" class="save-actions">
           <button
@@ -1014,6 +1042,12 @@ function onEditorSave(payload) {
   color: #f5b301;
 }
 
+.section-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.section-actions button,
 .document-ai-toggle,
 .document-ai-panel-header button {
   display: inline-flex;
@@ -1026,6 +1060,7 @@ function onEditorSave(payload) {
   color: var(--text-secondary);
   cursor: pointer;
 }
+.section-actions button:hover,
 .document-ai-toggle:hover,
 .document-ai-toggle[aria-expanded='true'],
 .document-ai-panel-header button:hover {
