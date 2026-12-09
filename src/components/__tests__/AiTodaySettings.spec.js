@@ -14,11 +14,7 @@ const defaults = {
   },
 }
 
-// The note links to Automations; a plain anchor stands in for the router.
-const mountSettings = () =>
-  mount(AiTodaySettings, {
-    global: { stubs: { RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } } },
-  })
+const mountSettings = () => mount(AiTodaySettings)
 
 describe('AI Today settings', () => {
   beforeEach(() => {
@@ -55,7 +51,7 @@ describe('AI Today settings', () => {
     expect(useInboxStore().enrichmentSettings.model).toBe('gpt-6.1-terra')
   })
 
-  it('offers no schedule controls and says the schedule is set in Automations', async () => {
+  it('offers no schedule controls for background refreshes', async () => {
     const wrapper = mountSettings()
     await flushPromises()
 
@@ -63,10 +59,7 @@ describe('AI Today settings', () => {
     expect(wrapper.find('[aria-label="Schedule start time"]').exists()).toBe(false)
     expect(wrapper.find('[aria-label="Schedule interval"]').exists()).toBe(false)
     const note = wrapper.get('.ai-today-schedule-note')
-    expect(note.text()).toBe(
-      'The schedule is set in Automations, as the AI Today Refresh automation.',
-    )
-    expect(note.get('a').attributes('href')).toBe('/automations')
+    expect(note.text()).toBe('Cookie manages scheduled AI Today refreshes automatically.')
   })
 
   it('saves nothing until the model changes', async () => {

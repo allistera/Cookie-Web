@@ -336,15 +336,12 @@ describe('AutomationsForm, an automation’s settings', () => {
     expect(task(wrapper).element.value).toBe('Add a task to review the week.')
   })
 
-  it('says Cookie set up a system automation, which can be switched off but not deleted', async () => {
-    loadsWith([{ ...SAVED, system: true, enabled: false, nextRunAt: null }])
+  it('hides a system automation opened by its settings URL', async () => {
+    loadsWith([{ ...SAVED, system: true }])
     const { wrapper } = await mountPage('/automations/job?id=automation-1')
 
-    const facts = wrapper.get('.form-facts').text()
-    expect(facts).toContain('Switched off. Switch it on from the Dashboard.')
-    expect(facts).toContain(
-      'Cookie set this automation up itself. It can be switched off on the Dashboard, but not deleted.',
-    )
+    expect(wrapper.get('h1').text()).toBe('Automation not found')
+    expect(wrapper.find('form').exists()).toBe(false)
   })
 
   it('says an automation it cannot find was not found and links back to the Dashboard', async () => {

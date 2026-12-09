@@ -41,7 +41,6 @@ const chatGptLink = chatGptUrl(EXAMPLE)
 const createRoute = automationRoute(NEW_AUTOMATION_SECTION)
 const store = useAutomationsStore()
 const expandedRunId = ref(null)
-const hasOwn = computed(() => store.automations.some((automation) => !automation.system))
 // Read again on every visit: the schedule runs automations behind the page.
 onMounted(() => store.load())
 
@@ -52,7 +51,7 @@ async function toggle(automation, event) {
   const box = event.target
   const changed = await store.setEnabled(automation.id, box.checked)
   if (changed) return
-  const current = store.automations.find((row) => row.id === automation.id)
+  const current = store.personalAutomations.find((row) => row.id === automation.id)
   if (current) box.checked = current.enabled
 }
 
@@ -93,15 +92,16 @@ function remove(automation) {
         Could not load your automations.
         <button type="button" class="dashboard-link" @click="store.load()">Try again</button>
       </p>
-      <!-- The ones Cookie schedules itself are always listed, so the prompt
-           to create one goes by the person's own. -->
-      <p v-else-if="store.isLoaded && !hasOwn" class="dashboard-note">
+      <p v-else-if="store.isLoaded && !store.personalAutomations.length" class="dashboard-note">
         You have no automations yet.
         <router-link class="dashboard-link" :to="createRoute">Create one</router-link>
       </p>
-      <ul v-if="!store.loadFailed && store.automations.length" class="dashboard-automations">
+      <ul
+        v-if="!store.loadFailed && store.personalAutomations.length"
+        class="dashboard-automations"
+      >
         <li
-          v-for="automation in store.automations"
+          v-for="automation in store.personalAutomations"
           :key="automation.id"
           class="dashboard-automation"
           data-testid="dashboard-automation"
@@ -136,10 +136,7 @@ function remove(automation) {
           >
             Run now
           </button>
-          <!-- Cookie sets its own automations up itself and would add a
-               deleted one back, so those are switched off instead. -->
           <button
-            v-if="!automation.system"
             type="button"
             class="dashboard-delete"
             :disabled="store.busy.includes(automation.id)"
@@ -154,9 +151,9 @@ function remove(automation) {
 
     <section class="dashboard-activity" aria-labelledby="dashboard-activity-title">
       <h2 id="dashboard-activity-title"><span>Recent activity</span></h2>
-      <ol v-if="store.runs.length" class="dashboard-runs">
+      <ol v-if="store.personalRuns.length" class="dashboard-runs">
         <li
-          v-for="run in store.runs"
+          v-for="run in store.personalRuns"
           :key="run.id"
           class="dashboard-run"
           :class="`is-${run.status}`"
