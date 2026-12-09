@@ -467,7 +467,19 @@ function onEditorSave(payload) {
             :aria-expanded="editorComponent.markdownOpen"
             @click="editorComponent.toggleMarkdown()"
           >
-            <span class="material-symbols-outlined" aria-hidden="true">content_paste</span>
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M8 5H5v16h14V5h-3" />
+              <rect x="8" y="3" width="8" height="4" rx="1" />
+            </svg>
           </button>
           <DocumentExportDropdown
             @pdf="editorComponent.exportToPDF()"
@@ -1057,10 +1069,6 @@ function onEditorSave(payload) {
 
 .table-action-btn.is-starred {
   color: #f5b301;
-}
-
-.section-actions .material-symbols-outlined {
-  font-size: 18px;
 }
 
 .section-actions {
