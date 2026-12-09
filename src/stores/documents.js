@@ -689,68 +689,25 @@ export const useDocumentsStore = defineStore('documents', {
       return true
     },
 
-    // Replays an edit queued while offline (lib/documentSaves.js). A
-    // document changed elsewhere in the meantime refuses the PATCH with 409;
-    // the offline edits are then saved as a copy beside it rather than
-    // dropped or written over the newer version.
     async replayDocumentPatch(payload, owner = offlineOwner()) {
-      const { id, updatedAt, ...content } = payload
+      let result
       try {
-        const { document } = await this.request('PATCH', {
-          body: { id, ...content, updatedAt },
-          owner,
-        })
-        const row = this.documents.find((doc) => doc.id === id)
-        if (row) {
-          const previous = { ...row }
-          Object.assign(row, document)
-          this.syncDocumentPages(row, previous)
-        }
-        if (this.openDoc?.id === id) Object.assign(this.openDoc, document)
+        result = await this.request('PATCH', { body: payload, owner })
       } catch (error) {
-        if (error?.status !== 409) throw error
-        await this.saveOfflineEditsAsCopy(id, content, error, owner)
+        if (error?.status !== 409 || !payload.updatedAt) throw error
+        // The offline edits win for the fields the user changed.
+        const body = { ...payload }
+        delete body.updatedAt
+        result = await this.request('PATCH', { body, owner })
       }
-    },
-
-    // The queued edit holds only the fields that changed, and at boot the
-    // workspace may not be loaded, so the copy starts from the document as
-    // the server has it now (replay only runs online) and takes the offline
-    // edits on top: a renamed document keeps its body, folder and tags. A
-    // document deleted elsewhere falls back to its offline copy.
-    async saveOfflineEditsAsCopy(id, content, conflict, owner = offlineOwner()) {
-      let base
-      try {
-        ;({ document: base } = await this.request('GET', {
-          params: `?id=${encodeURIComponent(id)}`,
-          owner,
-        }))
-      } catch (error) {
-        if (isNetworkError(error)) throw error
-        base = (await readOfflineCache(documentCacheKey(id), owner))?.value ?? {}
+      const { document } = result
+      const row = this.documents.find((doc) => doc.id === payload.id)
+      if (row) {
+        const previous = { ...row }
+        Object.assign(row, document)
+        this.syncDocumentPages(row, previous)
       }
-      if (owner !== offlineOwner()) throw new Error('The signed-in account changed')
-      const title = content.title ?? base.title ?? 'Untitled'
-      const copy = await this.createDocument({
-        folderId: base.folder_id ?? null,
-        title: `${title} (offline copy)`,
-        owner,
-      })
-      if (!copy) throw new Error('Failed to save offline edits as a copy', { cause: conflict })
-      const { document } = await this.request('PATCH', {
-        owner,
-        body: {
-          id: copy.id,
-          title: copy.title,
-          blocks: content.blocks ?? base.blocks ?? [],
-          tags: content.tags ?? base.tags ?? [],
-          emoji: content.emoji ?? base.emoji ?? null,
-        },
-      })
-      Object.assign(copy, document)
-      this.notify(
-        `"${title}" changed elsewhere while you were offline; your edits were saved as a copy.`,
-      )
+      if (this.openDoc?.id === payload.id) Object.assign(this.openDoc, document)
     },
 
     async createDocument({

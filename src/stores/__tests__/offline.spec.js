@@ -478,9 +478,9 @@ function documentRoutes(overrides = {}) {
     const handler = overrides[method]
     if (handler) return handler(url, options.body ? JSON.parse(options.body) : undefined)
     if (method === 'GET' && String(url).includes('view=meta')) {
-      return ok({ folders: FOLDERS, documents: [DOC] })
+      return ok({ folders: FOLDERS, documents: [structuredClone(DOC)] })
     }
-    if (method === 'GET') return ok({ document: DOC })
+    if (method === 'GET') return ok({ document: structuredClone(DOC) })
     throw new Error(`Unexpected ${method} ${url}`)
   })
 }
@@ -546,7 +546,7 @@ describe('documents store offline', () => {
     })
   })
 
-  it('saves queued edits as a copy when the document changed elsewhere meanwhile', async () => {
+  it('updates the existing document when queued edits conflict with a newer version', async () => {
     vi.stubGlobal('fetch', documentRoutes())
     const store = prepare(useDocumentsStore())
     await store.loadWorkspace()
@@ -565,34 +565,26 @@ describe('documents store offline', () => {
       updated_at: 't1',
       blocks: [{ type: 'paragraph', data: { text: 'edited elsewhere' } }],
     }
-    const copy = { ...current, id: 'd-copy', title: 'Plan v2 (offline copy)', updated_at: 't2' }
     const fetchMock = documentRoutes({
-      GET: () => ok({ document: current }),
       PATCH: (url, body) =>
-        body.id === 'd-1'
+        body.updatedAt === 't0'
           ? { ok: false, status: 409, json: async () => ({ error: 'Changed elsewhere' }) }
-          : ok({ document: { ...copy, ...body } }),
-      POST: () => ok({ document: copy }),
+          : ok({ document: { ...current, ...body, updated_at: 't2' } }),
     })
     vi.stubGlobal('fetch', fetchMock)
 
     expect(await flushOutbox()).toEqual({ replayed: 1, dropped: 0, remaining: 0 })
-    const bodies = fetchMock.mock.calls
-      .filter(([, options]) => ['POST', 'PATCH'].includes(options?.method))
-      .map(([, options]) => JSON.parse(options.body))
-    expect(bodies).toEqual([
-      { id: 'd-1', title: 'Plan v2', updatedAt: 't0' },
-      { kind: 'document', folderId: 'f-2', templateId: null, title: 'Plan v2 (offline copy)' },
-      {
-        id: 'd-copy',
-        title: 'Plan v2 (offline copy)',
-        blocks: current.blocks,
-        tags: ['moved'],
-        emoji: DOC.emoji,
-      },
+    const requests = fetchMock.mock.calls.map(([, options]) => [
+      options.method,
+      JSON.parse(options.body),
     ])
-    expect(store.documents.map((doc) => doc.id)).toEqual(['d-copy', 'd-1'])
-    expect(notify).toHaveBeenCalledWith(expect.stringContaining('saved as a copy'), 'info')
+    expect(requests).toEqual([
+      ['PATCH', { id: 'd-1', title: 'Plan v2', updatedAt: 't0' }],
+      ['PATCH', { id: 'd-1', title: 'Plan v2' }],
+    ])
+    const updated = { ...current, title: 'Plan v2', updated_at: 't2' }
+    expect(store.documents).toEqual([updated])
+    expect(store.openDoc).toEqual(updated)
   })
 
   it('keeps the edit pending with a save error when the queue cannot be written', async () => {

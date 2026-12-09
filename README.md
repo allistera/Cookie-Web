@@ -205,10 +205,10 @@ browser reports being online again, when the tab becomes visible, and at the
 next start. Later changes to the same item merge into the earlier queued one.
 Temporary server refusals (including 429 and 5xx) and expired sessions retain
 the change for a later sync. Permanent refusals stay in the sync banner with
-explicit Retry and Discard actions; no failed request silently deletes an edit. A
-document that changed elsewhere while you were offline has your edits saved
-beside it as "<title> (offline copy)". Sending mail, search and AI features
-need a connection and the Send buttons wait for one.
+explicit Retry and Discard actions; no failed request silently deletes an edit.
+When a document changes elsewhere while you are offline, sync updates the
+original document. Your offline edits take precedence for the fields you changed.
+Sending mail, search and AI features need a connection and the Send buttons wait for one.
 
 Composer and inline reply edits also keep account-scoped recovery copies in
 IndexedDB before remote autosave. Drafts lists local copies after a failed save
