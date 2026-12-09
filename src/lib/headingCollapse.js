@@ -154,8 +154,7 @@ export function createHeadingCollapse({ editor, holder, docId }) {
   }
   holder.addEventListener('mousemove', onPointerMove)
 
-  function apply() {
-    const outline = blockOutline(editor)
+  function apply(outline = blockOutline(editor)) {
     // Forget headings that no longer exist so storage doesn't grow forever.
     const ids = new Set(outline.map((block) => block.id))
     let pruned = false
@@ -181,23 +180,36 @@ export function createHeadingCollapse({ editor, holder, docId }) {
     return hidden
   }
 
+  function setAllCollapsed(shouldCollapse) {
+    const outline = blockOutline(editor)
+    collapsed.clear()
+    if (shouldCollapse) {
+      for (const { id, level } of outline) {
+        if (level !== null) collapsed.add(id)
+      }
+    }
+    saveCollapsedHeadings(docId, collapsed)
+    apply(outline)
+  }
+
   // Expands whatever hides a block, e.g. the caret moved into a collapsed
   // section, or the table of contents jumped to a heading inside one.
-  function reveal(blockId) {
-    let hidden = hiddenBlocks(blockOutline(editor), collapsed)
-    let changed = false
+  function reveal(blockId, expandTarget = false) {
+    const outline = blockOutline(editor)
+    let changed = expandTarget && collapsed.delete(blockId)
+    let hidden = hiddenBlocks(outline, collapsed)
     while (hidden.has(blockId)) {
       collapsed.delete(hidden.get(blockId))
       changed = true
-      hidden = hiddenBlocks(blockOutline(editor), collapsed)
+      hidden = hiddenBlocks(outline, collapsed)
     }
     if (!changed) return
     saveCollapsedHeadings(docId, collapsed)
-    apply()
+    apply(outline)
   }
 
   function onReveal(event) {
-    if (event.detail?.id) reveal(event.detail.id)
+    if (event.detail?.id) reveal(event.detail.id, true)
   }
   holder.addEventListener('cookie:reveal-block', onReveal)
 
@@ -215,6 +227,7 @@ export function createHeadingCollapse({ editor, holder, docId }) {
   return {
     refresh,
     reveal,
+    setAllCollapsed,
     destroy() {
       holder.removeEventListener('mousemove', onPointerMove)
       holder.removeEventListener('cookie:reveal-block', onReveal)
