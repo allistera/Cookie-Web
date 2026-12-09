@@ -739,7 +739,15 @@ function onEditorSave(payload) {
   background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--bg-card);
 }
 
+.documents-view:has(> .editor-statusbar) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
 .editor-with-sidebar {
+  flex: 1;
+  overflow-y: auto;
   display: flex;
   align-items: stretch;
 }
@@ -756,8 +764,7 @@ function onEditorSave(payload) {
   align-items: center;
   justify-content: space-between;
   padding: 10px 24px;
-  position: sticky;
-  top: 0;
+  flex-shrink: 0;
   background: var(--bg-card);
   border-bottom: 1px solid var(--border-color);
   z-index: var(--z-header);

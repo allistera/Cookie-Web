@@ -520,6 +520,34 @@ test('A table of contents lists headings live, jumps to them, and persists', asy
   ).toHaveText(['Overview', 'Details and scope'])
 })
 
+test('A table of contents jump keeps the heading below the document header', async ({ page }) => {
+  const id = 'stub-doc-scratchpad'
+  const blocks = [
+    { type: 'header', data: { level: 2, text: 'Overview' } },
+    ...Array.from({ length: 60 }, (_, i) => ({
+      type: 'paragraph',
+      data: { text: `Paragraph ${i + 1}` },
+    })),
+    { type: 'toc', data: {} },
+  ]
+  await expect(
+    await page.request.patch('/__e2e__/tasks-api/documents', { data: { id, blocks } }),
+  ).toBeOK()
+  await page.goto(`/documents/${id}`)
+
+  const overview = page.getByRole('heading', { name: 'Overview' })
+  const link = page.getByRole('button', { name: 'Overview' })
+  await link.scrollIntoViewIfNeeded()
+  await expect(overview).not.toBeInViewport()
+  await link.click()
+  await expect(overview).toBeFocused()
+  await expect(overview).toBeInViewport({ ratio: 1 })
+  const bar = await page.locator('.editor-statusbar').boundingBox()
+  await expect
+    .poll(async () => (await overview.boundingBox()).y)
+    .toBeGreaterThanOrEqual(bar.y + bar.height)
+})
+
 test('A heading section collapses from the hover toolbar and stays collapsed after reload', async ({
   page,
 }) => {
