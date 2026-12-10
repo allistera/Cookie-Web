@@ -292,65 +292,25 @@ test('a run leaves Todoist tasks alone only while Todoist syncs tasks, and Tasks
   await expect(task.locator('.task-due.overdue')).toHaveCount(0)
 })
 
-test('the Todoist sync and AI Today are automations Cookie sets up, changed in their Settings', async ({
+test('system automations run in the background and stay hidden on the dashboard', async ({
   page,
 }) => {
+  await page.request.put('/__e2e__/tasks-api/tasks/todoist', {
+    data: { token: 'fixture-token-1234' },
+  })
+  const api = '/__e2e__/automations-api/automations'
+  for (const id of ['system-ai-today', 'system-todoist-sync']) {
+    const response = await page.request.post(api + '/run', { data: { id } })
+    expect(response.ok()).toBe(true)
+    expect((await response.json()).run.status).toBe('succeeded')
+  }
+
   await page.goto('/automations')
   const dashboard = page.getByTestId('automations-dashboard')
-  const rows = dashboard.getByTestId('dashboard-automation')
-  // AI Today is always there for the mailbox owner; Todoist only once connected.
-  await expect(rows).toHaveCount(1)
-  const aiToday = rows.filter({ hasText: 'AI Today Refresh' })
-  await expect(aiToday).toContainText('Every hour from 09:00 to 19:00, every day')
-  // A switch and Settings like any other, but no bin.
-  await expect(aiToday.getByRole('checkbox')).toBeChecked()
-  await expect(aiToday.getByRole('button', { name: /^Delete / })).toHaveCount(0)
   await expect(dashboard.getByText('You have no automations yet.')).toBeVisible()
-
-  await aiToday.getByRole('button', { name: /^Run .* now$/ }).click()
-  const runs = dashboard.getByTestId('dashboard-run')
-  await expect(runs.first()).toContainText('I rebuilt AI Today.')
-
-  await aiToday.getByRole('link', { name: 'Settings for AI Today Refresh' }).click()
-  const form = page.getByTestId('automations-form')
-  await expect(form).toContainText('Cookie set this automation up itself.')
-  await expect(form.getByLabel('AI Task', { exact: true })).toHaveValue('Rebuild AI Today.')
-  await form.getByLabel('Schedule (cron)', { exact: true }).fill('0 8 * * *')
-  await expect(form.getByRole('status')).toContainText('Every day at 08:00, Europe/London time.')
-  await form.getByRole('button', { name: 'Save', exact: true }).click()
-  await expect(page).toHaveURL(/\/automations$/)
-  await expect(aiToday).toContainText('Every day at 08:00 · Next run')
-
-  await aiToday.getByRole('checkbox').uncheck()
-  await expect(aiToday).toContainText('Switched off')
-  // Deleting one is refused in the Worker's words.
-  const refused = await page.request.delete('/__e2e__/automations-api/automations', {
-    data: { id: 'system-ai-today' },
-  })
-  expect(refused.status()).toBe(409)
-  expect(await refused.json()).toEqual({
-    error: 'Cookie sets this automation up itself. Switch it off instead.',
-  })
-
-  // Connecting Todoist adds its automation; a run is the same sync as in Settings.
-  const todoist = '/__e2e__/tasks-api/tasks/todoist'
-  await page.request.put(todoist, { data: { token: 'fixture-token-1234' } })
-  await page.reload()
-  const sync = rows.filter({ hasText: 'Todoist Sync' })
-  await expect(sync).toContainText('Every hour from 07:00 to 20:00, every day')
-  await sync.getByRole('button', { name: /^Run .* now$/ }).click()
-  await expect(runs.first()).toContainText('I synced 3 tasks and 1 project from Todoist.')
-  const { items } = await (
-    await page.request.get('/__e2e__/tasks-api/task-items?project=inbox')
-  ).json()
-  expect(items.map((item) => item.content)).toContain('Reply to the landlord')
-
-  // Disconnecting removes the automation and its runs; AI Today's stay.
-  await page.request.delete(todoist)
-  await page.reload()
-  await expect(rows).toHaveCount(1)
-  await expect(runs).toHaveCount(1)
-  await expect(runs.first()).toContainText('I rebuilt AI Today.')
+  await expect(dashboard.getByText('No automation runs yet.')).toBeVisible()
+  await expect(dashboard.getByTestId('dashboard-automation')).toHaveCount(0)
+  await expect(dashboard.getByTestId('dashboard-run')).toHaveCount(0)
 })
 
 const sse = (events) => events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join('')

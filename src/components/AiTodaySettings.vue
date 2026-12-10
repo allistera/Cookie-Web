@@ -4,7 +4,7 @@ import { useInboxStore } from '../stores/inbox'
 import { cloneEnrichmentSettings, enrichmentModelOptions } from '../lib/enrichmentSettings'
 
 // Settings > AI Today: the model the rebuild uses. When it runs is the AI
-// Today Refresh automation's schedule, set in Automations. The stored
+// Today Refresh automation's schedule. The stored
 // schedule is still sent back unchanged with every save, because the
 // Worker checks the whole settings object.
 const store = useInboxStore()
@@ -75,9 +75,7 @@ onMounted(load)
         </label>
 
         <p class="ai-today-schedule-note">
-          The schedule is set in
-          <router-link to="/automations">Automations</router-link>, as the AI Today Refresh
-          automation.
+          Cookie manages scheduled AI Today refreshes automatically.
         </p>
       </fieldset>
 
@@ -129,8 +127,5 @@ onMounted(load)
 }
 .ai-today-schedule-note {
   margin: 0;
-}
-.ai-today-schedule-note a {
-  color: var(--accent);
 }
 </style>

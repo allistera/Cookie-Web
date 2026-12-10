@@ -211,38 +211,35 @@ describe('AutomationsDashboard automations', () => {
     trigger: { type: 'cron', expression: '0 7-20 * * *', timeZone: localTimeZone() },
   }
 
-  it('lists an automation Cookie sets up itself with a switch and Settings, but no bin', async () => {
-    const runNow = vi.spyOn(store, 'runNow').mockResolvedValue(true)
-    const setEnabled = vi.spyOn(store, 'setEnabled').mockResolvedValue(true)
-    const wrapper = await mountLoaded([AUTOMATION, SYNC])
-    const rows = wrapper.findAll('[data-testid="dashboard-automation"]')
+  const systemRun = {
+    ...RUN,
+    id: 'sync-run',
+    summary: 'Sync complete.',
+    automationId: SYNC.id,
+    automationName: SYNC.name,
+  }
 
-    expect(rows).toHaveLength(2)
-    const row = rows[1]
-    expect(row.get('.dashboard-automation-name').text()).toBe('Todoist Sync')
-    expect(row.get('.dashboard-automation-when').text()).toMatch(
-      /^Every hour from 07:00 to 20:00, every day · Next run /,
+  it('shows personal automations and runs even when a system automation has the same name', async () => {
+    const personal = { ...AUTOMATION, name: SYNC.name }
+    const wrapper = await mountLoaded(
+      [personal, SYNC],
+      [systemRun, { ...RUN, automationName: personal.name }],
     )
-    expect(row.find('.dashboard-delete').exists()).toBe(false)
-    const link = row.get('a.dashboard-settings')
-    expect(link.text()).toBe('Settings')
-    expect(link.attributes('href')).toBe('/automations/job?id=system-1')
-    expect(link.attributes('aria-label')).toBe('Settings for Todoist Sync')
 
-    await row.get('.dashboard-switch input').setValue(false)
-    expect(setEnabled).toHaveBeenCalledWith('system-1', false)
-    await row.get('button[aria-label="Run Todoist Sync now"]').trigger('click')
-    expect(runNow).toHaveBeenCalledWith('system-1')
-    // The person's own row keeps its bin.
-    expect(rows[0].find('.dashboard-delete').exists()).toBe(true)
+    expect(wrapper.findAll('[data-testid="dashboard-automation"]')).toHaveLength(1)
+    expect(wrapper.get('a.dashboard-settings').attributes('href')).toBe(
+      '/automations/job?id=automation-1',
+    )
+    expect(wrapper.findAll('[data-testid="dashboard-run"]')).toHaveLength(1)
+    expect(wrapper.get('.dashboard-run-summary').text()).toBe(RUN.summary)
   })
 
-  it('still invites a first automation when the only ones listed are Cookie’s own', async () => {
-    const wrapper = await mountLoaded([SYNC])
-    const list = wrapper.get('section.dashboard-list')
+  it('shows both empty states when only system activity exists', async () => {
+    const wrapper = await mountLoaded([SYNC], [systemRun])
 
-    expect(list.get('.dashboard-note').text()).toBe('You have no automations yet. Create one')
-    expect(list.findAll('[data-testid="dashboard-automation"]')).toHaveLength(1)
+    expect(wrapper.text()).toContain('You have no automations yet.')
+    expect(wrapper.text()).toContain('No automation runs yet.')
+    expect(wrapper.text()).not.toContain(SYNC.name)
   })
 
   it('names the schedule’s time zone when the person is somewhere else', async () => {

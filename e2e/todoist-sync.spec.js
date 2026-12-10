@@ -21,11 +21,10 @@ test('Todoist connects from Settings, syncs on demand and shows the mirrored wor
   await expect(page.locator('.todoist-account').getByText('person@example.com')).toBeVisible()
   await expect(page.getByText('Token ending in 1234')).toBeVisible()
   await expect(page.locator('.todoist-status')).toContainText('1 project, 1 section, 3 open tasks')
-  // The hourly sync is an automation, switched and timed in Automations.
   await expect(page.getByRole('checkbox', { name: 'Sync every hour' })).toHaveCount(0)
   await expect(
     page.getByTestId('todoist-settings-section').getByRole('link', { name: 'Automations' }),
-  ).toHaveAttribute('href', '/automations')
+  ).toHaveCount(0)
 
   await page.getByTestId('todoist-sync-now').click()
   await expect(page.locator('.todoist-status')).toContainText('Last synced')

@@ -5,8 +5,7 @@ import { useTodoistStore } from '../stores/todoist'
 
 // Settings > Tasks > Todoist. One connection: paste the personal API token,
 // choose what the sync mirrors (projects, tasks, or both), sync on demand, or
-// disconnect. The hourly sync is the Todoist Sync automation, switched and
-// timed in Automations. The token itself never comes back
+// disconnect. The hourly sync is the Todoist Sync automation. The token itself never comes back
 // from the Worker; only its last characters do. Todoist is mirrored into
 // Tasks; the one thing sent back is whether a mirrored task is done.
 const store = useTodoistStore()
@@ -216,8 +215,7 @@ onMounted(load)
 
       <template v-if="settings.connected">
         <p class="todoist-muted todoist-schedule-note">
-          The hourly sync is the Todoist Sync automation: switch it off or change when it runs in
-          <router-link to="/automations">Automations</router-link>.
+          Cookie manages scheduled Todoist syncs automatically.
         </p>
 
         <label class="todoist-enabled">
@@ -288,9 +286,6 @@ onMounted(load)
 }
 .todoist-schedule-note {
   margin: 20px 0;
-}
-.todoist-schedule-note a {
-  color: var(--accent);
 }
 .todoist-account {
   display: flex;

@@ -602,7 +602,7 @@ test('Settings Personalisation pane adds and removes news topics', async ({ page
   })
 })
 
-test('Settings AI Today pane changes the enrichment model and leaves the schedule to Automations', async ({
+test('Settings AI Today pane changes the enrichment model and preserves the background schedule', async ({
   page,
 }) => {
   const saved = []
@@ -615,10 +615,7 @@ test('Settings AI Today pane changes the enrichment model and leaves the schedul
   const pane = page.getByTestId('ai-today-settings-section')
   await expect(pane.getByLabel('AI Today model')).toHaveValue('gpt-6-luna')
   await expect(pane.getByLabel('Schedule start time')).toHaveCount(0)
-  await expect(pane.getByRole('link', { name: 'Automations' })).toHaveAttribute(
-    'href',
-    '/automations',
-  )
+  await expect(pane.getByRole('link', { name: 'Automations' })).toHaveCount(0)
 
   await pane.getByLabel('AI Today model').selectOption('gpt-6.1-terra')
   await pane.getByRole('button', { name: 'Save' }).click()

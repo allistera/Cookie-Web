@@ -28,7 +28,7 @@ const store = useAutomationsStore()
 const isSettings = automationSection(route.params.section).id === 'job'
 const id = String(route.query.id ?? '')
 const automation = computed(() =>
-  isSettings ? (store.automations.find((row) => row.id === id) ?? null) : null,
+  isSettings ? (store.personalAutomations.find((row) => row.id === id) ?? null) : null,
 )
 
 const job = isSettings ? null : automationJob(route.query.job)
@@ -167,10 +167,6 @@ async function save() {
           Next run {{ formatMoment(automation.nextRunAt, timeZone) }}, {{ timeZone }} time.
         </p>
         <p v-else-if="!automation.enabled">Switched off. Switch it on from the Dashboard.</p>
-        <p v-if="automation.system">
-          Cookie set this automation up itself. It can be switched off on the Dashboard, but not
-          deleted.
-        </p>
       </div>
 
       <form v-if="isFilled" class="form-fields" @submit.prevent="save">

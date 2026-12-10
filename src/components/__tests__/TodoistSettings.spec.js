@@ -62,11 +62,7 @@ function stubFetch(handlers) {
   return calls
 }
 
-// The schedule note links to Automations; a plain anchor stands in for the router.
-const mountSettings = () =>
-  mount(TodoistSettings, {
-    global: { stubs: { RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } } },
-  })
+const mountSettings = () => mount(TodoistSettings)
 
 describe('TodoistSettings', () => {
   beforeEach(() => {
@@ -135,13 +131,9 @@ describe('TodoistSettings', () => {
     expect(wrapper.find('form').exists()).toBe(false)
     expect(wrapper.text()).toContain('person@example.com')
     expect(wrapper.text()).toContain('Token ending in 1234')
-    // The hourly sync is an automation now, switched and timed in Automations.
     expect(wrapper.find('[aria-label="Sync every hour"]').exists()).toBe(false)
     const note = wrapper.get('.todoist-schedule-note')
-    expect(note.text()).toBe(
-      'The hourly sync is the Todoist Sync automation: switch it off or change when it runs in Automations.',
-    )
-    expect(note.get('a').attributes('href')).toBe('/automations')
+    expect(note.text()).toBe('Cookie manages scheduled Todoist syncs automatically.')
     expect(wrapper.get('.todoist-status').text()).toContain(
       '2 projects, 1 section, 14 open tasks (1 completed).',
     )

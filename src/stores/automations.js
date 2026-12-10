@@ -27,6 +27,14 @@ export const useAutomationsStore = defineStore('automations', {
     writeSeq: 0,
   }),
 
+  getters: {
+    personalAutomations: (state) => state.automations.filter((row) => !row.system),
+    personalRuns() {
+      const ids = new Set(this.personalAutomations.map((row) => row.id))
+      return this.runs.filter((run) => ids.has(run.automationId))
+    },
+  },
+
   actions: {
     authHeaders(extra = {}) {
       return buildAuthHeaders(extra)
