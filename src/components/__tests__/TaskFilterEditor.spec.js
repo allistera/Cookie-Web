@@ -15,6 +15,9 @@ const FILTER = {
   match: 'all',
   rules: [{ field: 'priority', value: 1, negate: false }],
 }
+const QUERY_FILTER = { id: 'f2', name: 'Urgent work', query: '(p1 | overdue) & ##Work' }
+// A new filter starts as a query; these tests are about the rule builder.
+const RULES = { draft: { kind: 'rules' } }
 
 let router
 let store
@@ -54,7 +57,7 @@ afterEach(() => {
 
 describe('TaskFilterEditor', () => {
   it('starts a new filter with one due rule and keeps Save off until it is named', async () => {
-    store.openEditor()
+    store.openEditor(RULES)
     const wrapper = mountEditor()
     await flushPromises()
 
@@ -73,7 +76,7 @@ describe('TaskFilterEditor', () => {
   })
 
   it('adds a rule, gives a changed field a legal value, and removes it again', async () => {
-    store.openEditor()
+    store.openEditor(RULES)
     const wrapper = mountEditor()
     await flushPromises()
 
@@ -99,7 +102,7 @@ describe('TaskFilterEditor', () => {
   it('fills a label rule chosen before the labels arrived', async () => {
     const labels = useTaskLabelsStore()
     labels.labels = []
-    store.openEditor()
+    store.openEditor(RULES)
     const wrapper = mountEditor()
     await flushPromises()
 
@@ -116,7 +119,7 @@ describe('TaskFilterEditor', () => {
   })
 
   it('saves a new filter and opens it', async () => {
-    store.openEditor()
+    store.openEditor(RULES)
     const create = vi.spyOn(store, 'createFilter').mockResolvedValue(FILTER)
     const wrapper = mountEditor()
     await flushPromises()
@@ -175,6 +178,88 @@ describe('TaskFilterEditor', () => {
 
     expect(store.editor).not.toBeNull()
     expect(wrapper.get('[role="alert"]').text()).toBe('Saved-filter names must be unique.')
+  })
+
+  it('starts a new filter as a query, with the language beside the field', async () => {
+    store.openEditor()
+    const wrapper = mountEditor()
+    await flushPromises()
+
+    expect(wrapper.get('[role="radio"][aria-checked="true"]').text()).toBe('Query')
+    expect(wrapper.find('.task-filter-rule').exists()).toBe(false)
+    const query = wrapper.get('[aria-label="Filter query"]')
+    expect(query.attributes('aria-invalid')).toBe('false')
+    expect(wrapper.get('.task-filter-syntax').text()).toContain('##Work')
+    const submit = wrapper.get('button[type="submit"]')
+    expect(wrapper.get('.task-filter-editor-hint').text()).toBe('Give the filter a name.')
+
+    await wrapper.get('[aria-label="Filter name"]').setValue('Urgent work')
+    expect(wrapper.get('.task-filter-editor-hint').text()).toBe('Write a filter query.')
+    expect(submit.attributes('disabled')).toBeDefined()
+
+    await query.setValue('(p1 | overdue')
+    expect(query.attributes('aria-invalid')).toBe('true')
+    expect(wrapper.get('.task-filter-query-error').text()).toBe('A “(” is never closed.')
+    expect(wrapper.get('.task-filter-editor-hint').text()).toBe('')
+    expect(submit.attributes('disabled')).toBeDefined()
+
+    await query.setValue('(p1 | overdue) & ##Work')
+    expect(query.attributes('aria-invalid')).toBe('false')
+    expect(wrapper.find('.task-filter-query-error').exists()).toBe(false)
+    expect(submit.attributes('disabled')).toBeUndefined()
+  })
+
+  it('points out a project or label the query names that does not exist', async () => {
+    store.openEditor()
+    const wrapper = mountEditor()
+    await flushPromises()
+
+    await wrapper.get('[aria-label="Filter query"]').setValue('##api & %home')
+    expect(wrapper.find('.task-filter-query-hint').exists()).toBe(false)
+
+    await wrapper.get('[aria-label="Filter query"]').setValue('#Wrok | %hoem | #Inbox')
+    expect(wrapper.findAll('.task-filter-query-hint').map((hint) => hint.text())).toEqual([
+      'No project is called “Wrok”.',
+      'No label is called “hoem”.',
+    ])
+  })
+
+  it('saves a query filter with its query alone', async () => {
+    store.openEditor()
+    const create = vi.spyOn(store, 'createFilter').mockResolvedValue(QUERY_FILTER)
+    const wrapper = mountEditor()
+    await flushPromises()
+
+    await wrapper.get('[aria-label="Filter name"]').setValue('Urgent work')
+    await wrapper.get('[aria-label="Filter query"]').setValue(QUERY_FILTER.query)
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'query', name: 'Urgent work', query: QUERY_FILTER.query }),
+    )
+    expect(router.currentRoute.value.query.project).toBe('filter:f2')
+  })
+
+  it('opens a filter as what it is, and keeps both drafts when switching', async () => {
+    store.openEditor({ filter: QUERY_FILTER })
+    const wrapper = mountEditor()
+    await flushPromises()
+
+    expect(wrapper.get('[aria-label="Filter query"]').element.value).toBe(QUERY_FILTER.query)
+
+    await wrapper.findAll('[role="radio"]')[1].trigger('click')
+    expect(wrapper.find('[aria-label="Filter query"]').exists()).toBe(false)
+    await wrapper.get('[aria-label="Rule 1 field"]').setValue('priority')
+
+    await wrapper.findAll('[role="radio"]')[0].trigger('click')
+    expect(wrapper.get('[aria-label="Filter query"]').element.value).toBe(QUERY_FILTER.query)
+    expect(store.editor.rules).toEqual([{ field: 'priority', value: 1, negate: false }])
+
+    store.openEditor({ filter: FILTER })
+    await flushPromises()
+    expect(wrapper.get('[role="radio"][aria-checked="true"]').text()).toBe('Rules')
+    expect(wrapper.get('[aria-label="Rule 1 priority"]').element.value).toBe('1')
   })
 
   it('closes on Cancel and on Escape without saving', async () => {

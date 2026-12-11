@@ -593,9 +593,49 @@ edit and delete (delete offers Undo), or change its rules with **Edit filter**
 under the title. A filter view has no compose row, dividers or re-arranging:
 drag a row onto the sidebar to move it.
 
+A filter can instead be written as a **query**, which is what the editor opens
+on for a new filter; the **Query / Rules** switch at the top of the editor
+changes between the two, and a filter is saved as one or the other.
+
+| Term                                     | Lists tasks that                                                                                                                |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `p1` … `p4`, `no priority`               | have that priority (`no priority` is `p4`)                                                                                      |
+| `today`, `tomorrow`, `overdue` (or `od`) | are due then, on your own calendar day                                                                                          |
+| `no date`                                | have no due date                                                                                                                |
+| `7 days`, `next 7 days`                  | are due today or in the six days after (any count from 1 to 365)                                                                |
+| `due before: 2026-12-24`                 | are due before that day; also `due after:` and `due:` (on that day). A date is `YYYY-MM-DD`, `today`, `tomorrow` or `yesterday` |
+| `#Work`                                  | are in the project named Work                                                                                                   |
+| `##Work`                                 | are in Work or any project beneath it                                                                                           |
+| `%errand`                                | carry the label (`@errand` reads the same)                                                                                      |
+| `no label`                               | carry no labels                                                                                                                 |
+| `subtask`                                | are sub-tasks                                                                                                                   |
+| `recurring`                              | repeat                                                                                                                          |
+| `search: milk`                           | have the text in their name, whatever its case                                                                                  |
+
+Join terms with `&` (and), `|` (or) and `!` (not), and group them with
+parentheses: `(p1 | overdue) & ##Work & !%waiting`. `!` binds tighter than
+`&`, which binds tighter than `|`. A term runs to the next operator, so a
+project name may contain spaces (`##Home Renovation & p1`); put a backslash
+before an operator character that belongs to a name (`#R\&D`), and
+parentheses that pair up inside a term stay part of it (`search: call (mum)`).
+Project names are matched whatever their case; `#Inbox` is the tasks with no
+project, and a name shared by several projects takes all of them.
+
+The editor names what is wrong with a query under the field as you type, and
+points out a project or label the query names that does not exist (it can
+still be saved, and lists nothing for that name until it does). A query
+filter lists sub-tasks as rows of their own beside top-level tasks, which is
+what `subtask` and `!subtask` choose between; a sub-task of a completed task
+is not listed. Renaming a label rewrites it in saved queries; a query names a
+project by its name, so renaming a project means editing the queries that
+name it.
+
 Filters are saved per account as one revisioned document in `users.prefs`
 through the `cookie-web-tasks` Worker (`GET/PUT /task-filters`); the list is
 served by `GET /task-items?view=page&project=filter:<id>&date=YYYY-MM-DD`.
+A rule filter is stored as `{ id, name, match, rules }` and a query filter as
+`{ id, name, query }`. The query parser in `src/lib/taskFilterQuery.js`
+mirrors the Worker's `taskFilterQuery.js`; change the two together.
 No migration is needed; deploy the Worker before the web client.
 
 GitHub news shows all repositories returned by the daily top-repository feed by default. Enable **Settings → Personalisation → Personalise GitHub repositories** to rank and select repositories against your interests on the next AI Today refresh; Product Hunt continues to use your interests independently.

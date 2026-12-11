@@ -1,15 +1,24 @@
 // Extensions spelled out: the e2e fixture (scripts/localApi/plugin.js)
 // imports this module into Vite's config, which resolves imports natively.
+import {
+  filterQueryTerms,
+  parseTaskFilterQuery,
+  projectsForTerm,
+  taskMatchesQuery,
+} from './taskFilterQuery.js'
 import { normalizeLabelName } from './taskLabels.js'
 import { PRIORITIES, priorityOf } from './taskPriority.js'
 
-// Saved task filters: a named set of rules on due date, project, priority
-// and labels, matched as all or any, each rule negatable, listing the tasks
-// it fits across every project. The Worker (cookie-web-tasks/taskFilters.js)
-// stores them and runs them in SQL; this mirrors its rules one for one so the
-// list on screen can tell whether an edited task still belongs on it without
-// asking the server, and so the editor can offer exactly what the server
-// will accept.
+// Saved task filters, each listing the tasks it fits across every project.
+// A filter is written one of two ways: as a set of rules on due date,
+// project, priority and labels, matched as all or any, each rule negatable
+// ({ match, rules }); or as a query ({ query }) in the language of
+// taskFilterQuery.js — `(p1 | overdue) & ##Work & !%waiting` — which also
+// reaches sub-tasks, repeats and the task's name. The Worker
+// (cookie-web-tasks/taskFilters.js) stores them and runs them in SQL; this
+// mirrors it one for one so the list on screen can tell whether an edited
+// task still belongs on it without asking the server, and so the editor can
+// offer exactly what the server will accept.
 
 export const MAX_FILTER_RULES = 10
 
@@ -28,6 +37,68 @@ export const DUE_OPTIONS = [
   { value: 'any', label: 'Any date' },
   { value: 'none', label: 'No date' },
 ]
+
+// What the editor shows beside the query field: each kind of term once, in
+// the order someone would reach for them.
+export const QUERY_SYNTAX = [
+  { syntax: '&  |  !  ( )', meaning: 'and, or, not, grouping' },
+  { syntax: 'p1 … p4', meaning: 'priority' },
+  { syntax: 'today, tomorrow, overdue', meaning: 'due then' },
+  { syntax: 'no date', meaning: 'no due date' },
+  { syntax: '7 days', meaning: 'due in the next 7 days' },
+  { syntax: 'due before: 2026-12-24', meaning: 'or due after:, due:' },
+  { syntax: '#Work', meaning: 'in that project' },
+  { syntax: '##Work', meaning: 'and its sub-projects' },
+  { syntax: '%label', meaning: 'has the label' },
+  { syntax: 'no label', meaning: 'has no labels' },
+  { syntax: 'subtask', meaning: 'is a sub-task' },
+  { syntax: 'recurring', meaning: 'repeats' },
+  { syntax: 'search: milk', meaning: 'name contains the text' },
+]
+
+// Whether a filter (stored, or an editor draft, which says so itself with
+// `kind`) is written as a query rather than as rules.
+export function isQueryFilter(filter) {
+  if (filter?.kind) return filter.kind === 'query'
+  return filter?.query !== undefined && filter.query !== null
+}
+
+// Parsing is asked for once per row of a list, so the last few queries keep
+// their trees.
+const parsedQueries = new Map()
+
+function parsedQuery(query) {
+  if (!parsedQueries.has(query)) {
+    if (parsedQueries.size >= 20) parsedQueries.clear()
+    parsedQueries.set(query, parseTaskFilterQuery(query))
+  }
+  return parsedQueries.get(query)
+}
+
+// What is wrong with a query, as a sentence, or '' when it can be saved.
+export function queryError(query) {
+  return parsedQuery(String(query ?? '').trim()).error ?? ''
+}
+
+// Things a well-formed query names that do not exist (yet): it can be
+// saved, and would simply list nothing for them, so these are hints rather
+// than errors. Pass the loaded projects and labels; either left out is not
+// checked.
+export function queryHints(query, { projects = null, labels = null } = {}) {
+  const { ast } = parsedQuery(String(query ?? '').trim())
+  if (!ast) return []
+  const hints = new Set()
+  for (const term of filterQueryTerms(ast)) {
+    if (term.type === 'project' && projects) {
+      const { inbox, ids } = projectsForTerm(term, projects)
+      if (!inbox && !ids.length) hints.add(`No project is called “${term.name}”.`)
+    }
+    if (term.type === 'label' && labels && !labels.some((label) => label.name === term.name)) {
+      hints.add(`No label is called “${term.name}”.`)
+    }
+  }
+  return [...hints]
+}
 
 export function isFilterProject(project) {
   return String(project ?? '').startsWith('filter:')
@@ -66,6 +137,7 @@ export function newFilterRule(field = 'due', options = {}) {
 // same things again (and more); this keeps the Save button honest.
 export function filterDraftError(draft) {
   if (!String(draft?.name ?? '').trim()) return 'Give the filter a name.'
+  if (isQueryFilter(draft)) return queryError(draft.query)
   const rules = Array.isArray(draft?.rules) ? draft.rules : []
   if (!rules.length) return 'Add at least one rule.'
   if (rules.length > MAX_FILTER_RULES) return `Use at most ${MAX_FILTER_RULES} rules.`
@@ -108,8 +180,17 @@ function ruleMatches(item, rule, today) {
 
 // Whether a task fits the filter on the given calendar date. A divider is
 // never a result, whatever the rules; nor is anything from a filter with no
-// rules, which the server refuses to store anyway.
-export function taskMatchesFilter(item, filter, today) {
+// rules or an unreadable query, which the server refuses to store anyway.
+// A query's # terms are read against `projects`, the loaded project rows;
+// without them (null) a query naming a project cannot be judged, and the
+// task is kept rather than guessed away.
+export function taskMatchesFilter(item, filter, today, { projects = null } = {}) {
+  if (isQueryFilter(filter)) {
+    const { ast } = parsedQuery(String(filter.query ?? '').trim())
+    if (!ast || item?.kind === 'divider') return false
+    if (!projects && filterQueryTerms(ast).some((term) => term.type === 'project')) return true
+    return taskMatchesQuery(ast, item, today, projects ?? [])
+  }
   const rules = Array.isArray(filter?.rules) ? filter.rules : []
   if (!rules.length || item?.kind === 'divider') return false
   const results = rules.map((rule) => ruleMatches(item, rule, today) !== Boolean(rule.negate))

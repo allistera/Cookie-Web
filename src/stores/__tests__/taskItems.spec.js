@@ -763,6 +763,133 @@ describe('a saved filter list', () => {
   })
 })
 
+describe('a query filter list', () => {
+  const FILTER = { id: 'f1', name: 'Urgent', query: 'p1 & #Work' }
+  const PARENT = { ...ITEM, id: 'parent', priority: 1 }
+  const SUB = { ...ITEM, id: 'sub', parentId: 'parent', priority: 1 }
+
+  beforeEach(() => {
+    const filters = useTaskFiltersStore()
+    filters.filters = [FILTER]
+    filters.isLoaded = true
+    const projects = useProjectsStore()
+    projects.projects = [{ id: 'p1', name: 'Work', parentId: null }]
+    projects.isLoaded = true
+    store.loadedProject = 'filter:f1'
+  })
+
+  it('lists sub-tasks as rows, which no other list does', () => {
+    expect(store.listsSubtasks).toBe(true)
+    useTaskFiltersStore().filters = [
+      { id: 'f1', name: 'Urgent', match: 'all', rules: [{ field: 'priority', value: 1 }] },
+    ]
+    expect(store.listsSubtasks).toBe(false)
+    store.loadedProject = 'p1'
+    expect(store.listsSubtasks).toBe(false)
+  })
+
+  it('judges a task by the query, read against the loaded projects', () => {
+    expect(store.belongsToLoadedList(PARENT)).toBe(true)
+    expect(store.belongsToLoadedList({ ...PARENT, priority: 2 })).toBe(false)
+    expect(store.belongsToLoadedList({ ...PARENT, projectId: null })).toBe(false)
+    // A sub-task belongs on its own merits, or for the panel of a parent that is here.
+    expect(store.belongsToLoadedList(SUB)).toBe(true)
+    expect(store.belongsToLoadedList({ ...SUB, priority: 4 })).toBe(false)
+    store.items = [{ ...PARENT }]
+    expect(store.belongsToLoadedList({ ...SUB, priority: 4 })).toBe(true)
+  })
+
+  it('keeps a task while the projects its query names are not loaded', () => {
+    useProjectsStore().isLoaded = false
+    expect(store.belongsToLoadedList({ ...PARENT, projectId: 'elsewhere' })).toBe(true)
+  })
+
+  it('marks the sub-tasks a panel loads as rows only when they are open and fit', async () => {
+    store.items = [{ ...PARENT }]
+    const subtasks = [
+      { ...SUB, id: 'fits' },
+      { ...SUB, id: 'low', priority: 4 },
+      { ...SUB, id: 'done', completedAt: '2026-10-14T09:00:00.000Z' },
+    ]
+    stubFetch(async () => ({ ok: true, json: async () => ({ item: { ...PARENT }, subtasks }) }))
+
+    await store.loadDetail('parent')
+
+    const rows = store.items.filter((row) => !row.detailOnly).map((row) => row.id)
+    expect(rows.sort()).toEqual(['fits', 'parent'])
+    expect(store.items).toHaveLength(4)
+  })
+
+  it('keeps a sub-task opened in the panel off the list when it does not fit', async () => {
+    store.items = [{ ...PARENT }, { ...SUB, priority: 4, detailOnly: true }]
+    stubFetch(async () => ({
+      ok: true,
+      json: async () => ({ item: { ...SUB, priority: 4 }, subtasks: [] }),
+    }))
+
+    await store.loadDetail('sub')
+
+    expect(store.items.find((row) => row.id === 'sub')).toMatchObject({ detailOnly: true })
+  })
+
+  it('makes a new sub-task a row only if it fits, keeping it for the panel either way', async () => {
+    store.items = [{ ...PARENT }]
+    stubFetch(async () => ({
+      ok: true,
+      json: async () => ({ item: { ...SUB, id: 'new', priority: 4 } }),
+    }))
+
+    await store.createItem({ content: 'Step', parentId: 'parent' })
+
+    expect(store.items.find((row) => row.id === 'new')).toMatchObject({ detailOnly: true })
+  })
+
+  it('turns a sub-task row into a panel-only one when an edit takes it out of the query', async () => {
+    store.items = [{ ...PARENT }, { ...SUB }]
+    store.selectedIds = ['sub']
+    stubFetch(async () => ({ ok: true, json: async () => ({ item: { ...SUB, priority: 3 } }) }))
+
+    await store.setPriority('sub', 3)
+
+    expect(store.items.find((row) => row.id === 'sub')).toMatchObject({ detailOnly: true })
+    expect(store.selectedIds).toEqual([])
+
+    stubFetch(async () => ({ ok: true, json: async () => ({ item: { ...SUB, priority: 1 } }) }))
+    await store.setPriority('sub', 1)
+    expect(store.items.find((row) => row.id === 'sub').detailOnly).toBeUndefined()
+  })
+
+  it('drops a sub-task row that stops fitting when its parent is not in the list', async () => {
+    store.items = [{ ...SUB }]
+    stubFetch(async () => ({ ok: true, json: async () => ({ item: { ...SUB, priority: 3 } }) }))
+
+    await store.setPriority('sub', 3)
+
+    expect(store.items).toEqual([])
+  })
+
+  it('keeps sub-task rows when their parent stops fitting, but not the panel-only ones', async () => {
+    store.items = [{ ...PARENT }, { ...SUB }, { ...SUB, id: 'low', priority: 4, detailOnly: true }]
+    stubFetch(async () => ({ ok: true, json: async () => ({ item: { ...PARENT, priority: 3 } }) }))
+
+    await store.setPriority('parent', 3)
+
+    expect(store.items.map((row) => row.id)).toEqual(['sub'])
+  })
+
+  it('takes every sub-task with a parent that is completed', async () => {
+    store.items = [{ ...PARENT }, { ...SUB }]
+    stubFetch(async () => ({
+      ok: true,
+      json: async () => ({ item: { ...PARENT, completedAt: '2026-10-14T09:00:00.000Z' } }),
+    }))
+
+    await store.setCompleted('parent', true)
+
+    expect(store.items).toEqual([])
+  })
+})
+
 describe('creating a task that belongs elsewhere', () => {
   it('adds the new task to the list when it belongs there', async () => {
     store.loadedProject = 'p1'

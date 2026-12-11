@@ -26,6 +26,8 @@ test('Saved filters gather matching tasks across projects and can be edited, ren
   const editor = page.getByRole('dialog', { name: 'New filter' })
   await expect(editor.getByLabel('Filter name')).toBeFocused()
   await editor.getByLabel('Filter name').fill('Urgent')
+  // A new filter starts as a query; this one is built from rules.
+  await editor.getByRole('radio', { name: 'Rules' }).click()
   await editor.getByLabel('Rule 1 field').selectOption('priority')
   await editor.getByLabel('Rule 1 priority').selectOption({ label: 'Priority 1' })
   await editor.getByRole('button', { name: 'Save filter' }).click()
@@ -75,4 +77,68 @@ test('Saved filters gather matching tasks across projects and can be edited, ren
   await expect(page.locator('.tasks-favorites-nav .filter-item .nav-text')).toHaveText([
     'Urgent inbox',
   ])
+})
+
+test('A filter written as a query lists what it fits, sub-tasks included, and says what is wrong with one that cannot be read', async ({
+  page,
+}) => {
+  const post = async (path, data) => (await page.request.post(`${api}/${path}`, { data })).json()
+  const { project: work } = await post('projects', { name: 'Work', parentId: null })
+  const { project: clients } = await post('projects', { name: 'Clients', parentId: work.id })
+  const { item: plan } = await post('task-items', {
+    content: 'Plan the launch',
+    projectId: clients.id,
+    priority: 1,
+  })
+  for (const task of [
+    { content: 'Book the venue', parentId: plan.id },
+    { content: 'Send invoices', projectId: work.id, priority: 2, labels: ['waiting'] },
+    { content: 'Urgent at home', projectId: null, priority: 1 },
+  ]) {
+    await post('task-items', task)
+  }
+
+  await page.goto('/tasks?project=inbox')
+  await page.getByRole('button', { name: 'New filter', exact: true }).click()
+  const editor = page.getByRole('dialog', { name: 'New filter' })
+  await expect(editor.getByRole('radio', { name: 'Query' })).toBeChecked()
+  await editor.getByLabel('Filter name').fill('Work, not waiting')
+  const save = editor.getByRole('button', { name: 'Save filter' })
+
+  // A query that cannot be read is explained under the field, and not saved.
+  const query = editor.getByLabel('Filter query')
+  await query.fill('(##Work & !%waiting')
+  await expect(editor.getByRole('alert')).toHaveText('A “(” is never closed.')
+  await expect(save).toBeDisabled()
+  await query.fill('##Wrok')
+  await expect(editor.locator('.task-filter-query-hint')).toHaveText('No project is called “Wrok”.')
+
+  // Work and the project beneath it, without what is waiting on someone:
+  // the parent task and, as a row of its own, its sub-task.
+  await query.fill('##Work & !%waiting')
+  await expect(editor.getByRole('alert')).toHaveCount(0)
+  await save.click()
+
+  await expect(editor).toBeHidden()
+  await expect(page.getByRole('heading', { level: 1, name: 'Work, not waiting' })).toBeVisible()
+  await expect(page.locator('.tasks-filter-query')).toHaveText('##Work & !%waiting')
+  await expect(page.locator('.task-content')).toHaveText(['Plan the launch', 'Book the venue'])
+
+  // Narrowed to sub-tasks alone; the saved query is what a reload shows.
+  await page.getByRole('button', { name: 'Edit filter', exact: true }).click()
+  const edit = page.getByRole('dialog', { name: 'Edit filter' })
+  await expect(edit.getByLabel('Filter query')).toHaveValue('##Work & !%waiting')
+  await edit.getByLabel('Filter query').fill('(subtask | search: invoices) & ##Work')
+  await edit.getByRole('button', { name: 'Save changes' }).click()
+  await expect(edit).toBeHidden()
+  await expect(page.locator('.task-content')).toHaveText(['Book the venue', 'Send invoices'])
+  await page.reload()
+  await expect(page.locator('.tasks-filter-query')).toHaveText(
+    '(subtask | search: invoices) & ##Work',
+  )
+  await expect(page.locator('.task-content')).toHaveText(['Book the venue', 'Send invoices'])
+
+  // Completing the sub-task takes its row off the list.
+  await page.getByRole('button', { name: 'Complete Book the venue' }).click()
+  await expect(page.locator('.task-content')).toHaveText(['Send invoices'])
 })

@@ -5,16 +5,20 @@ import { TASKS_API_URL } from '../lib/apiWorkers'
 import { authHeaders as buildAuthHeaders } from '../lib/authHeaders'
 import { jsonRequest } from '../lib/jsonRequest'
 import { createSharedLoad } from '../lib/sharedLoad'
-import { newFilterRule } from '../lib/taskFilters'
+import { isQueryFilter, newFilterRule } from '../lib/taskFilters'
 import { useInboxStore } from './inbox'
 
 const filterLoads = createSharedLoad()
 const filterChanges = new WeakMap()
 
 // The fields a filter is saved with; anything else on a draft stays behind.
+// A filter is a query or a set of rules, never both: a draft holds the two
+// side by side while it is being edited, and `kind` says which one is kept.
 function pickFields(filter) {
+  const name = String(filter.name ?? '').trim()
+  if (isQueryFilter(filter)) return { name, query: String(filter.query ?? '').trim() }
   return {
-    name: String(filter.name ?? '').trim(),
+    name,
     match: filter.match === 'any' ? 'any' : 'all',
     rules: (Array.isArray(filter.rules) ? filter.rules : []).map(({ field, value, negate }) => ({
       field,
@@ -171,7 +175,9 @@ export const useTaskFiltersStore = defineStore('taskFilters', {
           if (this.editor?.id === id) this.editor.base = pickFields(current)
           return null
         }
-        updated = { ...current, ...pickFields({ ...current, ...fields }) }
+        // Built afresh rather than laid over `current`, so a filter turned
+        // from a query into rules (or back) does not keep the other form.
+        updated = { id: current.id, ...pickFields({ ...current, ...fields }) }
         return filters.map((filter) => (filter.id === id ? updated : filter))
       })
       return saved ? updated : null
@@ -205,16 +211,21 @@ export const useTaskFiltersStore = defineStore('taskFilters', {
 
     // Opens the create form (optionally prefilled) or the edit form for an
     // existing filter. The draft is a copy: the list is only touched on save.
-    // `base` remembers the filter as it was, to spot edits made elsewhere.
+    // It carries a query and a set of rules at once, with `kind` ('query' or
+    // 'rules') naming the one in use, so switching between the two in the
+    // form loses neither. A new filter starts as a query; an existing one
+    // opens as whichever it is. `base` remembers the filter as it was, to
+    // spot edits made elsewhere.
     openEditor({ filter = null, draft = {} } = {}) {
       this.error = ''
+      const source = filter ?? draft
+      const kind =
+        filter || Object.keys(draft).length ? (isQueryFilter(source) ? 'query' : 'rules') : 'query'
+      const rules = pickFields({ match: 'all', rules: [newFilterRule()], ...source, kind: 'rules' })
+      const fields = { ...rules, kind, query: String(source.query ?? '') }
       this.editor = filter
-        ? { mode: 'edit', id: filter.id, base: pickFields(filter), ...pickFields(filter) }
-        : {
-            mode: 'create',
-            id: null,
-            ...pickFields({ match: 'all', rules: [newFilterRule()], ...draft }),
-          }
+        ? { mode: 'edit', id: filter.id, base: pickFields(filter), ...fields }
+        : { mode: 'create', id: null, ...fields }
       if (!this.isLoaded) this.loadFilters()
     },
 
