@@ -7,7 +7,7 @@ import { isNetworkError } from '../lib/connectivity'
 import { localToday } from '../lib/localDate'
 import { offlineOwner, readOfflineCache, writeOfflineCache } from '../lib/offlineCache'
 import { enqueueOutbox, pendingOutboxEntries, registerOutboxHandler } from '../lib/outbox'
-import { filterIdOf, isFilterProject, taskMatchesFilter } from '../lib/taskFilters'
+import { filterIdOf, isFilterProject, isQueryFilter, taskMatchesFilter } from '../lib/taskFilters'
 import { dealPositions, sortForList } from '../lib/taskOrder'
 import { SOMEDAY, isSomeday } from '../lib/taskSomeday'
 import { UPCOMING, isInUpcoming, upcomingEnd } from '../lib/taskUpcoming'
@@ -45,12 +45,13 @@ export const TASK_PATCH = 'task-patch'
 // 'inbox', a 'label:<name>' list, a 'filter:<id>' list or a project id). Shared by the
 // live list (which drops rows that no longer belong after an edit) and the
 // offline overlay. A saved filter's rules live in the filters store, so
-// here a filter list keeps every row; belongsToLoadedList, which can reach
-// the store, is the one that applies them.
+// here a filter list keeps every row — sub-tasks too, which a query filter
+// lists in their own right; belongsToLoadedList, which can reach the store,
+// is the one that applies them.
 function belongsToList(item, project, items, today = localToday()) {
   if (project === null) return false
-  if (item.parentId) return items.some((row) => row.id === item.parentId)
   if (isFilterProject(project)) return true
+  if (item.parentId) return items.some((row) => row.id === item.parentId)
   // Today carries overdue tasks forward, so it is "due on or before".
   if (project === 'today') return Boolean(item.dueDate) && item.dueDate <= today
   // Upcoming is the week ahead: today and the six days after it.
@@ -127,6 +128,21 @@ export const useTaskItemsStore = defineStore('taskItems', {
   }),
 
   getters: {
+    // The saved filter the loaded list belongs to, once the filters store
+    // knows it; null for every other list.
+    loadedFilter: (state) =>
+      isFilterProject(state.loadedProject)
+        ? (useTaskFiltersStore().byId(filterIdOf(state.loadedProject)) ?? null)
+        : null,
+
+    // A query filter lists sub-tasks as rows of their own, where every
+    // other list keeps them inside their parent's panel. A sub-task loaded
+    // there only for a panel is marked detailOnly, as a top-level task
+    // outside the list is.
+    listsSubtasks() {
+      return Boolean(this.loadedFilter) && isQueryFilter(this.loadedFilter)
+    },
+
     // The panel is addressed by URL, so it resolves its task out of whatever
     // the list has already loaded rather than fetching one by id.
     itemById: (state) => (id) => state.items.find((row) => row.id === id),
@@ -319,6 +335,9 @@ export const useTaskItemsStore = defineStore('taskItems', {
         } = await this.request('GET', { params: `?${params}` })
         if (seq !== this.loadSeq || !item) return
         if (!this.belongsToLoadedList(item)) item.detailOnly = true
+        // In a query filter's list a sub-task opened in the panel is a row
+        // only on its own merits, as the sub-tasks that come with it are.
+        for (const row of [item, ...subtasks]) this.markSubtaskRow(row)
         const incoming = new Map([item, ...subtasks].map((row) => [row.id, row]))
         this.items = this.items.filter(
           (row) => !incoming.has(row.id) && (more || row.parentId !== id),
@@ -353,16 +372,38 @@ export const useTaskItemsStore = defineStore('taskItems', {
     // heading happens to be open. A sub-task travels with its parent: it
     // belongs wherever the parent is already listed, which also covers Today,
     // where a fresh sub-task has no due date of its own to qualify on.
-    // A saved filter's list is judged by its rules, read from the filters
-    // store; a filter that store no longer knows keeps the row rather than
-    // guessing it away.
+    // A saved filter's list is judged by its rules or query, read from the
+    // filters store; a filter that store no longer knows keeps the row
+    // rather than guessing it away. In a query filter's list a sub-task
+    // belongs when its parent is there (for the panel) or when it fits the
+    // query itself (as a row; markSubtaskRow tells the two apart).
     belongsToLoadedList(item) {
       const project = this.loadedProject
       if (isFilterProject(project) && !item.parentId) {
-        const filter = useTaskFiltersStore().byId(filterIdOf(project))
-        return filter ? taskMatchesFilter(item, filter, localToday()) : true
+        return this.loadedFilter ? this.fitsLoadedFilter(item) : true
+      }
+      if (item.parentId && this.listsSubtasks) {
+        return this.items.some((row) => row.id === item.parentId) || this.fitsLoadedFilter(item)
       }
       return belongsToList(item, project, this.items)
+    },
+
+    // Whether the loaded filter's rules or query fit a task today. A query
+    // naming a project needs the projects; until they load it keeps the task.
+    fitsLoadedFilter(item) {
+      const projects = useProjectsStore()
+      return taskMatchesFilter(item, this.loadedFilter, localToday(), {
+        projects: projects.isLoaded ? projects.projects : null,
+      })
+    },
+
+    // In a query filter's list, says whether a sub-task is a row there (open
+    // and fitting the query) or only kept for its parent's panel. Every
+    // other list leaves sub-tasks to the panel and needs no mark.
+    markSubtaskRow(item) {
+      if (!item?.parentId || !this.listsSubtasks) return
+      if (!item.completedAt && this.fitsLoadedFilter(item)) delete item.detailOnly
+      else item.detailOnly = true
     },
 
     // A sub-task sends only its parent — the server derives the project from
@@ -383,7 +424,10 @@ export const useTaskItemsStore = defineStore('taskItems', {
           if (fields[key] !== undefined) body[key] = fields[key]
         }
         const { item } = await this.request('POST', { body })
-        if (this.belongsToLoadedList(item)) this.items.push(item)
+        if (this.belongsToLoadedList(item)) {
+          this.markSubtaskRow(item)
+          this.items.push(item)
+        }
         this.refreshProjectCounts()
         if (item.labels?.length) this.refreshLabelCounts()
         return item
@@ -406,6 +450,7 @@ export const useTaskItemsStore = defineStore('taskItems', {
         },
       })
       if (this.belongsToLoadedList(item)) {
+        for (const subtask of subtasks) this.markSubtaskRow(subtask)
         this.items.push(item, ...subtasks)
       }
       this.refreshProjectCounts()
@@ -484,6 +529,23 @@ export const useTaskItemsStore = defineStore('taskItems', {
 
     settleItemInList(row, { retainOpenDetail = true } = {}) {
       if (!row || !this.items.includes(row)) return
+      // A sub-task in a query filter's list is a row while it is open and
+      // fits the query; once it is neither it stays for its parent's panel
+      // if the parent is here, and otherwise leaves as a top-level row would.
+      if (row.parentId && this.listsSubtasks) {
+        const wasRow = !row.detailOnly
+        this.markSubtaskRow(row)
+        if (!row.detailOnly) {
+          this.items = sortForList(this.items, this.loadedProject)
+          return
+        }
+        if (wasRow) this.deselect(row.id)
+        const keep =
+          this.items.some((candidate) => candidate.id === row.parentId) ||
+          (retainOpenDetail && row.id === this.openDetailId && !row.completedAt)
+        if (!keep) this.items = this.items.filter((candidate) => candidate.id !== row.id)
+        return
+      }
       const outsideList = this.loadedProject !== null && !this.belongsToLoadedList(row)
       if (!row.parentId && (row.completedAt || outsideList)) {
         if (retainOpenDetail && row.id === this.openDetailId && !row.completedAt) {
@@ -491,8 +553,17 @@ export const useTaskItemsStore = defineStore('taskItems', {
           this.deselect(row.id)
           return
         }
+        // Its sub-tasks go with a row that left the list. In a query
+        // filter's list those that are rows of their own stay when the
+        // parent merely stopped fitting, and go when it was completed, as
+        // the server lists no sub-task of a finished task.
+        const subtaskStays = (candidate) =>
+          this.listsSubtasks
+            ? outsideList && !row.completedAt && !candidate.detailOnly
+            : !outsideList
         this.items = this.items.filter(
-          (candidate) => candidate.id !== row.id && (!outsideList || candidate.parentId !== row.id),
+          (candidate) =>
+            candidate.id !== row.id && (candidate.parentId !== row.id || subtaskStays(candidate)),
         )
         this.deselect(row.id)
         return

@@ -12,6 +12,12 @@ const FILTER = {
   rules: [{ field: 'priority', value: 1, negate: false }],
 }
 
+const QUERY_FILTER = {
+  id: '33333333-3333-4333-8333-333333333333',
+  name: 'Urgent work',
+  query: '(p1 | overdue) & ##Work',
+}
+
 const ok = (body) => ({ ok: true, status: 200, json: async () => body })
 const failure = (status, body) => ({ ok: false, status, json: async () => body })
 
@@ -188,23 +194,89 @@ describe('task filters store', () => {
     expect(store.filters).toEqual([FILTER])
   })
 
+  it('saves a query filter with its query and no rules', async () => {
+    stubFetch(async (_url, options = {}) =>
+      options.method === 'PUT'
+        ? ok({ revision: 1, filters: JSON.parse(options.body).filters })
+        : ok({ revision: 0, filters: [] }),
+    )
+    store.openEditor()
+    Object.assign(store.editor, { name: ' Urgent work ', query: ` ${QUERY_FILTER.query} ` })
+
+    const created = await store.createFilter(store.editor)
+
+    const saved = { ...QUERY_FILTER, id: '22222222-2222-4222-8222-222222222222' }
+    expect(created).toEqual(saved)
+    expect(puts()[0].filters).toEqual([saved])
+  })
+
+  it('turns a rule filter into a query, and back, without keeping the other form', async () => {
+    let revision = 1
+    stubFetch(async (_url, options = {}) =>
+      options.method === 'PUT'
+        ? ok({ revision: ++revision, filters: JSON.parse(options.body).filters })
+        : ok({ revision: 1, filters: [FILTER] }),
+    )
+    store.openEditor({ filter: FILTER })
+    Object.assign(store.editor, { kind: 'query', query: 'p1 & today' })
+
+    const asQuery = { id: FILTER.id, name: 'Urgent', query: 'p1 & today' }
+    expect(await store.updateFilter(FILTER.id, store.editor, store.editor.base)).toEqual(asQuery)
+    expect(puts()[0].filters).toEqual([asQuery])
+
+    // A rename keeps it the query it now is.
+    expect(await store.renameFilter(FILTER.id, 'Fires')).toEqual({ ...asQuery, name: 'Fires' })
+
+    store.openEditor({ filter: store.byId(FILTER.id) })
+    store.editor.kind = 'rules'
+    const asRules = {
+      id: FILTER.id,
+      name: 'Fires',
+      match: 'all',
+      rules: [{ field: 'due', value: 'today', negate: false }],
+    }
+    expect(await store.updateFilter(FILTER.id, store.editor, store.editor.base)).toEqual(asRules)
+    expect(puts()[2].filters).toEqual([asRules])
+  })
+
   it('opens the editor with a fresh draft or a copy of a filter', () => {
     stubFetch(async () => ok({ revision: 0, filters: [] }))
 
-    store.openEditor()
-    expect(store.editor).toEqual({
-      mode: 'create',
-      id: null,
+    // A new filter starts as a query, with one rule ready behind it.
+    const blank = {
       name: '',
       match: 'all',
       rules: [{ field: 'due', value: 'today', negate: false }],
-    })
+    }
+    store.openEditor()
+    expect(store.editor).toEqual({ mode: 'create', id: null, kind: 'query', query: '', ...blank })
+
+    store.openEditor({ draft: { kind: 'rules' } })
+    expect(store.editor).toEqual({ mode: 'create', id: null, kind: 'rules', query: '', ...blank })
 
     store.openEditor({ filter: FILTER })
     const { id, ...fields } = FILTER
-    expect(store.editor).toEqual({ mode: 'edit', id, base: fields, ...fields })
+    expect(store.editor).toEqual({
+      mode: 'edit',
+      id,
+      base: fields,
+      kind: 'rules',
+      query: '',
+      ...fields,
+    })
     store.editor.rules[0].value = 2
     expect(FILTER.rules[0].value).toBe(1)
+
+    store.openEditor({ filter: QUERY_FILTER })
+    expect(store.editor).toEqual({
+      mode: 'edit',
+      id: QUERY_FILTER.id,
+      base: { name: 'Urgent work', query: QUERY_FILTER.query },
+      kind: 'query',
+      ...blank,
+      name: 'Urgent work',
+      query: QUERY_FILTER.query,
+    })
 
     store.closeEditor()
     expect(store.editor).toBeNull()

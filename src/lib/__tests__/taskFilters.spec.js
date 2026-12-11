@@ -8,7 +8,10 @@ import {
   filterIdOf,
   filterRoute,
   isFilterProject,
+  isQueryFilter,
   newFilterRule,
+  queryError,
+  queryHints,
   taskMatchesFilter,
 } from '../taskFilters'
 
@@ -169,5 +172,67 @@ describe('describeRule', () => {
       field: 'Label',
       value: '@home',
     })
+  })
+})
+
+describe('query filters', () => {
+  const QUERY = { id: 'f2', name: 'Urgent work', query: '(p1 | overdue) & #Work' }
+  const PROJECTS = [{ id: 'p1', name: 'Work', parentId: null }]
+
+  it('tells a query filter from a rule filter, and takes a draft at its word', () => {
+    expect(isQueryFilter(QUERY)).toBe(true)
+    expect(isQueryFilter(filter([]))).toBe(false)
+    expect(isQueryFilter({ ...QUERY, kind: 'rules' })).toBe(false)
+    expect(isQueryFilter({ kind: 'query', query: '', rules: [] })).toBe(true)
+    expect(isQueryFilter(undefined)).toBe(false)
+  })
+
+  it('matches a task against the query and the loaded projects', () => {
+    expect(taskMatchesFilter(TASK, QUERY, TODAY, { projects: PROJECTS })).toBe(true)
+    expect(taskMatchesFilter({ ...TASK, priority: 3 }, QUERY, TODAY, { projects: PROJECTS })).toBe(
+      false,
+    )
+    expect(
+      taskMatchesFilter({ ...TASK, projectId: null }, QUERY, TODAY, { projects: PROJECTS }),
+    ).toBe(false)
+  })
+
+  it('keeps a task it cannot judge: a project is named and none are loaded', () => {
+    expect(taskMatchesFilter({ ...TASK, priority: 3 }, QUERY, TODAY)).toBe(true)
+    // A query naming no project needs none.
+    expect(taskMatchesFilter({ ...TASK, priority: 3 }, { ...QUERY, query: 'p1' }, TODAY)).toBe(
+      false,
+    )
+  })
+
+  it('never matches a divider, or anything through an unreadable query', () => {
+    expect(
+      taskMatchesFilter({ ...TASK, kind: 'divider' }, QUERY, TODAY, { projects: PROJECTS }),
+    ).toBe(false)
+    expect(taskMatchesFilter(TASK, { ...QUERY, query: 'p1 &' }, TODAY)).toBe(false)
+  })
+
+  it('says why a query draft cannot be saved', () => {
+    const draft = { kind: 'query', name: 'Urgent', query: '', rules: [] }
+    expect(filterDraftError({ ...draft, name: ' ' })).toBe('Give the filter a name.')
+    expect(filterDraftError(draft)).toBe('Write a filter query.')
+    expect(filterDraftError({ ...draft, query: 'p1 | urgent' })).toBe(
+      '“urgent” is not a filter term.',
+    )
+    expect(filterDraftError({ ...draft, query: ' p1 | today ' })).toBe('')
+    expect(queryError('p1')).toBe('')
+    expect(queryError(null)).toBe('Write a filter query.')
+  })
+
+  it('hints at names nothing answers to, once the lists to check against are loaded', () => {
+    const labels = [{ name: 'home' }]
+    const query = '#Work | #Wrok | ##wrok | %home | %hoem | #Inbox'
+    expect(queryHints(query, { projects: PROJECTS, labels })).toEqual([
+      'No project is called “Wrok”.',
+      'No project is called “wrok”.',
+      'No label is called “hoem”.',
+    ])
+    expect(queryHints(query)).toEqual([])
+    expect(queryHints('p1 &', { projects: PROJECTS, labels })).toEqual([])
   })
 })

@@ -5,7 +5,13 @@ import { useRoute, useRouter } from 'vue-router'
 import TaskActivity from '../components/TaskActivity.vue'
 import TaskDetailPanel from '../components/TaskDetailPanel.vue'
 import TaskDisplay from '../components/TaskDisplay.vue'
-import { addDays, describeRule, filterIdOf, isFilterProject } from '../lib/taskFilters'
+import {
+  addDays,
+  describeRule,
+  filterIdOf,
+  isFilterProject,
+  isQueryFilter,
+} from '../lib/taskFilters'
 import {
   DIVIDER_DRAG_TYPE,
   TASK_DRAG_TYPE,
@@ -70,6 +76,11 @@ const isFilter = computed(() => isFilterProject(project.value))
 const filters = useTaskFiltersStore()
 const currentFilter = computed(() =>
   isFilter.value ? filters.byId(filterIdOf(project.value)) : undefined,
+)
+// A filter written as a query shows the query itself; one built from rules
+// shows them as chips.
+const filterQuery = computed(() =>
+  currentFilter.value && isQueryFilter(currentFilter.value) ? currentFilter.value.query : '',
 )
 const filterRules = computed(() =>
   (currentFilter.value?.rules ?? []).map((rule) =>
@@ -297,9 +308,12 @@ const descriptionRows = computed(() =>
 )
 
 // Sub-tasks live inside their parent's panel, not in the list; the store
-// still loads them so the panel can resolve them from the same list.
+// still loads them so the panel can resolve them from the same list. A
+// query filter is the exception: it lists the sub-tasks it fits as rows of
+// their own (`subtask` asks for exactly those), and the store marks the
+// ones only there for a panel as detailOnly.
 const topLevelItems = computed(() =>
-  items.items.filter((item) => !item.parentId && !item.detailOnly),
+  items.items.filter((item) => (!item.parentId || items.listsSubtasks) && !item.detailOnly),
 )
 
 const taskOffset = ref(0)
@@ -836,7 +850,8 @@ async function submitDraft() {
        in common, and the way to change them. -->
     <div v-if="isFilter" class="tasks-filter-summary">
       <template v-if="currentFilter">
-        <span class="tasks-filter-match">
+        <code v-if="filterQuery" class="tasks-filter-query">{{ filterQuery }}</code>
+        <span v-if="!filterQuery" class="tasks-filter-match">
           {{ currentFilter.match === 'any' ? 'Any of' : 'All of' }}
         </span>
         <span
@@ -1437,6 +1452,17 @@ async function submitDraft() {
   border-radius: 999px;
   background: var(--bg-input);
   color: var(--text-primary);
+}
+
+.tasks-filter-query {
+  padding: 2px 9px;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  overflow-wrap: anywhere;
 }
 
 .tasks-filter-chip-field {

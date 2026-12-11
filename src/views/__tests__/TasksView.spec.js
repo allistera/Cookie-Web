@@ -1406,6 +1406,27 @@ describe('a saved filter view', () => {
     expect(chips[1].classes()).toContain('tasks-filter-chip-not')
   })
 
+  it('shows a query filter as its query, and lists the sub-tasks it fits as rows', async () => {
+    seedFilters([{ id: 'f1', name: 'Loose ends', query: 'subtask | p1' }])
+    const items = useTaskItemsStore()
+    vi.spyOn(items, 'loadItems').mockResolvedValue()
+    items.loadedProject = 'filter:f1'
+    items.items = [
+      { id: 'a', content: 'Parent', projectId: 'p2', parentId: null, priority: 1 },
+      { id: 'b', content: 'Step', projectId: 'p2', parentId: 'a', priority: 4 },
+      { id: 'c', content: 'Panel only', projectId: 'p2', parentId: 'z', detailOnly: true },
+    ]
+    await router.push('/tasks?project=filter:f1')
+    const wrapper = mountView()
+    await flushPromises()
+
+    expect(wrapper.get('.tasks-title').text()).toBe('Loose ends')
+    expect(wrapper.get('.tasks-filter-query').text()).toBe('subtask | p1')
+    expect(wrapper.find('.tasks-filter-match').exists()).toBe(false)
+    expect(wrapper.find('.tasks-filter-chip').exists()).toBe(false)
+    expect(wrapper.findAll('.task-content').map((row) => row.text())).toEqual(['Parent', 'Step'])
+  })
+
   it('opens the editor on the filter from Edit filter', async () => {
     const filters = seedFilters([FILTER])
     await router.push('/tasks?project=filter:f1')

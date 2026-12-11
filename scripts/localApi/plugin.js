@@ -9,7 +9,7 @@ import {
   outOfOfficeError,
   outOfOfficeStatus,
 } from '../../src/lib/outOfOffice.js'
-import { taskMatchesFilter } from '../../src/lib/taskFilters.js'
+import { isQueryFilter, queryError, taskMatchesFilter } from '../../src/lib/taskFilters.js'
 
 // Mirrors the validation in cookie-web-tasks/src/taskItems.js so the /task-items
 // fixture rejects what the real Worker handler rejects. See cleanText/isUuid there.
@@ -2107,6 +2107,14 @@ export function localApiPlugin() {
       for (const filter of body.filters) {
         const name = String(filter?.name ?? '').trim()
         if (!name) return json(res, { error: 'Filter names must be 1–60 characters.' }, 400)
+        // A query filter keeps its query alone, as the Worker stores it.
+        if (filter.query !== undefined) {
+          const query = String(filter.query ?? '').trim()
+          const problem = queryError(query)
+          if (problem) return json(res, { error: `“${name}”: ${problem}` }, 400)
+          filters.push({ id: filter.id, name, query })
+          continue
+        }
         if (!Array.isArray(filter.rules) || !filter.rules.length) {
           return json(res, { error: 'A filter needs 1–10 rules.' }, 400)
         }
@@ -2272,18 +2280,22 @@ export function localApiPlugin() {
         // Mirrors getTaskPage with a saved filter: the open tasks its rules
         // fit, across every project, by due date with undated rows last,
         // judged on the caller's own date. Sub-tasks ride along with a
-        // listed parent, as Today's do.
+        // listed parent, as Today's do; a query filter instead lists the
+        // sub-tasks it fits itself, unless their parent is done.
         const date = url.searchParams.get('date')
         if (!isTaskCalendarDate(date)) return json(res, { error: 'Invalid date' }, 400)
         const id = url.searchParams.get('project').slice('filter:'.length)
         const filter = state.taskFilters.filters.find((row) => row.id === id)
         if (!filter) return json(res, { error: 'Filter not found' }, 404)
-        const fits = (item) => item.completedAt === null && taskMatchesFilter(item, filter, date)
+        const { projects } = state
+        const fits = (item) =>
+          item.completedAt === null && taskMatchesFilter(item, filter, date, { projects })
         const items = state.taskItems
           .filter((item) => {
             if (item.parentId === null) return fits(item)
             const parent = state.taskItems.find((row) => row.id === item.parentId)
-            return Boolean(parent) && fits(parent)
+            if (!parent) return false
+            return isQueryFilter(filter) ? !parent.completedAt && fits(item) : fits(parent)
           })
           .sort(
             (a, b) =>
