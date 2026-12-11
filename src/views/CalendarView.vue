@@ -23,6 +23,11 @@ import { useBucketsStore } from '../stores/buckets'
 import { CALENDAR_API_URL, TASKS_API_URL } from '../lib/apiWorkers'
 import { relinkEmailCalendarEvent, rememberEmailCalendarEvent } from '../lib/emailCalendarEvents'
 import {
+  conflictKey,
+  loadDismissedConflicts,
+  saveDismissedConflicts,
+} from '../lib/dismissedConflicts'
+import {
   TASKS_CALENDAR_COLOR,
   TASKS_CALENDAR_ID,
   TASKS_CALENDAR_NAME,
@@ -663,8 +668,12 @@ const eventInterval = (event) => {
   return { start, end: new Date(start.getTime() + event.duration * 60_000) }
 }
 
+// Overlaps the user has dismissed from the insight card, kept in this browser.
+const dismissedConflicts = ref(loadDismissedConflicts())
+
 // The first (earliest-starting) pair of timed events whose intervals overlap
-// within the next CONFLICT_WINDOW_DAYS, or null if there isn't one. All-day
+// within the next CONFLICT_WINDOW_DAYS and that the user hasn't dismissed, or
+// null if there isn't one. All-day
 // events (holidays, etc.) are excluded — they aren't "conflicts" in the
 // scheduling sense. The card reads "<later event>" overlaps "<earlier event>"
 // by N min on <day>, and its action opens `date` in the day view.
@@ -688,9 +697,11 @@ const detectedConflict = computed(() => {
       // every later candidate does too — the no-conflict common case is
       // linear instead of scanning all pairs.
       if (later.start >= earlier.end) break
-      if (earlier.start < later.end) {
+      const key = conflictKey(earlier.event, later.event)
+      if (earlier.start < later.end && !dismissedConflicts.value.has(key)) {
         const overlapMs = Math.min(earlier.end, later.end) - Math.max(earlier.start, later.start)
         return {
+          key,
           earlierTitle: earlier.event.title,
           laterTitle: later.event.title,
           overlapMinutes: Math.round(overlapMs / 60_000),
@@ -704,14 +715,23 @@ const detectedConflict = computed(() => {
   return null
 })
 
-// The conflict card has no dismiss: it stays until the overlap itself is
-// gone (an event moved, shortened or deleted), so its only action is to take
-// the user to the day where the two events collide.
+// The conflict card stays until the overlap itself is gone (an event moved,
+// shortened or deleted) or the user dismisses it. Show takes the user to the
+// day where the two events collide.
 function showConflict() {
   if (!detectedConflict.value) return
   const { date, startMinutes } = detectedConflict.value
   showDay(new Date(date))
   void nextTick(() => revealDayTime(startMinutes))
+}
+
+// Hides this overlap for good; the card moves on to the next one, if any.
+function dismissConflict() {
+  if (!detectedConflict.value) return
+  const dismissed = new Set(dismissedConflicts.value)
+  dismissed.add(detectedConflict.value.key)
+  dismissedConflicts.value = dismissed
+  saveDismissedConflicts(dismissed)
 }
 
 // The day strip is wider than its frame and scrolls sideways, so a swipe (or
@@ -1970,6 +1990,9 @@ onUnmounted(() => {
                 <button type="button" class="primary-small-button" @click="showConflict">
                   Show
                 </button>
+                <button type="button" class="secondary-small-button" @click="dismissConflict">
+                  Dismiss
+                </button>
               </div>
             </article>
 
@@ -3128,7 +3151,8 @@ onUnmounted(() => {
   line-height: 1.48;
 }
 
-.primary-small-button {
+.primary-small-button,
+.secondary-small-button {
   min-height: 34px;
   margin-top: 16px;
   padding: 0 16px;
@@ -3137,6 +3161,23 @@ onUnmounted(() => {
   font-family: var(--font-stack);
   font-size: 13px;
   font-weight: 600;
+}
+
+.secondary-small-button {
+  margin-left: 8px;
+  border: 1px solid var(--calendar-line);
+  background: transparent;
+  color: var(--calendar-ink);
+}
+
+.secondary-small-button:hover,
+.secondary-small-button:focus-visible {
+  background: var(--calendar-soft);
+  outline: 2px solid color-mix(in srgb, var(--calendar-mint-strong) 32%, transparent);
+  outline-offset: 2px;
+}
+
+.primary-small-button {
   border: 1px solid var(--calendar-emphasis);
   background: var(--calendar-emphasis);
   color: var(--calendar-on-emphasis);
