@@ -2395,6 +2395,48 @@ describe('CalendarView', () => {
     wrapper.unmount()
   })
 
+  it('dismisses the conflict from the insight card and keeps it dismissed', async () => {
+    const wrapper = await mountCalendar()
+    expect(wrapper.text()).toContain('Scheduling conflict')
+
+    await wrapper.get('.calendar-insight-card .secondary-small-button').trigger('click')
+    expect(wrapper.text()).not.toContain('Scheduling conflict')
+    wrapper.unmount()
+
+    // Remembered in the browser, so it stays hidden the next time.
+    const reopened = await mountCalendar()
+    expect(reopened.text()).not.toContain('Scheduling conflict')
+    reopened.unmount()
+  })
+
+  it('moves on to the next conflict when one is dismissed', async () => {
+    stubEventsOnly([
+      ...SEED_EVENTS,
+      {
+        id: 'retro',
+        title: 'Retro',
+        date: '2026-07-27',
+        start: '10:00',
+        duration: 60,
+        calendar: 'work',
+      },
+      {
+        id: 'dentist',
+        title: 'Dentist',
+        date: '2026-07-27',
+        start: '10:30',
+        duration: 60,
+        calendar: 'work',
+      },
+    ])
+    const wrapper = await mountCalendar()
+    expect(wrapper.text()).toContain('"Client call — Meridian" overlaps "Design review"')
+
+    await wrapper.get('.calendar-insight-card .secondary-small-button').trigger('click')
+    expect(wrapper.text()).toContain('"Dentist" overlaps "Retro" by 30 min on Mon.')
+    wrapper.unmount()
+  })
+
   it('reports a real auto-scheduled count for this week, and hides the card when there are none', async () => {
     const wrapper = await mountCalendar()
     expect(wrapper.text()).toContain('Cookie booked 2 events this week around your availability.')
