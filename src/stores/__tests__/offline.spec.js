@@ -39,8 +39,8 @@ function prepare(store) {
 
 function registerHandlers() {
   registerOutboxHandler(MESSAGE_PATCH, (payload) => useInboxStore().replayMessagePatch(payload))
-  registerOutboxHandler(TASK_PATCH, (payload, { owner, entry }) =>
-    useTaskItemsStore().replayTaskPatch(payload, owner, entry),
+  registerOutboxHandler(TASK_PATCH, (payload, { owner, entry, acknowledge }) =>
+    useTaskItemsStore().replayTaskPatch(payload, owner, entry, acknowledge),
   )
   registerOutboxHandler(DOCUMENT_PATCH, (payload) =>
     useDocumentsStore().replayDocumentPatch(payload),
@@ -349,6 +349,34 @@ const TASK = { id: 't1', projectId: 'p1', parentId: null, content: 'Ship it', co
 const TASK_2 = { id: 't2', projectId: 'p1', parentId: null, content: 'Test it', completedAt: null }
 
 describe('task items store offline', () => {
+  it('acknowledges an in-flight replay before a new task edit reads the queue', async () => {
+    const store = prepare(useTaskItemsStore())
+    store.items = [{ ...TASK }]
+    await enqueueOutbox({
+      kind: TASK_PATCH,
+      key: 't1',
+      payload: { id: 't1', description: 'queued' },
+    })
+    let finish
+    const request = vi
+      .spyOn(store, 'request')
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve
+          }),
+      )
+      .mockResolvedValueOnce({ item: { ...TASK, content: 'new' } })
+    const replay = flushOutbox()
+    await vi.waitFor(() => expect(finish).toBeDefined())
+    const edit = store.renameItem('t1', 'new')
+    expect(request).toHaveBeenCalledTimes(1)
+    finish({ item: { ...TASK, description: 'queued' } })
+    await Promise.all([replay, edit])
+    expect(request.mock.calls[1][1].body).toEqual({ id: 't1', content: 'new' })
+    expect(await outboxPayloads()).toEqual([])
+  })
+
   it('does not replay an older title over a successful live rename', async () => {
     const store = prepare(useTaskItemsStore())
     store.items = [{ ...TASK }]

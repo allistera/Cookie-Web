@@ -948,10 +948,12 @@ export const useTaskItemsStore = defineStore('taskItems', {
     },
 
     // Replays an edit queued while offline; see patchItem.
-    replayTaskPatch(payload, owner = offlineOwner(), entry) {
+    replayTaskPatch(payload, owner = offlineOwner(), entry, acknowledge) {
       return serializeItem(this, payload.id, async () => {
         if (entry && !(await stillQueued(entry))) return
         const { item: updated } = await this.request('PATCH', { body: payload, owner })
+        await acknowledge?.()
+        if (owner !== offlineOwner()) return
         const item = this.items.find((row) => row.id === payload.id)
         if (item) {
           Object.assign(item, updated)
@@ -1037,6 +1039,6 @@ export const useTaskItemsStore = defineStore('taskItems', {
   },
 })
 
-registerOutboxHandler(TASK_PATCH, (payload, { owner, entry } = {}) =>
-  useTaskItemsStore().replayTaskPatch(payload, owner, entry),
+registerOutboxHandler(TASK_PATCH, (payload, { owner, entry, acknowledge } = {}) =>
+  useTaskItemsStore().replayTaskPatch(payload, owner, entry, acknowledge),
 )

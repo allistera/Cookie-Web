@@ -129,11 +129,18 @@ export async function stillQueued(entry) {
   return current?.owner === entry.owner && current.revision === entry.revision
 }
 
-export async function acknowledgeOutboxEntry(entry) {
-  const deleted = await getOfflineDb().mutate(OUTBOX_STORE, entry.seq, (current) =>
-    current?.owner === entry.owner && current.revision === entry.revision ? null : undefined,
+// Compare and delete in the same transaction. A revision written during
+// delivery must survive the acknowledgement of its predecessor.
+function removeRevision(entry) {
+  return getOfflineDb().mutate(OUTBOX_STORE, entry.seq, (current) =>
+    current?.owner === entry.owner && (current.revision ?? 1) === (entry.revision ?? 1)
+      ? null
+      : undefined,
   )
-  if (deleted) await refreshOutboxPending()
+}
+
+export async function acknowledgeOutboxEntry(entry) {
+  if (await removeRevision(entry)) await refreshOutboxPending()
 }
 
 // Resolves { replayed, dropped, remaining }. Only acknowledged changes are
@@ -191,18 +198,16 @@ async function replayPass(result) {
       continue
     }
     try {
-      await handler(entry.payload, { owner, entry })
-      if (owner !== offlineOwner()) return { stopped: true, revised }
-      // Atomically check revision and delete in one readwrite transaction so a
-      // concurrent enqueue cannot be clobbered between read and delete.
-      const deleted = await db.mutate(OUTBOX_STORE, entry.seq, (latest) =>
-        owner === offlineOwner() &&
-        latest &&
-        latest.owner === owner &&
-        (latest.revision ?? 1) === (entry.revision ?? 1)
-          ? null
-          : undefined,
-      )
+      // Serialized handlers acknowledge before releasing their mutation
+      // queue so the next edit cannot include an already delivered action.
+      let acknowledgement
+      const acknowledge = () => {
+        if (owner !== offlineOwner()) return
+        acknowledgement ??= removeRevision(entry)
+        return acknowledgement
+      }
+      await handler(entry.payload, { owner, entry, acknowledge })
+      const deleted = await acknowledge()
       if (owner !== offlineOwner()) return { stopped: true, revised }
       noteNetworkSuccess()
       result.replayed++
