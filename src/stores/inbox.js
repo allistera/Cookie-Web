@@ -820,6 +820,7 @@ export const useInboxStore = defineStore('inbox', {
     // resolution time may apply. Whichever of those started last wins,
     // regardless of which resolves first.
     listSeq: 0,
+    inboxRefreshSeq: 0,
     emailsCursor: null,
     hasMoreEmails: false,
 
@@ -1447,6 +1448,7 @@ export const useInboxStore = defineStore('inbox', {
       if (this.activeSearchQuery) return
       const generation = this.composeGeneration
       const queueGeneration = this.senderQueueGeneration
+      const refresh = ++this.inboxRefreshSeq
       const seq = this.listSeq
       const fetchSeq = inboxFetchSeq()
       const owner = offlineOwner()
@@ -1455,6 +1457,7 @@ export const useInboxStore = defineStore('inbox', {
         const { emails, nextCursor, unreadCount, userId } = page
         if (
           this.activeSearchQuery ||
+          refresh !== this.inboxRefreshSeq ||
           seq !== this.listSeq ||
           generation !== this.composeGeneration ||
           queueGeneration !== this.senderQueueGeneration
@@ -1486,6 +1489,7 @@ export const useInboxStore = defineStore('inbox', {
       } catch (error) {
         if (
           this.activeSearchQuery ||
+          refresh !== this.inboxRefreshSeq ||
           seq !== this.listSeq ||
           generation !== this.composeGeneration ||
           queueGeneration !== this.senderQueueGeneration
@@ -2108,6 +2112,7 @@ export const useInboxStore = defineStore('inbox', {
     // reconnect (replayMessagePatch). HTTP failures still reject, so the
     // callers' rollbacks run for a change the server actually refused.
     async updateMessage(id, changes) {
+      const owner = offlineOwner()
       try {
         return await this.sendMessagePatch(id, changes)
       } catch (error) {
@@ -2116,7 +2121,7 @@ export const useInboxStore = defineStore('inbox', {
         // A queue that cannot be written rejects here, so the caller rolls
         // the change back and says it failed rather than keeping a change
         // nothing will ever send.
-        await enqueueOutbox({ kind: MESSAGE_PATCH, key: id, payload: { id, ...changes } })
+        await enqueueOutbox({ kind: MESSAGE_PATCH, key: id, payload: { id, ...changes } }, owner)
         return { queued: true }
       }
     },
@@ -2138,9 +2143,10 @@ export const useInboxStore = defineStore('inbox', {
       return response.json()
     },
 
-    async sendMessagesPatch(ids, changes) {
+    async sendMessagesPatch(ids, changes, owner = offlineOwner()) {
       try {
         const headers = await this.authHeaders({ 'Content-Type': 'application/json' })
+        if (owner !== offlineOwner()) throw new Error('The signed-in account changed')
         const response = await fetch(`${MESSAGES_API_URL}/messages`, {
           method: 'PATCH',
           headers,
@@ -2158,6 +2164,7 @@ export const useInboxStore = defineStore('inbox', {
             key: id,
             payload: { id, ...changes },
           })),
+          owner,
         )
         return { queued: true }
       }
@@ -2166,6 +2173,7 @@ export const useInboxStore = defineStore('inbox', {
     // Holds each message's ordinary single-row update queue while one batch
     // request runs, preserving click order without splitting the request.
     async sendMessagesPatchSerialized(ids, changes) {
+      const owner = offlineOwner()
       const pending =
         changes.is_starred !== undefined
           ? pendingStarUpdates
@@ -2194,7 +2202,7 @@ export const useInboxStore = defineStore('inbox', {
       )
       try {
         await allReady
-        return await this.sendMessagesPatch(uniqueIds, changes)
+        return await this.sendMessagesPatch(uniqueIds, changes, owner)
       } finally {
         release()
         await Promise.all(reservations)

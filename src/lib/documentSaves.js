@@ -1,7 +1,7 @@
 import { toRaw } from 'vue'
 
 import { isNetworkError } from './connectivity'
-import { readOfflineCache, writeOfflineCache } from './offlineCache'
+import { offlineOwner, readOfflineCache, writeOfflineCache } from './offlineCache'
 import { enqueueOutbox } from './outbox'
 // One queue per store/session. Failed payloads remain owned by this queue until
 // acknowledged or explicitly saved as a copy; navigation cannot discard them.
@@ -13,8 +13,16 @@ const queues = new WeakMap()
 const CONTENT_FIELDS = ['title', 'blocks', 'tags', 'emoji']
 function queueFor(store) {
   store = toRaw(store)
-  if (!queues.has(store)) {
-    queues.set(store, { pending: new Map(), timer: null, inFlight: null, deleted: new Set() })
+  const owner = offlineOwner()
+  if (queues.get(store)?.owner !== owner) {
+    clearTimeout(queues.get(store)?.timer)
+    queues.set(store, {
+      owner,
+      pending: new Map(),
+      timer: null,
+      inFlight: null,
+      deleted: new Set(),
+    })
   }
   return queues.get(store)
 }
@@ -46,6 +54,7 @@ export async function flushPendingSave() {
   const operation = (async () => {
     let queuedOffline = false
     while (queue.pending.size) {
+      if (queue.owner !== offlineOwner()) return false
       const [id, content] = queue.pending.entries().next().value
       queue.pending.delete(id)
       const row = this.documents.find((doc) => doc.id === id)
@@ -55,6 +64,7 @@ export async function flushPendingSave() {
         const body = { id, ...content }
         if (updatedAt) body.updatedAt = updatedAt
         const { document } = await this.request('PATCH', { body })
+        if (queue.owner !== offlineOwner()) return false
         const update = { ...document }
         const newer = queue.pending.get(id)
         for (const key of CONTENT_FIELDS) if (newer?.[key] !== undefined) delete update[key]
@@ -68,8 +78,12 @@ export async function flushPendingSave() {
       } catch (error) {
         // A PATCH that was in flight when its document was deleted: the edit
         // has nowhere to go, and re-queuing it would fail every later flush.
+        if (queue.owner !== offlineOwner()) return false
         if (queue.deleted.has(id)) continue
-        if (isNetworkError(error) && (await queueOfflineSave(id, content, updatedAt))) {
+        if (
+          isNetworkError(error) &&
+          (await queueOfflineSave(id, content, updatedAt, queue.owner))
+        ) {
           queuedOffline = true
           continue
         }
@@ -81,6 +95,7 @@ export async function flushPendingSave() {
         return false
       }
     }
+    if (queue.owner !== offlineOwner()) return false
     this.saveState = queuedOffline ? 'offline' : 'saved'
     return true
   })()
@@ -125,16 +140,16 @@ export function forgetDeletedDocument(id) {
 // Hands an edit to the outbox and lays it over the document's offline copy,
 // so reopening the document offline shows the edit rather than the version
 // last fetched. Resolves false when the outbox could not keep the edit.
-async function queueOfflineSave(id, content, updatedAt) {
+async function queueOfflineSave(id, content, updatedAt, owner) {
   const payload = { id, ...content }
   if (updatedAt) payload.updatedAt = updatedAt
   try {
-    await enqueueOutbox({ kind: DOCUMENT_PATCH, key: id, payload })
+    await enqueueOutbox({ kind: DOCUMENT_PATCH, key: id, payload }, owner)
   } catch (error) {
     console.error('Failed to queue the document edit for later:', error)
     return false
   }
-  const cached = await readOfflineCache(`document:${id}`)
-  if (cached) await writeOfflineCache(`document:${id}`, { ...cached.value, ...content })
+  const cached = await readOfflineCache(`document:${id}`, owner)
+  if (cached) await writeOfflineCache(`document:${id}`, { ...cached.value, ...content }, owner)
   return true
 }

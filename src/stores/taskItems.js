@@ -6,7 +6,14 @@ import { TASKS_API_URL } from '../lib/apiWorkers'
 import { isNetworkError } from '../lib/connectivity'
 import { localToday } from '../lib/localDate'
 import { offlineOwner, readOfflineCache, writeOfflineCache } from '../lib/offlineCache'
-import { enqueueOutbox, pendingOutboxEntries, registerOutboxHandler } from '../lib/outbox'
+import { getOfflineDb } from '../lib/offlineDb'
+import {
+  acknowledgeOutboxEntry,
+  stillQueued,
+  enqueueOutbox,
+  pendingOutboxEntries,
+  registerOutboxHandler,
+} from '../lib/outbox'
 import { filterIdOf, isFilterProject, isQueryFilter, taskMatchesFilter } from '../lib/taskFilters'
 import { dealPositions, sortForList } from '../lib/taskOrder'
 import { SOMEDAY, isSomeday } from '../lib/taskSomeday'
@@ -24,10 +31,21 @@ let reorderQueue = Promise.resolve()
 let reorderSeq = 0
 const itemMutations = new WeakMap()
 
+function serializeItem(store, id, perform) {
+  const queue = itemMutations.get(store) ?? new Map()
+  itemMutations.set(store, queue)
+  const prior = queue.get(id)
+  const pending = prior ? prior.then(perform, perform) : perform()
+  queue.set(id, pending)
+  return pending.finally(() => {
+    if (queue.get(id) === pending) queue.delete(id)
+  })
+}
+
 // Resolves false when the outbox could not keep the edit.
-async function queueTaskPatch(id, payload) {
+async function queueTaskPatch(id, payload, owner) {
   try {
-    await enqueueOutbox({ kind: TASK_PATCH, key: id, payload: { id, ...payload } })
+    await enqueueOutbox({ kind: TASK_PATCH, key: id, payload: { id, ...payload } }, owner)
     return true
   } catch (error) {
     console.error('Failed to queue the task edit for later:', error)
@@ -591,14 +609,25 @@ export const useTaskItemsStore = defineStore('taskItems', {
       // confirmed state, so an earlier response or rollback cannot undo it.
       // A row that no longer belongs on screen (completed, or moved out of
       // the loaded list) leaves it, or becomes detailOnly while its panel is open.
+      const owner = offlineOwner()
       const perform = async () => {
+        if (owner !== offlineOwner()) return null
         item = this.items.find((row) => row.id === id) ?? item
         const previous = { ...item }
         const patch = resolve(localPatch, item)
         const payload = resolve(body, item)
         Object.assign(item, patch)
         try {
-          const { item: updated } = await this.request('PATCH', { body: { id, ...payload } })
+          // Carry forward queued fields and let this edit supersede overlapping
+          // ones. A replay waiting on this queue checks the revision again.
+          const lookup = getOfflineDb().outboxEntry(owner, TASK_PATCH, id)
+          const queued = lookup && (await lookup)
+          if (owner !== offlineOwner()) return null
+          const { item: updated } = await this.request('PATCH', {
+            body: { ...queued?.payload, id, ...payload },
+          })
+          if (queued) await acknowledgeOutboxEntry(queued)
+          if (owner !== offlineOwner()) return null
           item = this.items.find((row) => row.id === id) ?? item
           Object.assign(item, updated)
           const onScreen = this.items.includes(item)
@@ -628,7 +657,8 @@ export const useTaskItemsStore = defineStore('taskItems', {
           // Tasks Worker unreachable: keep the edit on screen and send it on
           // reconnect (replayTaskPatch). The server's own refusals, and a
           // queue that cannot be written, roll back below.
-          if (isNetworkError(error) && (await queueTaskPatch(id, payload))) {
+          if (owner !== offlineOwner()) return null
+          if (isNetworkError(error) && (await queueTaskPatch(id, payload, owner))) {
             onQueued()
             this.settleItemInList(item, { retainOpenDetail })
             return item
@@ -642,14 +672,7 @@ export const useTaskItemsStore = defineStore('taskItems', {
           return null
         }
       }
-      const queue = itemMutations.get(this) ?? new Map()
-      itemMutations.set(this, queue)
-      const prior = queue.get(id)
-      const pending = prior ? prior.then(perform) : perform()
-      queue.set(id, pending)
-      return pending.finally(() => {
-        if (queue.get(id) === pending) queue.delete(id)
-      })
+      return serializeItem(this, id, perform)
     },
 
     renameItem(id, content) {
@@ -925,15 +948,18 @@ export const useTaskItemsStore = defineStore('taskItems', {
     },
 
     // Replays an edit queued while offline; see patchItem.
-    async replayTaskPatch(payload, owner = offlineOwner()) {
-      const { item: updated } = await this.request('PATCH', { body: payload, owner })
-      const item = this.items.find((row) => row.id === payload.id)
-      if (item) {
-        Object.assign(item, updated)
-        this.settleItemInList(item)
-      }
-      this.refreshProjectCounts()
-      if (Object.hasOwn(payload, 'labels')) this.refreshLabelCounts()
+    replayTaskPatch(payload, owner = offlineOwner(), entry) {
+      return serializeItem(this, payload.id, async () => {
+        if (entry && !(await stillQueued(entry))) return
+        const { item: updated } = await this.request('PATCH', { body: payload, owner })
+        const item = this.items.find((row) => row.id === payload.id)
+        if (item) {
+          Object.assign(item, updated)
+          this.settleItemInList(item)
+        }
+        this.refreshProjectCounts()
+        if (Object.hasOwn(payload, 'labels')) this.refreshLabelCounts()
+      })
     },
 
     async setCompleted(id, completed, { refreshCounts = true } = {}) {
@@ -1011,6 +1037,6 @@ export const useTaskItemsStore = defineStore('taskItems', {
   },
 })
 
-registerOutboxHandler(TASK_PATCH, (payload, { owner } = {}) =>
-  useTaskItemsStore().replayTaskPatch(payload, owner),
+registerOutboxHandler(TASK_PATCH, (payload, { owner, entry } = {}) =>
+  useTaskItemsStore().replayTaskPatch(payload, owner, entry),
 )
