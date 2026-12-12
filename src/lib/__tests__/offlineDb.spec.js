@@ -40,6 +40,28 @@ describe('createOfflineDb', () => {
     expect(await db.getAll(OUTBOX_STORE)).toEqual([])
   })
 
+  it('indexes existing offline edits without losing their sequence during upgrade', async () => {
+    const indexedDB = new IDBFactory()
+    const request = indexedDB.open('upgrade', 1)
+    const row = { owner: 'alice', kind: 'task-patch', key: 't1', payload: { content: 'saved' } }
+    await new Promise((resolve, reject) => {
+      request.onupgradeneeded = () => {
+        request.result
+          .createObjectStore(OUTBOX_STORE, { keyPath: 'seq', autoIncrement: true })
+          .put(row)
+      }
+      request.onsuccess = () => {
+        request.result.close()
+        resolve()
+      }
+      request.onerror = () => reject(request.error)
+    })
+    const db = createOfflineDb({ indexedDB, name: 'upgrade' })
+    expect(await db.outboxEntry('alice', 'task-patch', 't1')).toEqual({ ...row, seq: 1 })
+    expect(await db.outboxCount('alice')).toBe(1)
+    expect(await db.outboxBy('owner', 'bob')).toEqual([])
+  })
+
   it('keeps separate databases apart', async () => {
     const indexedDB = new IDBFactory()
     const one = createOfflineDb({ indexedDB, name: 'one' })

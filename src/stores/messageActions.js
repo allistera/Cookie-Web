@@ -1,0 +1,528 @@
+import { offlineOwner } from '../lib/offlineCache'
+import { isNetworkError, noteNetworkFailure } from '../lib/connectivity'
+import { enqueueOutbox, enqueueOutboxBatch } from '../lib/outbox'
+import { MESSAGE_PATCH, matchingEmailCopies } from './mailboxModel'
+import { writeMessages } from '../services/messageApi'
+import {
+  pendingStarUpdates,
+  pendingUnreadUpdates,
+  serializePerMessage,
+  latestStarAction,
+  isWithheld,
+  syncFolderMembership,
+  isInboxRow,
+  isSnoozedAt,
+  untrackInboxRemoval,
+  reversibleMessageUpdate,
+  trackInboxRemoval,
+  captureListPositions,
+  removeFromCapturedLists,
+  restoreCapturedLists,
+  latestSpamAction,
+  pendingSpamUpdates,
+  latestUnreadAction,
+} from './messageUpdates'
+
+let starActionSeq = 0
+let unreadActionSeq = 0
+let spamActionSeq = 0
+
+// Capture ownership before waiting behind an earlier click. A batch has its
+// own owner check after all of its per-message reservations are ready.
+function serializeFlag(pending, id, run) {
+  const owner = offlineOwner()
+  return serializePerMessage(pending, id, () => (owner === offlineOwner() ? run() : undefined))
+}
+
+export const messageActions = {
+  // Persists a flag change. When the messages Worker cannot be reached the
+  // change is queued in the outbox instead and resolves { queued: true }:
+  // the optimistic state stays on screen and the PATCH goes out on
+  // reconnect (replayMessagePatch). HTTP failures still reject, so the
+  // callers' rollbacks run for a change the server actually refused.
+  async updateMessage(id, changes) {
+    const owner = offlineOwner()
+    try {
+      return await this.sendMessagePatch(id, changes)
+    } catch (error) {
+      if (!isNetworkError(error)) throw error
+      noteNetworkFailure()
+      // A queue that cannot be written rejects here, so the caller rolls
+      // the change back and says it failed rather than keeping a change
+      // nothing will ever send.
+      await enqueueOutbox({ kind: MESSAGE_PATCH, key: id, payload: { id, ...changes } }, owner)
+      return { queued: true }
+    }
+  },
+
+  async sendMessagePatch(id, changes, owner = offlineOwner()) {
+    const headers = await this.authHeaders({ 'Content-Type': 'application/json' })
+    if (owner !== offlineOwner()) throw new Error('The signed-in account changed')
+    return await writeMessages(headers, 'PATCH', { id, ...changes })
+  },
+
+  async sendMessagesPatch(ids, changes, owner = offlineOwner()) {
+    try {
+      const headers = await this.authHeaders({ 'Content-Type': 'application/json' })
+      if (owner !== offlineOwner()) throw new Error('The signed-in account changed')
+      return await writeMessages(headers, 'PATCH', { ids, ...changes })
+    } catch (error) {
+      if (!isNetworkError(error)) throw error
+      noteNetworkFailure()
+      await enqueueOutboxBatch(
+        ids.map((id) => ({
+          kind: MESSAGE_PATCH,
+          key: id,
+          payload: { id, ...changes },
+        })),
+        owner,
+      )
+      return { queued: true }
+    }
+  },
+
+  // Holds each message's ordinary single-row update queue while one batch
+  // request runs, preserving click order without splitting the request.
+  async sendMessagesPatchSerialized(ids, changes) {
+    const owner = offlineOwner()
+    const pending =
+      changes.is_starred !== undefined
+        ? pendingStarUpdates
+        : changes.is_unread !== undefined
+          ? pendingUnreadUpdates
+          : null
+    if (!pending) return this.sendMessagesPatch(ids, changes)
+
+    const uniqueIds = [...new Set(ids)]
+    if (!uniqueIds.length) return { updated: 0, ids: [] }
+    let release
+    const hold = new Promise((resolve) => {
+      release = resolve
+    })
+    let readyCount = 0
+    let markAllReady
+    const allReady = new Promise((resolve) => {
+      markAllReady = resolve
+    })
+    const reservations = uniqueIds.map((id) =>
+      serializePerMessage(pending, id, async () => {
+        readyCount++
+        if (readyCount === uniqueIds.length) markAllReady()
+        await hold
+      }),
+    )
+    try {
+      await allReady
+      return await this.sendMessagesPatch(uniqueIds, changes, owner)
+    } finally {
+      release()
+      await Promise.all(reservations)
+    }
+  },
+
+  async sendMessagesPost(ids, action, extra = {}) {
+    const headers = await this.authHeaders({ 'Content-Type': 'application/json' })
+    return await writeMessages(headers, 'POST', { ids, action, ...extra })
+  },
+
+  replayMessagePatch({ id, ...changes }, owner = offlineOwner()) {
+    return this.sendMessagePatch(id, changes, owner)
+  },
+
+  // Optimistically flips starred state and persists it; reverts on failure.
+  // PATCHes are serialized per message (see pendingStarUpdates) so two rapid
+  // toggles can't reach the server out of click order.
+  adjustStarredCount(delta) {
+    this.starredCount = Math.max(0, this.starredCount + delta)
+  },
+
+  toggleStar(email) {
+    const generation = this.composeGeneration
+    const seq = ++starActionSeq
+    latestStarAction.set(email.id, seq)
+    const nextStarred = !email.starred
+    for (const copy of matchingEmailCopies(this, email)) {
+      copy.starred = nextStarred
+    }
+    if (!isWithheld(email)) this.adjustStarredCount(nextStarred ? 1 : -1)
+    if (this.isStarredLoaded && !isWithheld(email))
+      syncFolderMembership(this.starredEmails, email, nextStarred)
+    serializeFlag(pendingStarUpdates, email.id, () =>
+      this.updateMessage(email.id, { is_starred: nextStarred }).catch((error) => {
+        if (generation !== this.composeGeneration) return
+        console.error('Failed to update starred state:', error)
+        // Only revert if a later toggle hasn't already moved past this one.
+        if (latestStarAction.get(email.id) === seq) {
+          for (const copy of matchingEmailCopies(this, email)) {
+            copy.starred = !nextStarred
+          }
+          if (!isWithheld(email)) this.adjustStarredCount(nextStarred ? -1 : 1)
+          if (this.isStarredLoaded && !isWithheld(email))
+            syncFolderMembership(this.starredEmails, email, !nextStarred)
+        }
+        this.notify('Failed to update starred state.', 'error')
+      }),
+    )
+  },
+
+  // Moves an inbox message out of sight until its scheduled time. Future
+  // messages live in the Snoozed folder; the inbox API returns them again
+  // once due, when the view places them in the Due Today group.
+  async scheduleEmail(
+    email,
+    scheduledFor,
+    label,
+    shouldNotify = true,
+    undoActions = null,
+    persist = null,
+  ) {
+    if (!email) return false
+    const inboxIndex = this.traditionalEmails.findIndex((item) => item.id === email.id)
+    const inboxItem = inboxIndex > -1 ? this.traditionalEmails[inboxIndex] : null
+    const snoozedIndex = this.snoozedEmails.findIndex((item) => item.id === email.id)
+    const previousScheduledFor = email.scheduledFor
+    const wasUnreadInbox = inboxIndex > -1 && email.unread && isInboxRow(this, email)
+    const willBeSnoozed =
+      !email.isSpam && !email.isArchived && !isWithheld(email) && isSnoozedAt(scheduledFor)
+    // Spam never shows in Snoozed, so only non-spam moves the count.
+    const snoozedDelta =
+      email.isSpam || email.isArchived || isWithheld(email)
+        ? 0
+        : Number(isSnoozedAt(scheduledFor)) - Number(isSnoozedAt(previousScheduledFor))
+    let applied = false
+
+    const apply = () => {
+      if (applied) return
+      applied = true
+      for (const copy of matchingEmailCopies(this, email)) {
+        copy.scheduledFor = scheduledFor
+      }
+      this.snoozedCount = Math.max(0, this.snoozedCount + snoozedDelta)
+      if (inboxIndex > -1) {
+        const currentIndex = this.traditionalEmails.findIndex((item) => item.id === email.id)
+        if (currentIndex > -1) this.traditionalEmails.splice(currentIndex, 1)
+      }
+      this.releaseEmail(email.id)
+      if (wasUnreadInbox) this.unreadInboxCount = Math.max(0, this.unreadInboxCount - 1)
+      if (
+        willBeSnoozed &&
+        this.isSnoozedLoaded &&
+        snoozedIndex === -1 &&
+        !this.snoozedEmails.some((item) => item.id === email.id)
+      ) {
+        this.snoozedEmails.unshift(email)
+      }
+    }
+    const restore = () => {
+      if (!applied) return
+      applied = false
+      untrackInboxRemoval(email.id)
+      for (const copy of matchingEmailCopies(this, email)) {
+        copy.scheduledFor = previousScheduledFor
+      }
+      this.snoozedCount = Math.max(0, this.snoozedCount - snoozedDelta)
+      if (inboxIndex > -1 && !this.traditionalEmails.some((item) => item.id === email.id)) {
+        this.traditionalEmails.splice(
+          Math.min(inboxIndex, this.traditionalEmails.length),
+          0,
+          inboxItem ?? email,
+        )
+      }
+      if (snoozedIndex === -1) {
+        const currentIndex = this.snoozedEmails.findIndex((item) => item.id === email.id)
+        if (currentIndex > -1) this.snoozedEmails.splice(currentIndex, 1)
+      }
+      if (wasUnreadInbox) this.unreadInboxCount++
+    }
+
+    const { persistence, undo } = reversibleMessageUpdate(this, {
+      email,
+      apply,
+      restore,
+      changes: { scheduled_for: scheduledFor },
+      undoChanges: { scheduled_for: previousScheduledFor },
+      message: `Scheduled for ${label}.`,
+      errorMessage: 'Failed to schedule email.',
+      shouldNotify,
+      persist: persist ? (next) => persist(email, next) : undefined,
+    })
+    if (inboxIndex > -1) trackInboxRemoval(email.id, persistence)
+    const success = await persistence
+    if (success && undoActions) undoActions.push(undo)
+    return success
+  },
+
+  // Optimistically removes the email from the list (closing the reader if
+  // it was open) and persists the archive flag.
+  archiveEmail(email, shouldNotify = true, undoActions = null, persist = null) {
+    if (!email) return null
+    const positions = captureListPositions(email, [
+      this.traditionalEmails,
+      this.starredEmails,
+      this.labelFolderKeepsDone ? [] : this.labelEmails,
+      this.snoozedEmails,
+      this.spamEmails,
+    ])
+    const wasUnread = email.unread
+    const wasUnreadInbox = positions[0].index > -1 && wasUnread && isInboxRow(this, email)
+    // Starred and label lists include Done, where Done again is a no-op
+    // for the Spam and Snoozed folders (both exclude archived mail).
+    const wasArchived = Boolean(email.isArchived)
+    const leavesSpam = Boolean(email.isSpam) && !wasArchived && !isWithheld(email)
+    const leavesSnoozed =
+      !email.isSpam && isSnoozedAt(email.scheduledFor) && !wasArchived && !isWithheld(email)
+    const addToDone =
+      !isWithheld(email) &&
+      this.isDoneLoaded &&
+      this.donePageIndex === 0 &&
+      !this.doneEmails.some((item) => item.id === email.id)
+    let applied = false
+
+    const apply = () => {
+      if (applied) return
+      applied = true
+      removeFromCapturedLists(email, positions)
+      email.unread = false
+      email.isArchived = true
+      this.releaseEmail(email.id)
+      if (wasUnreadInbox) this.unreadInboxCount = Math.max(0, this.unreadInboxCount - 1)
+      if (leavesSpam) this.spamCount = Math.max(0, this.spamCount - 1)
+      if (leavesSnoozed) this.snoozedCount = Math.max(0, this.snoozedCount - 1)
+      if (addToDone && !this.doneEmails.includes(email)) this.doneEmails.unshift(email)
+    }
+    const restore = () => {
+      if (!applied) return
+      applied = false
+      untrackInboxRemoval(email.id)
+      restoreCapturedLists(email, positions)
+      email.unread = wasUnread
+      email.isArchived = wasArchived
+      if (wasUnreadInbox) this.unreadInboxCount++
+      if (leavesSpam) this.spamCount++
+      if (leavesSnoozed) this.snoozedCount++
+      if (addToDone) {
+        const doneIndex = this.doneEmails.indexOf(email)
+        if (doneIndex > -1) this.doneEmails.splice(doneIndex, 1)
+      }
+    }
+
+    const { persistence, undo } = reversibleMessageUpdate(this, {
+      email,
+      apply,
+      restore,
+      changes: { is_archived: true, is_unread: false },
+      undoChanges: { is_archived: wasArchived, is_unread: wasUnread },
+      message: 'Marked done.',
+      errorMessage: 'Failed to archive email.',
+      shouldNotify,
+      persist: persist ? (next) => persist(email, next) : undefined,
+    })
+    if (positions[0].index > -1) trackInboxRemoval(email.id, persistence)
+    if (undoActions) undoActions.push(undo)
+    return undo
+  },
+
+  // Records the user's spam verdict. Reporting moves the email out of the
+  // inbox and Snoozed into Spam; clearing the report moves it back (to
+  // Snoozed while its scheduled time is still ahead, otherwise the inbox).
+  // Starred and label lists show spam too, so they are left alone. Read
+  // state is untouched — only the inbox unread badge follows the move.
+  setSpam(email, spam, shouldNotify = true, undoActions = null) {
+    if (!email || email.isSpam === spam) return null
+    const wasSpam = email.isSpam
+    const snoozed = isSnoozedAt(email.scheduledFor)
+    const seq = ++spamActionSeq
+    latestSpamAction.set(email.id, seq)
+    // During a search traditionalEmails holds results from every folder
+    // (search includes spam), so it is neither the inbox nor a list the
+    // email should leave. Archived mail is outside both Spam and Snoozed,
+    // so its verdict changes no folder count.
+    const searching = Boolean(this.activeSearchQuery)
+    const live = !email.isArchived && !isWithheld(email)
+    const leaving = spam
+      ? searching
+        ? [this.snoozedEmails]
+        : [this.traditionalEmails, this.snoozedEmails]
+      : [this.spamEmails]
+    const positions = captureListPositions(email, leaving)
+    const inboxPosition = positions.find(({ list }) => list === this.traditionalEmails)
+    // A search result stays put, but the badge still follows the server's
+    // count: it drops when an unread inbox row becomes spam and rises when
+    // an unread, live, unsnoozed email leaves spam.
+    const wasUnreadInbox = searching
+      ? this.traditionalEmails.includes(email) && email.unread && isInboxRow(this, email)
+      : Boolean(inboxPosition && inboxPosition.index > -1 && email.unread)
+    let destination = null
+    if (!live) destination = null
+    else if (spam && this.isSpamLoaded) destination = this.spamEmails
+    else if (!spam && snoozed && this.isSnoozedLoaded) destination = this.snoozedEmails
+    else if (!spam && !snoozed && this.isInboxLoaded && !searching) {
+      destination = this.traditionalEmails
+    }
+    const entersInbox =
+      destination === this.traditionalEmails ||
+      (searching && !spam && live && !snoozed && !email.isSent)
+    let applied = false
+
+    const apply = () => {
+      if (applied) return
+      applied = true
+      for (const copy of matchingEmailCopies(this, email)) copy.isSpam = spam
+      for (const { item } of positions) if (item) item.isSpam = spam
+      removeFromCapturedLists(email, positions)
+      if (destination && !destination.some((item) => item.id === email.id))
+        destination.unshift(email)
+      this.releaseEmail(email.id)
+      if (wasUnreadInbox) this.unreadInboxCount = Math.max(0, this.unreadInboxCount - 1)
+      if (entersInbox && email.unread) this.unreadInboxCount++
+      if (live) {
+        this.spamCount = Math.max(0, this.spamCount + (spam ? 1 : -1))
+        if (snoozed) this.snoozedCount = Math.max(0, this.snoozedCount + (spam ? -1 : 1))
+      }
+    }
+    const restore = () => {
+      if (!applied) return
+      applied = false
+      if (spam) untrackInboxRemoval(email.id)
+      for (const copy of matchingEmailCopies(this, email)) copy.isSpam = wasSpam
+      for (const { item } of positions) if (item) item.isSpam = wasSpam
+      if (destination) {
+        const index = destination.findIndex((item) => item.id === email.id)
+        if (index > -1) destination.splice(index, 1)
+      }
+      restoreCapturedLists(email, positions)
+      if (wasUnreadInbox) this.unreadInboxCount++
+      if (entersInbox && email.unread) {
+        this.unreadInboxCount = Math.max(0, this.unreadInboxCount - 1)
+      }
+      if (live) {
+        this.spamCount = Math.max(0, this.spamCount + (spam ? -1 : 1))
+        if (snoozed) this.snoozedCount = Math.max(0, this.snoozedCount + (spam ? 1 : -1))
+      }
+    }
+
+    const { persistence, undo } = reversibleMessageUpdate(this, {
+      email,
+      apply,
+      restore,
+      changes: { is_spam: spam },
+      undoChanges: { is_spam: wasSpam },
+      message: spam ? 'Reported as spam.' : 'Marked not spam.',
+      errorMessage: spam ? 'Failed to report spam.' : 'Failed to mark not spam.',
+      shouldNotify,
+      persist: (next) =>
+        serializeFlag(pendingSpamUpdates, email.id, () => this.updateMessage(email.id, next)),
+      isCurrent: () => latestSpamAction.get(email.id) === seq,
+    })
+    if (spam && inboxPosition && inboxPosition.index > -1) {
+      trackInboxRemoval(email.id, persistence)
+    }
+    if (undoActions) undoActions.push(undo)
+    return undo
+  },
+
+  // Soft-deletes an email: optimistically removes it from every visible
+  // list (including Done) and persists the is_deleted flag.
+  deleteEmail(email, shouldNotify = true, undoActions = null, persist = null) {
+    if (!email) return null
+    const positions = captureListPositions(email, [
+      this.traditionalEmails,
+      this.starredEmails,
+      this.labelEmails,
+      this.snoozedEmails,
+      this.spamEmails,
+      this.doneEmails,
+      this.sentEmails,
+      this.screeningEmails,
+      this.blockedEmails,
+    ])
+    const wasUnreadInbox = positions[0].index > -1 && email.unread && isInboxRow(this, email)
+    // Done hides spam and snoozed mail too, so only a live row lowers
+    // either count.
+    const live = !email.isArchived && !isWithheld(email)
+    const leavesStarred = Boolean(email.starred) && !isWithheld(email)
+    const leavesScreening = email.screeningStatus === 'held'
+    const leavesBlocked = email.screeningStatus === 'blocked'
+    const leavesSpam = Boolean(email.isSpam) && live
+    const leavesSnoozed = !email.isSpam && isSnoozedAt(email.scheduledFor) && live
+    let applied = false
+
+    const apply = () => {
+      if (applied) return
+      applied = true
+      removeFromCapturedLists(email, positions)
+      this.releaseEmail(email.id)
+      if (wasUnreadInbox) this.unreadInboxCount = Math.max(0, this.unreadInboxCount - 1)
+      if (leavesStarred) this.adjustStarredCount(-1)
+      if (leavesScreening) this.screeningCount = Math.max(0, this.screeningCount - 1)
+      if (leavesBlocked) this.blockedCount = Math.max(0, this.blockedCount - 1)
+      if (leavesSpam) this.spamCount = Math.max(0, this.spamCount - 1)
+      if (leavesSnoozed) this.snoozedCount = Math.max(0, this.snoozedCount - 1)
+    }
+    const restore = () => {
+      if (!applied) return
+      applied = false
+      untrackInboxRemoval(email.id)
+      restoreCapturedLists(email, positions)
+      if (wasUnreadInbox) this.unreadInboxCount++
+      if (leavesStarred) this.adjustStarredCount(1)
+      if (leavesScreening) this.screeningCount++
+      if (leavesBlocked) this.blockedCount++
+      if (leavesSpam) this.spamCount++
+      if (leavesSnoozed) this.snoozedCount++
+    }
+
+    const { persistence, undo } = reversibleMessageUpdate(this, {
+      email,
+      apply,
+      restore,
+      changes: { is_deleted: true },
+      undoChanges: { is_deleted: false },
+      message: 'Deleted.',
+      errorMessage: 'Failed to delete email.',
+      shouldNotify,
+      persist: persist ? (next) => persist(email, next) : undefined,
+    })
+    if (positions[0].index > -1) trackInboxRemoval(email.id, persistence)
+    if (undoActions) undoActions.push(undo)
+    return undo
+  },
+
+  // Optimistically flips read state and persists it; reverts on failure.
+  // The count adjusts incrementally: with pagination (and during search)
+  // the loaded list is a subset, so recounting it would be wrong. PATCHes
+  // are serialized per message (see pendingUnreadUpdates) so two rapid
+  // toggles can't reach the server out of click order. Resolves once the
+  // PATCH has settled (never rejects), for callers that reload afterwards;
+  // a no-op still waits for a write in flight, so a reload can't outrun it.
+  setUnread(email, unread) {
+    const generation = this.composeGeneration
+    if (email.unread === unread) return pendingUnreadUpdates.get(email.id) ?? Promise.resolve()
+    const seq = ++unreadActionSeq
+    latestUnreadAction.set(email.id, seq)
+    const countsTowardInbox =
+      this.traditionalEmails.some((item) => item.id === email.id) && isInboxRow(this, email)
+    for (const copy of matchingEmailCopies(this, email)) {
+      copy.unread = unread
+    }
+    if (countsTowardInbox) {
+      this.unreadInboxCount = Math.max(0, this.unreadInboxCount + (unread ? 1 : -1))
+    }
+    return serializeFlag(pendingUnreadUpdates, email.id, () =>
+      this.updateMessage(email.id, { is_unread: unread }).catch((error) => {
+        if (generation !== this.composeGeneration) return
+        console.error('Failed to update read state:', error)
+        // Only revert if a later toggle hasn't already moved past this one.
+        if (latestUnreadAction.get(email.id) === seq) {
+          for (const copy of matchingEmailCopies(this, email)) {
+            copy.unread = !unread
+          }
+          if (countsTowardInbox) {
+            this.unreadInboxCount = Math.max(0, this.unreadInboxCount + (unread ? -1 : 1))
+          }
+        }
+        this.notify('Failed to update read state.', 'error')
+      }),
+    )
+  },
+}

@@ -33,17 +33,24 @@ export function registerOutboxHandler(kind, handler) {
 }
 
 async function ownEntries(owner = offlineOwner()) {
-  return (await getOfflineDb().getAll(OUTBOX_STORE)).filter((entry) => entry.owner === owner)
+  return getOfflineDb().outboxBy('owner', owner)
 }
 
 export async function refreshOutboxPending() {
   const owner = offlineOwner()
   const seq = ++refreshSeq
-  const entries = await ownEntries(owner)
+  const db = getOfflineDb()
+  const [count, ...failed] = await Promise.all([
+    db.outboxCount(owner),
+    ...['authentication', 'blocked', 'retry'].map((reason) =>
+      db.outboxBy('failure', [owner, reason]),
+    ),
+  ])
   if (seq !== refreshSeq || owner !== offlineOwner()) return pending.value
-  pending.value = entries.length
-  failures.value = entries
-    .filter((entry) => entry.failure)
+  pending.value = count
+  failures.value = failed
+    .flat()
+    .sort((a, b) => a.seq - b.seq)
     .map(({ seq, kind, failure, payload }) => ({
       seq,
       failure,
@@ -61,17 +68,18 @@ export async function refreshOutboxPending() {
 // Rejects when the change could not be stored (IndexedDB missing, blocked
 // or out of space): the caller must then treat the change as failed rather
 // than as saved on this device, since nothing would ever send it.
-export async function enqueueOutbox({ kind, key, payload }) {
-  return enqueueOutboxBatch([{ kind, key, payload }])
+export async function enqueueOutbox({ kind, key, payload }, owner = offlineOwner()) {
+  return enqueueOutboxBatch([{ kind, key, payload }], owner)
 }
 
 // Stores a batch in one readwrite transaction. This prevents a partial offline
 // batch from being replayed after the caller has rolled back its optimistic UI.
-export async function enqueueOutboxBatch(entries) {
+export async function enqueueOutboxBatch(entries, owner = offlineOwner()) {
   if (!entries.length) return
   const db = getOfflineDb()
-  const owner = offlineOwner()
-  const stored = await db.updateAll(OUTBOX_STORE, (current) => {
+  if (owner !== offlineOwner()) throw new Error('The signed-in account changed')
+  const keys = entries.map(({ kind, key }) => [owner, kind, key])
+  const stored = await db.updateOutbox(keys, (current) => {
     if (owner !== offlineOwner()) throw new Error('The signed-in account changed')
     const byKey = new Map(
       current
@@ -111,7 +119,28 @@ export async function enqueueOutboxBatch(entries) {
 // Queued changes of one kind, oldest first, so a store hydrating from its
 // offline cache can lay them over the cached rows.
 export async function pendingOutboxEntries(kind) {
-  return (await ownEntries()).filter((entry) => entry.kind === kind)
+  return getOfflineDb().outboxBy('kind', [offlineOwner(), kind])
+}
+
+// A live write may overtake a replay snapshot. Check the revision inside the
+// resource's mutation queue, after any earlier writer has finished.
+export async function stillQueued(entry) {
+  const current = await getOfflineDb().get(OUTBOX_STORE, entry.seq)
+  return current?.owner === entry.owner && current.revision === entry.revision
+}
+
+// Compare and delete in the same transaction. A revision written during
+// delivery must survive the acknowledgement of its predecessor.
+function removeRevision(entry) {
+  return getOfflineDb().mutate(OUTBOX_STORE, entry.seq, (current) =>
+    current?.owner === entry.owner && (current.revision ?? 1) === (entry.revision ?? 1)
+      ? null
+      : undefined,
+  )
+}
+
+export async function acknowledgeOutboxEntry(entry) {
+  if (await removeRevision(entry)) await refreshOutboxPending()
 }
 
 // Resolves { replayed, dropped, remaining }. Only acknowledged changes are
@@ -169,18 +198,16 @@ async function replayPass(result) {
       continue
     }
     try {
-      await handler(entry.payload, { owner })
-      if (owner !== offlineOwner()) return { stopped: true, revised }
-      // Atomically check revision and delete in one readwrite transaction so a
-      // concurrent enqueue cannot be clobbered between read and delete.
-      const deleted = await db.mutate(OUTBOX_STORE, entry.seq, (latest) =>
-        owner === offlineOwner() &&
-        latest &&
-        latest.owner === owner &&
-        (latest.revision ?? 1) === (entry.revision ?? 1)
-          ? null
-          : undefined,
-      )
+      // Serialized handlers acknowledge before releasing their mutation
+      // queue so the next edit cannot include an already delivered action.
+      let acknowledgement
+      const acknowledge = () => {
+        if (owner !== offlineOwner()) return
+        acknowledgement ??= removeRevision(entry)
+        return acknowledgement
+      }
+      await handler(entry.payload, { owner, entry, acknowledge })
+      const deleted = await acknowledge()
       if (owner !== offlineOwner()) return { stopped: true, revised }
       noteNetworkSuccess()
       result.replayed++

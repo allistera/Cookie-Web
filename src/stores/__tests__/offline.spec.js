@@ -39,7 +39,9 @@ function prepare(store) {
 
 function registerHandlers() {
   registerOutboxHandler(MESSAGE_PATCH, (payload) => useInboxStore().replayMessagePatch(payload))
-  registerOutboxHandler(TASK_PATCH, (payload) => useTaskItemsStore().replayTaskPatch(payload))
+  registerOutboxHandler(TASK_PATCH, (payload, { owner, entry, acknowledge }) =>
+    useTaskItemsStore().replayTaskPatch(payload, owner, entry, acknowledge),
+  )
   registerOutboxHandler(DOCUMENT_PATCH, (payload) =>
     useDocumentsStore().replayDocumentPatch(payload),
   )
@@ -105,6 +107,23 @@ it('does not dispatch a queued edit using credentials resolved after an account 
 })
 
 describe('inbox store offline', () => {
+  it('keeps the latest inbox refresh when responses arrive in reverse order', async () => {
+    const store = prepare(useInboxStore())
+    let finish
+    vi.spyOn(store, 'fetchEmailPage')
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve
+          }),
+      )
+      .mockResolvedValueOnce({ emails: [], unreadCount: 2 })
+    const older = store.refreshInboxEmails()
+    await store.refreshInboxEmails()
+    finish({ emails: [], unreadCount: 9 })
+    await older
+    expect(store.unreadInboxCount).toBe(2)
+  })
   it('shows the last inbox page when the emails Worker cannot be reached', async () => {
     vi.stubGlobal(
       'fetch',
@@ -138,6 +157,16 @@ describe('inbox store offline', () => {
     expect(store.traditionalEmails).toEqual([])
     expect(store.isInboxLoaded).toBe(false)
     expect(notify).toHaveBeenCalledWith('Failed to load inbox.', 'error')
+  })
+
+  it('drops a flag change waiting for its turn if the account changes', async () => {
+    const store = prepare(useInboxStore())
+    const send = vi.spyOn(store, 'updateMessage').mockResolvedValue({})
+    const saving = store.setUnread({ id: 'msg', unread: true }, false)
+    setOfflineOwner('auth0|bob')
+    await saving
+    expect(send).not.toHaveBeenCalled()
+    expect(await outboxPayloads()).toEqual([])
   })
 
   it('keeps a star made offline, queues it, and sends it on replay', async () => {
@@ -320,6 +349,63 @@ const TASK = { id: 't1', projectId: 'p1', parentId: null, content: 'Ship it', co
 const TASK_2 = { id: 't2', projectId: 'p1', parentId: null, content: 'Test it', completedAt: null }
 
 describe('task items store offline', () => {
+  it('acknowledges an in-flight replay before a new task edit reads the queue', async () => {
+    const store = prepare(useTaskItemsStore())
+    store.items = [{ ...TASK }]
+    await enqueueOutbox({
+      kind: TASK_PATCH,
+      key: 't1',
+      payload: { id: 't1', description: 'queued' },
+    })
+    let finish
+    const request = vi
+      .spyOn(store, 'request')
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve
+          }),
+      )
+      .mockResolvedValueOnce({ item: { ...TASK, content: 'new' } })
+    const replay = flushOutbox()
+    await vi.waitFor(() => expect(finish).toBeDefined())
+    const edit = store.renameItem('t1', 'new')
+    expect(request).toHaveBeenCalledTimes(1)
+    finish({ item: { ...TASK, description: 'queued' } })
+    await Promise.all([replay, edit])
+    expect(request.mock.calls[1][1].body).toEqual({ id: 't1', content: 'new' })
+    expect(await outboxPayloads()).toEqual([])
+  })
+
+  it('does not replay an older title over a successful live rename', async () => {
+    const store = prepare(useTaskItemsStore())
+    store.items = [{ ...TASK }]
+    await enqueueOutbox({
+      kind: TASK_PATCH,
+      key: 't1',
+      payload: { id: 't1', content: 'old', description: 'keep' },
+    })
+    const request = vi
+      .spyOn(store, 'request')
+      .mockResolvedValue({ item: { ...TASK, content: 'new' } })
+    await store.renameItem('t1', 'new')
+    await flushOutbox()
+    expect(request).toHaveBeenCalledTimes(1)
+    expect(request.mock.calls[0][1].body).toEqual({ id: 't1', content: 'new', description: 'keep' })
+    expect(await outboxPayloads()).toEqual([])
+  })
+
+  it('does not file a failed request under a new account', async () => {
+    const store = prepare(useTaskItemsStore())
+    store.items = [{ ...TASK }]
+    vi.spyOn(store, 'request').mockImplementationOnce(() => {
+      setOfflineOwner('auth0|bob')
+      return offline()
+    })
+    await store.renameItem('t1', 'private')
+    expect(await outboxPayloads()).toEqual([])
+  })
+
   it('shows the cached list with offline edits laid over it', async () => {
     vi.stubGlobal(
       'fetch',
@@ -504,6 +590,17 @@ describe('documents store offline', () => {
     expect(store.openDoc).toEqual(DOC)
     expect(store.isOpenDocLoading).toBe(false)
     expect(notify).not.toHaveBeenCalled()
+  })
+
+  it('keeps a late document failure out of the next account’s queue', async () => {
+    const store = prepare(useDocumentsStore())
+    vi.spyOn(store, 'request').mockImplementationOnce(() => {
+      setOfflineOwner('auth0|bob')
+      return offline()
+    })
+    store.scheduleContentSave('d-1', { title: 'Private document' })
+    expect(await store.flushPendingSave()).toBe(false)
+    expect(await outboxPayloads()).toEqual([])
   })
 
   it('queues an edit the Worker cannot be reached for and shows it on reopen', async () => {

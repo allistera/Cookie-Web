@@ -23,6 +23,12 @@ URL when you want keyword-only results.
 
 ## Architecture
 
+`src/stores/inbox.js` exposes the Pinia store and coordinates account changes.
+Folder loading, search, labels, reading, message actions, compose, drafts and
+scheduled mail each have a separate action module in `src/stores/`. Shared row
+mapping lives in `mailboxModel.js`. The page and message write HTTP clients
+live in `src/services/`. Components continue to use `useInboxStore()`.
+
 ![Inbound mail flows from Cloudflare Email Routing to Cookie-Worker for attachment storage, message persistence, forwarding, classification, and indexing.](docs/images/inbound-mail.svg)
 
 ![The Vue client calls the protected API for database, search, AI, and delivery services and receives inbox changes through Supabase Realtime.](docs/images/browser-api.svg)
@@ -203,6 +209,10 @@ and completions, and document edits (shown as "Saved on this device" in the
 editor). They stay on screen, survive a reload, and go out in order when the
 browser reports being online again, when the tab becomes visible, and at the
 next start. Later changes to the same item merge into the earlier queued one.
+The version 2 database indexes queued entries by owner, resource, kind and
+failure. Task replay and interactive edits share a queue for each task.
+A live edit includes unsent fields and supersedes the earlier revision only
+when the server accepts it.
 Temporary server refusals (including 429 and 5xx) and expired sessions retain
 the change for a later sync. Permanent refusals stay in the sync banner with
 explicit Retry and Discard actions; no failed request silently deletes an edit.

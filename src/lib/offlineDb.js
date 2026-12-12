@@ -7,7 +7,7 @@
 // browsers) or refuses a transaction, so a store can never be broken by its
 // own offline cache.
 const DB_NAME = 'cookie-offline'
-const DB_VERSION = 1
+const DB_VERSION = 2
 export const CACHE_STORE = 'cache'
 export const OUTBOX_STORE = 'outbox'
 
@@ -33,6 +33,11 @@ export function createOfflineDb({ indexedDB = globalThis.indexedDB ?? null, name
         if (!db.objectStoreNames.contains(OUTBOX_STORE)) {
           db.createObjectStore(OUTBOX_STORE, { keyPath: 'seq', autoIncrement: true })
         }
+        const outbox = request.transaction.objectStore(OUTBOX_STORE)
+        outbox.createIndex('owner', 'owner')
+        outbox.createIndex('resource', ['owner', 'kind', 'key'], { unique: true })
+        outbox.createIndex('kind', ['owner', 'kind'])
+        outbox.createIndex('failure', ['owner', 'failure'])
       }
       request.onsuccess = () => {
         const db = request.result
@@ -101,9 +106,10 @@ export function createOfflineDb({ indexedDB = globalThis.indexedDB ?? null, name
 
   const clear = (storeName) => run(storeName, 'readwrite', (store) => store.clear())
 
-  // Applies a synchronous read/modify/write to all records in one transaction.
-  // Used by batch outbox writes so either every row is queued or none is.
-  async function updateAll(storeName, update) {
+  // Issue all indexed reads within the write transaction. The last callback
+  // applies the batch synchronously, including repeated edits to the same key.
+  async function updateOutbox(keys, update) {
+    const storeName = OUTBOX_STORE
     const db = await open()
     if (!db) return null
     return new Promise((resolve) => {
@@ -116,13 +122,20 @@ export function createOfflineDb({ indexedDB = globalThis.indexedDB ?? null, name
         return
       }
       const store = transaction.objectStore(storeName)
-      const request = store.getAll()
-      request.onsuccess = () => {
-        try {
-          for (const value of update(request.result)) store.put(value)
-        } catch (error) {
-          console.error('Offline storage write failed:', error)
-          transaction.abort()
+      const current = []
+      let remaining = keys.length
+      const index = store.index('resource')
+      for (const key of keys) {
+        const request = index.get(key)
+        request.onsuccess = () => {
+          if (request.result) current.push(request.result)
+          if (--remaining) return
+          try {
+            for (const value of update(current)) store.put(value)
+          } catch (error) {
+            console.error('Offline storage write failed:', error)
+            transaction.abort()
+          }
         }
       }
       transaction.oncomplete = () => resolve(true)
@@ -178,7 +191,14 @@ export function createOfflineDb({ indexedDB = globalThis.indexedDB ?? null, name
       run(storeName, 'readwrite', (store) =>
         key === undefined ? store.put(value) : store.put(value, key),
       ),
-    updateAll,
+    updateOutbox,
+    outboxBy: async (index, key) =>
+      (await run(OUTBOX_STORE, 'readonly', (store) => store.index(index).getAll(key))) ?? [],
+    outboxCount: async (owner) =>
+      (await run(OUTBOX_STORE, 'readonly', (store) => store.index('owner').count(owner))) ?? 0,
+    outboxEntry: (owner, kind, key) =>
+      indexedDB &&
+      run(OUTBOX_STORE, 'readonly', (store) => store.index('resource').get([owner, kind, key])),
     mutate,
     delete: (storeName, key) => run(storeName, 'readwrite', (store) => store.delete(key)),
     clear,

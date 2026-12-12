@@ -68,7 +68,7 @@ describe('offline sync status', () => {
   })
 
   it('shows saved changes while online and retries the selected failure', async () => {
-    await db.updateAll(OUTBOX_STORE, () => [
+    const failures = [
       {
         owner: 'test-account',
         kind: 'task-patch',
@@ -90,7 +90,8 @@ describe('offline sync status', () => {
         payload: { content: 'Archive mail' },
         failure: 'retry',
       },
-    ])
+    ]
+    for (const entry of failures) await db.put(OUTBOX_STORE, entry)
     await refreshOutboxPending()
     noteNetworkSuccess()
     const sent = []
@@ -111,7 +112,7 @@ describe('offline sync status', () => {
   })
 
   it('preserves an unsynced edit until its discard is confirmed', async () => {
-    await db.updateAll(OUTBOX_STORE, () => [
+    const failures = [
       {
         owner: 'test-account',
         kind: 'task-patch',
@@ -119,7 +120,8 @@ describe('offline sync status', () => {
         payload: { content: 'Edit task' },
         failure: 'blocked',
       },
-    ])
+    ]
+    for (const entry of failures) await db.put(OUTBOX_STORE, entry)
     await refreshOutboxPending()
     wrapper = mount(OfflineBanner)
     const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
