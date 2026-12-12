@@ -196,6 +196,8 @@ export const mailboxFolders = {
   // in flight must not have its stale inbox page overwrite the search
   // results still being displayed. See the listSeq state comment.
   async loadEmails() {
+    // A full page also replaces the badge state requested during bootstrap.
+    this.inboxRefreshSeq++
     const seq = ++this.listSeq
     const fetchSeq = inboxFetchSeq()
     const owner = offlineOwner()

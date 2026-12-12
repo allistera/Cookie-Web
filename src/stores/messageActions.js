@@ -27,6 +27,13 @@ let starActionSeq = 0
 let unreadActionSeq = 0
 let spamActionSeq = 0
 
+// Capture ownership before waiting behind an earlier click. A batch has its
+// own owner check after all of its per-message reservations are ready.
+function serializeFlag(pending, id, run) {
+  const owner = offlineOwner()
+  return serializePerMessage(pending, id, () => (owner === offlineOwner() ? run() : undefined))
+}
+
 export const messageActions = {
   // Persists a flag change. When the messages Worker cannot be reached the
   // change is queued in the outbox instead and resolves { queued: true }:
@@ -140,7 +147,7 @@ export const messageActions = {
     if (!isWithheld(email)) this.adjustStarredCount(nextStarred ? 1 : -1)
     if (this.isStarredLoaded && !isWithheld(email))
       syncFolderMembership(this.starredEmails, email, nextStarred)
-    serializePerMessage(pendingStarUpdates, email.id, () =>
+    serializeFlag(pendingStarUpdates, email.id, () =>
       this.updateMessage(email.id, { is_starred: nextStarred }).catch((error) => {
         if (generation !== this.composeGeneration) return
         console.error('Failed to update starred state:', error)
@@ -404,7 +411,7 @@ export const messageActions = {
       errorMessage: spam ? 'Failed to report spam.' : 'Failed to mark not spam.',
       shouldNotify,
       persist: (next) =>
-        serializePerMessage(pendingSpamUpdates, email.id, () => this.updateMessage(email.id, next)),
+        serializeFlag(pendingSpamUpdates, email.id, () => this.updateMessage(email.id, next)),
       isCurrent: () => latestSpamAction.get(email.id) === seq,
     })
     if (spam && inboxPosition && inboxPosition.index > -1) {
@@ -501,7 +508,7 @@ export const messageActions = {
     if (countsTowardInbox) {
       this.unreadInboxCount = Math.max(0, this.unreadInboxCount + (unread ? 1 : -1))
     }
-    return serializePerMessage(pendingUnreadUpdates, email.id, () =>
+    return serializeFlag(pendingUnreadUpdates, email.id, () =>
       this.updateMessage(email.id, { is_unread: unread }).catch((error) => {
         if (generation !== this.composeGeneration) return
         console.error('Failed to update read state:', error)

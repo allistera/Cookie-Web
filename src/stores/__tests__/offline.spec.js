@@ -159,6 +159,16 @@ describe('inbox store offline', () => {
     expect(notify).toHaveBeenCalledWith('Failed to load inbox.', 'error')
   })
 
+  it('drops a flag change waiting for its turn if the account changes', async () => {
+    const store = prepare(useInboxStore())
+    const send = vi.spyOn(store, 'updateMessage').mockResolvedValue({})
+    const saving = store.setUnread({ id: 'msg', unread: true }, false)
+    setOfflineOwner('auth0|bob')
+    await saving
+    expect(send).not.toHaveBeenCalled()
+    expect(await outboxPayloads()).toEqual([])
+  })
+
   it('keeps a star made offline, queues it, and sends it on replay', async () => {
     vi.stubGlobal(
       'fetch',
@@ -552,6 +562,17 @@ describe('documents store offline', () => {
     expect(store.openDoc).toEqual(DOC)
     expect(store.isOpenDocLoading).toBe(false)
     expect(notify).not.toHaveBeenCalled()
+  })
+
+  it('keeps a late document failure out of the next account’s queue', async () => {
+    const store = prepare(useDocumentsStore())
+    vi.spyOn(store, 'request').mockImplementationOnce(() => {
+      setOfflineOwner('auth0|bob')
+      return offline()
+    })
+    store.scheduleContentSave('d-1', { title: 'Private document' })
+    expect(await store.flushPendingSave()).toBe(false)
+    expect(await outboxPayloads()).toEqual([])
   })
 
   it('queues an edit the Worker cannot be reached for and shows it on reopen', async () => {
