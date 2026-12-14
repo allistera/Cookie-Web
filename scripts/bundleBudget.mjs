@@ -89,9 +89,11 @@ export function bundleBudgetPlugin() {
             // under and took it about 50 over, so the view moved up by 1 KB.
             // DOMPurify 3.5's extra 2 KB in the entry found Vercel's build
             // about 0.5 KB under and took it 1.5 KB over, so the view moved up
-            // by 3 KB.
+            // by 3 KB. The reply box's Include signature checkbox (the
+            // remembered choice and adding the signature on send) put
+            // Vercel's build 1.1 KB over, so the view moved up by 2 KB.
             id.endsWith('/views/TraditionalInboxView.vue')
-            ? 691_000
+            ? 693_000
             : id.endsWith('/components/DocumentEditor.vue') || chunk.name === 'DocumentEditor'
               ? 1_000_000
               : chunk.name === 'facade' &&

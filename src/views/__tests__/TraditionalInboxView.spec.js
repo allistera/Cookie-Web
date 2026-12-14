@@ -284,6 +284,41 @@ describe('inline AI reply button', () => {
     )
   })
 
+  it('offers the signature checkbox only when a signature is saved', async () => {
+    expect(wrapper.find('.ni-reply-signature').exists()).toBe(false)
+    store.signatureHtml = '<p>Best, Sam</p>'
+    await nextTick()
+    expect(wrapper.get('.ni-reply-signature').text()).toBe('Include signature')
+  })
+
+  it('adds the signature on send only while the checkbox is ticked, and remembers the choice', async () => {
+    store.composeOwnerSub = 'user-1'
+    store.signatureHtml = '<p>Best, Sam</p>'
+    await typeReply('Sounds good.')
+    const checkbox = wrapper.get('.ni-reply-signature input')
+    expect(checkbox.element.checked).toBe(false)
+    await checkbox.setValue(true)
+    // The box and its autosaved draft stay the message alone.
+    expect(wrapper.get('.ni-reply-box .composer-editor').text()).toBe('Sounds good.')
+    expect(localStorage.getItem('cookie-reply-signature:user-1')).toBe('true')
+    await wrapper.get('.ni-reply-footer .btn-primary').trigger('click')
+    await flushPromises()
+    expect(store.sendMail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        text: 'Sounds good.\n\nBest, Sam',
+        html: expect.stringMatching(/Sounds good\..*<p><br><\/p><p>Best, Sam<\/p>$/),
+      }),
+    )
+  })
+
+  it('sends the reply without the signature while the checkbox is clear', async () => {
+    store.signatureHtml = '<p>Best, Sam</p>'
+    await typeReply('Sounds good.')
+    await wrapper.get('.ni-reply-footer .btn-primary').trigger('click')
+    await flushPromises()
+    expect(store.sendMail).toHaveBeenCalledWith(expect.objectContaining({ text: 'Sounds good.' }))
+  })
+
   it.each(['discard', 'navigate'])(
     'ignores late responses after %s and reopening the same email',
     async (action) => {
