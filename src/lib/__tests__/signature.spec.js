@@ -1,6 +1,12 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 
-import { clearLegacySignature, getLegacySignature } from '../signature.js'
+import {
+  appendSignature,
+  clearLegacySignature,
+  getLegacySignature,
+  replySignatureEnabled,
+  saveReplySignatureEnabled,
+} from '../signature.js'
 
 describe('signature storage', () => {
   beforeEach(() => localStorage.clear())
@@ -32,5 +38,33 @@ describe('signature storage', () => {
 
     expect(stored).toContain('target="_blank"')
     expect(stored).toContain('rel="noopener noreferrer"')
+  })
+})
+
+describe('reply signature', () => {
+  beforeEach(() => localStorage.clear())
+
+  it('remembers the choice per account and defaults to off', () => {
+    expect(replySignatureEnabled('user-1')).toBe(false)
+    saveReplySignatureEnabled('user-1', true)
+    expect(replySignatureEnabled('user-1')).toBe(true)
+    expect(replySignatureEnabled('user-2')).toBe(false)
+    expect(replySignatureEnabled(null)).toBe(false)
+  })
+
+  it('appends the signature below the message in both parts', () => {
+    expect(appendSignature({ html: '<p>Hi</p>', text: 'Hi\n' }, '<p>Best, Sam</p>')).toEqual({
+      html: '<p>Hi</p><p><br></p><p>Best, Sam</p>',
+      text: 'Hi\n\nBest, Sam',
+    })
+  })
+
+  it('leaves a body alone when it already ends with the signature or there is none', () => {
+    const signed = { html: '<p>Hi</p><p>Best, Sam</p>', text: 'Hi\n\nBest, Sam\n' }
+    expect(appendSignature(signed, '<p>Best, Sam</p>')).toEqual(signed)
+    expect(appendSignature({ html: '<p>Hi</p>', text: 'Hi' }, '')).toEqual({
+      html: '<p>Hi</p>',
+      text: 'Hi',
+    })
   })
 })

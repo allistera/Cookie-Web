@@ -2787,6 +2787,22 @@ button.ni-attachment:hover {
   cursor: not-allowed;
 }
 
+.ni-reply-signature {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  user-select: none;
+}
+
+.ni-reply-signature input {
+  margin: 0;
+  accent-color: var(--text-blue);
+}
+
 .ni-follow-up-btn {
   display: flex;
   align-items: center;

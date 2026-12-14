@@ -29,6 +29,7 @@ import { buildChatGptPrompt, chatGptUrl } from '../lib/askChatGpt'
 import { buildForwardDraft, forwardSubject } from '../lib/forwardEmail'
 import { sanitizeEmailHtml } from '../lib/sanitizeEmailHtml'
 import { plainTextToHtml } from '../lib/composeHtml'
+import { appendSignature, replySignatureEnabled, saveReplySignatureEnabled } from '../lib/signature'
 import { messageRecipientsValid } from '../lib/recipients'
 import {
   snippetRecipientValues,
@@ -1228,6 +1229,20 @@ const handledReplyDrafts = new Set()
 // and the text/plain part.
 const replyHtml = ref('')
 const replyTextPlain = ref('')
+// The signature is added when the reply is sent rather than typed into the
+// box, so AI drafts and autosaved drafts stay the message alone. The choice
+// is remembered per account.
+const includeReplySignature = ref(replySignatureEnabled(store.composeOwnerSub))
+watch(
+  () => store.composeOwnerSub,
+  (owner) => {
+    includeReplySignature.value = replySignatureEnabled(owner)
+  },
+)
+function setIncludeReplySignature(event) {
+  includeReplySignature.value = event.target.checked
+  saveReplySignatureEnabled(store.composeOwnerSub, includeReplySignature.value)
+}
 const replySnippetPreviewOpen = ref(false)
 const replyAvailabilityPreviewOpen = ref(false)
 const replyAttachments = ref([])
@@ -1920,6 +1935,9 @@ async function sendReply() {
   // email while a first save is still in flight resets the reply box, and
   // the mail must still go to this email's sender with what was typed.
   const payload = replyDraftPayload()
+  if (includeReplySignature.value && store.signatureHtml) {
+    Object.assign(payload, appendSignature(payload, store.signatureHtml))
+  }
   payload.html = sanitizeEmailHtml(payload.html)
   const recovery = store.persistComposerRecovery(payload, -1)
   // Taken before the request so a queued autosave cannot re-create the row
@@ -3205,6 +3223,15 @@ onUnmounted(() => {
               <button class="btn btn-text" :disabled="isSendingReply" @click="discardReply">
                 Discard
               </button>
+              <label v-if="store.signatureHtml" class="ni-reply-signature">
+                <input
+                  type="checkbox"
+                  :checked="includeReplySignature"
+                  :disabled="isSendingReply"
+                  @change="setIncludeReplySignature"
+                />
+                <span>Include signature</span>
+              </label>
             </div>
           </div>
         </Transition>
