@@ -5054,11 +5054,24 @@ body:has(.window-dock) .ni-reader {
 }
 
 .calendar-settings-google-row {
-  grid-template-columns: 18px minmax(0, 1fr) auto;
+  grid-template-columns: 18px minmax(0, 1fr) 32px auto;
+}
+
+.calendar-settings-google-row label.calendar-settings-copy {
   cursor: pointer;
 }
 
+.calendar-settings-google-row .calendar-settings-swatches {
+  grid-row: 2;
+}
+
+.calendar-settings-google-color-reset {
+  padding: 3px 10px;
+  font-size: 12px;
+}
+
 .calendar-settings-google-row input[type='checkbox'] {
+  grid-column: 4;
   width: 18px;
   height: 18px;
   margin: 0 7px;

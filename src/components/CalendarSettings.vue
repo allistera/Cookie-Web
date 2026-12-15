@@ -332,9 +332,11 @@ const googleLoading = ref(true)
 const googleBusy = ref(false)
 const googleError = ref('')
 const confirmingDisconnect = ref(false)
-// Bumped after a failed selection save so every checkbox re-renders from
-// state instead of keeping the tick the click just gave it.
+// Bumped after a failed selection or colour save so every checkbox and swatch
+// re-renders from state instead of keeping what the click just gave it.
 const googleListKey = ref(0)
+// The Google calendar whose colour swatches are open, if any.
+const googleColorCalendarId = ref(null)
 
 function normalizeGoogle(body) {
   return {
@@ -433,6 +435,55 @@ async function toggleGoogleCalendar(calendar, selected) {
   } finally {
     if (isCalendarSessionCurrent(session)) googleBusy.value = false
   }
+}
+
+// The colour a selected Google calendar has in Cookie. Saved as soon as one
+// is picked; null goes back to the colour the calendar has in Google, which
+// is never changed from here.
+async function saveGoogleColor(calendar, color) {
+  const session = calendarSession()
+  if (!google.value || googleBusy.value) return
+  const picked = color === null ? null : String(color).toLowerCase()
+  if (picked === String(calendar.color).toLowerCase()) return
+  // Picking the colour Google has is the same as going back to it.
+  const next = picked === String(calendar.googleColor ?? '').toLowerCase() ? null : picked
+  googleBusy.value = true
+  googleError.value = ''
+  try {
+    const headers = await store.authHeaders({ 'Content-Type': 'application/json' })
+    if (!isCalendarSessionCurrent(session)) return
+    const response = await fetch(GOOGLE_CALENDAR_ENDPOINT, {
+      method: 'PATCH',
+      headers,
+      body: JSON.stringify({ calendarId: calendar.id, color: next }),
+    })
+    if (!isCalendarSessionCurrent(session)) return
+    if (!response.ok) throw new Error(`PATCH google-calendar responded ${response.status}`)
+    const body = await response.json()
+    if (!isCalendarSessionCurrent(session)) return
+    const saved = { color: body.calendar.color, googleColor: body.calendar.googleColor }
+    google.value = {
+      ...google.value,
+      calendars: google.value.calendars.map((item) =>
+        item.id === calendar.id ? { ...item, ...saved } : item,
+      ),
+    }
+    // The shared list the Calendar sidebar and events take their colours
+    // from. Reloaded rather than patched, so a load already under way cannot
+    // put the old colour back when it lands.
+    await refreshSharedCalendars(session)
+  } catch (error) {
+    if (!isCalendarSessionCurrent(session)) return
+    console.error('Failed to save the Google calendar colour:', error)
+    googleError.value = 'The colour could not be saved.'
+    googleListKey.value += 1
+  } finally {
+    if (isCalendarSessionCurrent(session)) googleBusy.value = false
+  }
+}
+
+function toggleGoogleColorPicker(calendar) {
+  googleColorCalendarId.value = googleColorCalendarId.value === calendar.id ? null : calendar.id
 }
 
 async function disconnectGoogle() {
@@ -861,24 +912,75 @@ onMounted(async () => {
           <p v-if="google.calendarsError" class="calendar-settings-error" role="alert">
             {{ google.calendarsError }}
           </p>
-          <label
-            v-for="calendar in google.calendars"
+          <div
+            v-for="(calendar, index) in google.calendars"
             :key="calendar.id"
             class="calendar-settings-row calendar-settings-google-row"
           >
             <span class="calendar-settings-color" :style="{ backgroundColor: calendar.color }" />
-            <span class="calendar-settings-copy">
+            <label class="calendar-settings-copy" :for="`google-calendar-${index}`">
               <strong>{{ calendar.name }}</strong>
               <small>{{ googleCalendarHint(calendar) }}</small>
-            </span>
+            </label>
+            <button
+              v-if="calendar.selected"
+              type="button"
+              class="ni-action-btn"
+              title="Change colour"
+              :aria-label="`Change colour of ${calendar.name}`"
+              :aria-expanded="googleColorCalendarId === calendar.id"
+              @click="toggleGoogleColorPicker(calendar)"
+            >
+              <span class="material-symbols-outlined" aria-hidden="true">palette</span>
+            </button>
             <input
+              :id="`google-calendar-${index}`"
               type="checkbox"
               :checked="calendar.selected"
               :disabled="googleBusy || google.needsReauth"
               :aria-label="`Show ${calendar.name} in Cookie`"
               @change="toggleGoogleCalendar(calendar, $event.target.checked)"
             />
-          </label>
+            <fieldset
+              v-if="calendar.selected && googleColorCalendarId === calendar.id"
+              class="calendar-settings-swatches"
+              :disabled="googleBusy"
+            >
+              <legend class="visually-hidden">Colour of {{ calendar.name }}</legend>
+              <label
+                v-for="swatch in CALENDAR_PALETTE"
+                :key="swatch.color"
+                class="calendar-settings-swatch"
+                :style="{ '--swatch-color': swatch.color }"
+                :title="swatch.name"
+              >
+                <input
+                  type="radio"
+                  :name="`google-calendar-color-${index}`"
+                  :value="swatch.color"
+                  :checked="calendar.color === swatch.color"
+                  :aria-label="swatch.name"
+                  @change="saveGoogleColor(calendar, swatch.color)"
+                />
+              </label>
+              <input
+                type="color"
+                class="calendar-settings-custom-color"
+                title="Custom colour"
+                :value="calendar.color"
+                :aria-label="`Custom colour for ${calendar.name}`"
+                @change="saveGoogleColor(calendar, $event.target.value)"
+              />
+              <button
+                v-if="calendar.googleColor && calendar.color !== calendar.googleColor"
+                type="button"
+                class="btn btn-secondary calendar-settings-google-color-reset"
+                @click="saveGoogleColor(calendar, null)"
+              >
+                Use Google's colour
+              </button>
+            </fieldset>
+          </div>
           <p v-if="google.calendars.length === 0" class="calendar-settings-empty">
             No calendars on this Google account.
           </p>

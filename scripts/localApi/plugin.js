@@ -1292,7 +1292,7 @@ export function localApiPlugin() {
           .map((calendar) => ({
             id: `google:${calendar.id}`,
             name: calendar.name,
-            color: calendar.color,
+            color: calendar.customColor ?? calendar.color,
             source: 'google',
             googleCalendarId: calendar.id,
             readOnly: calendar.readOnly,
@@ -1303,8 +1303,10 @@ export function localApiPlugin() {
     connected: google.connected,
     email: google.email,
     needsReauth: false,
-    calendars: google.calendars.map((calendar) => ({
+    calendars: google.calendars.map(({ customColor, ...calendar }) => ({
       ...calendar,
+      color: customColor ?? calendar.color,
+      googleColor: calendar.color,
       selected: google.selected.includes(calendar.id),
     })),
   })
@@ -1440,11 +1442,41 @@ export function localApiPlugin() {
       res.end(JSON.stringify({ connected: true, selectedAll }))
       return
     }
+    if (req.method === 'PATCH' && 'calendarId' in body) {
+      // Mirrors updateGoogleCalendarColor: a colour of Cookie's own for a
+      // shown calendar, or null for the one it has in Google.
+      const calendar = google.calendars.find(
+        (item) => item.id === body.calendarId && google.selected.includes(item.id),
+      )
+      const valid = body.color === null || /^#[0-9a-f]{6}$/i.test(String(body.color))
+      if (!calendar || !valid) {
+        res.statusCode = calendar ? 400 : 404
+        res.end(JSON.stringify({ error: 'Calendar colour could not be saved' }))
+        return
+      }
+      const color = body.color === null ? null : String(body.color).toLowerCase()
+      if (color && color !== calendar.color) calendar.customColor = color
+      else delete calendar.customColor
+      res.end(
+        JSON.stringify({
+          calendar: {
+            id: calendar.id,
+            color: calendar.customColor ?? calendar.color,
+            googleColor: calendar.color,
+          },
+        }),
+      )
+      return
+    }
     if (req.method === 'PATCH') {
       const ids = Array.isArray(body.calendarIds) ? body.calendarIds : []
       google.selected = google.calendars
         .map((calendar) => calendar.id)
         .filter((id) => ids.includes(id))
+      // Like the Worker, a colour only lasts while its calendar is shown.
+      for (const calendar of google.calendars) {
+        if (!google.selected.includes(calendar.id)) delete calendar.customColor
+      }
       res.end(JSON.stringify({ calendars: googleStatus(google).calendars }))
       return
     }
@@ -1452,6 +1484,7 @@ export function localApiPlugin() {
       google.connected = false
       google.email = null
       google.selected = []
+      for (const calendar of google.calendars) delete calendar.customColor
       res.end(JSON.stringify({ ok: true }))
       return
     }

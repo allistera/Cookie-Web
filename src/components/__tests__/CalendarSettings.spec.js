@@ -57,7 +57,7 @@ function mockCalendarApi({ google = { connected: false }, defaultCalendarId = nu
   let defaultCalendar = defaultCalendarId
   let nextId = 1
   const connection = google
-    ? { connected: false, email: null, needsReauth: false, selected: [], ...google }
+    ? { connected: false, email: null, needsReauth: false, selected: [], colors: {}, ...google }
     : null
   const googleStatus = () => ({
     configured: true,
@@ -66,6 +66,8 @@ function mockCalendarApi({ google = { connected: false }, defaultCalendarId = nu
     needsReauth: connection.needsReauth,
     calendars: GOOGLE_CALENDARS.map((calendar) => ({
       ...calendar,
+      color: connection.colors[calendar.id] ?? calendar.color,
+      googleColor: calendar.color,
       selected: connection.selected.includes(calendar.id),
     })),
   })
@@ -100,6 +102,14 @@ function mockCalendarApi({ google = { connected: false }, defaultCalendarId = nu
         if (method === 'POST' && body.action === 'complete') {
           connection.connected = true
           return { ok: true, json: async () => ({ connected: true }) }
+        }
+        if (method === 'PATCH' && 'calendarId' in body) {
+          if (body.color === null) delete connection.colors[body.calendarId]
+          else connection.colors[body.calendarId] = body.color
+          const { id, color, googleColor } = googleStatus().calendars.find(
+            (calendar) => calendar.id === body.calendarId,
+          )
+          return { ok: true, json: async () => ({ calendar: { id, color, googleColor } }) }
         }
         if (method === 'PATCH') {
           connection.selected = body.calendarIds
@@ -534,6 +544,87 @@ describe('CalendarSettings Google Calendar', () => {
     expect(JSON.parse(googleCalls('PATCH')[1][1].body)).toEqual({
       calendarIds: ['team@group.calendar.google.com'],
     })
+  })
+
+  it('changes the colour a shown Google calendar has in Cookie, and goes back to the Google one', async () => {
+    mockCalendarApi({
+      google: { connected: true, email: 'me@example.com', selected: ['me@example.com'] },
+    })
+    const wrapper = await mountManager()
+    const calendarGets = () =>
+      vi.mocked(fetch).mock.calls.filter(([url, options]) => url === ENDPOINT && !options?.method)
+        .length
+    const getsBefore = calendarGets()
+
+    // Only a calendar that shows in Cookie has a colour to change.
+    expect(wrapper.find('button[aria-label="Change colour of Team"]').exists()).toBe(false)
+    const open = wrapper.get('button[aria-label="Change colour of me@example.com"]')
+    expect(wrapper.find('.calendar-settings-google-row fieldset').exists()).toBe(false)
+    await open.trigger('click')
+    const row = () => wrapper.findAll('.calendar-settings-google-row')[0]
+    expect(row().find('button.calendar-settings-google-color-reset').exists()).toBe(false)
+
+    await row().get('input[aria-label="Violet"]').setValue(true)
+    await flushPromises()
+    expect(JSON.parse(googleCalls('PATCH')[0][1].body)).toEqual({
+      calendarId: 'me@example.com',
+      color: '#8b5cf6',
+    })
+    expect(row().get('.calendar-settings-color').attributes('style')).toContain('rgb(139, 92, 246)')
+    expect(row().get('input[aria-label="Violet"]').element.checked).toBe(true)
+    // The shared calendar list is reloaded so the Calendar sidebar follows.
+    expect(calendarGets()).toBe(getsBefore + 1)
+
+    const custom = row().get('input[type="color"]')
+    custom.element.value = '#123456'
+    await custom.trigger('change')
+    await flushPromises()
+    expect(JSON.parse(googleCalls('PATCH')[1][1].body).color).toBe('#123456')
+
+    await row().get('button.calendar-settings-google-color-reset').trigger('click')
+    await flushPromises()
+    expect(JSON.parse(googleCalls('PATCH')[2][1].body)).toEqual({
+      calendarId: 'me@example.com',
+      color: null,
+    })
+
+    // Picking the colour Google has clears the override too.
+    await row().get('input[aria-label="Violet"]').setValue(true)
+    await flushPromises()
+    const google = row().get('input[type="color"]')
+    google.element.value = '#9fe1e7'
+    await google.trigger('change')
+    await flushPromises()
+    expect(JSON.parse(googleCalls('PATCH')[4][1].body).color).toBeNull()
+    expect(row().find('button.calendar-settings-google-color-reset').exists()).toBe(false)
+
+    await wrapper.get('button[aria-label="Change colour of me@example.com"]').trigger('click')
+    expect(wrapper.find('.calendar-settings-google-row fieldset').exists()).toBe(false)
+  })
+
+  it('keeps the colour and says so when the Worker refuses a new one', async () => {
+    mockCalendarApi({
+      google: { connected: true, email: 'me@example.com', selected: ['me@example.com'] },
+    })
+    const wrapper = await mountManager()
+    const original = globalThis.fetch
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url, options = {}) =>
+        url === GOOGLE_ENDPOINT && options.method === 'PATCH'
+          ? { ok: false, status: 500, json: async () => ({ error: 'nope' }) }
+          : original(url, options),
+      ),
+    )
+
+    await wrapper.get('button[aria-label="Change colour of me@example.com"]').trigger('click')
+    await wrapper.get('.calendar-settings-google-row input[aria-label="Violet"]').setValue(true)
+    await flushPromises()
+
+    expect(wrapper.get('[role="alert"]').text()).toContain('The colour could not be saved.')
+    const row = wrapper.findAll('.calendar-settings-google-row')[0]
+    expect(row.get('.calendar-settings-color').attributes('style')).toContain('rgb(159, 225, 231)')
+    expect(row.get('input[aria-label="Violet"]').element.checked).toBe(false)
   })
 
   it('says so when the selection saved but the shared calendar list could not be refreshed', async () => {

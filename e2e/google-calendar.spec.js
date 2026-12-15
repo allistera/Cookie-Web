@@ -33,8 +33,27 @@ test('Google Calendar connects from Settings, shows the chosen calendars in Cale
   await showTeam.check()
   await expect(showTeam).toBeChecked()
 
+  // A shown calendar can have a colour of Cookie's own, and Google's again.
+  const teamRow = page.locator('.calendar-settings-google-row', { hasText: 'Team' })
+  await teamRow.getByRole('button', { name: 'Change colour of Team' }).click()
+  await teamRow.getByRole('radio', { name: 'Violet' }).check()
+  await expect(teamRow.locator('.calendar-settings-color')).toHaveCSS(
+    'background-color',
+    'rgb(139, 92, 246)',
+  )
+  await teamRow.getByRole('button', { name: "Use Google's colour" }).click()
+  await expect(teamRow.locator('.calendar-settings-color')).toHaveCSS(
+    'background-color',
+    'rgb(246, 191, 38)',
+  )
+  await teamRow.getByRole('radio', { name: 'Violet' }).check()
+  await expect(teamRow.getByRole('button', { name: "Use Google's colour" })).toBeVisible()
+
   await page.goto('/calendar')
   const googleNav = page.getByRole('navigation', { name: 'Google Calendar' })
+  await expect(
+    googleNav.getByRole('button', { name: 'Team', exact: true }).locator('.calendar-color'),
+  ).toHaveCSS('background-color', 'rgb(139, 92, 246)')
   await expect(
     googleNav.getByRole('button', { name: 'person@example.com', exact: true }),
   ).toBeVisible()
