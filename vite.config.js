@@ -47,7 +47,9 @@ export default defineConfig(({ mode, command }) => {
       },
     },
     plugins: [
-      vue(),
+      // All components use <script setup>. Omit the Options API runtime
+      // from the entry bundle in both the app and its browser tests.
+      vue({ features: { optionsAPI: false } }),
       vueDevTools(),
       localApiPlugin(),
       bundleBudgetPlugin(),

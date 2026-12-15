@@ -250,6 +250,8 @@ inbox, a queued star and its replay.
 
 ## Local development
 
+Use Vue's Composition API with `<script setup>` for new components. Vite excludes the Options API runtime to keep the startup bundle within budget.
+
 Requirements:
 
 - Node.js `^22.22.2` or `^24.15.0`.
