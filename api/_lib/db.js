@@ -12,6 +12,9 @@ let sql
 export function getSql() {
   if (!sql) {
     sql = postgres(process.env.DATABASE_URL, {
+      // v4 leaves parameter types to the server. infer keeps v3's JavaScript
+      // typing for dates, booleans, bytea, bigints, and arrays.
+      infer: true,
       ssl: 'require',
       max: 5,
       idle_timeout: 20,

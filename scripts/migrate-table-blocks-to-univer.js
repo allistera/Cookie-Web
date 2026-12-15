@@ -39,6 +39,7 @@ if (!DATABASE_URL) {
 // prepare: false is required for transaction-mode poolers (Supavisor,
 // PgBouncer) — safe no-op against a direct connection too.
 const sql = postgres(DATABASE_URL, {
+  infer: true,
   ssl: 'require',
   max: 5,
   idle_timeout: 20,

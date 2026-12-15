@@ -20,6 +20,7 @@ export function fixtureNow() {
 // the calendar advances (it shipped as "August 12th" and broke the day after
 // August 12th). Exported so e2e assertions derive their expectations from the
 // same date.
+/** @internal */
 export function fixtureTourDate() {
   const date = new Date(fixtureNow() + 21 * DAY)
   date.setHours(0, 0, 0, 0)
@@ -32,6 +33,7 @@ function ordinal(day) {
 }
 
 // "August 12th" for the tour date — the phrasing detectCalendarSuggestion parses.
+/** @internal */
 export function fixtureTourDateText() {
   const date = fixtureTourDate()
   const month = date.toLocaleDateString('en-GB', { month: 'long' })
