@@ -159,10 +159,18 @@ export function createSmartCompose({
   // shortened when the writer types its first letters.
   function hide() {
     if (!ghost) return
+    const selection = window.getSelection()
+    const range = selection?.rangeCount ? selection.getRangeAt(0) : null
+    const caretNode =
+      range?.collapsed && editor.contains(range.startContainer) ? range.startContainer : null
+    const caretOffset = range?.startOffset
     // Unwrap rather than remove: anything a browser managed to put inside is
     // the writer's and stays.
     ghost.replaceWith(...ghost.childNodes)
     ghost = null
+    // Safari loses the caret when the node after it goes during a keystroke,
+    // and writes the letter at the start of the line. Put it back.
+    if (caretNode) selection.collapse(caretNode, caretOffset)
   }
 
   function cancel() {

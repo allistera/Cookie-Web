@@ -71,6 +71,21 @@ test('a suggestion that is not accepted never reaches the sent message', async (
   expect(sendRequestBody.html).not.toContain('composer-ghost')
 })
 
+test('typing past a suggestion carries on from where the caret was', async ({ page }) => {
+  const { editor } = await openComposer(page)
+
+  await page.keyboard.type('Hello there')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('Thanks for')
+  await expect(editor.locator('.composer-ghost')).toHaveCount(1)
+
+  // Safari once wrote this at the start of the line: taking the suggestion
+  // away during the keystroke cost it the caret.
+  await page.keyboard.type('getting back to me')
+
+  await expect(editor).toHaveText('Hello thereThanks forgetting back to me')
+})
+
 test('Escape puts a suggestion away and leaves the composer open', async ({ page }) => {
   const { composer, editor } = await openComposer(page)
 
