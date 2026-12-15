@@ -21,3 +21,12 @@ export function clearAppBadge(nav = resolveNavigator()) {
   if (!appBadgeSupported(nav)) return
   nav.clearAppBadge()?.catch?.((error) => console.error('Failed to clear app badge:', error))
 }
+
+// Cookie Desktop notifies about new mail itself, from the badge count. Told
+// the newest unread mail before each count, it can say which mail arrived
+// instead of only how many. A no-op anywhere else.
+export function setDesktopLatestMail(mail, desktop = globalThis.__cookieDesktop) {
+  desktop?.setLatestMail?.(
+    mail ? { id: String(mail.id), subject: mail.subject ?? '', preview: mail.preview ?? '' } : null,
+  )
+}

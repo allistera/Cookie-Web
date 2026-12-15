@@ -10,6 +10,7 @@ describe('useAppBadge', () => {
   let scope
   let set
   let clear
+  let setLatestMail
 
   beforeEach(() => {
     setActivePinia(createPinia())
@@ -17,6 +18,7 @@ describe('useAppBadge', () => {
     scope = effectScope()
     set = vi.fn()
     clear = vi.fn()
+    setLatestMail = vi.fn()
   })
 
   afterEach(() => {
@@ -24,7 +26,7 @@ describe('useAppBadge', () => {
   })
 
   function mount() {
-    scope.run(() => useAppBadge(store, { set, clear }))
+    scope.run(() => useAppBadge(store, { set, clear, setLatestMail }))
   }
 
   it('badges immediately with the current unread count', () => {
@@ -42,6 +44,34 @@ describe('useAppBadge', () => {
     await nextTick()
 
     expect(set).toHaveBeenLastCalledWith(5)
+  })
+
+  it('reports the newest unread inbox mail before the count that includes it', async () => {
+    mount()
+    expect(setLatestMail).toHaveBeenLastCalledWith(null)
+
+    store.traditionalEmails = [
+      { id: 'old', unread: true, sentAt: '2026-01-01T10:00:00Z' },
+      { id: 'new', unread: true, sentAt: '2026-01-02T10:00:00Z' },
+      { id: 'read', unread: false, sentAt: '2026-01-03T10:00:00Z' },
+      { id: 'sent', unread: true, isSent: true, sentAt: '2026-01-04T10:00:00Z' },
+    ]
+    store.unreadInboxCount = 2
+    await nextTick()
+
+    expect(setLatestMail).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'new' }))
+    expect(setLatestMail.mock.invocationCallOrder.at(-1)).toBeLessThan(
+      set.mock.invocationCallOrder.at(-1),
+    )
+    expect(set).toHaveBeenLastCalledWith(2)
+  })
+
+  it('reports no mail while search results fill the list', async () => {
+    store.traditionalEmails = [{ id: 'hit', unread: true, sentAt: '2026-01-01T10:00:00Z' }]
+    store.activeSearchQuery = 'invoice'
+    mount()
+
+    expect(setLatestMail).toHaveBeenLastCalledWith(null)
   })
 
   it('clears the badge on scope dispose', () => {
