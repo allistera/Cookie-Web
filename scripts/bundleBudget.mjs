@@ -51,9 +51,12 @@ export function bundleBudgetPlugin() {
         // the email sanitiser carries in the entry) is 2 KB larger than 3.4
         // with no change on the app side. It found Vercel's build about
         // 180 bytes under and took it 1.8 KB over, so both budgets that carry
-        // the entry moved up by 3 KB.
+        // the entry moved up by 3 KB. Telling Cookie Desktop the newest unread
+        // mail for its notification (about 360 bytes beside the app badge)
+        // found Vercel's build about 40 bytes under and took it 322 over, so
+        // both budgets that carry the entry moved up by 1 KB.
         const budget = chunk.isEntry
-          ? 540_000
+          ? 541_000
           : // The inbox view statically imports the entry, so it carries the
             // same Auth0 growth: 646 KB plain, about 654 KB with Vercel's
             // Sentry debug IDs. With the window dock's share of the entry and
@@ -91,9 +94,11 @@ export function bundleBudgetPlugin() {
             // about 0.5 KB under and took it 1.5 KB over, so the view moved up
             // by 3 KB. The reply box's Include signature checkbox (the
             // remembered choice and adding the signature on send) put
-            // Vercel's build 1.1 KB over, so the view moved up by 2 KB.
+            // Vercel's build 1.1 KB over, so the view moved up by 2 KB. The
+            // newest-unread report to Cookie Desktop (about 360 bytes in the
+            // entry) moved the view up by 1 KB with the entry.
             id.endsWith('/views/TraditionalInboxView.vue')
-            ? 693_000
+            ? 694_000
             : id.endsWith('/components/DocumentEditor.vue') || chunk.name === 'DocumentEditor'
               ? 1_000_000
               : chunk.name === 'facade' &&

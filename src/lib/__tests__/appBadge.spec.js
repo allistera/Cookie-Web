@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { appBadgeSupported, clearAppBadge, setAppBadge } from '../appBadge'
+import { appBadgeSupported, clearAppBadge, setAppBadge, setDesktopLatestMail } from '../appBadge'
 
 function makeNav(overrides = {}) {
   return {
@@ -77,5 +77,33 @@ describe('clearAppBadge', () => {
 
   it('is a no-op when unsupported', () => {
     expect(() => clearAppBadge({})).not.toThrow()
+  })
+})
+
+describe('setDesktopLatestMail', () => {
+  it('hands Cookie Desktop the id, subject and preview only', () => {
+    const desktop = { setLatestMail: vi.fn() }
+    setDesktopLatestMail(
+      { id: 7, subject: 'Lunch?', preview: 'Free at noon', body: 'Everything else' },
+      desktop,
+    )
+
+    expect(desktop.setLatestMail).toHaveBeenCalledWith({
+      id: '7',
+      subject: 'Lunch?',
+      preview: 'Free at noon',
+    })
+  })
+
+  it('reports that there is no unread mail', () => {
+    const desktop = { setLatestMail: vi.fn() }
+    setDesktopLatestMail(null, desktop)
+
+    expect(desktop.setLatestMail).toHaveBeenCalledWith(null)
+  })
+
+  it('does nothing outside Cookie Desktop or in an older build of it', () => {
+    expect(() => setDesktopLatestMail({ id: 1 }, undefined)).not.toThrow()
+    expect(() => setDesktopLatestMail({ id: 1 }, { setBadge: vi.fn() })).not.toThrow()
   })
 })
