@@ -36,15 +36,17 @@ const {
   (message, kind) => store.notify(message, kind),
 )
 
-const NEW_CALENDAR_PALETTE = [
-  '#3b82f6',
-  '#e5484d',
-  '#f2a900',
-  '#8b5cf6',
-  '#06b6d4',
-  '#f97316',
-  '#84cc16',
-  '#ec4899',
+// The colours a new calendar cycles through, and the swatches offered when
+// editing one.
+const CALENDAR_PALETTE = [
+  { color: '#3b82f6', name: 'Blue' },
+  { color: '#e5484d', name: 'Red' },
+  { color: '#f2a900', name: 'Amber' },
+  { color: '#8b5cf6', name: 'Violet' },
+  { color: '#06b6d4', name: 'Cyan' },
+  { color: '#f97316', name: 'Orange' },
+  { color: '#84cc16', name: 'Lime' },
+  { color: '#ec4899', name: 'Pink' },
 ]
 
 const isLoading = ref(true)
@@ -56,6 +58,7 @@ const newCalendarSubscriptionUrl = ref('')
 const newCalendarInput = ref(null)
 const editingCalendarId = ref(null)
 const editingCalendarName = ref('')
+const editingCalendarColor = ref('')
 const editingCalendarInput = ref(null)
 const confirmingDeleteId = ref(null)
 const operationError = ref('')
@@ -159,7 +162,7 @@ async function createCalendar() {
       headers,
       body: JSON.stringify({
         name,
-        color: NEW_CALENDAR_PALETTE[calendars.value.length % NEW_CALENDAR_PALETTE.length],
+        color: CALENDAR_PALETTE[calendars.value.length % CALENDAR_PALETTE.length].color,
         subscriptionUrl: createMode.value === 'subscription' ? subscriptionUrl : undefined,
       }),
     })
@@ -197,6 +200,7 @@ function startRenameCalendar(calendar) {
   createMode.value = null
   editingCalendarId.value = calendar.id
   editingCalendarName.value = calendar.name
+  editingCalendarColor.value = String(calendar.color ?? '').toLowerCase()
   confirmingDeleteId.value = null
   clearError()
   nextTick(() => {
@@ -213,11 +217,13 @@ function cancelRenameCalendar() {
   clearError()
 }
 
-async function renameCalendar() {
+// Saves the name and colour being edited.
+async function saveCalendar() {
   if (submittingCalendar.value) return
   const session = calendarSession()
   const id = editingCalendarId.value
   const name = editingCalendarName.value.trim()
+  const color = editingCalendarColor.value
   if (!id || !name) return
 
   submittingCalendar.value = true
@@ -227,7 +233,7 @@ async function renameCalendar() {
     const response = await fetch(CALENDARS_ENDPOINT, {
       method: 'PATCH',
       headers,
-      body: JSON.stringify({ id, name }),
+      body: JSON.stringify({ id, name, color }),
     })
     if (!isCalendarSessionCurrent(session)) return
     if (response.status === 409) {
@@ -239,12 +245,14 @@ async function renameCalendar() {
     const { calendar } = await response.json()
     if (!isCalendarSessionCurrent(session)) return
     const index = calendars.value.findIndex((item) => item.id === id)
-    if (index !== -1) calendars.value[index] = calendar
+    // Merged, not replaced: the Worker answers with id, name and colour only,
+    // and a subscription row also carries its link and sync state.
+    if (index !== -1) calendars.value[index] = { ...calendars.value[index], ...calendar }
     cancelRenameCalendar()
   } catch (error) {
     if (!isCalendarSessionCurrent(session)) return
-    console.error('Failed to rename calendar:', error)
-    store.notify('Failed to rename calendar.', 'error')
+    console.error('Failed to save calendar:', error)
+    store.notify('Failed to save calendar.', 'error')
   } finally {
     if (isCalendarSessionCurrent(session)) submittingCalendar.value = false
   }
@@ -615,9 +623,12 @@ onMounted(async () => {
           <form
             v-if="editingCalendarId === calendar.id"
             class="calendar-settings-edit"
-            @submit.prevent="renameCalendar"
+            @submit.prevent="saveCalendar"
           >
-            <span class="calendar-settings-color" :style="{ backgroundColor: calendar.color }" />
+            <span
+              class="calendar-settings-color"
+              :style="{ backgroundColor: editingCalendarColor }"
+            />
             <input
               ref="editingCalendarInput"
               v-model="editingCalendarName"
@@ -661,6 +672,31 @@ onMounted(async () => {
             >
               <span class="material-symbols-outlined" aria-hidden="true">delete</span>
             </button>
+            <fieldset class="calendar-settings-swatches">
+              <legend class="visually-hidden">Colour of {{ calendar.name }}</legend>
+              <label
+                v-for="swatch in CALENDAR_PALETTE"
+                :key="swatch.color"
+                class="calendar-settings-swatch"
+                :style="{ '--swatch-color': swatch.color }"
+                :title="swatch.name"
+              >
+                <input
+                  v-model="editingCalendarColor"
+                  type="radio"
+                  name="calendar-color"
+                  :value="swatch.color"
+                  :aria-label="swatch.name"
+                />
+              </label>
+              <input
+                v-model="editingCalendarColor"
+                type="color"
+                class="calendar-settings-custom-color"
+                title="Custom colour"
+                :aria-label="`Custom colour for ${calendar.name}`"
+              />
+            </fieldset>
           </form>
           <template v-else>
             <span class="calendar-settings-color" :style="{ backgroundColor: calendar.color }" />

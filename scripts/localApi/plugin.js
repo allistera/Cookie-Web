@@ -1228,7 +1228,11 @@ export function localApiPlugin() {
           res.end(JSON.stringify({ error: 'A calendar with that name already exists' }))
           return
         }
-        state.calendars[index] = { ...state.calendars[index], name: body.name }
+        state.calendars[index] = {
+          ...state.calendars[index],
+          name: body.name ?? state.calendars[index].name,
+          color: body.color ?? state.calendars[index].color,
+        }
         res.end(JSON.stringify({ calendar: state.calendars[index] }))
         return
       }
