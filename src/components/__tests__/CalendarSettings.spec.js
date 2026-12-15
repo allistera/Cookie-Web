@@ -160,8 +160,9 @@ function mockCalendarApi({ google = { connected: false }, defaultCalendarId = nu
       }
       if (method === 'PATCH') {
         const index = calendars.findIndex((calendar) => calendar.id === body.id)
-        calendars[index] = { ...calendars[index], name: body.name }
-        return { ok: true, json: async () => clone({ calendar: calendars[index] }) }
+        calendars[index] = { ...calendars[index], name: body.name, color: body.color }
+        const { id, name, color } = calendars[index]
+        return { ok: true, json: async () => clone({ calendar: { id, name, color } }) }
       }
       if (method === 'DELETE') {
         if (body.id === 'work') {
@@ -386,6 +387,24 @@ describe('CalendarSettings', () => {
     await wrapper.get('button[aria-label="Confirm delete Important dates"]').trigger('click')
     await flushPromises()
     expect(wrapper.text()).not.toContain('Important dates')
+  })
+
+  it('changes a calendar’s colour from the palette', async () => {
+    const wrapper = await mountManager()
+
+    await wrapper.get('button[aria-label="Edit Work"]').trigger('click')
+    await wrapper.get('input[type="radio"][aria-label="Red"]').setValue(true)
+    await wrapper.get('.calendar-settings-edit').trigger('submit')
+    await flushPromises()
+
+    const patch = fetch.mock.calls.find(([, init]) => init?.method === 'PATCH')
+    expect(JSON.parse(patch[1].body)).toMatchObject({ name: 'Work', color: '#e5484d' })
+    const row = wrapper
+      .findAll('.calendar-settings-row')
+      .find((item) => item.text().includes('Work'))
+    expect(row.get('.calendar-settings-color').attributes('style')).toMatch(
+      /rgb\(229, 72, 77\)|#e5484d/,
+    )
   })
 
   it('keeps a calendar with events and shows the backend error', async () => {
