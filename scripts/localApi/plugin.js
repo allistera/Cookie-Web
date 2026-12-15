@@ -1484,6 +1484,7 @@ export function localApiPlugin() {
       google.connected = false
       google.email = null
       google.selected = []
+      for (const calendar of google.calendars) delete calendar.customColor
       res.end(JSON.stringify({ ok: true }))
       return
     }

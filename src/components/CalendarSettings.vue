@@ -443,8 +443,10 @@ async function toggleGoogleCalendar(calendar, selected) {
 async function saveGoogleColor(calendar, color) {
   const session = calendarSession()
   if (!google.value || googleBusy.value) return
-  const next = color === null ? null : String(color).toLowerCase()
-  if (next === String(calendar.color).toLowerCase()) return
+  const picked = color === null ? null : String(color).toLowerCase()
+  if (picked === String(calendar.color).toLowerCase()) return
+  // Picking the colour Google has is the same as going back to it.
+  const next = picked === String(calendar.googleColor ?? '').toLowerCase() ? null : picked
   googleBusy.value = true
   googleError.value = ''
   try {
@@ -466,9 +468,10 @@ async function saveGoogleColor(calendar, color) {
         item.id === calendar.id ? { ...item, ...saved } : item,
       ),
     }
-    // The shared list the Calendar sidebar and events take their colours from.
-    const index = calendars.value.findIndex((item) => item.googleCalendarId === calendar.id)
-    if (index !== -1) calendars.value[index] = { ...calendars.value[index], color: saved.color }
+    // The shared list the Calendar sidebar and events take their colours
+    // from. Reloaded rather than patched, so a load already under way cannot
+    // put the old colour back when it lands.
+    await refreshSharedCalendars(session)
   } catch (error) {
     if (!isCalendarSessionCurrent(session)) return
     console.error('Failed to save the Google calendar colour:', error)

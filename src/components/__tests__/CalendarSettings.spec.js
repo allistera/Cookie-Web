@@ -4,7 +4,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import CalendarSettings from '../CalendarSettings.vue'
 import { useInboxStore } from '../../stores/inbox'
-import { resetCalendarsStateForTests, useCalendars } from '../../composables/useCalendars'
+import { resetCalendarsStateForTests } from '../../composables/useCalendars'
 import { NAVIGATE_TO } from '../../lib/externalNavigation'
 import {
   clearGoogleAuthorization,
@@ -551,14 +551,10 @@ describe('CalendarSettings Google Calendar', () => {
       google: { connected: true, email: 'me@example.com', selected: ['me@example.com'] },
     })
     const wrapper = await mountManager()
-    const shared = useCalendars(
-      async () => ({}),
-      () => {},
-    ).calendars
-    shared.value = [
-      ...shared.value,
-      { id: 'google:me@example.com', googleCalendarId: 'me@example.com', color: '#9fe1e7' },
-    ]
+    const calendarGets = () =>
+      vi.mocked(fetch).mock.calls.filter(([url, options]) => url === ENDPOINT && !options?.method)
+        .length
+    const getsBefore = calendarGets()
 
     // Only a calendar that shows in Cookie has a colour to change.
     expect(wrapper.find('button[aria-label="Change colour of Team"]').exists()).toBe(false)
@@ -576,8 +572,8 @@ describe('CalendarSettings Google Calendar', () => {
     })
     expect(row().get('.calendar-settings-color').attributes('style')).toContain('rgb(139, 92, 246)')
     expect(row().get('input[aria-label="Violet"]').element.checked).toBe(true)
-    // The Calendar sidebar's shared list follows without another load.
-    expect(shared.value.at(-1).color).toBe('#8b5cf6')
+    // The shared calendar list is reloaded so the Calendar sidebar follows.
+    expect(calendarGets()).toBe(getsBefore + 1)
 
     const custom = row().get('input[type="color"]')
     custom.element.value = '#123456'
@@ -591,7 +587,15 @@ describe('CalendarSettings Google Calendar', () => {
       calendarId: 'me@example.com',
       color: null,
     })
-    expect(shared.value.at(-1).color).toBe('#9fe1e7')
+
+    // Picking the colour Google has clears the override too.
+    await row().get('input[aria-label="Violet"]').setValue(true)
+    await flushPromises()
+    const google = row().get('input[type="color"]')
+    google.element.value = '#9fe1e7'
+    await google.trigger('change')
+    await flushPromises()
+    expect(JSON.parse(googleCalls('PATCH')[4][1].body).color).toBeNull()
     expect(row().find('button.calendar-settings-google-color-reset').exists()).toBe(false)
 
     await wrapper.get('button[aria-label="Change colour of me@example.com"]').trigger('click')
