@@ -208,13 +208,13 @@ describe('application shell', () => {
     expect(wrapper.findAll('.app-switcher-menu-item')).toHaveLength(4)
   })
 
-  it('toggles task navigation and closes it after navigation', async () => {
+  it('toggles navigation and closes it after navigation', async () => {
     await render('/tasks')
-    await wrapper.get('.tasks-navigation-toggle').trigger('click')
-    expect(wrapper.get('.tasks-navigation-toggle').attributes('aria-expanded')).toBe('true')
+    await wrapper.get('.navigation-toggle').trigger('click')
+    expect(wrapper.get('.navigation-toggle').attributes('aria-expanded')).toBe('true')
     await router.push('/tasks?project=work')
     await nextTick()
-    expect(wrapper.get('.tasks-navigation-toggle').attributes('aria-expanded')).toBe('false')
+    expect(wrapper.get('.navigation-toggle').attributes('aria-expanded')).toBe('false')
   })
 
   it('opens profile settings and uses the standalone settings layout', async () => {

@@ -493,7 +493,7 @@ onUnmounted(() => {
 }
 
 .tr-due.overdue {
-  color: #eb5757;
+  color: var(--danger);
   font-weight: 500;
 }
 

@@ -211,14 +211,14 @@ const errorMessage = computed(() => {
 </script>
 
 <template>
-  <div class="search-results-view">
+  <div class="search-results-view page">
     <header class="search-results-header">
       <div class="search-results-title-row">
-        <h1>{{ activeSavedView?.name || 'Search results' }}</h1>
+        <h1 class="page-title">{{ activeSavedView?.name || 'Search results' }}</h1>
         <button
           v-if="currentQuery && currentScope === 'mail' && !activeSavedView"
           type="button"
-          class="search-save-view"
+          class="btn btn-secondary search-save-view"
           @click="openSaveDialog"
         >
           Save as view
@@ -226,60 +226,70 @@ const errorMessage = computed(() => {
         <button
           v-if="activeSavedView"
           type="button"
-          class="search-save-view"
+          class="btn btn-secondary search-save-view"
           @click="editActiveView"
         >
           Edit view
         </button>
       </div>
-      <p v-if="activeSavedView" class="search-results-subtitle">
+      <p v-if="activeSavedView" class="page-subtitle search-results-subtitle">
         Saved mail view · {{ activeFolder?.label }} · Keyword search
       </p>
-      <p v-if="currentQuery" class="search-results-subtitle">
+      <p v-if="currentQuery" class="page-subtitle search-results-subtitle">
         Showing results for <strong>&ldquo;{{ currentQuery }}&rdquo;</strong>
       </p>
-      <p v-if="activeSavedView" class="search-results-subtitle">
+      <p v-if="activeSavedView" class="page-subtitle search-results-subtitle">
         Views can overlap. Saving or deleting a view does not move messages.
       </p>
-      <p v-if="!store.loading && !store.error && currentQuery" class="search-results-subtitle">
+      <p
+        v-if="!store.loading && !store.error && currentQuery"
+        class="page-subtitle search-results-subtitle"
+      >
         About {{ store.estimatedTotalHits }} matching
         {{ currentScope === 'mail' ? 'emails' : 'items' }}
         (search estimate).
       </p>
     </header>
 
-    <div class="search-results-tabs" role="tablist">
+    <div class="search-results-tabs">
+      <div class="segmented" role="tablist" aria-label="Search in">
+        <button
+          v-for="scope in SCOPES"
+          :key="scope.key"
+          type="button"
+          role="tab"
+          class="search-results-tab"
+          :class="{ active: currentScope === scope.key }"
+          :aria-selected="currentScope === scope.key"
+          @click="switchScope(scope.key)"
+        >
+          {{ scope.label }}
+        </button>
+      </div>
       <button
-        v-for="scope in SCOPES"
-        :key="scope.key"
+        v-if="currentQuery"
         type="button"
-        role="tab"
-        class="search-results-tab"
-        :class="{ active: currentScope === scope.key }"
-        :aria-selected="currentScope === scope.key"
-        @click="switchScope(scope.key)"
+        class="btn btn-secondary search-results-ask"
+        @click="askAssistant"
       >
-        {{ scope.label }}
-      </button>
-      <button v-if="currentQuery" type="button" class="search-results-ask" @click="askAssistant">
         <span class="material-symbols-outlined text-purple" aria-hidden="true">chat_bubble</span>
         <span>Ask the assistant about: &ldquo;{{ currentQuery }}&rdquo;</span>
       </button>
     </div>
 
-    <div v-if="store.loading" class="search-results-loading">
+    <div v-if="store.loading" class="search-results-loading loading-state">
       <div class="spinner"></div>
     </div>
 
-    <div v-else-if="errorMessage" class="search-results-empty">
+    <div v-else-if="errorMessage" class="search-results-empty empty-state">
       <p>{{ errorMessage }}</p>
     </div>
 
-    <div v-else-if="!currentQuery" class="search-results-empty">
+    <div v-else-if="!currentQuery" class="search-results-empty empty-state">
       <p>Type a search above to get started.</p>
     </div>
 
-    <div v-else-if="!store.results.length" class="search-results-empty">
+    <div v-else-if="!store.results.length" class="search-results-empty empty-state">
       <p v-if="store.scanLimitReached">No live messages found within the verified scan limit.</p>
       <p v-else>No results for &ldquo;{{ currentQuery }}&rdquo;.</p>
     </div>
@@ -353,9 +363,23 @@ const errorMessage = computed(() => {
       v-if="(store.results.length || canGoPrevious) && (canGoPrevious || store.hasMore)"
       class="search-results-pagination"
     >
-      <button type="button" :disabled="!canGoPrevious" @click="goToPreviousPage">Previous</button>
+      <button
+        type="button"
+        class="btn btn-secondary"
+        :disabled="!canGoPrevious"
+        @click="goToPreviousPage"
+      >
+        Previous
+      </button>
       <span>Page {{ currentPage + 1 }}</span>
-      <button type="button" :disabled="!store.hasMore" @click="goToNextPage">Next</button>
+      <button
+        type="button"
+        class="btn btn-secondary"
+        :disabled="!store.hasMore"
+        @click="goToNextPage"
+      >
+        Next
+      </button>
     </div>
 
     <p v-if="store.scanLimitReached" class="search-results-scan-warning" role="alert">
@@ -369,13 +393,6 @@ const errorMessage = computed(() => {
 .search-results-view {
   height: 100%;
   overflow-y: auto;
-  background: var(--bg-card);
-  padding: 24px;
-}
-
-.search-results-header h1 {
-  margin: 0 0 4px;
-  font-size: 20px;
 }
 
 .search-results-title-row {
@@ -385,71 +402,16 @@ const errorMessage = computed(() => {
   gap: 12px;
 }
 
-.search-save-view {
-  border: 1px solid var(--border-color);
-  border-radius: 6px;
-  background: var(--bg-input);
-  color: var(--text-primary);
-  padding: 7px 11px;
-  cursor: pointer;
-}
-
-.search-results-subtitle {
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: 14px;
-}
-
 .search-results-tabs {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
   margin: 20px 0;
-  border-bottom: 1px solid var(--border-color);
-  padding-bottom: 12px;
-}
-
-.search-results-tab {
-  border: 1px solid var(--border-color);
-  background: var(--bg-input);
-  color: var(--text-secondary);
-  border-radius: 999px;
-  padding: 6px 14px;
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.search-results-tab.active {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--accent);
 }
 
 .search-results-ask {
   margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  border: 1px solid var(--border-color);
-  background: var(--bg-input);
-  border-radius: 999px;
-  padding: 6px 14px;
-  font-size: 13px;
-  color: var(--text-primary);
-  cursor: pointer;
-}
-
-.search-results-ask:hover {
-  background-color: var(--bg-hover);
-}
-
-.search-results-loading,
-.search-results-empty {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 60px 0;
-  color: var(--text-secondary);
 }
 
 .search-results-list {
@@ -457,7 +419,7 @@ const errorMessage = computed(() => {
   margin: 0;
   padding: 0;
   border: 1px solid var(--border-color);
-  border-radius: 10px;
+  border-radius: var(--radius-card);
   overflow: hidden;
 }
 
@@ -504,7 +466,7 @@ const errorMessage = computed(() => {
 
 .search-result-doc-star {
   font-size: 16px;
-  color: var(--text-yellow, #e5a900);
+  color: var(--ni-star);
 }
 
 .search-result-doc-meta {
@@ -585,23 +547,9 @@ const errorMessage = computed(() => {
   color: var(--text-secondary);
 }
 
-.search-results-pagination button {
-  border: 1px solid var(--border-color);
-  background: var(--bg-input);
-  border-radius: 6px;
-  padding: 6px 12px;
-  cursor: pointer;
-  color: var(--text-primary);
-}
-
-.search-results-pagination button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
 .search-results-scan-warning {
   margin-top: 16px;
-  color: var(--text-yellow, #e5a900);
+  color: var(--ni-star);
   font-size: 13px;
 }
 </style>

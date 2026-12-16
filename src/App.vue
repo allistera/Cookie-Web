@@ -64,11 +64,12 @@ const router = useRouter()
 const { loginWithRedirect, logout, isAuthenticated, user, isLoading } = useAuth()
 const showLogoutMenu = ref(false)
 const showMoreNav = ref(false)
-const tasksNavigationOpen = ref(false)
+// On a narrow screen the sidebar of every app folds behind one button.
+const navigationOpen = ref(false)
 watch(
   () => route.fullPath,
   () => {
-    tasksNavigationOpen.value = false
+    navigationOpen.value = false
   },
 )
 // A temporary sidebar width set by dragging SidebarResizer; unset keeps
@@ -895,26 +896,22 @@ onUnmounted(() => {
       <OutOfOfficeBanner />
 
       <button
-        v-if="activeApp === 'tasks'"
         type="button"
-        class="tasks-navigation-toggle"
-        aria-controls="tasks-navigation"
-        :aria-expanded="tasksNavigationOpen"
-        @click="tasksNavigationOpen = !tasksNavigationOpen"
+        class="navigation-toggle"
+        aria-controls="app-navigation"
+        :aria-expanded="navigationOpen"
+        @click="navigationOpen = !navigationOpen"
       >
         <span class="material-symbols-outlined" aria-hidden="true">menu</span>
-        {{ tasksNavigationOpen ? 'Hide task navigation' : 'Show task navigation' }}
+        {{ navigationOpen ? 'Hide navigation' : 'Show navigation' }}
       </button>
       <div
         class="app-body"
-        :class="{
-          'tasks-app': activeApp === 'tasks',
-          'tasks-navigation-open': tasksNavigationOpen,
-        }"
+        :class="{ 'navigation-open': navigationOpen }"
         :style="sidebarWidthStyle"
       >
         <!-- LEFT SIDEBAR -->
-        <aside v-if="activeApp === 'email'" class="left-sidebar">
+        <aside v-if="activeApp === 'email'" id="app-navigation" class="left-sidebar">
           <button class="compose-btn" @click="store.composeNew()">
             <span class="material-symbols-outlined">edit_square</span>
             <span>Compose</span>
@@ -1108,13 +1105,13 @@ onUnmounted(() => {
         </aside>
 
         <!-- Documents: the file tree replaces the mail sidebar -->
-        <DocumentsSidebar v-else-if="activeApp === 'documents'" />
+        <DocumentsSidebar v-else-if="activeApp === 'documents'" id="app-navigation" />
 
         <!-- Tasks: its own sidebar replaces the mail one -->
-        <TasksSidebar v-else-if="activeApp === 'tasks'" id="tasks-navigation" />
+        <TasksSidebar v-else-if="activeApp === 'tasks'" id="app-navigation" />
 
         <!-- Automations: its pages are listed in its own sidebar -->
-        <AutomationsSidebar v-else-if="activeApp === 'automations'" />
+        <AutomationsSidebar v-else-if="activeApp === 'automations'" id="app-navigation" />
 
         <SidebarResizer v-if="activeApp !== 'calendar'" />
 

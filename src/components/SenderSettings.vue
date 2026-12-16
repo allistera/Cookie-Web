@@ -123,10 +123,11 @@ watch(
 
     <h3 class="settings-section-title sender-heading">Add a sender</h3>
     <form class="sender-form" @submit.prevent="change({ action: decision, address })">
-      <label class="sender-field sender-field-address">
+      <label class="form-field sender-field-address">
         <span>Email address or domain</span>
         <input
           v-model="address"
+          class="field"
           type="text"
           required
           maxlength="320"
@@ -137,7 +138,7 @@ watch(
           :disabled="busy"
         />
       </label>
-      <label class="sender-field">
+      <label class="form-field">
         <span>Decision</span>
         <select v-model="decision" class="settings-select" :disabled="busy">
           <option value="accept">Accept sender</option>
@@ -155,7 +156,7 @@ watch(
         >
       </h3>
       <div class="sender-list-tools">
-        <label class="sender-search">
+        <label class="sender-search search-field">
           <span class="material-symbols-outlined" aria-hidden="true">search</span>
           <input
             v-model="search"
@@ -191,10 +192,14 @@ watch(
       </div>
     </div>
     <p v-if="store.error" class="settings-error" role="alert">{{ store.error }}</p>
-    <p v-if="store.loading && !store.decisions.length" class="sender-empty" role="status">
+    <p
+      v-if="store.loading && !store.decisions.length"
+      class="sender-empty empty-state"
+      role="status"
+    >
       Loading senders…
     </p>
-    <p v-else-if="store.loaded && !visible.length" class="sender-empty">
+    <p v-else-if="store.loaded && !visible.length" class="sender-empty empty-state">
       {{ needle ? `No senders match “${search.trim()}”.` : 'No saved sender decisions yet.' }}
     </p>
     <ul v-else class="sender-list">
@@ -260,15 +265,9 @@ watch(
 </template>
 
 <style scoped>
-.sender-settings {
-  max-width: 820px;
-}
 .sender-hint {
   margin-top: 14px;
-  line-height: 1.55;
-}
-.sender-hint a {
-  color: var(--text-blue);
+  line-height: 1.5;
 }
 .sender-details {
   margin: 4px 0 0;
@@ -290,7 +289,7 @@ watch(
   padding-left: 18px;
   display: grid;
   gap: 8px;
-  line-height: 1.55;
+  line-height: 1.5;
 }
 .sender-heading {
   margin-top: 30px;
@@ -301,36 +300,8 @@ watch(
   align-items: end;
   gap: 12px;
 }
-.sender-field {
-  display: grid;
-  gap: 6px;
-  font-size: 13px;
-  color: var(--text-secondary);
-}
 .sender-field-address {
   flex: 1 1 280px;
-}
-.sender-field input {
-  width: 100%;
-  min-height: 38px;
-  padding: 8px 10px;
-  border: 1px solid var(--border-color);
-  border-radius: 8px;
-  color: var(--text-primary);
-  background: var(--bg-input);
-  font: inherit;
-  font-size: 14px;
-}
-.sender-field input:focus-visible,
-.sender-search:focus-within {
-  outline: 2px solid var(--accent-soft);
-  border-color: var(--accent);
-}
-.sender-field .settings-select {
-  min-height: 38px;
-}
-.sender-form .btn-primary {
-  min-height: 38px;
 }
 .sender-list-header {
   display: flex;
@@ -338,9 +309,10 @@ watch(
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  margin: 30px 0 12px;
 }
 .sender-list-header .sender-heading {
-  margin-bottom: 0;
+  margin: 0;
 }
 .sender-count {
   margin-left: 8px;
@@ -360,30 +332,9 @@ watch(
   justify-content: flex-end;
 }
 .sender-search {
-  display: flex;
-  align-items: center;
-  gap: 6px;
   flex: 1 1 200px;
   max-width: 320px;
-  height: 36px;
-  padding: 0 4px 0 10px;
-  border: 1px solid var(--border-color);
-  border-radius: 9px;
-  background: var(--bg-input);
-}
-.sender-search .material-symbols-outlined {
-  color: var(--text-secondary);
-  font-size: 19px;
-}
-.sender-search input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  color: var(--text-primary);
-  font: inherit;
-  font-size: 14px;
+  padding-right: 4px;
 }
 .sender-search input::-webkit-search-cancel-button {
   display: none;
@@ -396,15 +347,6 @@ watch(
 .sender-reload:disabled {
   opacity: 0.5;
   cursor: default;
-}
-.sender-empty {
-  margin: 0;
-  padding: 36px 16px;
-  text-align: center;
-  color: var(--text-secondary);
-  font-size: 14px;
-  border: 1px dashed var(--border-color);
-  border-radius: 10px;
 }
 .sender-list {
   list-style: none;
@@ -431,8 +373,8 @@ watch(
   color: var(--text-green);
 }
 .sender-row.blocked .sender-row-icon {
-  background: rgba(229, 72, 77, 0.12);
-  color: var(--danger-color, #e5484d);
+  background: var(--danger-soft);
+  color: var(--danger);
 }
 .sender-row-icon .material-symbols-outlined {
   font-size: 19px;
@@ -463,8 +405,8 @@ watch(
   color: var(--text-green);
 }
 .sender-row.blocked .sender-pill {
-  background: rgba(229, 72, 77, 0.12);
-  color: var(--danger-color, #e5484d);
+  background: var(--danger-soft);
+  color: var(--danger);
 }
 .sender-row-actions {
   display: flex;

@@ -99,7 +99,7 @@ onMounted(load)
          in for a request that is still running or that failed. -->
     <div
       v-if="isLoading"
-      class="subscriptions-loading"
+      class="subscriptions-loading loading-state"
       role="status"
       aria-label="Loading subscriptions"
     >
@@ -111,7 +111,7 @@ onMounted(load)
       <button type="button" class="btn btn-secondary" @click="load">Try again</button>
     </div>
 
-    <div v-else-if="!subscriptions.length" class="subscriptions-empty">
+    <div v-else-if="!subscriptions.length" class="subscriptions-empty empty-state">
       No subscriptions left to unsubscribe from.
     </div>
 
@@ -134,7 +134,7 @@ onMounted(load)
         </span>
         <a
           v-if="manualLinks.has(subscription.address)"
-          class="subscriptions-action"
+          class="subscriptions-action btn btn-secondary"
           :href="manualLinks.get(subscription.address)"
           target="_blank"
           rel="noopener noreferrer"
@@ -144,7 +144,7 @@ onMounted(load)
         <button
           v-else
           type="button"
-          class="subscriptions-action"
+          class="subscriptions-action btn btn-secondary"
           :disabled="pending.has(subscription.address)"
           :aria-label="`Unsubscribe from ${senderName(subscription)}`"
           @click="unsubscribe(subscription)"
@@ -157,12 +157,6 @@ onMounted(load)
 </template>
 
 <style scoped>
-.subscriptions-loading {
-  display: flex;
-  justify-content: center;
-  padding: 48px 0;
-}
-
 .subscriptions-error {
   display: flex;
   flex-direction: column;
@@ -174,13 +168,6 @@ onMounted(load)
 
 .subscriptions-error p {
   margin: 0;
-}
-
-.subscriptions-empty {
-  padding: 32px 0;
-  color: var(--text-secondary);
-  font-size: 14px;
-  text-align: center;
 }
 
 .subscriptions-list {
@@ -198,7 +185,7 @@ onMounted(load)
   gap: 16px;
   padding: 12px 16px;
   border: 1px solid var(--border-color);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background: var(--bg-card);
 }
 
@@ -219,7 +206,7 @@ onMounted(load)
 }
 
 .subscriptions-meta {
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--text-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -235,26 +222,7 @@ onMounted(load)
 
 .subscriptions-action {
   flex: 0 0 auto;
-  padding: 6px 14px;
-  border: 1px solid var(--border-color);
-  border-radius: 100px;
-  background: transparent;
-  color: var(--text-primary);
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  text-decoration: none;
   white-space: nowrap;
-  cursor: pointer;
-}
-
-.subscriptions-action:hover:not(:disabled) {
-  background: var(--bg-hover);
-}
-
-.subscriptions-action:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
 }
 
 @media (max-width: 640px) {

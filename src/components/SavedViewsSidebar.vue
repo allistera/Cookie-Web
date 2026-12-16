@@ -380,7 +380,7 @@ function folderLabel(folder) {
 }
 
 .saved-views-error {
-  color: var(--text-red, #c53636) !important;
+  color: var(--danger) !important;
 }
 
 .saved-views-actions {

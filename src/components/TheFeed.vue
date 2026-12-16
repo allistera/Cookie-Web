@@ -153,7 +153,7 @@ onBeforeUnmount(() => observer?.disconnect())
 .feed {
   min-height: 0;
   overflow-y: auto;
-  padding: 0 24px 24px;
+  padding: 0 0 24px;
 }
 
 .feed-post {
@@ -208,8 +208,8 @@ onBeforeUnmount(() => observer?.disconnect())
 }
 
 .feed-post-title {
-  font-size: 26px;
-  font-weight: 700;
+  font-size: var(--page-title-size);
+  font-weight: 600;
   line-height: 1.25;
   letter-spacing: -0.01em;
 }
@@ -249,15 +249,5 @@ onBeforeUnmount(() => observer?.disconnect())
 .feed-post-status {
   color: var(--text-secondary);
   font-size: 14px;
-}
-
-@media (max-width: 600px) {
-  .feed {
-    padding-inline: 12px;
-  }
-
-  .feed-post-title {
-    font-size: 22px;
-  }
 }
 </style>

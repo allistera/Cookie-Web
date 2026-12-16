@@ -235,7 +235,7 @@ describe('AutomationsForm, an automation’s settings', () => {
 
     expect(load).toHaveBeenCalledTimes(1)
     expect(wrapper.get('h1').text()).toBe('Automation settings')
-    expect(wrapper.get('.form-header p').text()).toBe(
+    expect(wrapper.get('.page-subtitle').text()).toBe(
       'Change what “Weekly review” does and when it runs.',
     )
     expect(name(wrapper).element.value).toBe('Weekly review')

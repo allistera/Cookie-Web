@@ -764,19 +764,39 @@ async function submitDraft() {
 <template>
   <div class="view-panel active tasks-view" :class="{ 'tasks-board-view': taskLayout === 'board' }">
     <div class="tasks-header">
-      <nav class="tasks-breadcrumb" aria-label="Breadcrumb">
-        <span>{{ crumb }}</span>
-        <template v-for="ancestor in ancestors" :key="ancestor.id">
-          <span aria-hidden="true">/</span>
-          <router-link :to="{ path: '/tasks', query: { project: ancestor.id } }">
-            {{ ancestor.name }}
-          </router-link>
-        </template>
-        <span aria-hidden="true">/</span>
-      </nav>
+      <div class="tasks-heading">
+        <input
+          v-if="titleEdit.editing.value"
+          :ref="(el) => (titleEdit.inputRef.value = el)"
+          v-model="titleEdit.draft.value"
+          class="page-title tasks-title-input"
+          aria-label="Project name"
+          @keydown.enter.prevent="titleEdit.submit"
+          @keydown.escape.stop="titleEdit.editing.value = false"
+          @blur="titleEdit.submit"
+        />
+        <h1 v-else-if="isLabel" class="page-title tasks-title">
+          <span class="tasks-title-label" :style="labelStyle">{{ title }}</span>
+        </h1>
+        <h1 v-else class="page-title tasks-title" @click="titleEdit.start">
+          <button v-if="!isRule" type="button" class="inline-edit-trigger" title="Rename project">
+            {{ title }}
+          </button>
+          <template v-else>{{ title }}</template>
+        </h1>
+        <nav class="tasks-breadcrumb" aria-label="Breadcrumb">
+          <span>{{ crumb }}</span>
+          <template v-for="ancestor in ancestors" :key="ancestor.id">
+            <span aria-hidden="true">/</span>
+            <router-link :to="{ path: '/tasks', query: { project: ancestor.id } }">
+              {{ ancestor.name }}
+            </router-link>
+          </template>
+        </nav>
+      </div>
       <button
         type="button"
-        class="tasks-history-button"
+        class="btn btn-secondary tasks-history-button"
         :aria-expanded="historyOpen"
         aria-controls="task-history"
         @click="historyOpen = !historyOpen"
@@ -786,7 +806,7 @@ async function submitDraft() {
       <button
         v-if="selectableItems.length && !items.selectedIds.length"
         type="button"
-        class="tasks-select-all"
+        class="btn btn-secondary tasks-select-all"
         @click="selectAll"
       >
         Select all
@@ -801,26 +821,6 @@ async function submitDraft() {
     </div>
 
     <div v-if="historyOpen" id="task-history"><TaskActivity /></div>
-
-    <input
-      v-if="titleEdit.editing.value"
-      :ref="(el) => (titleEdit.inputRef.value = el)"
-      v-model="titleEdit.draft.value"
-      class="tasks-title-input"
-      aria-label="Project name"
-      @keydown.enter.prevent="titleEdit.submit"
-      @keydown.escape.stop="titleEdit.editing.value = false"
-      @blur="titleEdit.submit"
-    />
-    <h1 v-else-if="isLabel" class="tasks-title">
-      <span class="tasks-title-label" :style="labelStyle">{{ title }}</span>
-    </h1>
-    <h1 v-else class="tasks-title" @click="titleEdit.start">
-      <button v-if="!isRule" type="button" class="inline-edit-trigger" title="Rename project">
-        {{ title }}
-      </button>
-      <template v-else>{{ title }}</template>
-    </h1>
 
     <textarea
       v-if="descriptionEdit.editing.value"
@@ -1038,9 +1038,25 @@ async function submitDraft() {
     <!-- The store clears items.items before a switch goes out, so this only
        ever shows while genuinely waiting on the newly-selected project —
        never the previous project's rows. -->
-    <p v-if="items.isLoading && !items.items.length" class="tasks-loading">Loading tasks…</p>
-    <p v-else-if="isFilter && taskLayout === 'list' && !topLevelItems.length" class="tasks-empty">
+    <div
+      v-if="items.isLoading && !items.items.length"
+      class="tasks-loading loading-state"
+      role="status"
+    >
+      <div class="spinner" aria-hidden="true"></div>
+      <span class="visually-hidden">Loading tasks…</span>
+    </div>
+    <p
+      v-else-if="isFilter && taskLayout === 'list' && !topLevelItems.length"
+      class="tasks-empty empty-state"
+    >
       No tasks match this filter.
+    </p>
+    <p
+      v-else-if="isToday && taskLayout === 'list' && !topLevelItems.length"
+      class="tasks-empty empty-state"
+    >
+      Nothing due today.
     </p>
     <div v-else :class="{ 'task-board': taskLayout === 'board' }">
       <!-- In Upcoming each group is a day, and a task dropped anywhere on it
@@ -1273,16 +1289,6 @@ async function submitDraft() {
 </template>
 
 <style scoped>
-.tasks-history-button,
-.tasks-select-all {
-  font: inherit;
-  color: var(--text-secondary);
-  background: none;
-  border: 1px solid var(--border-color);
-  border-radius: 5px;
-  padding: 5px 8px;
-  cursor: pointer;
-}
 #task-history {
   margin-bottom: 24px;
 }
@@ -1290,16 +1296,13 @@ async function submitDraft() {
   margin-left: 0;
 }
 
-/* The panel is a flex item in .main-content's column flex container, so the
-   cross axis is horizontal: an auto side margin there beats align-items:
-   stretch and sizes the box to its content. Without an explicit width that
-   collapsed the column to the width of its widest row and floated it out to
-   the middle of the panel, so state the width and let max-width cap it. */
+/* The column starts at the same left gutter as every other page and is capped
+   to a readable measure. It states its width so that it fills that measure
+   however narrow its widest row is. */
 .tasks-view {
   width: 100%;
   max-width: 900px;
-  margin: 0 auto;
-  padding: 32px 24px;
+  padding: var(--page-top) var(--page-gutter) 32px;
 }
 
 .tasks-board-view {
@@ -1317,7 +1320,7 @@ async function submitDraft() {
   min-width: 0;
   padding: 12px;
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-card);
 }
 .task-column-title {
   display: flex;
@@ -1371,35 +1374,38 @@ async function submitDraft() {
 
 .tasks-header {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 20px;
 }
+
+.tasks-header .btn,
 .tasks-header .task-display {
   flex-shrink: 0;
-  margin-left: auto;
+}
+.tasks-heading {
+  flex: 1;
+  min-width: 0;
 }
 @media (max-width: 760px) {
-  .tasks-view {
-    padding: 20px 16px;
-  }
   .tasks-header {
     flex-wrap: wrap;
     gap: 10px;
   }
-  .tasks-breadcrumb {
+  .tasks-heading {
     flex-basis: 100%;
-    overflow-wrap: anywhere;
   }
 }
 .tasks-breadcrumb {
-  min-width: 0;
-  flex-wrap: wrap;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  margin-top: 4px;
+  font-size: 14px;
+  line-height: 1.5;
   color: var(--text-secondary);
+  overflow-wrap: anywhere;
 }
 
 .tasks-breadcrumb a {
@@ -1412,9 +1418,7 @@ async function submitDraft() {
 }
 
 .tasks-title {
-  margin: 18px 0 6px;
-  font-size: 26px;
-  font-weight: 700;
+  overflow-wrap: anywhere;
 }
 
 .tasks-description {
@@ -1460,7 +1464,7 @@ async function submitDraft() {
   border-radius: 6px;
   background: var(--bg-input);
   color: var(--text-primary);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 12px;
   overflow-wrap: anywhere;
 }
@@ -1532,9 +1536,9 @@ async function submitDraft() {
 }
 
 .tasks-title-input {
-  margin: 18px 0 6px;
-  font-size: 26px;
-  font-weight: 700;
+  font-size: var(--page-title-size);
+  font-weight: 600;
+  line-height: 1.25;
 }
 
 .tasks-description-input {
@@ -1544,8 +1548,7 @@ async function submitDraft() {
   field-sizing: content;
 }
 
-.tasks-loading,
-.tasks-empty {
+.tasks-empty:not(.empty-state) {
   margin: 0;
   padding: 10px 0;
   color: var(--text-secondary);
@@ -1845,7 +1848,7 @@ async function submitDraft() {
 }
 
 .task-due.overdue {
-  color: #eb5757;
+  color: var(--danger);
 }
 
 .task-due,

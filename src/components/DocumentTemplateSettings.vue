@@ -119,7 +119,7 @@ function formatUpdated(value) {
         </div>
       </div>
 
-      <p v-if="error" class="document-template-error" role="alert">{{ error }}</p>
+      <p v-if="error" class="document-template-error settings-error" role="alert">{{ error }}</p>
       <div class="document-template-editor-surface">
         <DocumentEditor ref="editorComponent" :doc="draft" compact @save="updateDraft" />
       </div>
@@ -139,10 +139,10 @@ function formatUpdated(value) {
         </button>
       </div>
 
-      <p v-if="store.templatesLoading || isOpening" class="document-template-empty">
+      <p v-if="store.templatesLoading || isOpening" class="document-template-empty empty-state">
         Loading templates…
       </p>
-      <p v-else-if="store.templates.length === 0" class="document-template-empty">
+      <p v-else-if="store.templates.length === 0" class="document-template-empty empty-state">
         No templates yet. Create one to speed up repeat documents.
       </p>
       <div v-else class="document-template-list">
@@ -206,17 +206,6 @@ function formatUpdated(value) {
   margin: 0;
 }
 
-.document-template-heading .btn {
-  display: inline-flex;
-  align-items: center;
-  flex: 0 0 auto;
-  gap: 5px;
-}
-
-.document-template-heading .material-symbols-outlined {
-  font-size: 18px;
-}
-
 .document-template-list {
   display: flex;
   flex-direction: column;
@@ -254,23 +243,15 @@ function formatUpdated(value) {
   white-space: nowrap;
 }
 
-.document-template-copy small,
-.document-template-empty {
+.document-template-copy small {
   color: var(--text-secondary);
   font-size: 12px;
 }
 
-.document-template-empty {
-  margin: 0;
-  padding: 28px 4px;
-  border-block: 1px solid var(--border-color);
-  text-align: center;
-}
-
 .document-template-delete.confirming,
 .document-template-delete:hover {
-  background: color-mix(in srgb, var(--danger, #e5484d) 12%, transparent);
-  color: var(--danger, #e5484d);
+  background: var(--danger-soft);
+  color: var(--danger);
 }
 
 .document-template-editor-actions {
@@ -279,16 +260,10 @@ function formatUpdated(value) {
   gap: 8px;
 }
 
-.document-template-error {
-  margin: 0;
-  color: var(--danger, #e5484d);
-  font-size: 12px;
-}
-
 .document-template-editor-surface {
   min-height: 290px;
   border: 1px solid var(--border-color);
-  border-radius: 10px;
+  border-radius: var(--radius-card);
   background: var(--bg-input);
 }
 

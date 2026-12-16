@@ -586,7 +586,7 @@ function onDragEnd() {
 
 .row-action-btn.is-starred {
   opacity: 1;
-  color: #f5b301;
+  color: var(--ni-star);
 }
 
 .doc-item.dragging {

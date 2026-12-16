@@ -293,10 +293,9 @@ onUnmounted(() => {
 <template>
   <div class="view-panel active ai-today-view" aria-labelledby="ai-today-title">
     <div class="ai-header">
-      <div class="beta-badge">Beta</div>
       <!-- A count of zero is not news: drop each counter that has nothing in
          it, and the whole sentence when both are empty. -->
-      <h1 id="ai-today-title" class="ai-greeting">
+      <h1 id="ai-today-title" class="page-title ai-greeting">
         Hi{{ greetingName ? ` ${greetingName}` : '' }}! 👋
         <template v-if="activeCount || priorityGroupCount">
           You have
@@ -308,6 +307,7 @@ onUnmounted(() => {
           to work through.
         </template>
       </h1>
+      <span class="beta-badge">Beta</span>
     </div>
 
     <div class="ai-cards-container">

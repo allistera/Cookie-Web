@@ -495,7 +495,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
 .add-task-error {
   margin: 0;
   padding: 8px 20px 16px;
-  color: var(--color-danger, #b42318);
+  color: var(--danger);
   font-size: 14px;
 }
 

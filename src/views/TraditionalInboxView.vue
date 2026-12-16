@@ -2357,7 +2357,7 @@ onUnmounted(() => {
         <span class="material-symbols-outlined ni-title-icon" :style="headerIconStyle">{{
           headerIcon
         }}</span>
-        <h1>{{ headerTitle }}</h1>
+        <h1 class="page-title">{{ headerTitle }}</h1>
       </div>
     </div>
 

@@ -1870,7 +1870,7 @@ onUnmounted(() => {
 
 <template>
   <section ref="calendarRoot" class="calendar-view" aria-label="Calendar">
-    <aside class="left-sidebar calendar-sidebar" aria-label="Calendar sidebar">
+    <aside id="app-navigation" class="left-sidebar calendar-sidebar" aria-label="Calendar sidebar">
       <button type="button" class="compose-btn calendar-sidebar-create" @click="openNewEvent()">
         <span class="material-symbols-outlined" aria-hidden="true">add</span>
         <span>New event</span>
@@ -1919,28 +1919,38 @@ onUnmounted(() => {
       <div class="calendar-content">
         <div class="calendar-page">
           <header class="calendar-page-header" :class="{ 'is-month': viewMode === 'month' }">
-            <span class="calendar-eyebrow">Calendar</span>
-
             <div class="calendar-toolbar">
               <div class="calendar-date-controls">
-                <h1>{{ headerTitle }}</h1>
+                <h1 class="page-title">{{ headerTitle }}</h1>
                 <div class="calendar-navigation" aria-label="Calendar navigation">
-                  <button type="button" aria-label="Previous period" @click="navigate(-1)">
+                  <button
+                    type="button"
+                    class="btn btn-secondary btn-icon"
+                    aria-label="Previous period"
+                    @click="navigate(-1)"
+                  >
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                       <path d="m14.5 5-7 7 7 7" />
                     </svg>
                   </button>
-                  <button type="button" aria-label="Next period" @click="navigate(1)">
+                  <button
+                    type="button"
+                    class="btn btn-secondary btn-icon"
+                    aria-label="Next period"
+                    @click="navigate(1)"
+                  >
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                       <path d="m9.5 5 7 7-7 7" />
                     </svg>
                   </button>
-                  <button type="button" class="today-button" @click="goToday">Today</button>
+                  <button type="button" class="btn btn-secondary today-button" @click="goToday">
+                    Today
+                  </button>
                 </div>
               </div>
 
               <div class="calendar-header-actions">
-                <div class="calendar-view-tabs" aria-label="Calendar view">
+                <div class="calendar-view-tabs segmented" aria-label="Calendar view">
                   <button
                     v-for="mode in ['day', 'week', 'month']"
                     :key="mode"
@@ -1956,7 +1966,7 @@ onUnmounted(() => {
                 <button
                   v-if="viewMode === 'month'"
                   type="button"
-                  class="new-event-button month-new-event-button"
+                  class="btn btn-primary new-event-button month-new-event-button"
                   @click="openNewEvent()"
                 >
                   <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -1982,17 +1992,17 @@ onUnmounted(() => {
                 warning_amber
               </span>
               <div class="insight-copy">
-                <h2>Scheduling conflict</h2>
+                <h2 class="section-title">Scheduling conflict</h2>
                 <p>
                   "{{ detectedConflict.laterTitle }}" overlaps "{{ detectedConflict.earlierTitle }}"
                   by {{ detectedConflict.overlapMinutes }} min on {{ detectedConflict.dayLabel }}.
                 </p>
-                <button type="button" class="primary-small-button" @click="showConflict">
-                  Show
-                </button>
-                <button type="button" class="secondary-small-button" @click="dismissConflict">
-                  Dismiss
-                </button>
+                <div class="insight-actions">
+                  <button type="button" class="btn btn-primary" @click="showConflict">Show</button>
+                  <button type="button" class="btn btn-secondary" @click="dismissConflict">
+                    Dismiss
+                  </button>
+                </div>
               </div>
             </article>
 
@@ -2004,7 +2014,7 @@ onUnmounted(() => {
                 >bolt</span
               >
               <div class="insight-copy">
-                <h2>Auto-scheduled</h2>
+                <h2 class="section-title">Auto-scheduled</h2>
                 <p>
                   Cookie booked {{ autoScheduledCount }}
                   {{ autoScheduledCount === 1 ? 'event' : 'events' }} this week around your
@@ -2019,7 +2029,7 @@ onUnmounted(() => {
             class="day-calendar calendar-surface"
             aria-label="Day view"
           >
-            <h2>{{ formatLongDate(selectedDate) }}</h2>
+            <h2 class="section-title">{{ formatLongDate(selectedDate) }}</h2>
             <div
               v-if="allDayEventsForDay.length"
               class="all-day-row"
@@ -2409,16 +2419,24 @@ onUnmounted(() => {
             </div>
 
             <footer class="new-event-dialog-actions new-event-ai-actions">
-              <button type="button" class="new-event-advanced" @click="showAdvancedEvent">
+              <button
+                type="button"
+                class="btn btn-text new-event-advanced"
+                @click="showAdvancedEvent"
+              >
                 Advanced
               </button>
               <div class="new-event-dialog-actions-right">
-                <button type="button" class="new-event-cancel" @click="dismissEventDialog">
+                <button
+                  type="button"
+                  class="btn btn-secondary new-event-cancel"
+                  @click="dismissEventDialog"
+                >
                   Cancel
                 </button>
                 <button
                   type="button"
-                  class="new-event-create"
+                  class="btn btn-primary new-event-create"
                   :disabled="!eventAiInput.trim() || eventSaving"
                   @click="createEventFromText"
                 >
@@ -2606,7 +2624,11 @@ onUnmounted(() => {
 
             <footer v-if="eventFormReadOnly" class="new-event-dialog-actions">
               <div class="new-event-dialog-actions-right">
-                <button type="button" class="new-event-cancel" @click="dismissEventDialog">
+                <button
+                  type="button"
+                  class="btn btn-secondary new-event-cancel"
+                  @click="dismissEventDialog"
+                >
                   Close
                 </button>
               </div>
@@ -2615,19 +2637,23 @@ onUnmounted(() => {
               <button
                 v-if="editingEventId"
                 type="button"
-                class="new-event-delete"
+                class="btn btn-text btn-danger new-event-delete"
                 :disabled="eventSaving"
                 @click="deleteEvent"
               >
                 {{ eventForm.repeat !== 'none' ? 'Delete series' : 'Delete' }}
               </button>
               <div class="new-event-dialog-actions-right">
-                <button type="button" class="new-event-cancel" @click="dismissEventDialog">
+                <button
+                  type="button"
+                  class="btn btn-secondary new-event-cancel"
+                  @click="dismissEventDialog"
+                >
                   Cancel
                 </button>
                 <button
                   type="button"
-                  class="new-event-create"
+                  class="btn btn-primary new-event-create"
                   :disabled="!eventForm.title.trim() || eventSaving"
                   @click="saveEvent"
                 >
@@ -2650,7 +2676,6 @@ onUnmounted(() => {
   --z-cal-drag: 2;
   --z-cal-now: 3;
 
-  --calendar-canvas: var(--bg-card);
   --calendar-surface: var(--bg-dialog);
   --calendar-ink: var(--text-primary);
   --calendar-muted: var(--text-secondary);
@@ -2658,15 +2683,14 @@ onUnmounted(() => {
   --calendar-muted-date: color-mix(in srgb, var(--text-secondary) 60%, transparent);
   --calendar-line: var(--border-color);
   --calendar-soft: var(--bg-hover);
-  --calendar-mint: var(--bg-input);
   --calendar-mint-strong: var(--text-blue);
-  --calendar-coral: #e5484d;
-  --calendar-coral-soft: rgba(229, 72, 77, 0.1);
+  --calendar-coral: var(--danger);
+  --calendar-coral-soft: var(--danger-soft);
   --calendar-event-line: var(--border-color);
   --calendar-event-surface: var(--bg-input);
   --calendar-event-ink: var(--text-primary);
-  --calendar-conflict-line: #e5484d;
-  --calendar-conflict-surface: rgba(229, 72, 77, 0.1);
+  --calendar-conflict-line: var(--danger);
+  --calendar-conflict-surface: var(--danger-soft);
   --calendar-accepted-line: #4cb782;
   --calendar-accepted-surface: rgba(76, 183, 130, 0.12);
   --calendar-accepted-ink: #1d7f56;
@@ -2675,51 +2699,29 @@ onUnmounted(() => {
   --calendar-overlay: rgba(0, 0, 0, 0.35);
   --calendar-emphasis: var(--text-blue);
   --calendar-on-emphasis: #ffffff;
-  --calendar-time-line: #e5484d;
-  --calendar-disabled: var(--border-color);
-  --calendar-disabled-ink: var(--text-secondary);
+  --calendar-time-line: var(--danger);
   --calendar-card-shadow: var(--shadow-sm);
   --calendar-dialog-shadow: var(--shadow-lg);
   flex: 1;
   display: flex;
   min-height: 0;
-  overflow: hidden;
-  background: var(--calendar-canvas);
   color: var(--calendar-ink);
 }
 
 [data-theme='dark'] .calendar-view {
-  --calendar-coral: #eb6e6e;
-  --calendar-coral-soft: rgba(235, 110, 110, 0.16);
-  --calendar-conflict-line: #eb6e6e;
-  --calendar-conflict-surface: rgba(235, 110, 110, 0.16);
   --calendar-accepted-line: #62d29c;
   --calendar-accepted-surface: rgba(98, 210, 156, 0.16);
   --calendar-accepted-ink: #62d29c;
-  --calendar-time-line: #eb6e6e;
   --calendar-overlay: rgba(0, 0, 0, 0.68);
   color-scheme: dark;
 }
 
 .calendar-sidebar.left-sidebar {
-  width: var(--sidebar-width, 230px);
-  padding: 12px;
-  gap: 10px;
   overflow-y: auto;
-  background: var(--calendar-canvas);
-  border-color: var(--calendar-line);
-  color: var(--calendar-ink);
 }
 
 .calendar-sidebar-section {
   min-width: 0;
-}
-
-.calendar-sidebar-label {
-  display: flex;
-  align-items: center;
-  padding-top: 12px;
-  color: var(--calendar-muted);
 }
 
 .calendar-list-item.nav-item {
@@ -2742,9 +2744,11 @@ onUnmounted(() => {
   color: var(--calendar-muted);
 }
 
+/* As wide, with its margins, as the icons in the other sidebars. */
 .calendar-color {
-  width: 15px;
-  height: 15px;
+  width: 16px;
+  height: 16px;
+  margin: 0 1px;
   border: 2px solid var(--calendar-list-color);
   border-radius: 5px;
   background: var(--calendar-list-color);
@@ -2785,10 +2789,6 @@ onUnmounted(() => {
   outline: none;
 }
 
-.calendar-manage-link .material-symbols-outlined {
-  font-size: 19px;
-}
-
 /* The scrolling calendar with the Someday row held under it. */
 .calendar-main {
   flex: 1;
@@ -2796,6 +2796,7 @@ onUnmounted(() => {
   min-height: 0;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
 
 .calendar-content {
@@ -2803,7 +2804,6 @@ onUnmounted(() => {
   min-width: 0;
   min-height: 0;
   overflow: auto;
-  background: var(--calendar-canvas);
 }
 
 .someday-strip {
@@ -2909,28 +2909,14 @@ onUnmounted(() => {
 .calendar-page {
   width: 100%;
   min-width: 0;
-  padding: 24px 32px 48px;
+  padding: var(--page-top) var(--page-gutter) 48px;
 }
 
-.calendar-page-header {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 18px;
-}
-
-.calendar-eyebrow {
-  color: var(--calendar-label);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.16em;
-  line-height: 1;
-  text-transform: uppercase;
-}
-
+/* The controls are taller than the title; the margin keeps the title on the
+   line it has on the other pages. */
 .calendar-toolbar {
   width: 100%;
+  margin-block: -3px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2940,8 +2926,6 @@ onUnmounted(() => {
 .calendar-date-controls,
 .calendar-navigation,
 .calendar-header-actions,
-.calendar-view-tabs,
-.new-event-button,
 .new-event-dialog-header,
 .new-event-dialog-actions {
   display: flex;
@@ -2954,45 +2938,12 @@ onUnmounted(() => {
 }
 
 .calendar-date-controls h1 {
-  margin: 0;
-  color: var(--calendar-ink);
-  font-size: clamp(24px, 2.4vw, 32px);
-  font-weight: 600;
-  letter-spacing: -0.045em;
-  line-height: 1.05;
   white-space: nowrap;
 }
 
 .calendar-navigation {
   gap: 8px;
   flex: 0 0 auto;
-}
-
-.calendar-navigation button {
-  width: 38px;
-  height: 38px;
-  border: 1px solid var(--calendar-line);
-  border-radius: 50%;
-  background: transparent;
-  color: var(--calendar-muted);
-  cursor: pointer;
-  display: grid;
-  place-items: center;
-  transition:
-    background-color var(--transition-fast),
-    color var(--transition-fast),
-    transform var(--transition-fast);
-}
-
-.calendar-navigation button:hover,
-.calendar-navigation button:focus-visible {
-  background: var(--calendar-soft);
-  color: var(--calendar-ink);
-  outline: none;
-}
-
-.calendar-navigation button:active {
-  transform: scale(0.96);
 }
 
 .calendar-navigation svg,
@@ -3007,104 +2958,26 @@ onUnmounted(() => {
   stroke-width: 2;
 }
 
-.calendar-navigation .today-button {
-  width: auto;
-  min-width: 78px;
-  padding: 0 16px;
-  border-radius: 999px;
-  font-family: var(--font-stack);
-  font-size: 14px;
-  font-weight: 400;
-}
-
 .calendar-header-actions {
   gap: 14px;
   flex: 0 0 auto;
 }
 
-.calendar-view-tabs {
-  width: 252px;
-  height: 42px;
-  padding: 3px;
-  border-radius: 999px;
-  background: var(--calendar-soft);
-}
-
-.calendar-view-tabs button {
-  flex: 1;
-  align-self: stretch;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--calendar-muted);
-  cursor: pointer;
-  font-family: var(--font-stack);
-  font-size: 14px;
-  font-weight: 600;
-  text-transform: capitalize;
-  transition:
-    background-color var(--transition-fast),
-    box-shadow var(--transition-fast),
-    color var(--transition-fast);
-}
-
-.calendar-view-tabs button:hover,
-.calendar-view-tabs button:focus-visible {
-  color: var(--calendar-ink);
-  outline: none;
-}
-
-.calendar-view-tabs button.active {
-  background: var(--calendar-surface);
-  box-shadow: var(--calendar-card-shadow);
-  color: var(--calendar-ink);
-}
-
-.new-event-button {
-  justify-content: center;
-  gap: 8px;
-  min-width: 142px;
-  height: 42px;
-  padding: 0 18px;
-  border: 1px solid var(--calendar-emphasis);
-  border-radius: 12px;
-  background: var(--calendar-emphasis);
-  color: var(--calendar-on-emphasis);
-  cursor: pointer;
-  font-family: var(--font-stack);
-  font-size: 14px;
-  font-weight: 500;
-  transition:
-    filter var(--transition-fast),
-    transform var(--transition-fast);
-}
-
-.new-event-button:hover,
-.new-event-button:focus-visible {
-  filter: brightness(1.15);
-  outline: none;
-}
-
-.new-event-button:active {
-  transform: scale(0.98);
-}
-
 .calendar-insights {
-  margin-top: 28px;
+  margin-top: 20px;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
 }
 
-.calendar-page-header:not(.is-month) + .calendar-insights {
-  margin-top: 32px;
+.calendar-insights:empty {
+  display: none;
 }
 
 .calendar-insight-card {
-  min-height: 168px;
-  padding: 24px;
+  padding: 20px;
   border: 1px solid var(--calendar-line);
-  border-radius: 16px;
+  border-radius: var(--radius-card);
   background: var(--calendar-surface);
   box-shadow: var(--calendar-card-shadow);
   display: flex;
@@ -3136,70 +3009,29 @@ onUnmounted(() => {
   min-width: 0;
 }
 
-.insight-copy h2 {
-  margin: 2px 0 6px;
-  color: var(--calendar-ink);
-  font-size: 16px;
-  font-weight: 600;
-  line-height: 1.2;
+.insight-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
 }
 
 .insight-copy p {
-  margin: 0;
+  margin: 4px 0 0;
   color: var(--calendar-muted);
   font-size: 14px;
   line-height: 1.48;
 }
 
-.primary-small-button,
-.secondary-small-button {
-  min-height: 34px;
-  margin-top: 16px;
-  padding: 0 16px;
-  border-radius: 999px;
-  cursor: pointer;
-  font-family: var(--font-stack);
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.secondary-small-button {
-  margin-left: 8px;
-  border: 1px solid var(--calendar-line);
-  background: transparent;
-  color: var(--calendar-ink);
-}
-
-.secondary-small-button:hover,
-.secondary-small-button:focus-visible {
-  background: var(--calendar-soft);
-  outline: 2px solid color-mix(in srgb, var(--calendar-mint-strong) 32%, transparent);
-  outline-offset: 2px;
-}
-
-.primary-small-button {
-  border: 1px solid var(--calendar-emphasis);
-  background: var(--calendar-emphasis);
-  color: var(--calendar-on-emphasis);
-}
-
-.primary-small-button:hover,
-.primary-small-button:focus-visible {
-  filter: brightness(1.12);
-  outline: 2px solid color-mix(in srgb, var(--calendar-mint-strong) 32%, transparent);
-  outline-offset: 2px;
-}
-
 .auto-scheduled-card {
   grid-column: 1 / -1;
-  min-height: 104px;
   align-items: center;
 }
 
 .calendar-surface {
-  margin-top: 28px;
+  margin-top: 20px;
   border: 1px solid var(--calendar-line);
-  border-radius: 16px;
+  border-radius: var(--radius-card);
   background: var(--calendar-surface);
   box-shadow: var(--calendar-card-shadow);
   overflow: hidden;
@@ -3227,13 +3059,8 @@ onUnmounted(() => {
 
 .day-calendar > h2 {
   flex: 0 0 auto;
-  height: 76px;
-  margin: 0;
-  padding: 26px 36px;
+  padding: 16px 36px;
   border-bottom: 1px solid var(--calendar-line);
-  color: var(--calendar-ink);
-  font-size: 18px;
-  font-weight: 600;
 }
 
 /* Day view reads left to right: the hours run along the top and each event
@@ -3263,7 +3090,7 @@ onUnmounted(() => {
   bottom: 10px;
   transform: translateX(-50%);
   color: var(--calendar-label);
-  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: 12px;
   white-space: nowrap;
 }
@@ -3361,7 +3188,7 @@ onUnmounted(() => {
   display: block;
   margin-left: 3px;
   overflow: hidden;
-  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: 11px;
   opacity: 0.8;
   text-overflow: ellipsis;
@@ -3511,7 +3338,6 @@ onUnmounted(() => {
 }
 
 .week-calendar {
-  margin-top: 48px;
   min-width: 930px;
 }
 
@@ -3542,9 +3368,9 @@ onUnmounted(() => {
 .week-day-heading > span,
 .month-weekdays span {
   color: var(--calendar-label);
-  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: 12px;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.5px;
   text-transform: uppercase;
 }
 
@@ -3581,7 +3407,7 @@ onUnmounted(() => {
   right: 14px;
   transform: translateY(-10px);
   color: var(--calendar-label);
-  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: 11px;
 }
 
@@ -3618,7 +3444,7 @@ onUnmounted(() => {
 .week-event span {
   display: block;
   margin-top: 4px;
-  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: 11px;
   opacity: 0.8;
   overflow: hidden;
@@ -3627,7 +3453,6 @@ onUnmounted(() => {
 }
 
 .month-calendar {
-  margin-top: 28px;
   min-width: 900px;
 }
 
@@ -3765,7 +3590,7 @@ onUnmounted(() => {
 .new-event-dialog {
   width: min(640px, calc(100vw - 32px));
   padding: 28px;
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background: var(--calendar-surface);
   box-shadow: var(--calendar-dialog-shadow);
 }
@@ -3805,7 +3630,7 @@ onUnmounted(() => {
   padding: 16px;
   resize: vertical;
   border: 1px solid var(--calendar-line);
-  border-radius: 12px;
+  border-radius: var(--radius-control);
   outline: none;
   background: var(--calendar-input);
   color: var(--calendar-ink);
@@ -3824,7 +3649,7 @@ onUnmounted(() => {
 
 .new-event-ai-input:focus {
   border-color: var(--calendar-emphasis);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--calendar-emphasis) 20%, transparent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 .new-event-ai-input:disabled {
@@ -3964,15 +3789,15 @@ onUnmounted(() => {
 
 .new-event-field input,
 .new-event-field select {
-  height: 40px;
+  height: 34px;
   padding: 0 12px;
   border: 1px solid var(--calendar-line);
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   outline: none;
   background: var(--calendar-input);
   color: var(--calendar-ink);
   font-family: var(--font-stack);
-  font-size: 14px;
+  font-size: 13px;
   color-scheme: light;
 }
 
@@ -3989,7 +3814,7 @@ onUnmounted(() => {
 .new-event-field input:focus,
 .new-event-field select:focus {
   border-color: var(--calendar-emphasis);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--calendar-emphasis) 20%, transparent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 .new-event-datetime-field {
@@ -4045,63 +3870,6 @@ onUnmounted(() => {
   margin-left: auto;
 }
 
-.new-event-cancel,
-.new-event-create,
-.new-event-advanced,
-.new-event-delete {
-  height: 42px;
-  padding: 0 20px;
-  border-radius: 999px;
-  cursor: pointer;
-  font-family: var(--font-stack);
-  font-size: 14px;
-  font-weight: 500;
-}
-
-.new-event-cancel {
-  border: 1px solid var(--calendar-line);
-  background: var(--calendar-surface);
-  color: var(--calendar-muted);
-}
-
-.new-event-advanced {
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--calendar-emphasis);
-}
-
-.new-event-advanced:hover,
-.new-event-advanced:focus-visible {
-  background: var(--calendar-soft);
-  outline: none;
-}
-
-.new-event-create {
-  min-width: 150px;
-  border: 1px solid var(--calendar-emphasis);
-  background: var(--calendar-emphasis);
-  color: var(--calendar-on-emphasis);
-}
-
-.new-event-create:disabled {
-  border-color: var(--calendar-disabled);
-  background: var(--calendar-disabled);
-  color: var(--calendar-disabled-ink);
-  cursor: not-allowed;
-}
-
-.new-event-delete {
-  border: 1px solid transparent;
-  background: transparent;
-  color: #e5484d;
-}
-
-.new-event-delete:hover,
-.new-event-delete:focus-visible {
-  background: rgba(229, 72, 77, 0.08);
-  outline: none;
-}
-
 .calendar-modal-enter-active,
 .calendar-modal-leave-active {
   transition: opacity 180ms ease;
@@ -4123,10 +3891,6 @@ onUnmounted(() => {
 }
 
 @media (max-width: 1120px) {
-  .calendar-sidebar.left-sidebar {
-    width: 220px;
-  }
-
   .calendar-toolbar,
   .calendar-date-controls {
     align-items: flex-start;
@@ -4141,10 +3905,6 @@ onUnmounted(() => {
   .calendar-page-header.is-month .calendar-header-actions {
     flex-wrap: wrap;
   }
-
-  .calendar-insight-card {
-    padding: 32px;
-  }
 }
 
 @media (max-width: 760px) {
@@ -4152,64 +3912,8 @@ onUnmounted(() => {
     flex-direction: column;
   }
 
-  .calendar-sidebar.left-sidebar {
-    width: 100%;
-    min-height: 72px;
-    padding: 10px 12px;
-    border-right: 0;
-    border-bottom: 1px solid var(--calendar-line);
-    flex-direction: row;
-    align-items: center;
-    gap: 10px;
-    overflow-x: auto;
-    overflow-y: hidden;
-  }
-
-  .calendar-sidebar-create.compose-btn {
-    min-width: 124px;
-    flex: 0 0 auto;
-  }
-
-  .calendar-sidebar-section,
-  .calendar-list {
-    display: flex;
-    align-items: center;
-    flex-direction: row;
-    gap: 4px;
-  }
-
-  .calendar-sidebar-label {
-    display: none;
-  }
-
-  .calendar-list-item.nav-item {
-    width: auto;
-    min-width: max-content;
-    padding-inline: 10px;
-  }
-
-  .calendar-page {
-    padding: 24px 16px 48px;
-  }
-
-  .calendar-page-header {
-    gap: 20px;
-  }
-
   .calendar-date-controls h1 {
-    font-size: 28px;
     white-space: normal;
-  }
-
-  .calendar-navigation button {
-    width: 40px;
-    height: 40px;
-  }
-
-  .calendar-navigation .today-button {
-    min-width: 82px;
-    padding-inline: 16px;
-    font-size: 14px;
   }
 
   .calendar-header-actions {
@@ -4219,73 +3923,24 @@ onUnmounted(() => {
 
   .calendar-view-tabs {
     width: 100%;
-    height: 44px;
   }
 
   .calendar-view-tabs button {
-    font-size: 14px;
-  }
-
-  .new-event-button,
-  .month-new-event-button {
-    width: 100%;
-    min-width: 0;
-    height: 44px;
-    border-radius: 12px;
-    font-size: 14px;
+    flex: 1;
   }
 
   .calendar-insights {
-    margin-top: 32px;
     grid-template-columns: 1fr;
-    gap: 16px;
-  }
-
-  .calendar-page-header:not(.is-month) + .calendar-insights {
-    margin-top: 32px;
   }
 
   .calendar-insight-card,
   .auto-scheduled-card {
     grid-column: auto;
-    min-height: 0;
-    padding: 24px;
-    border-radius: 20px;
-  }
-
-  .insight-icon {
-    width: 44px;
-    height: 44px;
-    border-radius: 13px;
-    font-size: 22px;
-  }
-
-  .insight-copy h2 {
-    font-size: 16px;
-  }
-
-  .insight-copy p {
-    font-size: 14px;
-  }
-
-  .calendar-surface {
-    margin-top: 32px;
-    border-radius: 20px;
   }
 
   .calendar-content:has(.week-calendar),
   .calendar-content:has(.month-calendar) {
     overflow-x: auto;
-  }
-
-  .day-calendar > h2 {
-    height: 96px;
-    padding: 30px 36px;
-    font-size: 26px;
-  }
-
-  .week-calendar {
-    margin-top: 44px;
   }
 
   .new-event-overlay {
@@ -4294,20 +3949,11 @@ onUnmounted(() => {
 
   .new-event-dialog {
     width: 100%;
-    padding: 28px 22px 24px;
-    border-radius: 28px;
+    padding: 20px;
   }
 
   .new-event-dialog-header {
     gap: 14px;
-  }
-
-  .new-event-title-input {
-    font-size: 26px;
-  }
-
-  .new-event-description-input {
-    font-size: 16px;
   }
 
   .new-event-dialog-actions {
@@ -4329,15 +3975,10 @@ onUnmounted(() => {
   .new-event-advanced,
   .new-event-delete {
     width: 100%;
-    min-width: 0;
-    height: 56px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .calendar-navigation button,
-  .calendar-view-tabs button,
-  .new-event-button,
   .calendar-modal-enter-active,
   .calendar-modal-leave-active,
   .calendar-modal-enter-active .new-event-dialog,

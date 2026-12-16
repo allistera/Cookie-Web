@@ -401,8 +401,8 @@ onBeforeUnmount(() => {
 }
 
 .contact-screening-blocked {
-  background: color-mix(in srgb, var(--danger, #e5484d) 10%, transparent);
-  color: var(--danger, #e5484d);
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  color: var(--danger);
 }
 
 .contact-screening-blocked .material-symbols-outlined {
@@ -524,7 +524,7 @@ onBeforeUnmount(() => {
 }
 
 .contact-save-state.error {
-  color: var(--danger, #e5484d);
+  color: var(--danger);
 }
 
 .contact-insights-section textarea {
@@ -624,7 +624,7 @@ onBeforeUnmount(() => {
   background: var(--bg-hover);
 }
 
-@media (max-width: 700px) {
+@media (max-width: 760px) {
   .contact-insights-drawer {
     position: fixed;
     inset: 52px 0 0;

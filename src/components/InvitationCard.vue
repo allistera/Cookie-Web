@@ -187,7 +187,7 @@ const details = computed(() =>
 
 .invitation-card-error {
   margin-bottom: 0;
-  color: var(--danger, #e5484d);
+  color: var(--danger);
   font-size: 13px;
 }
 

@@ -96,13 +96,18 @@ onBeforeUnmount(() => {
 <template>
   <section class="file-preview" aria-label="File preview">
     <header class="file-preview-header">
-      <button type="button" class="back-link" aria-label="Back to folder" @click="close">
-        <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>
-      </button>
-      <h1>{{ file?.name || 'File' }}</h1>
       <button
         type="button"
-        class="file-preview-download"
+        class="btn btn-secondary btn-icon back-link"
+        aria-label="Back to folder"
+        @click="close"
+      >
+        <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>
+      </button>
+      <h1 class="page-title">{{ file?.name || 'File' }}</h1>
+      <button
+        type="button"
+        class="btn btn-secondary file-preview-download"
         :disabled="!file"
         @click="downloadCurrent"
       >
@@ -111,7 +116,9 @@ onBeforeUnmount(() => {
       </button>
     </header>
     <p v-if="error" role="alert" class="file-preview-error">{{ error }}</p>
-    <div v-else-if="loading" class="documents-loading"><div class="spinner"></div></div>
+    <div v-else-if="loading" class="documents-loading loading-state">
+      <div class="spinner"></div>
+    </div>
     <div v-else-if="objectUrl" class="file-preview-body">
       <img
         v-if="normalizedMimeType(file?.mime_type).startsWith('image/')"
@@ -132,32 +139,19 @@ onBeforeUnmount(() => {
   flex-direction: column;
   height: 100%;
   min-height: 70vh;
+  padding: var(--page-top) var(--page-gutter) 32px;
 }
 .file-preview-header {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 8px 0 16px;
+  padding: 0 0 20px;
 }
 .file-preview-header h1 {
   flex: 1;
-  margin: 0;
-  font-size: 18px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.back-link,
-.file-preview-download {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
-  border: 1px solid var(--border-color);
-  border-radius: 8px;
-  background: var(--bg-card);
-  color: var(--text-primary);
-  cursor: pointer;
 }
 .file-preview-body {
   flex: 1;
@@ -165,7 +159,7 @@ onBeforeUnmount(() => {
   justify-content: center;
   background: var(--bg-card);
   border: 1px solid var(--border-color);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   overflow: hidden;
 }
 .file-preview-body img {

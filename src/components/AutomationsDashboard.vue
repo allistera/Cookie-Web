@@ -63,12 +63,12 @@ function remove(automation) {
 </script>
 
 <template>
-  <div class="dashboard-page" data-testid="automations-dashboard">
-    <header class="dashboard-header">
-      <p class="dashboard-date">{{ today }}</p>
-      <h1>{{ greeting }}</h1>
-      <p class="dashboard-lead">
-        Once your automations start running, you will see what they did here.
+  <div class="dashboard-page page page-wide" data-testid="automations-dashboard">
+    <header class="page-header">
+      <h1 class="page-title">{{ greeting }}</h1>
+      <p class="page-subtitle">
+        <span class="dashboard-date">{{ today }}</span> · Once your automations start running, you
+        will see what they did here.
       </p>
     </header>
 
@@ -87,7 +87,7 @@ function remove(automation) {
     </a>
 
     <section class="dashboard-list" aria-labelledby="dashboard-list-title">
-      <h2 id="dashboard-list-title"><span>Your automations</span></h2>
+      <h2 id="dashboard-list-title" class="section-title">Your automations</h2>
       <p v-if="store.loadFailed" class="dashboard-note" role="alert">
         Could not load your automations.
         <button type="button" class="dashboard-link" @click="store.load()">Try again</button>
@@ -113,6 +113,7 @@ function remove(automation) {
           <label class="dashboard-switch">
             <input
               type="checkbox"
+              class="settings-switch"
               :checked="automation.enabled"
               :disabled="store.busy.includes(automation.id)"
               :aria-label="`${automation.name} is switched on`"
@@ -150,7 +151,7 @@ function remove(automation) {
     </section>
 
     <section class="dashboard-activity" aria-labelledby="dashboard-activity-title">
-      <h2 id="dashboard-activity-title"><span>Recent activity</span></h2>
+      <h2 id="dashboard-activity-title" class="section-title">Recent activity</h2>
       <ol v-if="store.personalRuns.length" class="dashboard-runs">
         <li
           v-for="run in store.personalRuns"
@@ -206,40 +207,13 @@ function remove(automation) {
 </template>
 
 <style scoped>
-.dashboard-page {
-  width: 100%;
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 32px 32px 48px;
-}
-
-.dashboard-date {
-  margin: 0 0 12px;
-  color: var(--text-secondary);
-  font-size: 14px;
-  font-weight: 500;
-}
-
-.dashboard-header h1 {
-  margin: 0 0 10px;
-  font-size: 34px;
-  font-weight: 700;
-  line-height: 1.2;
-}
-
-.dashboard-lead {
-  margin: 0 0 32px;
-  color: var(--text-secondary);
-  font-size: 17px;
-}
-
 .dashboard-start {
   display: flex;
   align-items: center;
   gap: 16px;
-  padding: 16px 24px 16px 20px;
+  padding: 16px 20px;
   border: 1px solid var(--border-color);
-  border-radius: 14px;
+  border-radius: var(--radius-card);
   background-color: var(--bg-card);
   color: var(--text-primary);
   text-decoration: none;
@@ -259,14 +233,14 @@ function remove(automation) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 48px;
-  height: 48px;
+  width: 40px;
+  height: 40px;
   border: 1px solid var(--border-color);
   border-radius: 50%;
 }
 
 .dashboard-start-icon .material-symbols-outlined {
-  font-size: 26px;
+  font-size: 22px;
 }
 
 .dashboard-start-text {
@@ -278,7 +252,7 @@ function remove(automation) {
 }
 
 .dashboard-start-title {
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
 }
 
@@ -303,33 +277,18 @@ function remove(automation) {
 
 .dashboard-list,
 .dashboard-activity {
-  margin-top: 36px;
+  margin-top: 32px;
 }
 
-/* The heading with a rule running from it to the right edge. */
 .dashboard-list h2,
 .dashboard-activity h2 {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: 0 0 28px;
-  color: var(--accent);
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.dashboard-list h2::after,
-.dashboard-activity h2::after {
-  content: '';
-  flex: 1;
-  height: 1px;
-  background-color: var(--accent-soft);
+  margin-bottom: 12px;
 }
 
 .dashboard-note {
   margin: 0;
   color: var(--text-secondary);
-  font-size: 15px;
+  font-size: 14px;
 }
 
 .dashboard-link {
@@ -370,7 +329,7 @@ function remove(automation) {
   gap: 16px;
   padding: 14px 16px 14px 20px;
   border: 1px solid var(--border-color);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background-color: var(--bg-card);
 }
 
@@ -385,7 +344,7 @@ function remove(automation) {
 
 .dashboard-automation-name,
 .dashboard-run-name {
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
 }
 
@@ -399,7 +358,7 @@ function remove(automation) {
 .dashboard-switch {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   font-size: 13px;
   cursor: pointer;
 }
@@ -473,7 +432,7 @@ function remove(automation) {
 }
 
 .dashboard-run.is-failed .dashboard-run-dot {
-  background-color: var(--danger, #e5484d);
+  background-color: var(--danger);
 }
 
 .dashboard-run.is-running .dashboard-run-dot {
@@ -481,7 +440,7 @@ function remove(automation) {
 }
 
 .dashboard-run-failed {
-  color: var(--danger, #e5484d);
+  color: var(--danger);
   font-weight: 600;
 }
 
@@ -501,7 +460,7 @@ function remove(automation) {
   justify-content: center;
   margin: 0;
   color: var(--text-secondary);
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 500;
 }
 
@@ -559,14 +518,6 @@ function remove(automation) {
 }
 
 @media (max-width: 760px) {
-  .dashboard-page {
-    padding: 20px 16px 32px;
-  }
-
-  .dashboard-header h1 {
-    font-size: 26px;
-  }
-
   .dashboard-start,
   .dashboard-automation {
     flex-wrap: wrap;

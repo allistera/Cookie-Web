@@ -144,16 +144,18 @@ async function save() {
 </script>
 
 <template>
-  <div class="form-page" data-testid="automations-form">
+  <div class="form-page page page-column" data-testid="automations-form">
     <template v-if="!isSettings || automation">
-      <header class="form-header">
+      <header class="page-header">
         <template v-if="isSettings">
-          <h1>Automation settings</h1>
-          <p>Change what “{{ automation.name }}” does and when it runs.</p>
+          <h1 class="page-title">Automation settings</h1>
+          <p class="page-subtitle">Change what “{{ automation.name }}” does and when it runs.</p>
         </template>
         <template v-else>
-          <h1>Create Automation</h1>
-          <p>Give it a name, say what Cookie’s AI should do, and choose when it runs.</p>
+          <h1 class="page-title">Create Automation</h1>
+          <p class="page-subtitle">
+            Give it a name, say what Cookie’s AI should do, and choose when it runs.
+          </p>
         </template>
       </header>
 
@@ -174,6 +176,7 @@ async function save() {
           <label for="automation-name">Name</label>
           <input
             id="automation-name"
+            class="field"
             v-model="draft.name"
             type="text"
             maxlength="120"
@@ -186,6 +189,7 @@ async function save() {
           <label for="automation-task">AI Task</label>
           <textarea
             id="automation-task"
+            class="field"
             v-model="draft.instruction"
             rows="4"
             maxlength="2000"
@@ -203,7 +207,7 @@ async function save() {
           <input
             id="automation-schedule"
             v-model="draft.expression"
-            class="form-cron"
+            class="field form-cron"
             type="text"
             maxlength="100"
             required
@@ -284,7 +288,7 @@ async function save() {
     </p>
     <p v-else-if="!store.isLoaded" class="form-note" role="status">Loading...</p>
     <div v-else class="form-missing">
-      <h1>Automation not found</h1>
+      <h1 class="page-title">Automation not found</h1>
       <p class="form-note">
         It may have been deleted.
         <router-link class="form-link" :to="dashboardRoute">Back to the Dashboard</router-link>
@@ -294,24 +298,8 @@ async function save() {
 </template>
 
 <style scoped>
-.form-page {
-  width: 100%;
-  max-width: 760px;
-  margin: 0 auto;
-  padding: 32px 24px 48px;
-}
-
-.form-header h1,
 .form-missing h1 {
-  margin: 0 0 8px;
-  font-size: 22px;
-  font-weight: 700;
-}
-
-.form-header p {
-  margin: 0 0 28px;
-  color: var(--text-secondary);
-  font-size: 15px;
+  margin-bottom: 4px;
 }
 
 .form-template {
@@ -321,7 +309,7 @@ async function save() {
   margin: 0 0 24px;
   padding: 12px 16px;
   border: 1px solid var(--border-color);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background-color: var(--bg-card);
   font-size: 14px;
 }
@@ -342,39 +330,8 @@ async function save() {
   gap: 24px;
 }
 
-.form-field {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.form-field label {
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.form-field input,
-.form-field textarea {
-  width: 100%;
-  padding: 10px 12px;
-  border: 1px solid var(--border-color);
-  border-radius: 8px;
-  background-color: var(--bg-input);
-  color: var(--text-primary);
-  font: inherit;
-  font-size: 14px;
-}
-
 .form-field textarea {
   min-height: 96px;
-  resize: vertical;
-  line-height: 1.5;
-}
-
-.form-field input:focus-visible,
-.form-field textarea:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
 }
 
 .form-field .form-cron {
@@ -391,7 +348,7 @@ async function save() {
 .form-connections legend {
   margin-bottom: 8px;
   padding: 0;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
 }
 
@@ -424,11 +381,6 @@ async function save() {
   font-weight: 400;
 }
 
-.form-connections input {
-  width: auto;
-  padding: 0;
-}
-
 .form-hint,
 .form-reading,
 .form-note {
@@ -443,11 +395,11 @@ async function save() {
 }
 
 .form-reading.is-problem {
-  color: var(--danger, #e5484d);
+  color: var(--danger);
 }
 
 .form-note {
-  font-size: 15px;
+  font-size: 14px;
 }
 
 .form-link {
@@ -469,10 +421,6 @@ async function save() {
 }
 
 @media (max-width: 760px) {
-  .form-page {
-    padding: 20px 16px 32px;
-  }
-
   .form-actions {
     flex-wrap: wrap;
   }

@@ -512,17 +512,18 @@ function onEditorSave(payload) {
           <button
             v-if="!store.saveConflict"
             type="button"
+            class="btn btn-secondary"
             :disabled="isCopying"
             @click="flushEditor"
           >
             Retry save
           </button>
-          <button type="button" :disabled="isCopying" @click="saveCopy">
+          <button type="button" class="btn btn-secondary" :disabled="isCopying" @click="saveCopy">
             {{ isCopying ? 'Saving copy…' : 'Save a copy' }}
           </button>
         </div>
       </div>
-      <div v-if="store.isOpenDocLoading" class="documents-loading">
+      <div v-if="store.isOpenDocLoading" class="documents-loading loading-state">
         <div class="spinner"></div>
       </div>
       <div v-else-if="store.openDoc" class="editor-with-sidebar">
@@ -542,7 +543,7 @@ function onEditorSave(payload) {
           :date="store.openDocDailyDate"
         />
       </div>
-      <div v-else class="documents-empty">
+      <div v-else class="documents-empty empty-state">
         <p>This document is gone or never existed.</p>
         <router-link to="/documents">Back to all documents</router-link>
       </div>
@@ -652,8 +653,8 @@ function onEditorSave(payload) {
     <template v-if="!route.params.id && !route.params.fileId">
       <header class="documents-header">
         <div>
-          <h1>{{ activeTag ? `#${activeTag}` : 'Documents' }}</h1>
-          <p class="documents-subtitle">
+          <h1 class="page-title">{{ activeTag ? `#${activeTag}` : 'Documents' }}</h1>
+          <p class="page-subtitle">
             {{
               activeTag
                 ? `Documents tagged #${activeTag}`
@@ -667,7 +668,7 @@ function onEditorSave(payload) {
           <button
             ref="aiButton"
             type="button"
-            class="document-ai-open"
+            class="btn btn-secondary document-ai-open"
             aria-label="Open document AI"
             :aria-expanded="aiPanelOpen"
             aria-controls="document-ai-panel"
@@ -676,11 +677,11 @@ function onEditorSave(payload) {
             <span class="material-symbols-outlined" aria-hidden="true">auto_awesome</span>
             AI
           </button>
-          <router-link v-if="activeTag" to="/documents" class="clear-tag-filter">
+          <router-link v-if="activeTag" to="/documents" class="btn btn-secondary clear-tag-filter">
             Clear tag
           </router-link>
           <button
-            class="filter-toggle"
+            class="btn btn-secondary filter-toggle"
             :class="{ active: starredOnly }"
             :aria-pressed="starredOnly"
             @click="starredOnly = !starredOnly"
@@ -688,7 +689,7 @@ function onEditorSave(payload) {
             <span class="material-symbols-outlined">star</span>
             <span>Starred</span>
           </button>
-          <button class="new-doc-button" @click="newDocument">
+          <button class="btn btn-primary new-doc-button" @click="newDocument">
             <span class="material-symbols-outlined">note_add</span>
             <span>New document</span>
           </button>
@@ -699,11 +700,11 @@ function onEditorSave(payload) {
       <DocumentsBrowser v-else-if="showBrowser" :folder-id="currentFolderId" />
 
       <template v-else>
-        <div v-if="store.isLoading && !store.isLoaded" class="documents-loading">
+        <div v-if="store.isLoading && !store.isLoaded" class="documents-loading loading-state">
           <div class="spinner"></div>
         </div>
 
-        <div v-else-if="!dashboardDocs.length" class="documents-empty">
+        <div v-else-if="!dashboardDocs.length" class="documents-empty empty-state">
           <p v-if="store.activeSearchQuery">No documents match “{{ store.activeSearchQuery }}”.</p>
           <p v-else-if="activeTag">No documents tagged #{{ activeTag }}.</p>
           <p v-else-if="starredOnly">
@@ -859,22 +860,6 @@ function onEditorSave(payload) {
   margin-left: auto;
 }
 
-.save-actions button {
-  padding: 5px 10px;
-  border: 1px solid var(--border-color);
-  border-radius: 6px;
-  background: var(--bg-primary);
-  color: var(--text-primary);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.save-actions button:disabled {
-  opacity: 0.6;
-  cursor: wait;
-}
-
 .save-status {
   display: inline-flex;
   align-items: center;
@@ -901,7 +886,7 @@ function onEditorSave(payload) {
 }
 
 .save-status.save-error {
-  color: #d15c4e;
+  color: var(--danger);
 }
 
 .documents-header {
@@ -909,99 +894,35 @@ function onEditorSave(payload) {
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-  padding: 28px 32px 16px;
-}
-
-.documents-header h1 {
-  font-size: 22px;
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.documents-subtitle {
-  margin-top: 4px;
-  font-size: 13px;
-  color: var(--text-secondary);
+  padding: var(--page-top) var(--page-gutter) 20px;
 }
 
 .documents-header-actions {
   display: flex;
   align-items: center;
+  flex-shrink: 0;
   gap: 8px;
 }
 
-.filter-toggle,
-.clear-tag-filter,
-.document-ai-open,
-.new-doc-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font: inherit;
-  font-size: 13px;
-  padding: 6px 12px;
-  border-radius: 6px;
-  cursor: pointer;
-  border: 1px solid var(--border-color);
-  background: var(--bg-card);
-  color: var(--text-primary);
-  transition: background var(--transition-fast);
-  text-decoration: none;
-}
-
-.filter-toggle .material-symbols-outlined,
-.document-ai-open .material-symbols-outlined,
-.new-doc-button .material-symbols-outlined {
-  font-size: 16px;
-}
-
-.filter-toggle:hover,
-.clear-tag-filter:hover {
-  background: var(--bg-hover);
-}
-
-.filter-toggle.active {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-.new-doc-button {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
-}
-
-.new-doc-button:hover {
-  background: var(--accent-hover);
-}
-
-.documents-loading {
-  display: flex;
-  justify-content: center;
-  padding: 64px 0;
-}
-
-.documents-empty {
-  padding: 48px 32px;
-  color: var(--text-secondary);
-  font-size: 14px;
-  text-align: center;
+@media (max-width: 760px) {
+  .documents-header {
+    flex-direction: column;
+  }
 }
 
 .documents-table {
-  width: calc(100% - 64px);
-  margin: 8px 32px 48px;
+  width: calc(100% - 2 * var(--page-gutter));
+  margin: 0 var(--page-gutter) 48px;
   border-collapse: collapse;
-  font-size: 13.5px;
+  font-size: 14px;
 }
 
 .documents-table th {
   text-align: left;
-  font-size: 11.5px;
-  font-weight: 500;
+  font-size: 12px;
+  font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.5px;
   color: var(--text-secondary);
   padding: 8px 10px;
   border-bottom: 1px solid var(--border-color);
@@ -1068,7 +989,7 @@ function onEditorSave(payload) {
 }
 
 .table-action-btn.is-starred {
-  color: #f5b301;
+  color: var(--ni-star);
 }
 
 .section-actions {
@@ -1121,7 +1042,7 @@ function onEditorSave(payload) {
 }
 .document-ai-panel-header h2 {
   margin: 0;
-  font-size: 18px;
+  font-size: var(--section-title-size);
 }
 .document-ai-context {
   display: flex;
@@ -1258,7 +1179,7 @@ function onEditorSave(payload) {
   font-size: 13px;
 }
 .document-ai-error {
-  color: #d15c4e;
+  color: var(--danger);
 }
 .document-ai-composer > p {
   margin: 8px 0 0;

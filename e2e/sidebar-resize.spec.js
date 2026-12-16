@@ -4,7 +4,7 @@ test('mobile Tasks keeps content full width and exposes navigation on demand', a
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/tasks?project=inbox')
   const sidebar = page.getByRole('complementary', { name: 'Tasks sidebar' })
-  const toggle = page.getByRole('button', { name: 'Show task navigation' })
+  const toggle = page.getByRole('button', { name: 'Show navigation' })
   await expect(toggle).toBeVisible()
   await expect(sidebar).toBeHidden()
   expect((await page.locator('.main-content').boundingBox()).width).toBeGreaterThan(350)
@@ -13,7 +13,7 @@ test('mobile Tasks keeps content full width and exposes navigation on demand', a
   expect(breadcrumb.y + breadcrumb.height).toBeLessThanOrEqual(history.y)
   await toggle.click()
   await expect(sidebar).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Hide task navigation' })).toHaveAttribute(
+  await expect(page.getByRole('button', { name: 'Hide navigation' })).toHaveAttribute(
     'aria-expanded',
     'true',
   )
@@ -59,3 +59,22 @@ test('the sidebar can be dragged to a temporary width that resets on reload', as
   await handle.dblclick()
   await expect.poll(async () => (await sidebar.boundingBox()).width).toBeCloseTo(before, 0)
 })
+
+for (const [app, path] of [
+  ['Mail', '/inbox'],
+  ['Documents', '/documents'],
+  ['Calendar', '/calendar'],
+  ['Automations', '/automations'],
+]) {
+  test(`mobile ${app} folds its sidebar behind the same button as Tasks`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto(path)
+    const sidebar = page.locator('#app-navigation')
+    const toggle = page.getByRole('button', { name: 'Show navigation' })
+    await expect(toggle).toBeVisible()
+    await expect(sidebar).toBeHidden()
+    expect((await page.locator('.main-content').boundingBox()).width).toBeGreaterThan(350)
+    await toggle.click()
+    await expect(sidebar).toBeVisible()
+  })
+}

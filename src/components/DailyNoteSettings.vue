@@ -171,7 +171,7 @@ async function resetToDefault() {
 .daily-note-editor-surface {
   min-height: 290px;
   border: 1px solid var(--border-color);
-  border-radius: 10px;
+  border-radius: var(--radius-card);
   background: var(--bg-input);
 }
 

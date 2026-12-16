@@ -248,7 +248,7 @@ async function save({ asNew = false } = {}) {
 }
 
 .saved-view-editor-error {
-  color: var(--text-red, #c53636);
+  color: var(--danger);
 }
 
 .saved-view-editor-actions {

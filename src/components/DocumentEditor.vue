@@ -925,7 +925,7 @@ async function exportToPDF() {
 }
 
 .document-blocks :deep(.code-block .hljs-deletion) {
-  color: var(--danger, #e5484d);
+  color: var(--danger);
 }
 
 .document-blocks :deep(.code-block .hljs-emphasis) {
@@ -967,7 +967,7 @@ async function exportToPDF() {
 }
 
 .document-blocks :deep(.univer-sheet-block__loading.error) {
-  color: var(--danger, #e5484d);
+  color: var(--danger);
 }
 
 .document-editor.compact .document-blocks :deep(.univer-sheet-block__canvas),
@@ -1005,7 +1005,7 @@ async function exportToPDF() {
 }
 
 .document-blocks :deep(.excalidraw-block__loading.error) {
-  color: var(--danger, #e5484d);
+  color: var(--danger);
 }
 
 .document-blocks :deep(.excalidraw-block .excalidraw) {

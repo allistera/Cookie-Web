@@ -115,6 +115,6 @@ onMounted(load)
 }
 
 .run-logs .run-tool-failed {
-  color: var(--danger, #e5484d);
+  color: var(--danger);
 }
 </style>

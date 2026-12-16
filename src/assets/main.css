@@ -38,6 +38,21 @@
   --bg-secondary: var(--bg-input);
   --accent-color: var(--accent);
 
+  /* Errors and destructive actions. */
+  --danger: #e5484d;
+  --danger-soft: rgba(229, 72, 77, 0.12);
+
+  /* Page frame: every page starts its title at the same gutter and height,
+     in the same size (see .page, .page-title and .section-title below). */
+  --page-gutter: 32px;
+  --page-top: 28px;
+  --page-title-size: 22px;
+  --section-title-size: 16px;
+
+  /* Corners: controls (buttons, fields), then the cards that hold them. */
+  --radius-control: 8px;
+  --radius-card: 12px;
+
   /* Font Families */
   --font-family: var(--font-stack);
   --font-stack:
@@ -89,6 +104,8 @@
   --text-blue: #858df8;
   --text-blue-dark: #e3e6ff;
   --text-green: #5ecb93;
+  --danger: #eb6e6e;
+  --danger-soft: rgba(235, 110, 110, 0.16);
   --schedule-line: #e0a458;
   --code-keyword: #c4b5fd;
   --code-string: #86efac;
@@ -101,10 +118,31 @@
   --shadow-lg: 0 16px 48px rgba(0, 0, 0, 0.6);
 }
 
+@media (max-width: 760px) {
+  :root {
+    --page-gutter: 16px;
+    --page-top: 20px;
+  }
+}
+
 * {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
+}
+
+/* Form controls do not inherit the page font by default, so a control that
+   forgot to ask for it painted in the browser's own. */
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
+/* Native checkboxes, radios and ranges in the app's colour. */
+:root {
+  accent-color: var(--accent);
 }
 
 /* The icon subset is requested after the authenticated shell's first paint.
@@ -282,7 +320,7 @@ body {
   height: 17px;
   padding: 0 4px;
   border-radius: 999px;
-  background-color: #eb5757;
+  background-color: var(--danger);
   color: white;
   display: inline-flex;
   align-items: center;
@@ -533,7 +571,7 @@ body {
   position: relative;
 }
 
-.tasks-navigation-toggle {
+.navigation-toggle {
   display: none;
 }
 
@@ -548,7 +586,7 @@ body {
 }
 
 @media (max-width: 760px) {
-  .tasks-navigation-toggle {
+  .navigation-toggle {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -557,22 +595,24 @@ body {
     color: var(--text-primary);
     background: transparent;
     font: inherit;
+    font-size: 13px;
     text-align: left;
+    cursor: pointer;
   }
-  .app-body.tasks-app {
+  .app-body {
     flex-direction: column;
     min-height: 0;
   }
-  .tasks-app > .tasks-sidebar {
+  .app-body .left-sidebar {
     display: none;
     width: 100%;
     max-height: 45dvh;
     overflow-y: auto;
   }
-  .tasks-app.tasks-navigation-open > .tasks-sidebar {
+  .app-body.navigation-open .left-sidebar {
     display: flex;
   }
-  .tasks-app > .main-content {
+  .app-body > .main-content {
     min-height: 0;
   }
 }
@@ -674,7 +714,7 @@ body {
 }
 
 .nav-icon-red {
-  color: #eb5757 !important;
+  color: var(--danger) !important;
 }
 
 .nav-item:hover {
@@ -704,14 +744,28 @@ body {
   padding-left: 36px;
 }
 
-/* Main Content Panel — floating card over the gray canvas, like Linear */
-.main-content {
-  flex-grow: 1;
-  min-width: 0;
+/* Main Content Panel — floating card over the gray canvas, like Linear.
+   Calendar and Settings bring their own sidebar, so the panel is the part
+   beside it. */
+.main-content,
+.calendar-main,
+.settings-main {
   background-color: var(--bg-card);
   border: 1px solid var(--border-color);
   border-radius: 8px;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.main-content:has(> .calendar-view) {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.main-content {
+  flex-grow: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -719,10 +773,119 @@ body {
   transition: background-color var(--transition-normal);
 }
 
-.calendar-view {
-  flex: 1;
-  min-height: 0;
-  background-color: var(--bg-card);
+/* Page frame. .page is the padding every page shares and .page-column keeps
+   text and forms to a readable measure; both start at the left gutter, so a
+   title stays put from one page to the next. */
+.page {
+  width: 100%;
+  padding: var(--page-top) var(--page-gutter) 48px;
+}
+
+.page-column {
+  max-width: 800px;
+}
+
+.page-wide {
+  max-width: 1200px;
+}
+
+.page-header {
+  margin-bottom: 24px;
+}
+
+.page-title {
+  margin: 0;
+  font-size: var(--page-title-size);
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+}
+
+.page-subtitle {
+  margin: 4px 0 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.section-title {
+  margin: 0;
+  font-size: var(--section-title-size);
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text-primary);
+}
+
+/* What a page shows in place of its content: nothing to list, or not yet. */
+.empty-state,
+.loading-state {
+  margin: 0;
+  padding: 48px 24px;
+  color: var(--text-secondary);
+  font-size: 14px;
+  text-align: center;
+}
+
+.loading-state {
+  display: flex;
+  justify-content: center;
+}
+
+/* A choice between a few views or filters: the active one is raised. */
+.segmented {
+  flex-shrink: 0;
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-control);
+  background: var(--bg-input);
+}
+
+.segmented button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.segmented button:has(> .material-symbols-outlined) {
+  padding: 0;
+}
+
+.segmented .material-symbols-outlined {
+  font-size: 18px;
+}
+
+.segmented button:hover {
+  color: var(--text-primary);
+}
+
+.segmented button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.segmented button.active {
+  background: var(--bg-card);
+  box-shadow: var(--shadow-sm);
+  color: var(--text-primary);
+}
+
+[data-theme='dark'] .segmented button.active {
+  background: var(--border-color);
 }
 
 .view-panel {
@@ -730,7 +893,7 @@ body {
   flex-direction: column;
   height: 100%;
   overflow-y: auto;
-  padding: 24px;
+  padding: var(--page-top) var(--page-gutter) 24px;
 }
 
 .view-panel.active {
@@ -741,8 +904,9 @@ body {
 .ai-header {
   margin-bottom: 24px;
   display: flex;
-  flex-direction: column;
-  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
 }
 
 .beta-badge {
@@ -758,10 +922,6 @@ body {
 }
 
 .ai-greeting {
-  font-size: 24px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  color: var(--text-primary);
   display: flex;
   align-items: center;
   gap: 8px;
@@ -787,7 +947,7 @@ body {
 .ai-card {
   background-color: var(--bg-card);
   border: 1px solid var(--border-color);
-  border-radius: 10px;
+  border-radius: var(--radius-card);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
   transition:
     border-color var(--transition-normal),
@@ -804,9 +964,9 @@ body {
 }
 
 .card-header h2 {
-  font-size: 16px;
+  font-size: var(--section-title-size);
   font-weight: 600;
-  color: var(--text-secondary);
+  color: var(--text-primary);
 }
 
 /* To-Dos Layout */
@@ -1063,7 +1223,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 20px 24px 12px;
+  padding: 0 0 16px;
 }
 
 .ni-title {
@@ -1072,16 +1232,9 @@ body {
   gap: 10px;
 }
 
-.ni-title h1 {
-  font-size: 20px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  color: var(--text-primary);
-}
-
 .ni-title-icon {
-  color: #e5484d;
-  font-size: 26px;
+  color: var(--danger);
+  font-size: 24px;
 }
 
 .ni-header-actions {
@@ -1118,39 +1271,29 @@ body {
 }
 
 .ni-red {
-  color: #e5484d;
+  color: var(--danger);
   font-size: 20px;
 }
 
 /* Inbox tabs: Important | <category>… | Other. Large regular-weight names
-   with a smaller muted count beside each; the active name turns
-   periwinkle. No underline, no border: whitespace does the separating. */
+   with a smaller muted count beside each; the active name takes the accent
+   colour. No underline, no border: whitespace does the separating. */
 .ni-tabs-row {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 12px 24px;
-  padding: 20px 24px 12px;
+  padding: 0 0 16px;
 }
 
 .ni-tabs {
-  --ni-tab-name: #3a3a3a;
-  --ni-tab-count: #b0b0b0;
-  --ni-tab-active: #9aafe7;
   display: flex;
   align-items: baseline;
   gap: 26px;
   min-width: 0;
   max-width: 100%;
-  padding: 4px 0;
   overflow-x: auto;
   scrollbar-width: none;
-}
-
-[data-theme='dark'] .ni-tabs {
-  --ni-tab-name: var(--text-primary);
-  --ni-tab-count: var(--text-secondary);
-  --ni-tab-active: var(--text-blue);
 }
 
 .ni-tab {
@@ -1162,17 +1305,18 @@ body {
   border-radius: 4px;
   background: none;
   font-family: inherit;
-  font-size: 20px;
+  font-size: var(--page-title-size);
   font-weight: 400;
+  line-height: 1.25;
   letter-spacing: -0.01em;
-  color: var(--ni-tab-name);
+  color: var(--text-primary);
   white-space: nowrap;
   cursor: pointer;
   transition: color var(--transition-fast);
 }
 
 .ni-tab:hover {
-  color: var(--ni-tab-active);
+  color: var(--text-blue);
 }
 
 .ni-tab:focus-visible {
@@ -1181,7 +1325,7 @@ body {
 }
 
 .ni-tab.active {
-  color: var(--ni-tab-active);
+  color: var(--text-blue);
 }
 
 .ni-tab.unread .ni-tab-name {
@@ -1191,7 +1335,7 @@ body {
 .ni-tab-count {
   font-size: 16px;
   font-weight: 400;
-  color: var(--ni-tab-count);
+  color: var(--text-secondary);
 }
 
 /* Email list */
@@ -1199,7 +1343,7 @@ body {
   display: flex;
   flex-direction: column;
   overflow-y: auto;
-  padding: 0 8px 24px;
+  padding: 0 0 24px;
 }
 
 /* The category list takes two-finger horizontal swipes (useSwipeTabs), so
@@ -1464,11 +1608,11 @@ body {
 }
 
 .ni-bulk-pill--danger {
-  color: var(--danger, #e5484d);
+  color: var(--danger);
 }
 
 .ni-bulk-pill--danger:hover {
-  background: color-mix(in srgb, var(--danger, #e5484d) 8%, transparent);
+  background: color-mix(in srgb, var(--danger) 8%, transparent);
 }
 
 .ni-bulk-pill:disabled {
@@ -2163,11 +2307,11 @@ body {
 }
 
 .ni-reader-pill--danger {
-  color: var(--danger, #e5484d);
+  color: var(--danger);
 }
 
 .ni-reader-pill--danger:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--danger, #e5484d) 8%, transparent);
+  background: color-mix(in srgb, var(--danger) 8%, transparent);
 }
 
 .ni-reader-pill:disabled {
@@ -2260,7 +2404,7 @@ body {
 }
 
 .ni-more-item.failed {
-  color: var(--danger, #e5484d);
+  color: var(--danger);
 }
 
 .ni-more-label {
@@ -2847,7 +2991,7 @@ button.ni-attachment:hover {
 }
 
 .toast-error {
-  border-left-color: #e5484d;
+  border-left-color: var(--danger);
 }
 
 .undo-send-toast {
@@ -2992,6 +3136,19 @@ button.ni-attachment:hover {
 
 .gemini-chat-drawer.active {
   width: 340px;
+}
+
+@media (max-width: 760px) {
+  .gemini-chat-drawer {
+    position: fixed;
+    inset: 52px 0 0 auto;
+    z-index: var(--z-drawer);
+    height: auto;
+  }
+
+  .gemini-chat-drawer.active {
+    width: 100%;
+  }
 }
 
 .drawer-header {
@@ -3146,11 +3303,11 @@ button.chat-source:focus-visible {
 .ni-load-more {
   display: block;
   margin: 12px auto 20px;
-  padding: 6px 18px;
+  padding: 8px 14px;
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: none;
-  color: var(--text-secondary);
+  color: var(--text-primary);
   font: inherit;
   font-size: 13px;
   font-weight: 500;
@@ -3158,7 +3315,7 @@ button.chat-source:focus-visible {
 }
 
 .ni-load-more:hover:not(:disabled) {
-  color: var(--text-primary);
+  background-color: var(--bg-hover);
 }
 
 /* Done archive pager: Newer/Older page-replacement controls */
@@ -3297,10 +3454,42 @@ button.chat-source:focus-visible {
   font-size: 13px;
   font-weight: 500;
   padding: 8px 14px;
-  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  /* Transparent rather than none, so every kind of button is one height. */
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  text-decoration: none;
   cursor: pointer;
-  border: none;
-  transition: all var(--transition-fast);
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+/* Negative margins let an icon sit in the line without growing the button. */
+.btn .material-symbols-outlined {
+  margin: -2px 0;
+  font-size: 18px;
+}
+
+.btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Square, for a lone icon. */
+.btn-icon {
+  width: 34px;
+  height: 34px;
+  padding: 0;
 }
 
 .btn-primary {
@@ -3308,18 +3497,25 @@ button.chat-source:focus-visible {
   color: #ffffff;
 }
 
-.btn-primary:hover {
+.btn-primary:hover:not(:disabled) {
   background-color: var(--accent-hover);
 }
 
 .btn-secondary {
   background-color: transparent;
-  border: 1px solid var(--border-color);
+  border-color: var(--border-color);
   color: var(--text-primary);
 }
 
-.btn-secondary:hover {
+.btn-secondary:hover:not(:disabled) {
   background-color: var(--bg-hover);
+}
+
+/* A toggle that is on. */
+.btn-secondary[aria-pressed='true'] {
+  background-color: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--text-blue);
 }
 
 .btn-success {
@@ -3338,8 +3534,120 @@ button.chat-source:focus-visible {
   border-radius: 8px;
 }
 
-.btn-text:hover {
+.btn-text:hover:not(:disabled) {
   background-color: var(--bg-hover);
+}
+
+.btn-text.btn-danger {
+  color: var(--danger);
+}
+
+.btn-text.btn-danger:hover:not(:disabled) {
+  background-color: var(--danger-soft);
+}
+
+/* Form fields. .label-input and .settings-select are the older names for the
+   same field. */
+.field,
+.label-input,
+.settings-select {
+  min-width: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-control);
+  background-color: var(--bg-input);
+  color: var(--text-primary);
+  font-family: var(--font-stack);
+  font-size: 13px;
+  transition:
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+/* A label above its field, with an optional note in <small>. */
+.form-field {
+  display: grid;
+  gap: 6px;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.form-field .field,
+.form-field .settings-select {
+  width: 100%;
+  font-weight: 400;
+}
+
+.form-field p {
+  font-weight: 400;
+}
+
+.form-field small {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+textarea.field {
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.field::placeholder,
+.label-input::placeholder {
+  color: var(--text-secondary);
+  opacity: 1;
+}
+
+.field:focus-visible,
+.label-input:focus-visible,
+.settings-select:focus-visible,
+.search-field:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+  outline: none;
+}
+
+.field:disabled,
+.label-input:disabled,
+.settings-select:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* A field that filters the list below it: the icon and the input share one
+   box. */
+.search-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-control);
+  background-color: var(--bg-input);
+}
+
+.search-field > .material-symbols-outlined {
+  color: var(--text-secondary);
+  font-size: 18px;
+}
+
+.search-field input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 13px;
+}
+
+.search-field input::placeholder {
+  color: var(--text-secondary);
+  opacity: 1;
 }
 
 .btn-text-sm {
@@ -4483,17 +4791,20 @@ body:has(.window-dock) .ni-reader {
 /* Full-page settings */
 .settings-page {
   display: grid;
-  grid-template-columns: clamp(260px, 18vw, 360px) minmax(0, 1fr);
+  grid-template-columns: 240px minmax(0, 1fr);
   height: 100vh;
-  padding: 20px 20px 20px 0;
-  background-color: var(--bg-input);
+  padding: 8px;
+  background-color: var(--bg-app);
 }
 
 .settings-sidebar {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  padding: 14px 18px 24px;
+  /* Starts where the other sidebars do, below the header's height: leaving by
+     "Back to app" must not put the pointer on the app switcher, which opens
+     on hover over the top of the sidebar. */
+  padding: 52px 8px 12px;
   overflow-y: auto;
 }
 
@@ -4501,11 +4812,12 @@ body:has(.window-dock) .ni-reader {
   display: inline-flex;
   align-items: center;
   align-self: flex-start;
-  gap: 4px;
-  min-height: 38px;
-  margin-bottom: 20px;
+  gap: 10px;
+  height: 30px;
+  margin-bottom: 8px;
+  padding: 0 8px;
   color: var(--text-secondary);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 500;
   text-decoration: none;
 }
@@ -4516,44 +4828,11 @@ body:has(.window-dock) .ni-reader {
 }
 
 .settings-back-link .material-symbols-outlined {
-  font-size: 20px;
+  font-size: 18px;
 }
 
 .settings-search {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 40px;
-  margin-bottom: 26px;
-  padding: 0 12px;
-  border: 1px solid var(--border-color);
-  border-radius: 9px;
-  background-color: var(--bg-card);
-  box-shadow: var(--shadow-sm);
-}
-
-.settings-search:focus-within {
-  border-color: var(--accent);
-  outline: 2px solid var(--accent-soft);
-}
-
-.settings-search .material-symbols-outlined {
-  color: var(--text-secondary);
-  font-size: 19px;
-}
-
-.settings-search input {
-  width: 100%;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  color: var(--text-primary);
-  font: inherit;
-  font-size: 14px;
-}
-
-.settings-search input::placeholder {
-  color: var(--text-secondary);
+  flex-shrink: 0;
 }
 
 .settings-nav {
@@ -4621,42 +4900,26 @@ body:has(.window-dock) .ni-reader {
 .settings-main {
   min-width: 0;
   overflow-y: auto;
-  border: 1px solid var(--border-color);
-  border-radius: 16px;
-  background-color: var(--bg-app);
 }
 
 .settings-content {
-  width: min(100%, 980px);
-  margin: 0 auto;
-  padding: 72px 48px 96px;
-}
-
-.settings-page-header {
-  margin-bottom: 54px;
-  text-align: center;
-}
-
-.settings-page-header h1 {
-  color: var(--text-primary);
-  font-size: clamp(28px, 3vw, 36px);
-  font-weight: 650;
-  letter-spacing: -0.035em;
-  line-height: 1.15;
+  max-width: 980px;
 }
 
 .settings-pane {
-  padding: 26px 30px 30px;
+  padding: 24px;
   border: 1px solid var(--border-color);
-  border-radius: 14px;
-  background-color: var(--bg-card);
-  box-shadow: var(--shadow-sm);
+  border-radius: var(--radius-card);
 }
 
 .settings-section-hint {
   font-size: 13px;
   color: var(--text-secondary);
   margin: 0 0 12px;
+}
+
+.settings-section-hint a {
+  color: var(--text-blue);
 }
 
 /* Labels manager */
@@ -4737,17 +5000,6 @@ body:has(.window-dock) .ni-reader {
   gap: 8px;
 }
 
-.label-input {
-  padding: 7px 10px;
-  border: 1px solid var(--border-color);
-  border-radius: 6px;
-  background-color: var(--bg-main, transparent);
-  color: var(--text-primary);
-  font: inherit;
-  font-size: 13px;
-  min-width: 0;
-}
-
 .label-input-desc {
   flex: 1;
 }
@@ -4792,9 +5044,8 @@ body:has(.window-dock) .ni-reader {
 }
 
 .settings-section-title {
-  font-size: 18px;
+  font-size: var(--section-title-size);
   font-weight: 600;
-  letter-spacing: -0.015em;
   color: var(--text-primary);
   margin-bottom: 12px;
 }
@@ -4842,13 +5093,6 @@ body:has(.window-dock) .ni-reader {
   margin: 0;
   color: var(--text-secondary);
   font-size: 13px;
-}
-
-.calendar-settings-group-header .btn {
-  display: inline-flex;
-  align-items: center;
-  flex: 0 0 auto;
-  gap: 5px;
 }
 
 .calendar-settings-group-header .material-symbols-outlined {
@@ -4976,14 +5220,14 @@ body:has(.window-dock) .ni-reader {
 
 .calendar-settings-delete.confirming,
 .calendar-settings-delete:hover {
-  background: color-mix(in srgb, var(--danger, #e5484d) 12%, transparent);
-  color: var(--danger, #e5484d);
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  color: var(--danger);
 }
 
 .calendar-settings-error {
   grid-column: 2 / -1;
   margin: 0;
-  color: var(--danger, #e5484d) !important;
+  color: var(--danger) !important;
   font-size: 12px;
   white-space: normal !important;
 }
@@ -4994,8 +5238,7 @@ body:has(.window-dock) .ni-reader {
   gap: 12px;
   padding: 16px;
   border: 1px solid var(--border-color);
-  border-radius: 10px;
-  background: var(--bg-input);
+  border-radius: var(--radius-card);
 }
 
 .calendar-settings-create label {
@@ -5009,7 +5252,6 @@ body:has(.window-dock) .ni-reader {
 
 .calendar-settings-create .label-input {
   width: 100%;
-  background: var(--bg-card);
   font-weight: 400;
 }
 
@@ -5036,8 +5278,8 @@ body:has(.window-dock) .ni-reader {
 }
 
 .calendar-settings-disconnect-confirm {
-  border-color: color-mix(in srgb, var(--danger, #e5484d) 40%, transparent);
-  color: var(--danger, #e5484d);
+  border-color: color-mix(in srgb, var(--danger) 40%, transparent);
+  color: var(--danger);
 }
 
 .calendar-settings-google-account {
@@ -5075,7 +5317,7 @@ body:has(.window-dock) .ni-reader {
   width: 18px;
   height: 18px;
   margin: 0 7px;
-  accent-color: var(--accent, #2db985);
+  accent-color: var(--accent);
   cursor: pointer;
 }
 
@@ -5128,6 +5370,12 @@ body:has(.window-dock) .ni-reader {
   cursor: pointer;
 }
 
+/* The rule separates a row from what follows it. */
+.settings-row:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
 .settings-row-text {
   display: flex;
   flex-direction: column;
@@ -5136,7 +5384,7 @@ body:has(.window-dock) .ni-reader {
 
 .settings-row-text span {
   color: var(--text-primary);
-  font-size: 15px;
+  font-size: 14px;
 }
 
 .settings-row-text small {
@@ -5185,24 +5433,7 @@ body:has(.window-dock) .ni-reader {
 .settings-select {
   flex-shrink: 0;
   min-width: 130px;
-  padding: 8px 12px;
-  border: 1px solid var(--border-color);
-  border-radius: 8px;
-  background: var(--bg-input);
-  color: var(--text-primary);
-  font-family: var(--font-stack);
-  font-size: 14px;
   cursor: pointer;
-  transition: border-color var(--transition-fast);
-}
-
-.settings-select:hover {
-  border-color: var(--text-blue);
-}
-
-.settings-select:focus-visible {
-  outline: 2px solid var(--text-blue);
-  outline-offset: 1px;
 }
 
 .settings-signature-hint {
@@ -5264,7 +5495,7 @@ body:has(.window-dock) .ni-reader {
 }
 .snippet-error {
   margin: 0;
-  color: var(--text-danger, #e5484d);
+  color: var(--danger);
   font-size: 13px;
 }
 
@@ -5310,7 +5541,7 @@ body:has(.window-dock) .ni-reader {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin: 0 0 12px;
+  margin: 16px 0 12px;
   padding: 0;
   list-style: none;
 }
@@ -5381,8 +5612,8 @@ body:has(.window-dock) .ni-reader {
 
 .settings-error {
   margin-top: 8px;
-  color: var(--danger-color, #e5484d);
-  font-size: 0.9rem;
+  color: var(--danger);
+  font-size: 13px;
 }
 
 .rule-list {
@@ -5452,8 +5683,6 @@ body:has(.window-dock) .ni-reader {
 
 .rule-add-condition-btn {
   align-self: flex-start;
-  padding: 6px 12px;
-  font-size: 13px;
 }
 
 .rule-create-fields {
@@ -5509,54 +5738,6 @@ body:has(.window-dock) .ni-reader {
 }
 
 @media (max-width: 760px) {
-  body:has(.documents-view) .app-body {
-    flex-direction: column;
-  }
-
-  body:has(.documents-view) .documents-sidebar {
-    width: 100%;
-    min-height: 38px;
-    padding: 4px 8px;
-    flex-direction: row;
-    align-items: center;
-    overflow-x: auto;
-  }
-
-  body:has(.documents-view) .documents-sidebar:not(:has(.document-tags-nav)) {
-    display: none;
-  }
-
-  body:has(.documents-view) .documents-sidebar > .compose-btn,
-  body:has(.documents-view) .documents-starred-label,
-  body:has(.documents-view) .documents-starred-nav,
-  body:has(.documents-view) .documents-root-label,
-  body:has(.documents-view) .documents-tree {
-    display: none;
-  }
-
-  body:has(.documents-view) .document-tags-label {
-    flex: 0 0 auto;
-    padding: 0 8px;
-  }
-
-  body:has(.documents-view) .document-tags-nav {
-    flex-direction: row;
-  }
-
-  body:has(.documents-view) .document-tag-item {
-    width: auto;
-    min-width: max-content;
-  }
-
-  body:has(.documents-view) .document-tag-item .nav-badge {
-    position: static;
-    margin-left: 4px;
-  }
-
-  body:has(.documents-view) .main-content {
-    min-height: 0;
-  }
-
   body:has(.settings-page) {
     height: auto;
     min-height: 100vh;
@@ -5568,7 +5749,7 @@ body:has(.window-dock) .ni-reader {
     height: auto;
     min-height: 100vh;
     padding: 0;
-    background-color: var(--bg-app);
+    background-color: var(--bg-card);
   }
 
   .settings-sidebar {
@@ -5577,17 +5758,11 @@ body:has(.window-dock) .ni-reader {
     z-index: var(--z-header);
     padding: 10px 14px 12px;
     border-bottom: 1px solid var(--border-color);
-    background-color: var(--bg-input);
+    background-color: var(--bg-app);
     overflow: visible;
   }
 
-  .settings-back-link {
-    min-height: 34px;
-    margin-bottom: 8px;
-  }
-
   .settings-search {
-    height: 38px;
     margin-bottom: 10px;
   }
 
@@ -5623,16 +5798,8 @@ body:has(.window-dock) .ni-reader {
     border-radius: 0;
   }
 
-  .settings-content {
-    padding: 36px 16px 64px;
-  }
-
-  .settings-page-header {
-    margin-bottom: 30px;
-  }
-
   .settings-pane {
-    padding: 20px 18px 24px;
+    padding: 16px;
   }
 
   .label-table {
@@ -5741,7 +5908,7 @@ body:has(.window-dock) .ni-reader {
   width: 100%;
   background: none;
   border: none;
-  color: #e5484d;
+  color: var(--danger);
   font-size: 14px;
   font-weight: 500;
   padding: 8px 12px;
@@ -5762,19 +5929,51 @@ body:has(.window-dock) .ni-reader {
   font-size: 14px;
 }
 
+/* A mail row has no room for its columns on a narrow screen: sender and date
+   on the first line, then the subject, then any labels. */
+@media (max-width: 760px) {
+  .ni-row {
+    display: grid;
+    grid-template-columns: 14px minmax(0, 1fr) auto;
+    gap: 2px 10px;
+    padding-inline: 10px;
+  }
+
+  .ni-row .ni-sender {
+    width: auto;
+  }
+
+  .ni-row .ni-date {
+    grid-area: 1 / 3;
+  }
+
+  .ni-row .ni-subject,
+  .ni-row .ni-row-labels {
+    grid-column: 2 / -1;
+  }
+
+  .ni-row .ni-row-labels {
+    justify-self: start;
+  }
+
+  .ni-row .ni-row-labels:empty {
+    display: none;
+  }
+
+  .todo-row {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 10px 12px;
+    padding: 16px;
+  }
+
+  .todo-actions {
+    grid-column: 2;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+}
+
 @media (max-width: 600px) {
-  .ni-header {
-    padding: 16px 12px 8px;
-  }
-
-  .ni-tabs-row {
-    padding: 16px 12px 8px;
-  }
-
-  .ni-list {
-    padding-inline: 4px;
-  }
-
   .ni-reader {
     position: fixed;
     inset: 64px 0 0;
