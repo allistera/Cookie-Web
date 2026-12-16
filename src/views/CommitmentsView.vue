@@ -1,19 +1,21 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onBeforeMount, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { MESSAGES_API_URL } from '../lib/apiWorkers'
 import { authHeaders } from '../lib/authHeaders'
 import { jsonRequest } from '../lib/jsonRequest'
-import { useInboxStore } from '../stores/inbox'
+import { mapEmailRow, useInboxStore } from '../stores/inbox'
 
 const store = useInboxStore()
 const router = useRouter()
 const endpoint = `${MESSAGES_API_URL}/messages/commitments`
 const controller = new AbortController()
 const commitments = ref([])
-const loading = ref(true)
+const loading = ref(false)
 const scanning = ref(false)
-const saving = ref('')
+const saving = ref(false)
+const busy = computed(() => loading.value || scanning.value || saving.value)
+const drafting = ref('')
 const error = ref('')
 const scanResult = ref('')
 const history = ref(false)
@@ -68,8 +70,18 @@ function dateLabel(item) {
 }
 
 function openMail(message) {
-  store.openEmailFromSearch(message)
+  store.openReader(store.emailById(message.id) ?? mapEmailRow(message), { linked: true })
   router.push('/inbox')
+}
+
+async function draftReply(item) {
+  if (drafting.value) return
+  drafting.value = item.id
+  try {
+    await store.draftCommitmentReply(item, controller.signal)
+  } finally {
+    drafting.value = ''
+  }
 }
 
 async function request(method, body) {
@@ -78,6 +90,7 @@ async function request(method, body) {
 }
 
 async function load(scan = false) {
+  if (busy.value) return
   error.value = ''
   scanResult.value = ''
   if (scan) scanning.value = true
@@ -104,8 +117,8 @@ async function load(scan = false) {
 }
 
 async function change(item, status) {
-  if (saving.value || scanning.value) return
-  saving.value = item.id
+  if (busy.value) return
+  saving.value = true
   try {
     await request('PATCH', { id: item.id, status })
     item.status = status
@@ -114,12 +127,12 @@ async function change(item, status) {
     if (!controller.signal.aborted)
       store.notify('Could not update this commitment. Try again.', 'error')
   } finally {
-    saving.value = ''
+    saving.value = false
   }
 }
 
 let timer
-onMounted(() => {
+onBeforeMount(() => {
   void load()
   timer = setInterval(() => {
     today.value = londonDay.format(new Date())
@@ -162,12 +175,7 @@ onUnmounted(() => {
             History
           </button>
         </div>
-        <button
-          type="button"
-          class="btn btn-secondary"
-          :disabled="loading || scanning || !!saving"
-          @click="load(true)"
-        >
+        <button type="button" class="btn btn-secondary" :disabled="busy" @click="load(true)">
           <span class="material-symbols-outlined" aria-hidden="true">refresh</span>
           {{ scanning ? 'Checking…' : 'Check mail' }}
         </button>
@@ -175,7 +183,9 @@ onUnmounted(() => {
       <p v-if="scanResult" role="status" class="notice">{{ scanResult }}</p>
       <p v-if="error" role="alert" class="notice">
         {{ error }}
-        <button class="btn btn-text" type="button" @click="load(failedScan)">Try again</button>
+        <button class="btn btn-text" type="button" :disabled="busy" @click="load(failedScan)">
+          Try again
+        </button>
       </p>
       <div v-if="loading" class="loading-state" role="status" aria-label="Loading commitments">
         <div class="spinner"></div>
@@ -227,7 +237,7 @@ onUnmounted(() => {
                     v-if="history"
                     type="button"
                     class="btn btn-secondary"
-                    :disabled="!!saving || scanning"
+                    :disabled="busy"
                     @click="change(item, 'open')"
                   >
                     Reopen
@@ -237,15 +247,19 @@ onUnmounted(() => {
                       v-if="group.late"
                       type="button"
                       class="btn btn-text"
-                      @click="store.draftCommitmentReply(item)"
+                      :disabled="!!drafting"
+                      @click="draftReply(item)"
                     >
                       <span class="material-symbols-outlined" aria-hidden="true">reply</span>
-                      {{ item.message.is_sent ? 'Write update' : 'Draft follow-up' }}
+                      <template v-if="drafting === item.id">Preparing…</template>
+                      <template v-else>{{
+                        item.message.is_sent ? 'Write update' : 'Draft follow-up'
+                      }}</template>
                     </button>
                     <button
                       type="button"
                       class="btn btn-secondary"
-                      :disabled="!!saving || scanning"
+                      :disabled="busy"
                       @click="change(item, 'completed')"
                     >
                       <span class="material-symbols-outlined" aria-hidden="true">check</span>
@@ -254,7 +268,7 @@ onUnmounted(() => {
                     <button
                       type="button"
                       class="btn btn-text dismiss"
-                      :disabled="!!saving || scanning"
+                      :disabled="busy"
                       @click="change(item, 'dismissed')"
                     >
                       Dismiss

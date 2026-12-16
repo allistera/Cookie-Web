@@ -4,6 +4,7 @@ import { sanitizeEmailHtml } from '../lib/sanitizeEmailHtml'
 import { SEND_API_URL, EMAILS_API_URL, AI_API_URL } from '../lib/apiWorkers'
 import { matchingEmailCopies } from './mailboxModel'
 import { parseComposePreferences } from '../lib/composePreferences'
+import { createSharedLoad } from '../lib/sharedLoad'
 import { invokeMailSettings } from '../lib/lazyMailSettings'
 import { cancelComposerAutosave } from './drafts'
 import { MAX_ATTACHMENTS } from '../lib/attachmentLimits'
@@ -48,8 +49,10 @@ function normalizeOutgoingDraft(draft) {
 const ATTACHMENT_UPLOAD_CONCURRENCY = 3
 // The newest AI compose request; only it may clear isAiDraftLoading.
 let aiDraftRequestSeq = 0
+const sharedPreferencesLoad = createSharedLoad()
 
-export function resetComposeRequests() {
+export function resetComposeRequests(store) {
+  sharedPreferencesLoad.reset(store)
   aiDraftRequestSeq++
   clearInterval(sendCountdownTimer)
 }
@@ -103,8 +106,12 @@ export const compose = {
   },
 
   async loadComposePreferences({ force = false } = {}) {
-    if (!this.composeOwnerSub || this.composePreferencesLoading) return
+    if (!this.composeOwnerSub) return
     if (this.composePreferencesLoaded && !force) return
+    return sharedPreferencesLoad(this, () => this.loadComposePreferencesUncached(force), { force })
+  },
+
+  async loadComposePreferencesUncached(force) {
     const owner = this.composeOwnerSub
     const generation = this.composeGeneration
     this.composePreferencesLoading = true
@@ -229,7 +236,7 @@ export const compose = {
   // The email left the list it was open in, so the reader and a tab kept
   // on it would point at nothing.
   releaseEmail(id) {
-    if (this.openEmailId === id) this.openEmailId = null
+    if (this.openEmailId === id) this.closeReader()
     this.closeDockTab(`email:${id}`)
   },
 
@@ -458,7 +465,17 @@ export const compose = {
 
   // Reply in the source thread, without copying Cc or Bcc. Leave an update
   // on our own promise blank so it never claims progress we cannot verify.
-  draftCommitmentReply({ message, quote }) {
+  async draftCommitmentReply({ message, quote }, signal) {
+    // Join the startup load before filling the body. A late signature can
+    // only be added automatically to a blank draft.
+    if (this.composeOwnerSub && !this.composePreferencesLoaded) {
+      const session = this.composerSessionId
+      await this.loadComposePreferences()
+      if (signal?.aborted || session !== this.composerSessionId) return
+      if (!this.composePreferencesLoaded) {
+        this.notify('Could not load your signature. Check the draft before sending.', 'error')
+      }
+    }
     this.setComposerAside()
     this.openComposer()
     this.composerTo = message.is_sent

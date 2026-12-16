@@ -1,5 +1,5 @@
 import { expect, test } from './workerFixtures.js'
-import { MESSAGES_API_URL } from '../src/lib/apiWorkers.js'
+import { EMAILS_API_URL, MESSAGES_API_URL } from '../src/lib/apiWorkers.js'
 
 test('mail separates promises and suggests a reviewable reply to an overdue refund', async ({
   page,
@@ -23,6 +23,69 @@ test('mail separates promises and suggests a reviewable reply to an overdue refu
     'Could you let me know where things stand?',
   )
   await expect(overdue).toBeVisible()
+})
+
+test('opening a promise on a fresh visit loads the inbox without adding the source to it', async ({
+  page,
+}) => {
+  await page.goto('/commitments')
+  await page.getByRole('button', { name: 'Design proposal' }).click()
+  // The sent message is absent from the incoming page. It must stay open
+  // while that page loads, and remain available if put in the dock.
+  const inboxRow = page.locator('.ni-row', { hasText: 'City Construction' })
+  await expect(inboxRow).toBeAttached()
+  const reader = page.locator('.ni-reader')
+  await expect(reader.locator('.ni-reader-subject')).toContainText('Design proposal')
+  await reader.getByRole('button', { name: 'Minimise to a tab' }).click()
+  await expect(inboxRow).toBeVisible()
+  await expect(page.locator('.ni-row', { hasText: 'Design proposal' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Design proposal', exact: true }).click()
+  await expect(reader.locator('.ni-reader-subject')).toContainText('Design proposal')
+  await page.keyboard.press('Escape')
+  await expect(reader).toBeHidden()
+  await expect(inboxRow).toBeVisible()
+})
+
+test('the first follow-up includes the signature even when preferences arrive late', async ({
+  page,
+}) => {
+  const preferences = Promise.withResolvers()
+  await page.route(`${EMAILS_API_URL}/emails/compose-preferences`, async (route) => {
+    await preferences.promise
+    await route.fulfill({
+      json: { revision: 1, signatureHtml: '<p>Saved signature</p>', snippets: [] },
+    })
+  })
+  await page.goto('/commitments')
+  await page.getByRole('button', { name: 'Draft follow-up' }).click()
+  preferences.resolve()
+  const editor = page.locator('#composerToast .composer-editor')
+  await expect(editor).toContainText('Could you let me know where things stand?')
+  await expect(editor.getByText('Saved signature', { exact: true })).toHaveCount(1)
+})
+
+test('a failed scan cannot be retried while a status change is saving', async ({ page }) => {
+  const save = Promise.withResolvers()
+  await page.goto('/commitments')
+  const overdue = page.getByRole('region', { name: 'Potentially overdue' })
+  await expect(overdue).toBeVisible()
+  await page.route(`${MESSAGES_API_URL}/messages/commitments`, async (route) => {
+    if (route.request().method() === 'POST') return route.fulfill({ status: 503, json: {} })
+    if (route.request().method() === 'PATCH') await save.promise
+    await route.fallback()
+  })
+  await page.getByRole('button', { name: 'Check mail' }).click()
+  const retry = page.getByRole('button', { name: 'Try again' })
+  await expect(retry).toBeEnabled()
+  await overdue.getByRole('button', { name: 'Mark done' }).click()
+  await expect(retry).toBeDisabled()
+  save.resolve()
+  await expect(retry).toBeEnabled()
+  await expect(overdue).toBeHidden()
+  await page.unroute(`${MESSAGES_API_URL}/messages/commitments`)
+  await retry.click()
+  await expect(page.getByText('Up to date.', { exact: true })).toBeVisible()
+  await expect(overdue).toBeHidden()
 })
 
 test('manual completion and dismissal survive reload and can be reopened', async ({ page }) => {

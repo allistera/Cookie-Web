@@ -276,6 +276,7 @@ export const useInboxStore = defineStore('inbox', {
 
     // Reading panel: id of the email open in the traditional inbox reader
     openEmailId: null,
+    linkedEmail: null,
     // Bumped by the window dock before it routes to /inbox?open=<id>, so a
     // tab opens its email again even when the route is already that one.
     emailOpenRequests: 0,
@@ -356,7 +357,7 @@ export const useInboxStore = defineStore('inbox', {
     // The sidebar lists Scheduled only while a Send Later is still queued.
     scheduledSendCount: (state) =>
       state.isScheduledSendsLoaded ? state.scheduledSends.length : state.scheduledCountHint,
-    // Finds a loaded email by id across every list the reader can open from.
+    // Prefer a loaded mailbox row over the copy supplied by a direct link.
     // Returns null for a blank id so an absent one never resolves to the first
     // email of a list.
     emailById: (state) => (id) => {
@@ -371,12 +372,10 @@ export const useInboxStore = defineStore('inbox', {
         state.blockedEmails.find((e) => e.id === id) ??
         state.snoozedEmails.find((e) => e.id === id) ??
         state.doneEmails.find((e) => e.id === id) ??
-        null
+        (state.linkedEmail?.id === id ? state.linkedEmail : null)
       )
     },
-    // The email open in the reading panel; null once it leaves the list
-    // (archived, or the list was replaced by a search). Sent mail opens from
-    // its own list.
+    // The reading panel can also show a linked message outside the loaded lists.
     openEmail() {
       return this.emailById(this.openEmailId)
     },
@@ -543,7 +542,7 @@ export const useInboxStore = defineStore('inbox', {
       this.composeOwnerSub = owner
       this.senderQueueGeneration++
       resetMailboxSearch()
-      resetComposeRequests()
+      resetComposeRequests(this)
       resetDraftRequests(this)
       invalidateDonePage()
       invalidateScheduledSends()
@@ -642,7 +641,7 @@ export const useInboxStore = defineStore('inbox', {
       this.spamRetentionBounds = { defaultDays: 30, minDays: 1, maxDays: 365 }
       tasksLoadSeq++
       pendingInviteFetches.clear()
-      this.openEmailId = null
+      this.closeReader()
       this.bodyLoadingId = null
       this.messageBodies.clear()
       this.threadSummaries.clear()

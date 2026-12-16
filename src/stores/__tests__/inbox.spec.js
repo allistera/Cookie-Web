@@ -2023,11 +2023,11 @@ describe('Inbox Store', () => {
     })
   })
 
-  it('prepares an escaped commitment follow-up in the right thread without sending', () => {
+  it('prepares an escaped commitment follow-up in the right thread without sending', async () => {
     const store = useInboxStore()
     vi.spyOn(store, 'loadContacts').mockResolvedValue()
     const send = vi.spyOn(store, 'sendEmail')
-    store.draftCommitmentReply({
+    await store.draftCommitmentReply({
       quote: "I'll send the <img> tomorrow.",
       message: { id: 'source', subject: 'Re: Artwork', from_address: 'james@example.com' },
     })
@@ -2038,10 +2038,10 @@ describe('Inbox Store', () => {
     expect(send).not.toHaveBeenCalled()
   })
 
-  it('addresses an update to the original recipients and makes no progress claims', () => {
+  it('addresses an update to the original recipients and makes no progress claims', async () => {
     const store = useInboxStore()
     vi.spyOn(store, 'loadContacts').mockResolvedValue()
-    store.draftCommitmentReply({
+    await store.draftCommitmentReply({
       quote: "I'll send the proposal on Friday.",
       message: {
         id: 'sent',
@@ -2712,6 +2712,51 @@ describe('Inbox Store', () => {
       expect(store.snippets).toEqual([])
       expect(store.composerHtml).toBe('')
       expect(store.composePreferencesLoaded).toBe(false)
+    })
+
+    it('shares the startup request with the first commitment draft and signs it once', async () => {
+      const prefs = Promise.withResolvers()
+      const fetchMock = vi.fn(() => prefs.promise)
+      vi.stubGlobal('fetch', fetchMock)
+      const store = useInboxStore()
+      store.setComposeOwner('auth0|a')
+      vi.spyOn(store, 'loadContacts').mockResolvedValue()
+      const startup = store.loadComposePreferences()
+      const draft = store.draftCommitmentReply({
+        message: { id: 'm1', from_address: 'support@example.com' },
+        quote: 'We will process the refund.',
+      })
+      expect(store.isComposerActive).toBe(false)
+      prefs.resolve(response({ ...empty, signatureHtml: '<p>My signature</p>' }))
+      await Promise.all([startup, draft])
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      expect(store.composerHtml.match(/<p>My signature<\/p>/g)).toHaveLength(1)
+      expect(store.composerTextArea).toMatch(/Thanks!\n\nMy signature$/)
+    })
+
+    it('drops a pending commitment draft when the account changes', async () => {
+      const prefs = Promise.withResolvers()
+      vi.stubGlobal(
+        'fetch',
+        vi
+          .fn()
+          .mockReturnValueOnce(prefs.promise)
+          .mockResolvedValue(response({ ...empty, signatureHtml: '<p>New account</p>' })),
+      )
+      const store = useInboxStore()
+      store.setComposeOwner('auth0|a')
+      const draft = store.draftCommitmentReply({
+        message: { id: 'private', from_address: 'support@example.com' },
+        quote: 'We will process the refund.',
+      })
+      await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1))
+      store.setComposeOwner('auth0|b')
+      const fresh = store.loadComposePreferences()
+      prefs.resolve(response({ ...empty, signatureHtml: '<p>Old account</p>' }))
+      await Promise.all([draft, fresh])
+      expect(store.signatureHtml).toBe('<p>New account</p>')
+      expect(store.isComposerActive).toBe(false)
+      expect(store.composerTo).toBe('')
     })
 
     it('ignores a late response from the previous account', async () => {

@@ -464,7 +464,7 @@ export const mailboxFolders = {
     for (const keys of Object.values(FOLDER_STATE)) {
       this[keys.refreshing] = false
     }
-    this.openEmailId = null
+    this.closeReader()
     this.messageBodies.clear()
     this.threadSummaries.clear()
     this.summaryRejectedVersions.clear()

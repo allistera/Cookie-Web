@@ -1556,7 +1556,9 @@ test('Reader scheduling offers Tomorrow and Next Week, then removes the email un
   await expect(page.locator('.ni-row', { hasText: 'guided tour' })).toBeVisible()
 })
 
-test('Paper Trail sits under AI Today and lists mail the classifier flagged', async ({ page }) => {
+test('Paper Trail sits under Commitments and lists mail the classifier flagged', async ({
+  page,
+}) => {
   // The ingest classifier marks receipts with the system Paper Trail label,
   // so the list is that label's folder. No fixture mail carries it.
   await page.route(
@@ -1589,7 +1591,8 @@ test('Paper Trail sits under AI Today and lists mail the classifier flagged', as
   )
   await page.goto('/inbox')
   const labels = await page.locator('.sidebar-nav .nav-item .nav-text').allTextContents()
-  expect(labels.indexOf('Paper Trail')).toBe(labels.indexOf('AI Today') + 1)
+  expect(labels.indexOf('Commitments')).toBe(labels.indexOf('AI Today') + 1)
+  expect(labels.indexOf('Paper Trail')).toBe(labels.indexOf('Commitments') + 1)
   // A system label: the sidebar's Labels section does not list it as well.
   expect(labels.filter((label) => label === 'Paper Trail')).toHaveLength(1)
 

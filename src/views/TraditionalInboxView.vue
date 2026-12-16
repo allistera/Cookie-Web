@@ -1030,15 +1030,27 @@ watch(
 // closing the reader does not immediately reopen it; a tab in the window dock
 // asks again (emailOpenRequests) to bring its email back.
 const requestedEmailId = computed(() => (route.query.open ? String(route.query.open) : ''))
+const dockedLink = computed(
+  () => store.dockTabs.find((tab) => tab.linkedEmail?.id === requestedEmailId.value)?.linkedEmail,
+)
 let openedFromRoute = ''
 
 watch(
-  [requestedEmailId, () => store.emailById(requestedEmailId.value), () => store.emailOpenRequests],
+  [
+    requestedEmailId,
+    () => store.emailById(requestedEmailId.value) ?? dockedLink.value,
+    () => store.emailOpenRequests,
+  ],
   ([id, email, requests], [, , previousRequests] = []) => {
     if (!id || requests !== previousRequests) openedFromRoute = ''
     if (!id) return
     if (!email || openedFromRoute === id) return
     openedFromRoute = id
+    // A docked commitment has no inbox tab of its own.
+    if (dockedLink.value) {
+      store.openReader(email, { linked: true })
+      return
+    }
     // A linked email outside the saved tab would be closed again as soon as
     // the list settles, so move to a tab that holds it first.
     if (activeTab.value && !emailInTab(email, activeTab.value)) {
@@ -1381,6 +1393,8 @@ function closeReader() {
 function minimizeReader() {
   if (!openEmailItem.value) return
   const tab = emailDockTab(openEmailItem.value)
+  // Only keep the linked row in memory. Persisted tabs store just the item.
+  if (store.linkedEmail) tab.linkedEmail = openEmail.value
   if (!store.dockTabs.some((entry) => entry.key === tab.key)) store.dockTabs.push(tab)
   closeReader()
 }
@@ -1436,6 +1450,9 @@ watch(
 )
 
 watch(filteredEmails, (emails) => {
+  // The initial inbox page can arrive after opening a commitment. Its
+  // source need not be in the inbox or in the selected tab.
+  if (store.linkedEmail && !activeFilter.value && !store.activeSearchQuery) return
   if (openEmail.value && !emails.some((email) => email.id === openEmail.value.id)) {
     closeReader()
   }
