@@ -355,7 +355,8 @@ test('Day view runs down to the foot of the page however tall the window is', as
   // page scrolls instead.
   await page.setViewportSize({ width: 1440, height: 500 })
   const laneBox = await page.locator('.day-event-lane').boundingBox()
-  expect(laneBox.height).toBeGreaterThanOrEqual(340)
+  // Rounded: Firefox can report the 340px minimum as 339.99997.
+  expect(Math.round(laneBox.height)).toBeGreaterThanOrEqual(340)
 })
 
 test('Clicking an event opens it prefilled for editing, with a Delete button', async ({ page }) => {
