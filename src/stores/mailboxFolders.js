@@ -205,7 +205,12 @@ export const mailboxFolders = {
     const owner = offlineOwner()
     this.isRefreshing = true
     try {
-      const page = await this.fetchEmailPage()
+      // Take a snapshot of the outbox alongside the page request, even on a
+      // fresh start when the pending count has not been populated yet.
+      const [page, queued] = await Promise.all([
+        this.fetchEmailPage(),
+        pendingOutboxEntries(MESSAGE_PATCH),
+      ])
       const { emails, nextCursor, unreadCount, userId } = page
       if (seq !== this.listSeq) return
       this.traditionalEmails = dropPendingRemovals(emails.map(mapEmailRow), fetchSeq)
@@ -214,11 +219,14 @@ export const mailboxFolders = {
       this.unreadInboxCount = Number.isFinite(unreadCount)
         ? unreadCount
         : this.traditionalEmails.filter((e) => e.unread).length
-      // The first page may predate the read PATCH from opening a link.
-      // Reconcile the row and badge together, without sending a second write.
+      // A read that overlapped the request is newer than either snapshot.
+      const reads = new Map(
+        queued.map(({ payload }) => [payload.id, { unread: payload.is_unread }]),
+      )
       for (const row of this.traditionalEmails) {
-        const action = latestUnreadAction.get(row.id)
-        if (action && action.settledSeq > fetchSeq && row.unread !== action.unread) {
+        const latest = latestUnreadAction.get(row.id)
+        const action = latest?.settledSeq > fetchSeq ? latest : reads.get(row.id)
+        if (action?.unread !== undefined && row.unread !== action.unread) {
           row.unread = action.unread
           adjustUnreadCount(this, action)
         }

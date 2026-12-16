@@ -13,7 +13,9 @@ const latestUnreadAction = new Map()
 // state. Reads and removals share the sequence captured by inboxFetchSeq.
 let inboxChangeSeq = 0
 
-export function confirmReadChange(action) {
+// A write can finish in IndexedDB. Until sent or discarded, the outbox
+// supplies that change to later page loads, including across reloads.
+export function finishReadChange(action) {
   action.settledSeq = ++inboxChangeSeq
 }
 

@@ -759,24 +759,14 @@ export const useInboxStore = defineStore('inbox', {
       this.spamRetentionLoaded = true
     },
 
-    // Marks one digest item's message read (no-op if already read), updating
-    // both the digest item and the inbox list in place. Goes through
-    // updateMessage rather than setUnread because the digest cites messages
-    // by id whether or not the inbox list has loaded them. Throws on failure
-    // so a caller acting on a single item (e.g. a per-item done checkbox) can
-    // roll back its optimistic UI.
+    // Digest rows can precede their mailbox page. Use the same write queue
+    // as the reader so an earlier toggle cannot overtake the digest read.
     async markTopicItemRead(item) {
       if (!item?.unread) return
       const generation = this.composeGeneration
-      await this.updateMessage(item.message_id, { is_unread: false })
-      if (generation !== this.composeGeneration) return
-      item.unread = false
-      const email = this.emailById(item.message_id)
-      if (email) {
-        for (const copy of matchingEmailCopies(this, email)) copy.unread = false
-      }
-      // If the triage item is unread, this is one fewer in the inbox badge.
-      this.unreadInboxCount = Math.max(0, this.unreadInboxCount - 1)
+      const email = this.emailById(item.message_id) ?? { id: item.message_id, unread: true }
+      await this.setUnread(email, false, { digest: true })
+      if (generation === this.composeGeneration) item.unread = email.unread
     },
 
     // Mark the referenced email Done. Apply local state after persistence so
@@ -882,9 +872,7 @@ export const useInboxStore = defineStore('inbox', {
     },
 
     // Reschedules a triage item's underlying message so it drops off today's
-    // digest and reappears in a later one. Goes through the same lightweight,
-    // id-based updateMessage markTopicItemRead uses - digest items carry only
-    // a message_id, not a full email object like scheduleEmail expects.
+    // digest and reappears in a later one. Digest items carry only a message_id.
     // Throws on failure so the caller can roll back its optimistic UI.
     async rescheduleDigestItem(item, scheduledFor) {
       await this.updateMessage(item.message_id, { scheduled_for: scheduledFor })

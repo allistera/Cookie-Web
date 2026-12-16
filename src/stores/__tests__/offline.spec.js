@@ -169,6 +169,29 @@ describe('inbox store offline', () => {
     expect(await outboxPayloads()).toEqual([])
   })
 
+  it('keeps a queued read over a live inbox page until the outbox replays it', async () => {
+    const store = prepare(useInboxStore())
+    vi.spyOn(store, 'fetchEmailPage').mockResolvedValue(INBOX_PAGE)
+    await store.loadEmails()
+    vi.stubGlobal('fetch', vi.fn(offline))
+    await store.setUnread(store.traditionalEmails[0], false)
+    expect(await outboxPayloads()).toEqual([{ id: 'a', is_unread: false }])
+
+    await store.loadEmails()
+    expect(store.traditionalEmails[0].unread).toBe(false)
+    expect(store.unreadInboxCount).toBe(6)
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ok({ message: {} })),
+    )
+    expect(await flushOutbox()).toMatchObject({ replayed: 1, remaining: 0 })
+    // A subsequent change on another device now takes precedence.
+    await store.loadEmails()
+    expect(store.traditionalEmails[0].unread).toBe(true)
+    expect(store.unreadInboxCount).toBe(7)
+  })
+
   it('keeps a star made offline, queues it, and sends it on replay', async () => {
     vi.stubGlobal(
       'fetch',

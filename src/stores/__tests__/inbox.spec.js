@@ -6236,6 +6236,25 @@ describe('Inbox Store', () => {
   })
 
   describe('markTopicItemRead', () => {
+    it('keeps a digest read newer than a mark-unread overlapping an inbox load', async () => {
+      const store = useInboxStore()
+      const row = { id: 'm1', sent_at: new Date().toISOString(), is_unread: false }
+      store.traditionalEmails = [mapEmailRow(row)]
+      const page = Promise.withResolvers()
+      vi.spyOn(store, 'fetchEmailPage').mockReturnValue(page.promise)
+      const write = vi.spyOn(store, 'updateMessage').mockResolvedValue({})
+      const loading = store.loadEmails()
+      const unread = store.setUnread(store.traditionalEmails[0], true)
+      const item = { message_id: row.id, unread: true }
+      await Promise.all([unread, store.markTopicItemRead(item)])
+      page.resolve({ emails: [row], unreadCount: 5 })
+      await loading
+      expect(write).toHaveBeenLastCalledWith('m1', { is_unread: false })
+      expect(item.unread).toBe(false)
+      expect(store.traditionalEmails[0].unread).toBe(false)
+      expect(store.unreadInboxCount).toBe(5)
+    })
+
     it('marks an unread item read, clearing its dot, row and the badge', async () => {
       const store = useInboxStore()
       store.traditionalEmails = [{ id: 'msg-1', unread: true }]

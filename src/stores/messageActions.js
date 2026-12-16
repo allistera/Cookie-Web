@@ -22,7 +22,7 @@ import {
   pendingSpamUpdates,
   latestUnreadAction,
   adjustUnreadCount,
-  confirmReadChange,
+  finishReadChange,
 } from './messageUpdates'
 
 let starActionSeq = 0
@@ -494,15 +494,16 @@ export const messageActions = {
   // the loaded list is a subset, so recounting it would be wrong. PATCHes
   // are serialized per message (see pendingUnreadUpdates) so two rapid
   // toggles can't reach the server out of click order. Resolves once the
-  // PATCH has settled (never rejects), for callers that reload afterwards;
+  // PATCH has settled (digest callers need errors for their own rollback);
   // a no-op still waits for a write in flight, so a reload can't outrun it.
-  setUnread(email, unread) {
+  setUnread(email, unread, { digest = false } = {}) {
     const generation = this.composeGeneration
     if (email.unread === unread) return pendingUnreadUpdates.get(email.id) ?? Promise.resolve()
     const action = { unread, delta: 0, settledSeq: Infinity }
     latestUnreadAction.set(email.id, action)
     const countsTowardInbox =
-      this.traditionalEmails.some((item) => item.id === email.id) && isInboxRow(this, email)
+      digest ||
+      (this.traditionalEmails.some((item) => item.id === email.id) && isInboxRow(this, email))
     for (const copy of matchingEmailCopies(this, email)) {
       copy.unread = unread
     }
@@ -510,12 +511,11 @@ export const messageActions = {
     return serializeFlag(pendingUnreadUpdates, email.id, () =>
       this.updateMessage(email.id, { is_unread: unread })
         .then((result) => {
-          confirmReadChange(action)
+          finishReadChange(action)
           return result
         })
         .catch((error) => {
           if (generation !== this.composeGeneration) return
-          console.error('Failed to update read state:', error)
           // Only revert if a later toggle hasn't already moved past this one.
           if (latestUnreadAction.get(email.id) === action) {
             latestUnreadAction.delete(email.id)
@@ -524,6 +524,8 @@ export const messageActions = {
             }
             this.unreadInboxCount = Math.max(0, this.unreadInboxCount - action.delta)
           }
+          if (digest) throw error
+          console.error('Failed to update read state:', error)
           this.notify('Failed to update read state.', 'error')
         }),
     )
