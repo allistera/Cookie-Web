@@ -9,13 +9,28 @@ const pendingLabelUpdates = new Map()
 const latestStarAction = new Map()
 const latestUnreadAction = new Map()
 
+// A page requested before a write settled can still carry the previous
+// state. Reads and removals share the sequence captured by inboxFetchSeq.
+let inboxChangeSeq = 0
+
+export function confirmReadChange(action) {
+  action.settledSeq = ++inboxChangeSeq
+}
+
+// Record only the change actually applied to the badge. A detached message
+// can join a mailbox later without having changed its count.
+export function adjustUnreadCount(store, action) {
+  const before = store.unreadInboxCount
+  store.unreadInboxCount = Math.max(0, before + (action.unread ? 1 : -1))
+  action.delta = store.unreadInboxCount - before
+}
+
 // Inbox rows removed optimistically (Done, Report spam, Snooze) whose PATCH
 // may not have landed when an inbox page was requested. Such a page still
 // lists the row, and mergeInboxPage would put it straight back (it adds any
 // incoming id it does not hold), so the row would linger until a reload.
 // Each removal is logged here and dropped from every page whose fetch began
 // before the server confirmed it; see dropPendingRemovals.
-let inboxRemovalSeq = 0
 const inboxRemovals = new Map() // id -> { settledSeq: number | null }
 
 // @param {string} id
@@ -28,7 +43,7 @@ function trackInboxRemoval(id, persistence) {
     (ok) => {
       if (inboxRemovals.get(id) !== entry) return
       if (ok === false) inboxRemovals.delete(id)
-      else entry.settledSeq = ++inboxRemovalSeq
+      else entry.settledSeq = ++inboxChangeSeq
     },
     () => {
       if (inboxRemovals.get(id) === entry) inboxRemovals.delete(id)
@@ -41,9 +56,8 @@ function untrackInboxRemoval(id) {
   inboxRemovals.delete(id)
 }
 
-// The value to capture with `inboxRemovalSeq` when an inbox fetch starts.
 function inboxFetchSeq() {
-  return inboxRemovalSeq
+  return inboxChangeSeq
 }
 
 /**

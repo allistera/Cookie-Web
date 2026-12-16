@@ -9,8 +9,10 @@ import {
   mergeInboxPage,
 } from './mailboxModel'
 import {
+  adjustUnreadCount,
   dropPendingRemovals,
   inboxFetchSeq,
+  latestUnreadAction,
   pendingStarUpdates,
   pendingUnreadUpdates,
 } from './messageUpdates'
@@ -200,8 +202,6 @@ export const mailboxFolders = {
     this.inboxRefreshSeq++
     const seq = ++this.listSeq
     const fetchSeq = inboxFetchSeq()
-    // Keep the row even if the reader closes before the page arrives.
-    const linked = this.linkedEmail
     const owner = offlineOwner()
     this.isRefreshing = true
     try {
@@ -216,11 +216,12 @@ export const mailboxFolders = {
         : this.traditionalEmails.filter((e) => e.unread).length
       // The first page may predate the read PATCH from opening a link.
       // Reconcile the row and badge together, without sending a second write.
-      const source = linked ?? this.linkedEmail
-      const row = source && this.traditionalEmails.find((email) => email.id === source.id)
-      if (row && row.unread !== source.unread) {
-        row.unread = source.unread
-        this.unreadInboxCount = Math.max(0, this.unreadInboxCount + (row.unread ? 1 : -1))
+      for (const row of this.traditionalEmails) {
+        const action = latestUnreadAction.get(row.id)
+        if (action && action.settledSeq > fetchSeq && row.unread !== action.unread) {
+          row.unread = action.unread
+          adjustUnreadCount(this, action)
+        }
       }
       this.applyFolderCounts(page)
       if (userId) this.userId = userId

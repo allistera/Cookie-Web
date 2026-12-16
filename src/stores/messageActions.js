@@ -21,10 +21,11 @@ import {
   latestSpamAction,
   pendingSpamUpdates,
   latestUnreadAction,
+  adjustUnreadCount,
+  confirmReadChange,
 } from './messageUpdates'
 
 let starActionSeq = 0
-let unreadActionSeq = 0
 let spamActionSeq = 0
 
 // Capture ownership before waiting behind an earlier click. A batch has its
@@ -498,35 +499,33 @@ export const messageActions = {
   setUnread(email, unread) {
     const generation = this.composeGeneration
     if (email.unread === unread) return pendingUnreadUpdates.get(email.id) ?? Promise.resolve()
-    const seq = ++unreadActionSeq
-    latestUnreadAction.set(email.id, seq)
+    const action = { unread, delta: 0, settledSeq: Infinity }
+    latestUnreadAction.set(email.id, action)
     const countsTowardInbox =
       this.traditionalEmails.some((item) => item.id === email.id) && isInboxRow(this, email)
     for (const copy of matchingEmailCopies(this, email)) {
       copy.unread = unread
     }
-    if (countsTowardInbox) {
-      this.unreadInboxCount = Math.max(0, this.unreadInboxCount + (unread ? 1 : -1))
-    }
+    if (countsTowardInbox) adjustUnreadCount(this, action)
     return serializeFlag(pendingUnreadUpdates, email.id, () =>
-      this.updateMessage(email.id, { is_unread: unread }).catch((error) => {
-        if (generation !== this.composeGeneration) return
-        console.error('Failed to update read state:', error)
-        // Only revert if a later toggle hasn't already moved past this one.
-        if (latestUnreadAction.get(email.id) === seq) {
-          for (const copy of matchingEmailCopies(this, email)) {
-            copy.unread = !unread
+      this.updateMessage(email.id, { is_unread: unread })
+        .then((result) => {
+          confirmReadChange(action)
+          return result
+        })
+        .catch((error) => {
+          if (generation !== this.composeGeneration) return
+          console.error('Failed to update read state:', error)
+          // Only revert if a later toggle hasn't already moved past this one.
+          if (latestUnreadAction.get(email.id) === action) {
+            latestUnreadAction.delete(email.id)
+            for (const copy of matchingEmailCopies(this, email)) {
+              copy.unread = !unread
+            }
+            this.unreadInboxCount = Math.max(0, this.unreadInboxCount - action.delta)
           }
-          // A linked row may have joined the inbox while its PATCH was pending.
-          if (
-            countsTowardInbox ||
-            (!this.activeSearchQuery && this.traditionalEmails.some((row) => row.id === email.id))
-          ) {
-            this.unreadInboxCount = Math.max(0, this.unreadInboxCount + (unread ? -1 : 1))
-          }
-        }
-        this.notify('Failed to update read state.', 'error')
-      }),
+          this.notify('Failed to update read state.', 'error')
+        }),
     )
   },
 }

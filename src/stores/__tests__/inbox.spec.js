@@ -1210,6 +1210,71 @@ describe('Inbox Store', () => {
     expect(store.unreadInboxCount).toBe(6)
   })
 
+  it('keeps a later mark-unread when clearing search reloads the linked message', async () => {
+    const store = useInboxStore()
+    const row = { id: 'm1', sent_at: new Date().toISOString(), is_unread: true }
+    vi.spyOn(store, 'fetchMessageBody').mockResolvedValue(null)
+    vi.spyOn(store, 'ensureThreadSummary').mockResolvedValue(null)
+    vi.spyOn(store, 'updateMessage').mockResolvedValue({})
+    vi.spyOn(store, 'fetchEmailPage').mockResolvedValue({ emails: [row], unreadCount: 6 })
+
+    store.openReader(mapEmailRow(row), { linked: true })
+    await store.loadEmails()
+    await store.setUnread(store.openEmail, true)
+    store.activeSearchQuery = 'refund'
+    await store.clearSearch()
+
+    expect(store.openEmail.unread).toBe(true)
+    expect(store.unreadInboxCount).toBe(6)
+  })
+
+  it('keeps a read that finished after the inbox request started but before its response', async () => {
+    const store = useInboxStore()
+    const row = { id: 'm1', sent_at: new Date().toISOString(), is_unread: true }
+    const page = Promise.withResolvers()
+    vi.spyOn(store, 'fetchEmailPage').mockReturnValue(page.promise)
+    vi.spyOn(store, 'updateMessage').mockResolvedValue({})
+    const load = store.loadEmails()
+    await store.setUnread(mapEmailRow(row), false)
+    page.resolve({ emails: [row], unreadCount: 6 })
+    await load
+    expect(store.traditionalEmails[0].unread).toBe(false)
+    expect(store.unreadInboxCount).toBe(5)
+  })
+
+  it('respects a read change from elsewhere when reloading a linked message', async () => {
+    const store = useInboxStore()
+    const row = { id: 'm1', sent_at: new Date().toISOString(), is_unread: true }
+    vi.spyOn(store, 'fetchMessageBody').mockResolvedValue(null)
+    vi.spyOn(store, 'ensureThreadSummary').mockResolvedValue(null)
+    vi.spyOn(store, 'updateMessage').mockResolvedValue({})
+    vi.spyOn(store, 'fetchEmailPage').mockResolvedValue({ emails: [row], unreadCount: 6 })
+
+    store.openReader(mapEmailRow(row), { linked: true })
+    await store.setUnread(store.openEmail, false)
+    await store.loadEmails()
+    expect(store.openEmail.unread).toBe(true)
+    expect(store.unreadInboxCount).toBe(6)
+  })
+
+  it('does not increase the unread badge when a failed read only joined through Load More', async () => {
+    const store = useInboxStore()
+    const row = { id: 'older', sent_at: new Date().toISOString(), is_unread: true }
+    const patch = Promise.withResolvers()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(store, 'updateMessage').mockReturnValue(patch.promise)
+    vi.spyOn(store, 'fetchEmailPage').mockResolvedValue({ emails: [row] })
+    store.unreadInboxCount = 6
+    store.emailsCursor = 'more'
+    const read = store.setUnread(mapEmailRow(row), false)
+    await store.loadMoreEmails()
+    expect(store.unreadInboxCount).toBe(6)
+    patch.reject(new Error('Read failed'))
+    await read
+    expect(store.traditionalEmails[0].unread).toBe(true)
+    expect(store.unreadInboxCount).toBe(6)
+  })
+
   it('refreshInboxEmails keeps an older email opened from search open', async () => {
     const listRow = (id) => ({
       id,
