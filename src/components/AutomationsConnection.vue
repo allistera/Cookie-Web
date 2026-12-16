@@ -122,20 +122,20 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="connection-page" data-testid="automations-connection">
+  <div class="connection-page page page-column" data-testid="automations-connection">
     <router-link class="connection-back" :to="connectionsRoute">
       <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>
       Connections
     </router-link>
 
     <template v-if="isCallback">
-      <h1>Finishing the sign-in</h1>
+      <h1 class="page-title">Finishing the sign-in</h1>
       <p v-if="loadError" class="connection-problem" role="alert">{{ loadError }}</p>
       <p v-else class="connection-note" role="status">One moment...</p>
     </template>
 
     <template v-else-if="!entry">
-      <h1>Connection not found</h1>
+      <h1 class="page-title">Connection not found</h1>
       <p class="connection-note">Choose one from Connections.</p>
     </template>
 
@@ -147,7 +147,7 @@ onMounted(() => {
           }}</span>
         </span>
         <div>
-          <h1>{{ entry.title }}</h1>
+          <h1 class="page-title">{{ entry.title }}</h1>
           <p>{{ entry.description }}</p>
         </div>
       </header>
@@ -160,7 +160,7 @@ onMounted(() => {
 
       <template v-else>
         <section class="connection-card" aria-labelledby="connection-status">
-          <h2 id="connection-status">Connection</h2>
+          <h2 id="connection-status" class="section-title">Connection</h2>
 
           <template v-if="entry.builtIn">
             <p class="connection-state">
@@ -233,6 +233,7 @@ onMounted(() => {
               <div class="connection-token-row">
                 <input
                   id="connection-token"
+                  class="field"
                   v-model="token"
                   type="password"
                   maxlength="500"
@@ -264,7 +265,7 @@ onMounted(() => {
         </section>
 
         <section class="connection-card" aria-labelledby="connection-tools">
-          <h2 id="connection-tools">
+          <h2 id="connection-tools" class="section-title">
             Tools<template v-if="connection.tools"> ({{ connection.tools.length }})</template>
           </h2>
           <p v-if="entry.builtIn" class="connection-note">
@@ -316,7 +317,7 @@ onMounted(() => {
         </section>
 
         <section v-if="!entry.builtIn" class="connection-card" aria-labelledby="connection-server">
-          <h2 id="connection-server">Server</h2>
+          <h2 id="connection-server" class="section-title">Server</h2>
           <dl class="connection-details">
             <div>
               <dt>Address</dt>
@@ -343,21 +344,11 @@ onMounted(() => {
 
 <style scoped>
 .connection-page {
-  width: 100%;
-  max-width: 760px;
-  margin: 0 auto;
-  padding: 32px 24px 48px;
   display: flex;
   flex-direction: column;
   gap: 16px;
   font-size: 14px;
   line-height: 1.6;
-}
-
-.connection-page h1 {
-  margin: 0 0 4px;
-  font-size: 22px;
-  font-weight: 700;
 }
 
 .connection-back {
@@ -366,7 +357,7 @@ onMounted(() => {
   align-items: center;
   gap: 6px;
   color: var(--text-secondary);
-  font-size: 14px;
+  font-size: 13px;
   text-decoration: none;
 }
 
@@ -412,13 +403,7 @@ onMounted(() => {
   gap: 12px;
   padding: 20px;
   border: 1px solid var(--border-color);
-  border-radius: 10px;
-}
-
-.connection-card h2 {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 600;
+  border-radius: var(--radius-card);
 }
 
 .connection-note,
@@ -432,7 +417,7 @@ onMounted(() => {
 }
 
 .connection-problem {
-  color: var(--danger, #e5484d);
+  color: var(--danger);
 }
 
 .connection-state {
@@ -474,17 +459,6 @@ onMounted(() => {
 .connection-token input {
   flex: 1;
   min-width: 200px;
-  padding: 10px 12px;
-  border: 1px solid var(--border-color);
-  border-radius: 8px;
-  background-color: var(--bg-input);
-  color: var(--text-primary);
-  font: inherit;
-}
-
-.connection-token input:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
 }
 
 .connection-link {
@@ -583,11 +557,5 @@ onMounted(() => {
 
 .connection-details dd {
   margin: 0;
-}
-
-@media (max-width: 760px) {
-  .connection-page {
-    padding: 20px 16px 32px;
-  }
 }
 </style>

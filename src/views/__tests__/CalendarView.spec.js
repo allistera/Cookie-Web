@@ -2372,7 +2372,7 @@ describe('CalendarView', () => {
     await wrapper.get('.calendar-view-tabs button:nth-child(3)').trigger('click')
     expect(wrapper.get('h1').text()).toBe('July 2026')
 
-    await wrapper.get('.calendar-insight-card .primary-small-button').trigger('click')
+    await wrapper.get('.calendar-insight-card .btn-primary').trigger('click')
     expect(wrapper.get('h1').text()).toBe('Saturday, July 25, 2026')
     expect(wrapper.find('.day-calendar').exists()).toBe(true)
     expect(wrapper.text()).toContain('Scheduling conflict')
@@ -2380,7 +2380,7 @@ describe('CalendarView', () => {
 
   it('hides the conflict card only once the overlap is gone', async () => {
     const wrapper = await mountCalendar({ attachTo: document.body })
-    await wrapper.get('.calendar-insight-card .primary-small-button').trigger('click')
+    await wrapper.get('.calendar-insight-card .btn-primary').trigger('click')
     expect(wrapper.text()).toContain('Scheduling conflict')
 
     const clientCall = wrapper
@@ -2399,7 +2399,7 @@ describe('CalendarView', () => {
     const wrapper = await mountCalendar()
     expect(wrapper.text()).toContain('Scheduling conflict')
 
-    await wrapper.get('.calendar-insight-card .secondary-small-button').trigger('click')
+    await wrapper.get('.calendar-insight-card .btn-secondary').trigger('click')
     expect(wrapper.text()).not.toContain('Scheduling conflict')
     wrapper.unmount()
 
@@ -2432,7 +2432,7 @@ describe('CalendarView', () => {
     const wrapper = await mountCalendar()
     expect(wrapper.text()).toContain('"Client call — Meridian" overlaps "Design review"')
 
-    await wrapper.get('.calendar-insight-card .secondary-small-button').trigger('click')
+    await wrapper.get('.calendar-insight-card .btn-secondary').trigger('click')
     expect(wrapper.text()).toContain('"Dentist" overlaps "Retro" by 30 min on Mon.')
     wrapper.unmount()
   })

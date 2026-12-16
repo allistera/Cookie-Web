@@ -355,7 +355,8 @@ test('Day view runs down to the foot of the page however tall the window is', as
   // page scrolls instead.
   await page.setViewportSize({ width: 1440, height: 500 })
   const laneBox = await page.locator('.day-event-lane').boundingBox()
-  expect(laneBox.height).toBeGreaterThanOrEqual(340)
+  // Rounded: Firefox can report the 340px minimum as 339.99997.
+  expect(Math.round(laneBox.height)).toBeGreaterThanOrEqual(340)
 })
 
 test('Clicking an event opens it prefilled for editing, with a Delete button', async ({ page }) => {
@@ -485,14 +486,16 @@ test('Calendar uses the saved dark theme across the canvas, sidebar, and dialog'
   await page.goto('/calendar')
 
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
-  const palette = await page.locator('.calendar-view').evaluate((element) => {
+  const palette = await page.locator('.calendar-main').evaluate((element) => {
     const style = getComputedStyle(element)
     return { background: style.backgroundColor, color: style.color }
   })
   expect(palette).toEqual({ background: 'rgb(16, 17, 19)', color: 'rgb(247, 248, 248)' })
 
   const sidebar = page.getByRole('complementary', { name: 'Calendar sidebar' })
-  await expect(sidebar).toHaveCSS('background-color', 'rgb(16, 17, 19)')
+  // Like the other sidebars, it sits straight on the app's canvas.
+  await expect(sidebar).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(8, 9, 10)')
   await sidebar.getByRole('button', { name: 'New event', exact: true }).click()
   await expect(page.getByRole('dialog', { name: 'New event' })).toHaveCSS(
     'background-color',
@@ -3570,25 +3573,26 @@ test('Tasks: a nested project name is not clipped by the row controls', async ({
 // no width the column collapsed to the width of its widest row (~150px) and
 // floated into the middle of the panel. jsdom has no layout, so only a real
 // browser can catch this.
-test('The Tasks column fills its panel rather than collapsing to its content', async ({ page }) => {
+test('The Tasks column fills its panel from the left edge, up to a readable width', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/tasks')
   await expect(page.locator('.tasks-title')).toBeVisible()
 
   // The sidebar slides in after first paint, so the panel's box settles a
-  // moment after the title shows; a one-shot measurement occasionally lands
-  // mid-animation with the whole sidebar width as skew. Poll until centred.
-  const boxes = async () => {
-    const view = await page.locator('.tasks-view').boundingBox()
-    const panel = await page.locator('.main-content').boundingBox()
-    const leftGap = view.x - panel.x
-    const rightGap = panel.x + panel.width - (view.x + view.width)
-    return { view, panel, skew: Math.abs(leftGap - rightGap) }
-  }
-  await expect.poll(async () => (await boxes()).skew).toBeLessThanOrEqual(1)
+  // moment after the title shows. Both boxes are read in one go, so they are
+  // always of the same frame.
+  const boxes = () =>
+    page.evaluate(() => {
+      const view = document.querySelector('.tasks-view').getBoundingClientRect()
+      const panel = document.querySelector('.main-content').getBoundingClientRect()
+      return { gap: Math.round(view.x - panel.x), view: view.width, panel: panel.width }
+    })
+  await expect.poll(async () => (await boxes()).gap).toBeLessThanOrEqual(1)
 
   const { view, panel } = await boxes()
-  expect(view.width).toBe(Math.min(900, panel.width))
+  expect(view).toBe(Math.min(900, panel))
 })
 
 test('Inbox tabs hide empty categories and preserve the selected populated tab', async ({

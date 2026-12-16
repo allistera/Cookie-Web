@@ -793,6 +793,6 @@ function isBusy(comment) {
   margin: 0;
   padding: 0 12px;
   font-size: 13px;
-  color: var(--danger, #e5484d);
+  color: var(--danger);
 }
 </style>

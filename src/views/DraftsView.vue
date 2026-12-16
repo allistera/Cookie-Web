@@ -135,7 +135,7 @@ function discardRecovery(record) {
     <div class="ni-header">
       <div class="ni-title">
         <span class="material-symbols-outlined ni-title-icon" aria-hidden="true">draft</span>
-        <h1>Drafts</h1>
+        <h1 class="page-title">Drafts</h1>
       </div>
     </div>
 
@@ -189,7 +189,8 @@ function discardRecovery(record) {
       </section>
 
       <div v-if="store.isDraftsLoading && !store.draftCount" class="ni-empty" role="status">
-        Loading your drafts…
+        <div class="spinner drafts-spinner" aria-hidden="true"></div>
+        <span class="visually-hidden">Loading your drafts…</span>
       </div>
 
       <div v-else-if="!store.draftCount" class="ni-empty">
@@ -279,7 +280,11 @@ function discardRecovery(record) {
   margin: 0;
   padding: 4px 16px 8px;
   color: var(--text-secondary);
-  font-size: 12.5px;
+  font-size: 13px;
+}
+
+.drafts-spinner {
+  margin-inline: auto;
 }
 
 /* The star is how a draft is kept, so it is always in reach rather than among

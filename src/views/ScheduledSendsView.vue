@@ -54,10 +54,13 @@ async function cancel(scheduledSend) {
 
 <template>
   <div class="scheduled-sends-view">
-    <div class="scheduled-sends-page">
-      <header class="scheduled-sends-header">
-        <h1>Scheduled</h1>
-        <p class="scheduled-sends-subtitle">
+    <div class="scheduled-sends-page page page-wide">
+      <header class="page-header">
+        <div class="ni-title">
+          <span class="material-symbols-outlined ni-title-icon" aria-hidden="true">upcoming</span>
+          <h1 class="page-title">Scheduled</h1>
+        </div>
+        <p class="page-subtitle">
           Mail queued to send later. Cancel any time before it goes out to edit or discard it.
         </p>
       </header>
@@ -66,7 +69,7 @@ async function cancel(scheduledSend) {
            in for a request that is still running or that failed. -->
       <div
         v-if="store.isScheduledSendsLoading && !store.isScheduledSendsLoaded"
-        class="scheduled-sends-loading"
+        class="scheduled-sends-loading loading-state"
         role="status"
         aria-label="Loading scheduled mail"
       >
@@ -80,7 +83,7 @@ async function cancel(scheduledSend) {
         </button>
       </div>
 
-      <div v-else-if="!store.scheduledSends.length" class="scheduled-sends-empty">
+      <div v-else-if="!store.scheduledSends.length" class="scheduled-sends-empty empty-state">
         Nothing is scheduled to send later.
       </div>
 
@@ -98,7 +101,7 @@ async function cancel(scheduledSend) {
           </span>
           <button
             type="button"
-            class="scheduled-sends-cancel"
+            class="btn btn-secondary scheduled-sends-cancel"
             :disabled="
               cancellingIds.has(item.id) || Boolean(item.status && item.status !== 'pending')
             "
@@ -121,18 +124,6 @@ async function cancel(scheduledSend) {
   overflow-y: auto;
 }
 
-.scheduled-sends-page {
-  max-width: 720px;
-  margin: 0 auto;
-  padding: 32px 24px;
-}
-
-.scheduled-sends-loading {
-  display: flex;
-  justify-content: center;
-  padding: 48px 0;
-}
-
 .scheduled-sends-error {
   display: flex;
   flex-direction: column;
@@ -144,25 +135,6 @@ async function cancel(scheduledSend) {
 
 .scheduled-sends-error p {
   margin: 0;
-}
-
-.scheduled-sends-header h1 {
-  margin: 0 0 4px;
-  font-size: 22px;
-  font-weight: 700;
-}
-
-.scheduled-sends-subtitle {
-  margin: 0 0 24px;
-  color: var(--text-secondary);
-  font-size: 14px;
-}
-
-.scheduled-sends-empty {
-  padding: 32px 0;
-  color: var(--text-secondary);
-  font-size: 14px;
-  text-align: center;
 }
 
 .scheduled-sends-list {
@@ -180,7 +152,7 @@ async function cancel(scheduledSend) {
   gap: 16px;
   padding: 12px 16px;
   border: 1px solid var(--border-color);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background: var(--bg-card);
 }
 
@@ -201,7 +173,7 @@ async function cancel(scheduledSend) {
 }
 
 .scheduled-sends-to {
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--text-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -216,29 +188,11 @@ async function cancel(scheduledSend) {
 }
 
 .scheduled-sends-time.is-failed {
-  color: var(--text-danger, #e5484d);
+  color: var(--danger);
   font-weight: 600;
 }
 
 .scheduled-sends-cancel {
   flex: 0 0 auto;
-  padding: 6px 14px;
-  border: 1px solid var(--border-color);
-  border-radius: 100px;
-  background: transparent;
-  color: var(--text-primary);
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.scheduled-sends-cancel:hover:not(:disabled) {
-  background: var(--bg-hover);
-}
-
-.scheduled-sends-cancel:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
 }
 </style>

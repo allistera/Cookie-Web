@@ -114,7 +114,9 @@ onMounted(load)
       Cookie are left alone. Choose below whether projects, tasks or both are mirrored.
     </p>
 
-    <p v-if="store.isLoading && !store.isLoaded" class="todoist-muted">Checking Todoist…</p>
+    <p v-if="store.isLoading && !store.isLoaded" class="todoist-muted" role="status">
+      Checking Todoist…
+    </p>
     <template v-else-if="loadFailed">
       <p class="settings-error" role="alert">Could not load Todoist settings.</p>
       <button
@@ -172,11 +174,12 @@ onMounted(load)
       </div>
 
       <form v-if="showTokenForm" class="todoist-token-form" @submit.prevent="submitToken">
-        <label class="todoist-field">
+        <label class="todoist-field form-field">
           <span>Todoist API token</span>
           <input
             ref="tokenInput"
             v-model="tokenDraft"
+            class="field"
             type="password"
             autocomplete="off"
             spellcheck="false"
@@ -218,16 +221,17 @@ onMounted(load)
           Cookie manages scheduled Todoist syncs automatically.
         </p>
 
-        <label class="todoist-enabled">
-          <span>
-            <strong>Sync projects</strong>
+        <label class="settings-row">
+          <div class="settings-row-text">
+            <span>Sync projects</span>
             <small>
               Mirror your Todoist projects. When off, projects already here stay as they are and
               tasks are filed into them, or into the Inbox when their project is not here.
             </small>
-          </span>
+          </div>
           <input
             type="checkbox"
+            class="settings-switch"
             aria-label="Sync projects"
             :checked="settings.syncProjects"
             :disabled="busy"
@@ -235,16 +239,17 @@ onMounted(load)
           />
         </label>
 
-        <label class="todoist-enabled">
-          <span>
-            <strong>Sync tasks</strong>
+        <label class="settings-row">
+          <div class="settings-row-text">
+            <span>Sync tasks</span>
             <small>
               Mirror your open tasks and sections. When off, tasks already here are left alone and
               nothing is sent to Todoist.
             </small>
-          </span>
+          </div>
           <input
             type="checkbox"
+            class="settings-switch"
             aria-label="Sync tasks"
             :checked="settings.syncTasks"
             :disabled="busy"
@@ -283,9 +288,10 @@ onMounted(load)
 <style scoped>
 .todoist-muted {
   color: var(--text-secondary);
+  font-size: 13px;
 }
 .todoist-schedule-note {
-  margin: 20px 0;
+  margin: 20px 0 4px;
 }
 .todoist-account {
   display: flex;
@@ -294,7 +300,7 @@ onMounted(load)
   margin: 20px 0 16px;
   padding: 12px 14px;
   border: 1px solid var(--border-color);
-  border-radius: 10px;
+  border-radius: var(--radius-card);
 }
 .todoist-account .material-symbols-outlined {
   color: var(--accent);
@@ -305,10 +311,13 @@ onMounted(load)
   min-width: 0;
   flex: 1;
 }
-.todoist-copy small,
-.todoist-field small,
-.todoist-enabled small {
+.todoist-copy strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+.todoist-copy small {
   color: var(--text-secondary);
+  font-size: 12px;
 }
 .todoist-account-actions,
 .todoist-form-actions {
@@ -317,44 +326,23 @@ onMounted(load)
   gap: 8px;
 }
 .todoist-disconnect-confirm {
-  color: var(--danger-color, #e5484d);
-  border-color: var(--danger-color, #e5484d);
+  color: var(--danger);
+  border-color: var(--danger);
 }
 .todoist-token-form {
   display: grid;
   gap: 14px;
   margin: 20px 0;
 }
-.todoist-field {
-  display: grid;
-  gap: 7px;
-}
-.todoist-field input {
+.todoist-field .field {
   max-width: 420px;
-  min-height: 40px;
-  padding: 8px 10px;
-  border: 1px solid var(--border-color);
-  border-radius: 8px;
-  color: var(--text-primary);
-  background: var(--bg-input);
-  font-family: var(--font-mono, monospace);
-}
-.todoist-enabled {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  margin: 20px 0;
-}
-.todoist-enabled > span {
-  display: grid;
-  gap: 4px;
 }
 .todoist-sync-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
+  margin-top: 20px;
 }
 .todoist-status {
   margin: 0;

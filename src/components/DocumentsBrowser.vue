@@ -322,7 +322,7 @@ function detail(entry) {
       <div class="browser-actions">
         <button
           type="button"
-          class="browser-upload"
+          class="btn btn-secondary browser-upload"
           aria-label="Upload files"
           @click="fileInput.click()"
         >
@@ -330,7 +330,7 @@ function detail(entry) {
           <span>Upload</span>
         </button>
         <input ref="fileInput" type="file" multiple hidden @change="onFilesChosen" />
-        <div class="layout-toggle" role="group" aria-label="Layout">
+        <div class="layout-toggle segmented" role="group" aria-label="Layout">
           <button
             type="button"
             :class="{ active: layout === 'list' }"
@@ -355,7 +355,7 @@ function detail(entry) {
 
     <p v-if="filePage?.error" class="browser-error" role="alert">
       {{ filePage.error }}
-      <button type="button" @click="load(true)">Retry</button>
+      <button type="button" class="btn btn-secondary" @click="load(true)">Retry</button>
     </p>
 
     <ul v-if="isRoot || !isEmpty" class="browser-items" :aria-busy="loading">
@@ -529,10 +529,10 @@ function detail(entry) {
       </li>
     </ul>
 
-    <div v-if="loading && isEmpty" class="documents-loading">
+    <div v-if="loading && isEmpty" class="documents-loading loading-state">
       <div class="spinner"></div>
     </div>
-    <p v-else-if="isEmpty" class="browser-empty">
+    <p v-else-if="isEmpty" class="browser-empty empty-state">
       {{
         isRoot
           ? 'No documents or files yet. Create a document or drop files here.'
@@ -568,8 +568,9 @@ function detail(entry) {
   flex-direction: column;
   gap: 16px;
   min-height: 60vh;
-  border-radius: 12px;
+  padding: 0 var(--page-gutter) 32px;
 }
+
 .browser-toolbar {
   display: flex;
   align-items: center;
@@ -578,14 +579,14 @@ function detail(entry) {
   padding: 10px 14px;
   background: var(--bg-card);
   border: 1px solid var(--border-color);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
 }
 .browser-breadcrumb {
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
-  font-size: 16px;
+  font-size: 14px;
   color: var(--text-primary);
 }
 .browser-breadcrumb a {
@@ -601,8 +602,7 @@ function detail(entry) {
 }
 .browser-refresh,
 .item-menu-btn,
-.item-dismiss,
-.layout-toggle button {
+.item-dismiss {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -616,8 +616,7 @@ function detail(entry) {
 }
 .browser-refresh:hover,
 .item-menu-btn:hover,
-.item-dismiss:hover,
-.layout-toggle button:hover {
+.item-dismiss:hover {
   background: var(--bg-hover);
   color: var(--text-primary);
 }
@@ -626,32 +625,7 @@ function detail(entry) {
   align-items: center;
   gap: 8px;
 }
-.browser-upload {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  border: 1px solid var(--border-color);
-  border-radius: 8px;
-  background: var(--bg-card);
-  color: var(--text-primary);
-  cursor: pointer;
-}
-.browser-upload:hover {
-  background: var(--bg-hover);
-}
-.layout-toggle {
-  display: inline-flex;
-  padding: 2px;
-  border-radius: 8px;
-  background: var(--bg-hover);
-}
-.layout-toggle button.active {
-  background: var(--accent);
-  color: #fff;
-}
-.browser-error,
-.browser-empty {
+.browser-error {
   margin: 0;
   padding: 24px;
   color: var(--text-secondary);
@@ -676,7 +650,7 @@ function detail(entry) {
   gap: 4px;
   background: var(--bg-card);
   border: 1px solid var(--border-color);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   cursor: default;
   outline: none;
   transition: box-shadow var(--transition-fast, 0.15s);
@@ -785,7 +759,7 @@ function detail(entry) {
   color: var(--text-primary);
 }
 .item-error {
-  color: #c0392b;
+  color: var(--danger);
 }
 .upload-item {
   opacity: 0.85;
@@ -803,7 +777,7 @@ function detail(entry) {
   background: var(--bg-card);
   border: 1px solid var(--border-color);
   border-radius: 10px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  box-shadow: var(--shadow-md);
 }
 .browser-menu button {
   display: block;
@@ -813,6 +787,7 @@ function detail(entry) {
   border-radius: 6px;
   background: transparent;
   color: var(--text-primary);
+  font-size: 13px;
   text-align: left;
   cursor: pointer;
 }
@@ -823,7 +798,7 @@ function detail(entry) {
   opacity: 0.5;
 }
 .browser-menu button.danger {
-  color: #c0392b;
+  color: var(--danger);
 }
 .browser-pagination {
   display: flex;

@@ -108,7 +108,7 @@ async function setNotifications(category, event) {
         <span v-else class="label-description">{{ category.description || '—' }}</span>
         <input
           type="checkbox"
-          class="category-notification-checkbox"
+          class="settings-switch category-notification-switch"
           :checked="category.notifications_enabled !== false"
           :aria-label="`Notifications for ${category.name}`"
           :disabled="store.categoryNotificationSavingIds.has(category.id)"
@@ -224,7 +224,7 @@ async function setNotifications(category, event) {
   justify-self: start;
 }
 
-.category-notification-checkbox {
+.category-notification-switch {
   justify-self: start;
 }
 
@@ -240,7 +240,7 @@ async function setNotifications(category, event) {
 
   .category-table-head,
   .category-table-row {
-    grid-template-columns: minmax(88px, 0.8fr) minmax(112px, 1.2fr) 92px 68px;
+    grid-template-columns: minmax(64px, 1fr) minmax(0, 1fr) 80px 60px;
     gap: 8px;
     min-width: 0;
   }

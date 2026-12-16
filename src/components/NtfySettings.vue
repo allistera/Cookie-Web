@@ -171,7 +171,7 @@ async function sendTest() {
 </script>
 
 <template>
-  <h3 class="settings-section-title settings-section-title-spaced">ntfy notifications</h3>
+  <h3 class="settings-section-title settings-subsection-title">ntfy notifications</h3>
   <p class="settings-section-hint">
     Get a push notification for each new email through
     <a href="https://ntfy.sh" target="_blank" rel="noopener noreferrer">ntfy</a>. Enter the server
@@ -192,10 +192,11 @@ async function sendTest() {
   </label>
 
   <form class="ntfy-form" @submit.prevent="save">
-    <label class="ntfy-field">
+    <label class="ntfy-field form-field">
       <span>Server</span>
       <input
         v-model="serverUrl"
+        class="field"
         type="url"
         inputmode="url"
         autocomplete="off"
@@ -207,11 +208,12 @@ async function sendTest() {
       />
       <small>ntfy.sh or your own ntfy server, as an https:// address.</small>
     </label>
-    <label class="ntfy-field">
+    <label class="ntfy-field form-field">
       <span>Topic</span>
       <div class="ntfy-topic-row">
         <input
           v-model="topic"
+          class="field"
           type="text"
           autocomplete="off"
           autocapitalize="off"
@@ -230,10 +232,11 @@ async function sendTest() {
         reserve it with an access token.
       </small>
     </label>
-    <label v-if="tokensSupported" class="ntfy-field">
+    <label v-if="tokensSupported" class="ntfy-field form-field">
       <span>Access token (optional)</span>
       <input
         v-model="tokenDraft"
+        class="field"
         type="password"
         autocomplete="off"
         spellcheck="false"
@@ -301,24 +304,8 @@ async function sendTest() {
   gap: 14px;
   margin: 20px 0;
 }
-.ntfy-field {
-  display: grid;
-  gap: 7px;
-}
-.ntfy-field small,
-.ntfy-token-state {
-  color: var(--text-secondary);
-}
-.ntfy-field input {
-  width: 100%;
+.ntfy-field .field {
   max-width: 420px;
-  min-height: 40px;
-  padding: 8px 10px;
-  border: 1px solid var(--border-color);
-  border-radius: 8px;
-  color: var(--text-primary);
-  background: var(--bg-input);
-  font-family: var(--font-mono, monospace);
 }
 .ntfy-topic-row {
   display: flex;
@@ -326,12 +313,13 @@ async function sendTest() {
   align-items: center;
   gap: 8px;
 }
-.ntfy-topic-row input {
+.ntfy-topic-row .field {
   flex: 1 1 240px;
 }
 .ntfy-token-state {
   margin: -6px 0 0;
-  font-size: 0.9rem;
+  color: var(--text-secondary);
+  font-size: 13px;
 }
 .ntfy-link-button {
   padding: 0;
@@ -354,8 +342,8 @@ async function sendTest() {
 }
 .ntfy-subscription code {
   overflow-wrap: anywhere;
-  padding: 8px 10px;
-  border-radius: 6px;
+  padding: 8px 12px;
+  border-radius: var(--radius-control);
   background: var(--bg-input);
   color: var(--text-primary);
 }

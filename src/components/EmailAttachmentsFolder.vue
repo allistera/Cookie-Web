@@ -155,7 +155,7 @@ function openEmail(attachment) {
         <span class="crumb-separator" aria-hidden="true">›</span>
         <span aria-current="location">{{ EMAIL_ATTACHMENTS_TITLE }}</span>
       </nav>
-      <div class="attachments-directions" role="group" aria-label="Show">
+      <div class="attachments-directions segmented" role="group" aria-label="Show">
         <button
           v-for="option in DIRECTIONS"
           :key="option.id"
@@ -185,7 +185,7 @@ function openEmail(attachment) {
          in for a request that is still running or that failed. -->
     <div
       v-if="isLoading"
-      class="attachments-loading"
+      class="attachments-loading loading-state"
       role="status"
       aria-label="Loading email attachments"
     >
@@ -197,7 +197,7 @@ function openEmail(attachment) {
       <button type="button" class="btn btn-secondary" @click="load">Try again</button>
     </div>
 
-    <p v-else-if="!attachments.length" class="attachments-empty">{{ emptyText }}</p>
+    <p v-else-if="!attachments.length" class="attachments-empty empty-state">{{ emptyText }}</p>
 
     <template v-else>
       <section
@@ -295,6 +295,7 @@ function openEmail(attachment) {
   flex-direction: column;
   gap: 16px;
   min-height: 60vh;
+  padding: 0 var(--page-gutter) 32px;
 }
 .attachments-toolbar {
   display: flex;
@@ -305,14 +306,14 @@ function openEmail(attachment) {
   padding: 10px 14px;
   background: var(--bg-card);
   border: 1px solid var(--border-color);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
 }
 .attachments-breadcrumb {
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
-  font-size: 16px;
+  font-size: 14px;
   color: var(--text-primary);
 }
 .attachments-breadcrumb a {
@@ -348,30 +349,6 @@ function openEmail(attachment) {
   opacity: 0.4;
   cursor: not-allowed;
 }
-.attachments-directions {
-  display: inline-flex;
-  padding: 2px;
-  border-radius: 8px;
-  background: var(--bg-hover);
-}
-.attachments-directions button {
-  padding: 6px 14px;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text-secondary);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-.attachments-directions button:hover {
-  color: var(--text-primary);
-}
-.attachments-directions button.active {
-  background: var(--accent);
-  color: #fff;
-}
 .attachments-options {
   display: flex;
   align-items: center;
@@ -392,11 +369,6 @@ function openEmail(attachment) {
   white-space: nowrap;
   cursor: pointer;
 }
-.attachments-loading {
-  display: flex;
-  justify-content: center;
-  padding: 48px 0;
-}
 .attachments-error {
   display: flex;
   flex-direction: column;
@@ -405,11 +377,7 @@ function openEmail(attachment) {
   padding: 24px;
   color: var(--text-secondary);
 }
-.attachments-error p,
-.attachments-empty {
-  margin: 0;
-}
-.attachments-empty {
+.attachments-error p {
   padding: 24px;
   color: var(--text-secondary);
   text-align: center;
@@ -471,7 +439,7 @@ button.attachment-name:hover {
   text-decoration: underline;
 }
 .attachment-meta {
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--text-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -482,7 +450,7 @@ button.attachment-name:hover {
   padding: 1px 8px;
   border-radius: 100px;
   background: var(--bg-hover);
-  font-size: 11.5px;
+  font-size: 12px;
 }
 .attachment-kind,
 .attachment-size,

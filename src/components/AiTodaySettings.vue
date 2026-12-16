@@ -60,9 +60,9 @@ onMounted(load)
 
     <form class="ai-today-settings" @submit.prevent="save">
       <fieldset :disabled="loading || saving || !store.enrichmentSettingsLoaded">
-        <label class="ai-today-field">
+        <label class="ai-today-field form-field">
           <span>Model</span>
-          <select v-model="draft.model" aria-label="AI Today model">
+          <select v-model="draft.model" class="settings-select" aria-label="AI Today model">
             <option
               v-for="option in enrichmentModelOptions"
               :key="option.value"
@@ -103,29 +103,17 @@ onMounted(load)
 <style scoped>
 .ai-today-settings > fieldset {
   display: grid;
-  gap: 24px;
-  margin: 22px 0;
+  gap: 20px;
+  margin: 20px 0;
   padding: 0;
   border: 0;
 }
 .ai-today-field {
-  display: grid;
-  gap: 7px;
-}
-.ai-today-field select {
-  max-width: 340px;
-  min-height: 40px;
-  padding: 8px 10px;
-  border: 1px solid var(--border-color);
-  border-radius: 8px;
-  color: var(--text-primary);
-  background: var(--bg-input);
-}
-.ai-today-field small,
-.ai-today-schedule-note {
-  color: var(--text-secondary);
+  max-width: 420px;
 }
 .ai-today-schedule-note {
   margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
 }
 </style>

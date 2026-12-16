@@ -31,20 +31,20 @@ function toggleGroup(id) {
 <template>
   <div class="gallery-page">
     <div class="gallery-scroll">
-      <div class="gallery-column" :class="{ 'has-foot': $slots.default }">
+      <div class="gallery-column page page-wide" :class="{ 'has-foot': $slots.default }">
         <header class="gallery-header">
-          <h1>{{ heading }}</h1>
-          <p>{{ intro }}</p>
+          <h1 class="page-title">{{ heading }}</h1>
+          <p class="page-subtitle">{{ intro }}</p>
           <slot name="header" />
         </header>
 
-        <label class="gallery-search">
+        <label class="gallery-search search-field">
           <span class="material-symbols-outlined" aria-hidden="true">search</span>
           <span class="visually-hidden">Search {{ noun }}</span>
           <input v-model="query" type="search" :placeholder="`Search ${noun}...`" />
         </label>
 
-        <p v-if="groups.length === 0" class="gallery-empty" role="status">
+        <p v-if="groups.length === 0" class="gallery-empty empty-state" role="status">
           No {{ noun }} match “{{ query.trim() }}”.
         </p>
 
@@ -56,7 +56,7 @@ function toggleGroup(id) {
         >
           <div class="gallery-group-head">
             <div>
-              <h2 :id="`gallery-group-${group.id}`">{{ group.title }}</h2>
+              <h2 :id="`gallery-group-${group.id}`" class="section-title">{{ group.title }}</h2>
               <p v-if="group.description">{{ group.description }}</p>
             </div>
             <!-- A group that fits in one row has nothing more to show. -->
@@ -121,69 +121,17 @@ function toggleGroup(id) {
   overflow-y: auto;
 }
 
-.gallery-column {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 32px;
-}
-
 /* Room at the foot for whatever floats there. */
 .gallery-column.has-foot {
   padding-bottom: 120px;
 }
 
-.gallery-header h1 {
-  margin: 0 0 8px;
-  font-size: 26px;
-  font-weight: 700;
-}
-
-.gallery-header p {
-  margin: 0 0 20px;
-  color: var(--text-secondary);
-  font-size: 15px;
-}
-
 .gallery-search {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  height: 46px;
-  margin: 32px 0 36px;
-  padding: 0 14px;
-  border: 1px solid var(--border-color);
-  border-radius: 10px;
-  background-color: var(--bg-card);
-}
-
-.gallery-search:focus-within {
-  border-color: var(--accent);
-}
-
-.gallery-search .material-symbols-outlined {
-  font-size: 20px;
-  color: var(--text-secondary);
-}
-
-.gallery-search input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  outline: 0;
-  background: none;
-  color: var(--text-primary);
-  font: inherit;
-  font-size: 15px;
-}
-
-.gallery-empty {
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: 14px;
+  margin: 24px 0 32px;
 }
 
 .gallery-group {
-  margin-bottom: 44px;
+  margin-bottom: 36px;
 }
 
 .gallery-group-head {
@@ -194,14 +142,8 @@ function toggleGroup(id) {
   margin-bottom: 16px;
 }
 
-.gallery-group-head h2 {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 600;
-}
-
 .gallery-group-head p {
-  margin: 6px 0 0;
+  margin: 4px 0 0;
   color: var(--text-secondary);
   font-size: 14px;
 }
@@ -216,7 +158,7 @@ function toggleGroup(id) {
   background: none;
   color: var(--text-secondary);
   font: inherit;
-  font-size: 14px;
+  font-size: 13px;
   cursor: pointer;
 }
 
@@ -257,7 +199,7 @@ function toggleGroup(id) {
   gap: 8px;
   padding: 20px;
   border: 1px solid var(--border-color);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background-color: var(--bg-card);
   color: var(--text-primary);
   text-decoration: none;
@@ -294,7 +236,7 @@ function toggleGroup(id) {
 }
 
 .gallery-card-title {
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
   line-height: 1.4;
 }
@@ -326,10 +268,6 @@ function toggleGroup(id) {
 }
 
 @media (max-width: 760px) {
-  .gallery-column {
-    padding: 20px 16px;
-  }
-
   .gallery-column.has-foot {
     padding-bottom: 110px;
   }

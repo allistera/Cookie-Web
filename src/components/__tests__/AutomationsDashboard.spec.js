@@ -91,7 +91,7 @@ describe('AutomationsDashboard', () => {
 
     expect(wrapper.get('.dashboard-date').text()).toBe('Saturday 28 November')
     expect(wrapper.get('h1').text()).toBe('Good afternoon, Allister.')
-    expect(wrapper.get('.dashboard-lead').text()).toBe(
+    expect(wrapper.get('.page-subtitle').text()).toContain(
       'Once your automations start running, you will see what they did here.',
     )
   })

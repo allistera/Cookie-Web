@@ -175,7 +175,7 @@ onBeforeUnmount(() => {
   text-align: center;
 }
 .ai-task-error {
-  color: var(--color-danger, #b42318);
+  color: var(--danger);
 }
 .ai-task-dots span {
   animation: ai-task-dot 1.2s infinite both;

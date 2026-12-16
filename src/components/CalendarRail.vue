@@ -1068,7 +1068,7 @@ onUnmounted(() => {
   position: absolute;
   left: 40px;
   right: 0;
-  border-top: 2px solid #e5484d;
+  border-top: 2px solid var(--danger);
   pointer-events: none;
 }
 
@@ -1080,7 +1080,7 @@ onUnmounted(() => {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #e5484d;
+  background: var(--danger);
 }
 
 .cr-foot {

@@ -721,7 +721,7 @@ function toggleRuleEnabled(rule) {
         <span>Back to app</span>
       </router-link>
 
-      <label class="settings-search">
+      <label class="settings-search search-field">
         <span class="material-symbols-outlined" aria-hidden="true">search</span>
         <input v-model="settingsSearch" type="search" placeholder="Search settings…" />
       </label>
@@ -747,9 +747,9 @@ function toggleRuleEnabled(rule) {
     </aside>
 
     <main class="settings-main">
-      <div class="settings-content">
-        <header class="settings-page-header">
-          <h1>{{ activeSectionLabel }}</h1>
+      <div class="settings-content page">
+        <header class="settings-page-header page-header">
+          <h1 class="page-title">{{ activeSectionLabel }}</h1>
         </header>
 
         <div class="settings-pane">
@@ -1102,19 +1102,22 @@ function toggleRuleEnabled(rule) {
               Topics used to personalise Product Hunt launches and, optionally, GitHub repositories.
               UK headlines are never filtered.
             </p>
-            <label class="settings-section-hint">
+            <label class="settings-row">
+              <div class="settings-row-text">
+                <span>Personalise GitHub repositories</span>
+                <small>
+                  Off by default: show all repositories from the daily top GitHub feed. Changes
+                  apply when AI Today next refreshes.
+                </small>
+              </div>
               <input
                 type="checkbox"
+                class="settings-switch"
                 :checked="store.personaliseGithub"
                 :disabled="!store.interestsLoaded || isSavingInterests"
                 @change="toggleGithubPersonalisation"
               />
-              Personalise GitHub repositories
             </label>
-            <p class="settings-section-hint">
-              Off by default: show all repositories from the daily top GitHub feed. Changes apply
-              when AI Today next refreshes.
-            </p>
 
             <ul v-if="store.interests.length" class="interest-chips" data-testid="interest-chips">
               <li v-for="interest in store.interests" :key="interest" class="interest-chip">

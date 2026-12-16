@@ -210,7 +210,7 @@ onBeforeUnmount(() => {
 
     <footer class="bucket-footer">
       <span class="bucket-hint">Press <kbd>B</kbd> on any item to pin it</span>
-      <button type="button" class="bucket-done" @click="done">
+      <button type="button" class="bucket-done btn btn-primary" @click="done">
         <span class="material-symbols-outlined" aria-hidden="true">check</span>
         <span>Done</span>
       </button>
@@ -230,7 +230,7 @@ onBeforeUnmount(() => {
   flex-direction: column;
   padding: 20px;
   border: 1px solid var(--border-color);
-  border-radius: 20px;
+  border-radius: var(--radius-card);
   background: var(--bg-dialog);
   box-shadow: var(--shadow-lg);
   animation: slide-down 0.2s ease-out;
@@ -330,7 +330,7 @@ onBeforeUnmount(() => {
   min-height: 0;
   overflow: auto;
   padding: 14px;
-  border-radius: 16px;
+  border-radius: var(--radius-control);
   background: var(--bg-input);
 }
 
@@ -343,7 +343,6 @@ onBeforeUnmount(() => {
 }
 
 .bucket-count {
-  font-family: var(--font-mono);
   font-size: 13px;
   color: var(--text-secondary);
 }
@@ -491,7 +490,6 @@ onBeforeUnmount(() => {
 }
 
 .bucket-item-subtitle {
-  font-family: var(--font-mono);
   font-size: 12px;
   color: var(--text-secondary);
   overflow: hidden;
@@ -530,32 +528,6 @@ onBeforeUnmount(() => {
   font-family: var(--font-mono);
   font-size: 11px;
   text-align: center;
-}
-
-.bucket-done {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 38px;
-  padding: 0 18px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--accent);
-  color: #fff;
-  font-family: inherit;
-  font-size: 14px;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.bucket-done:hover,
-.bucket-done:focus-visible {
-  background: var(--accent-hover);
-  outline: none;
-}
-
-.bucket-done .material-symbols-outlined {
-  font-size: 18px;
 }
 
 @media (max-width: 640px) {

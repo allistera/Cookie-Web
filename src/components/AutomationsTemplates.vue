@@ -45,7 +45,7 @@ function submitPrompt() {
     :groups="groups"
   >
     <template #header>
-      <router-link class="templates-questions" :to="createRoute">
+      <router-link class="btn btn-secondary templates-questions" :to="createRoute">
         Not sure what to automate? Answer a few questions
       </router-link>
     </template>
@@ -68,21 +68,7 @@ function submitPrompt() {
 
 <style scoped>
 .templates-questions {
-  display: inline-flex;
-  align-items: center;
-  height: 34px;
-  padding: 0 14px;
-  border-radius: 8px;
-  background-color: var(--bg-input);
-  color: var(--text-primary);
-  font-size: 14px;
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.templates-questions:hover,
-.templates-questions:focus-visible {
-  background-color: var(--bg-hover);
+  margin-top: 16px;
 }
 
 .templates-prompt {

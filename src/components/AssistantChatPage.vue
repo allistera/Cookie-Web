@@ -91,7 +91,7 @@ watch(
       </span>
       <button
         type="button"
-        class="assistant-chat-new"
+        class="btn btn-text assistant-chat-new"
         :disabled="store.isChatLoading"
         @click="startNewChat"
       >
@@ -143,7 +143,7 @@ watch(
     </div>
 
     <div class="assistant-chat-column assistant-chat-foot">
-      <h1 v-if="isEmpty" class="assistant-chat-greeting">What can I help with?</h1>
+      <h1 v-if="isEmpty" class="assistant-chat-greeting page-title">What can I help with?</h1>
       <div class="assistant-chat-composer">
         <label class="visually-hidden" for="assistantChatInput">Ask Cookie Assistant</label>
         <textarea
@@ -207,36 +207,6 @@ watch(
 
 .assistant-chat-name .material-symbols-outlined {
   font-size: 18px;
-}
-
-.assistant-chat-new {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 6px;
-  background: none;
-  color: var(--text-primary);
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.assistant-chat-new:hover:not(:disabled),
-.assistant-chat-new:focus-visible {
-  background-color: var(--bg-hover);
-}
-
-.assistant-chat-new:disabled {
-  color: var(--text-secondary);
-  cursor: default;
-}
-
-.assistant-chat-new .material-symbols-outlined {
-  font-size: 18px;
-  color: var(--text-secondary);
 }
 
 .assistant-chat-thread {
@@ -312,9 +282,7 @@ watch(
 }
 
 .assistant-chat-greeting {
-  margin: 0 0 24px;
-  font-size: 28px;
-  font-weight: 600;
+  margin-bottom: 24px;
   text-align: center;
 }
 

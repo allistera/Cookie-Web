@@ -65,7 +65,7 @@ onMounted(async () => {
 
 <template>
   <section class="out-of-office-settings" data-testid="out-of-office-settings">
-    <h3>Out of office</h3>
+    <h3 class="settings-section-title">Out of office</h3>
     <p>Send a reviewed automatic reply to eligible new mail while you are away. Off by default.</p>
     <p role="status" class="ooo-status">Current status: <strong>{{ status }}</strong></p>
     <button
@@ -84,28 +84,47 @@ onMounted(async () => {
     </p>
     <form @submit.prevent="save" @input="markTouched">
       <fieldset :disabled="!store.loaded || store.saving">
-        <label class="ooo-toggle"
-          ><input v-model="draft.enabled" type="checkbox" /> Enable automatic replies</label
-        >
+        <label class="settings-row">
+          <div class="settings-row-text">
+            <span>Enable automatic replies</span>
+          </div>
+          <input v-model="draft.enabled" type="checkbox" class="settings-switch" />
+        </label>
         <div class="ooo-dates">
-          <label>Start date<input v-model="draft.startDate" type="date" required /></label>
-          <label
+          <label class="form-field"
+            >Start date<input v-model="draft.startDate" class="field" type="date" required
+          /></label>
+          <label class="form-field"
             >End date (inclusive)<input
               v-model="draft.endDate"
+              class="field"
               type="date"
               :min="draft.startDate"
               required
           /></label>
         </div>
-        <label>Timezone<input v-model="draft.timeZone" list="ooo-timezones" required /></label>
+        <label class="form-field"
+          >Timezone<input v-model="draft.timeZone" class="field" list="ooo-timezones" required
+        /></label>
         <datalist id="ooo-timezones">
           <option v-for="zone in timeZones" :key="zone" :value="zone" />
         </datalist>
-        <label
-          >Reply subject<input v-model="draft.subject" type="text" maxlength="998" required
+        <label class="form-field"
+          >Reply subject<input
+            v-model="draft.subject"
+            class="field"
+            type="text"
+            maxlength="998"
+            required
         /></label>
-        <label
-          >Reply message<textarea v-model="draft.text" rows="7" maxlength="10000" required />
+        <label class="form-field"
+          >Reply message<textarea
+            v-model="draft.text"
+            class="field"
+            rows="7"
+            maxlength="10000"
+            required
+          />
         </label>
       </fieldset>
       <p>
@@ -123,8 +142,8 @@ onMounted(async () => {
         receives at most one reply every four days. Mail addressed only by Bcc is excluded.
         Processing can take several minutes.
       </p>
-      <p v-if="touched && validation" role="alert">{{ validation }}</p>
-      <p v-if="store.error" role="alert">{{ store.error }}</p>
+      <p v-if="touched && validation" class="settings-error" role="alert">{{ validation }}</p>
+      <p v-if="store.error" class="settings-error" role="alert">{{ store.error }}</p>
       <div class="ooo-actions">
         <button
           class="btn btn-primary"
@@ -188,13 +207,14 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.out-of-office-settings {
-  max-width: 680px;
-}
 .out-of-office-settings p {
-  line-height: 1.55;
-  color: var(--text-secondary);
   margin: 12px 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.out-of-office-settings .settings-error {
+  color: var(--danger);
 }
 fieldset {
   border: 0;
@@ -203,30 +223,6 @@ fieldset {
   display: grid;
   gap: 18px;
 }
-label {
-  display: grid;
-  gap: 7px;
-  font-weight: 500;
-}
-.ooo-toggle {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-input:not([type='checkbox']),
-textarea {
-  width: 100%;
-  box-sizing: border-box;
-  padding: 10px 12px;
-  border: 1px solid var(--border-color);
-  border-radius: 8px;
-  background: var(--bg-primary);
-  color: var(--text-primary);
-  font: inherit;
-}
-textarea {
-  resize: vertical;
-}
 .ooo-dates {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -234,10 +230,11 @@ textarea {
 }
 .ooo-preview,
 .ooo-review article {
-  padding: 18px;
+  padding: 16px;
   margin: 20px 0;
   border: 1px solid var(--border-color);
-  border-radius: 10px;
+  border-radius: var(--radius-card);
+  font-size: 14px;
 }
 .ooo-preview h4 {
   margin: 0 0 14px;
@@ -251,7 +248,7 @@ textarea {
 .ooo-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px;
 }
 @media (max-width: 480px) {
   .ooo-dates {

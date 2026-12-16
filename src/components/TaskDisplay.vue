@@ -8,7 +8,11 @@ const count = computed(() => Number(props.layout === 'board') + Number(props.gro
 
 <template>
   <div class="task-display">
-    <button type="button" class="display-trigger" popovertarget="task-display-options">
+    <button
+      type="button"
+      class="btn btn-secondary display-trigger"
+      popovertarget="task-display-options"
+    >
       <svg
         width="22"
         height="22"
@@ -63,6 +67,7 @@ const count = computed(() => Number(props.layout === 'board') + Number(props.gro
         <label
           >Group by
           <select
+            class="field"
             aria-label="Group tasks by"
             :value="grouping"
             @change="$emit('grouping', $event.target.value)"
@@ -82,23 +87,7 @@ const count = computed(() => Number(props.layout === 'board') + Number(props.gro
   position: relative;
 }
 .display-trigger {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--text-secondary);
-  background: transparent;
-  border: 0;
-  border-radius: 6px;
-  padding: 8px 10px;
-  cursor: pointer;
   anchor-name: --task-display;
-}
-.display-trigger:hover {
-  background: var(--bg-card);
-  color: var(--text-primary);
 }
 .display-popover {
   position: fixed;
@@ -124,7 +113,7 @@ const count = computed(() => Number(props.layout === 'board') + Number(props.gro
 .display-popover h2 {
   margin: 0 0 12px;
   font-size: 14px;
-  font-weight: 650;
+  font-weight: 600;
 }
 .display-layouts {
   display: flex;
@@ -165,12 +154,6 @@ const count = computed(() => Number(props.layout === 'board') + Number(props.gro
   gap: 20px;
 }
 .display-section select {
-  font: inherit;
-  color: inherit;
-  background: var(--bg-card);
-  border: 1px solid var(--border-color);
-  border-radius: 6px;
-  padding: 8px 12px;
   min-width: 170px;
 }
 .display-reset {
@@ -180,7 +163,7 @@ const count = computed(() => Number(props.layout === 'board') + Number(props.gro
   padding: 14px 0 0;
   border: 0;
   border-top: 1px solid var(--border-color);
-  color: #d1453b;
+  color: var(--danger);
   background: transparent;
   font: inherit;
   font-weight: 600;

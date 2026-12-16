@@ -391,7 +391,7 @@ async function save() {
   border-radius: 6px;
   background: var(--bg-input);
   color: var(--text-primary);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 13px;
 }
 
@@ -402,7 +402,7 @@ async function save() {
 }
 
 .task-filter-query[aria-invalid='true'] {
-  border-color: var(--text-red, #c53636);
+  border-color: var(--danger);
 }
 
 .task-filter-query-error,
@@ -413,7 +413,7 @@ async function save() {
 }
 
 .task-filter-query-error {
-  color: var(--text-red, #c53636);
+  color: var(--danger);
 }
 
 /* The language at a glance: what to type on the left, what it finds on the
@@ -435,7 +435,7 @@ async function save() {
 
 .task-filter-syntax dt {
   flex: none;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   color: var(--text-primary);
   white-space: nowrap;
 }
@@ -556,7 +556,7 @@ async function save() {
 
 .task-filter-editor-error {
   margin: 12px 0 0;
-  color: var(--text-red, #c53636);
+  color: var(--danger);
   font-size: 13px;
 }
 

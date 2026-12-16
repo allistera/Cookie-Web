@@ -34,10 +34,10 @@ async function copy(text) {
 </script>
 
 <template>
-  <div class="mcp-server-page" data-testid="automations-mcp-server">
+  <div class="mcp-server-page page page-column" data-testid="automations-mcp-server">
     <header class="mcp-server-header">
-      <h1>MCP Server</h1>
-      <p>
+      <h1 class="page-title">MCP Server</h1>
+      <p class="page-subtitle">
         Connect Claude or Codex to Cookie's MCP server so it can work with your email, calendar,
         tasks and documents. You sign in through your browser with the account that owns your Cookie
         mailbox; there is no API key or token to paste.
@@ -45,7 +45,7 @@ async function copy(text) {
     </header>
 
     <section class="mcp-server-card" aria-labelledby="mcp-server-server">
-      <h2 id="mcp-server-server">Server details</h2>
+      <h2 id="mcp-server-server" class="section-title">Server details</h2>
       <dl class="mcp-server-details">
         <div>
           <dt>Server URL</dt>
@@ -84,7 +84,7 @@ async function copy(text) {
     </section>
 
     <section class="mcp-server-card" aria-labelledby="mcp-server-claude-code">
-      <h2 id="mcp-server-claude-code">Claude Code</h2>
+      <h2 id="mcp-server-claude-code" class="section-title">Claude Code</h2>
       <ol class="mcp-server-steps">
         <li>
           Add Cookie from your terminal:
@@ -115,7 +115,7 @@ async function copy(text) {
     </section>
 
     <section class="mcp-server-card" aria-labelledby="mcp-server-claude">
-      <h2 id="mcp-server-claude">Claude desktop app and claude.ai</h2>
+      <h2 id="mcp-server-claude" class="section-title">Claude desktop app and claude.ai</h2>
       <p>
         These use a custom connector, added in the app and shared by claude.ai, the desktop app and
         the mobile apps on the same Claude account. There is no command to run, and
@@ -139,7 +139,7 @@ async function copy(text) {
     </section>
 
     <section class="mcp-server-card" aria-labelledby="mcp-server-codex">
-      <h2 id="mcp-server-codex">Codex</h2>
+      <h2 id="mcp-server-codex" class="section-title">Codex</h2>
       <ol class="mcp-server-steps">
         <li>
           In <code>~/.codex/config.toml</code>, add this line at the top level, before any
@@ -191,7 +191,7 @@ async function copy(text) {
     </section>
 
     <section class="mcp-server-card" aria-labelledby="mcp-server-check">
-      <h2 id="mcp-server-check">Check the connection</h2>
+      <h2 id="mcp-server-check" class="section-title">Check the connection</h2>
       <p>
         Ask the assistant: “List my Cookie labels.” It uses <code>cookie_list_labels</code>, which
         reads and changes nothing. Read access covers listing, reading and searching; write access
@@ -200,12 +200,12 @@ async function copy(text) {
     </section>
 
     <section class="mcp-server-card" aria-labelledby="mcp-server-send">
-      <h2 id="mcp-server-send">Send confirmations</h2>
+      <h2 id="mcp-server-send" class="section-title">Send confirmations</h2>
       <SendConfirmation />
     </section>
 
     <section class="mcp-server-card" aria-labelledby="mcp-server-trouble">
-      <h2 id="mcp-server-trouble">If sign-in fails</h2>
+      <h2 id="mcp-server-trouble" class="section-title">If sign-in fails</h2>
       <ul class="mcp-server-steps">
         <li>Use the full server URL, ending in <code>/mcp</code>.</li>
         <li>
@@ -226,10 +226,6 @@ async function copy(text) {
 
 <style scoped>
 .mcp-server-page {
-  width: 100%;
-  max-width: 760px;
-  margin: 0 auto;
-  padding: 32px 24px 48px;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -237,13 +233,6 @@ async function copy(text) {
   line-height: 1.6;
 }
 
-.mcp-server-header h1 {
-  margin: 0 0 4px;
-  font-size: 22px;
-  font-weight: 700;
-}
-
-.mcp-server-header p,
 .mcp-server-card p {
   margin: 0;
   color: var(--text-secondary);
@@ -255,13 +244,7 @@ async function copy(text) {
   gap: 12px;
   padding: 20px;
   border: 1px solid var(--border-color);
-  border-radius: 10px;
-}
-
-.mcp-server-card h2 {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 600;
+  border-radius: var(--radius-card);
 }
 
 .mcp-server-card a {
