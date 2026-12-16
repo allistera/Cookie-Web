@@ -928,6 +928,14 @@ onUnmounted(() => {
               <span class="material-symbols-outlined fill-icon gemini-color">auto_awesome</span>
               <span class="nav-text">AI Today</span>
             </router-link>
+            <router-link
+              to="/commitments"
+              class="nav-item"
+              :class="{ active: route.name === 'commitments' }"
+            >
+              <span class="material-symbols-outlined" aria-hidden="true">flag</span>
+              <span class="nav-text">Commitments</span>
+            </router-link>
             <!-- Receipts, confirmations and transactional mail, as flagged by
                  the ingest classifier. The same mail is still in the inbox. -->
             <router-link

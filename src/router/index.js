@@ -16,6 +16,12 @@ const router = createRouter({
       meta: { requiresAuth: true },
     },
     {
+      path: '/commitments',
+      name: 'commitments',
+      component: () => import('../views/CommitmentsView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
       path: '/inbox',
       name: 'traditional-inbox',
       component: () => import('../views/TraditionalInboxView.vue'),

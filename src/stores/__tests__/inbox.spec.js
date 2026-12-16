@@ -2023,6 +2023,41 @@ describe('Inbox Store', () => {
     })
   })
 
+  it('prepares an escaped commitment follow-up in the right thread without sending', () => {
+    const store = useInboxStore()
+    vi.spyOn(store, 'loadContacts').mockResolvedValue()
+    const send = vi.spyOn(store, 'sendEmail')
+    store.draftCommitmentReply({
+      quote: "I'll send the <img> tomorrow.",
+      message: { id: 'source', subject: 'Re: Artwork', from_address: 'james@example.com' },
+    })
+    expect(store.composerTo).toBe('james@example.com')
+    expect(store.composerSubject).toBe('Re: Artwork')
+    expect(store.composerHtml).toContain('&lt;img&gt;')
+    expect(store.composerReplyToMessageId).toBe('source')
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('addresses an update to the original recipients and makes no progress claims', () => {
+    const store = useInboxStore()
+    vi.spyOn(store, 'loadContacts').mockResolvedValue()
+    store.draftCommitmentReply({
+      quote: "I'll send the proposal on Friday.",
+      message: {
+        id: 'sent',
+        subject: 'Proposal',
+        is_sent: true,
+        from_address: 'me@example.com',
+        recipients: { to: [{ address: 'mia@example.com' }], cc: [{ address: 'cc@example.com' }] },
+      },
+    })
+    expect(store.composerTo).toBe('mia@example.com')
+    expect(store.composerCc).toBe('')
+    expect(store.composerSubject).toBe('Re: Proposal')
+    expect(store.composerReplyToMessageId).toBe('sent')
+    expect(store.composerTextArea).toBe('')
+  })
+
   it('turns an email task into an editable, threaded follow-up draft', async () => {
     const fetchMock = vi.fn(async (url) => {
       if (url === `${MESSAGES_API_URL}/messages/contacts`) {

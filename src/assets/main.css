@@ -3765,6 +3765,7 @@ textarea.field {
   bottom: 20px;
   right: 20px;
   width: 560px;
+  max-width: calc(100vw - 40px);
   height: 620px;
   max-height: calc(100vh - 40px);
   background-color: var(--bg-card);
@@ -4616,6 +4617,47 @@ body:has(.window-dock) .ni-reader {
 
 .composer-ai-toggle .material-symbols-outlined {
   font-size: 22px;
+}
+
+/* Keep replies and the Send action in reach on a narrow screen. */
+@media (max-width: 560px) {
+  .composer-toast {
+    right: 8px;
+    max-width: calc(100vw - 16px);
+  }
+
+  .composer-draft-title {
+    flex-wrap: wrap;
+  }
+
+  .composer-subject-inline {
+    flex-basis: 100%;
+    max-width: 100%;
+  }
+
+  .composer-footer {
+    margin: 0 12px;
+    gap: 4px;
+  }
+
+  .composer-send-actions {
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+
+  .composer-attach-btn,
+  .composer-follow-up-btn {
+    padding-inline: 5px;
+  }
+
+  .composer-toast.ai-active .composer-body {
+    flex-direction: column;
+  }
+
+  .composer-ai-sidebar {
+    flex-basis: 50%;
+    width: 100%;
+  }
 }
 
 .composer-ai-close {

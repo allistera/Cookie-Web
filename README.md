@@ -37,6 +37,20 @@ Cookie-Worker lives in the separate [Cookie-Worker repository](https://github.co
 
 ## Features
 
+- Open **Email → Commitments** or choose **Go to Commitments** in the command
+  palette. Cookie looks for promises you made and promises from others.
+  **Check mail** checks another batch of recent mail (last 30 days). AI Today
+  also checks automatically for the mailbox owner. A reply alone leaves a
+  promise open. Cookie looks for evidence that the work was done.
+  **Potentially overdue** shows open promises after their due day in
+  Europe/London. Undated promises stay open without an overdue warning.
+  Open the subject to read the conversation. **Draft follow-up** prepares
+  an editable reply when you're waiting on someone, and **Write update**
+  opens a reply for your own promise. You decide whether to send it.
+  **Mark done** and **Dismiss** only change tracking. Use **History → Reopen**
+  to correct mistakes. Requires Cookie-Worker migration `0128_commitments.sql`
+  and the updated `cookie-web-messages` and `data-enricher` Workers.
+
 - Settings → Calendars → **Private calendar feeds** generates a read-only
   subscription URL for each native Cookie calendar. Copy it into another app's
   calendar-subscription field. Links are shown only when generated; replacing

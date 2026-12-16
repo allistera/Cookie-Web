@@ -1,3 +1,4 @@
+import { fixtureCommitments } from './commitments.js'
 import { fixtureEmails, fixtureSentEmails } from './emails.js'
 
 // Fixture body for GET /api/messages, served by the local Vite middleware in
@@ -70,6 +71,10 @@ function fixtureConversation() {
 }
 
 export function fixtureMessageBody(id) {
+  if (id?.startsWith('promise-')) {
+    const item = fixtureCommitments().find((entry) => entry.message.id === id)
+    if (item) return { id, body_html: null, body_text: item.quote, thread: [], attachments: [] }
+  }
   if (id === 'fixture-1') {
     return {
       id,
