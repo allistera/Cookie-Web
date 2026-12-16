@@ -12,7 +12,7 @@ import {
 import { useTitleUnreadBadge } from '../useTitleUnreadBadge'
 import { useInboxStore } from '../../stores/inbox'
 import { saveBrowserNotificationsEnabled } from '../../lib/browserNotifications'
-import { setInboxPaused } from '../../lib/inboxPause'
+import { pauseInbox, resumeInbox } from '../../lib/inboxPause'
 import { NOTIFICATIONS_API_URL } from '../../lib/apiWorkers'
 
 const BASE_TITLE = 'Cookie AI Inbox - Workspace Intelligence'
@@ -234,8 +234,10 @@ describe('useRealtimeInbox', () => {
     const client = makeMockClient()
     store.userId = 'user-1'
     saveBrowserNotificationsEnabled('user-1', true)
-    setInboxPaused('user-1', true)
-    store.traditionalEmails = [{ id: 'new', sentAt: new Date(Date.now() + 1000).toISOString() }]
+    pauseInbox('user-1', [])
+    const row = { id: 'new', sent_at: new Date(Date.now() + 1000).toISOString() }
+    const page = vi.spyOn(store, 'fetchEmailPage').mockResolvedValue({ emails: [row] })
+    store.activeSearchQuery = 'something else'
     setHidden(true)
     await mount(client)
     const ping = async () => {
@@ -248,13 +250,10 @@ describe('useRealtimeInbox', () => {
     expect(fetch).toHaveBeenCalledOnce()
     expect(Notification).not.toHaveBeenCalled()
 
-    // The classifier's rating reaches the list on the second look.
-    store.refreshInbox.mockImplementation(async () => {
-      if (store.refreshInbox.mock.calls.length > 3) store.traditionalEmails[0].isPriority = true
-    })
+    page.mockResolvedValue({ emails: [{ ...row, priority: 'high' }] })
     await ping()
     expect(Notification).toHaveBeenCalledOnce()
-    setInboxPaused('user-1', false)
+    resumeInbox('user-1')
   })
 
   it('retries a browser notification claim while categorisation is pending', async () => {

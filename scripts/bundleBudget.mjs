@@ -54,9 +54,11 @@ export function bundleBudgetPlugin() {
         // the entry moved up by 3 KB. Telling Cookie Desktop the newest unread
         // mail for its notification (about 360 bytes beside the app badge)
         // found Vercel's build about 40 bytes under and took it 322 over, so
-        // both budgets that carry the entry moved up by 1 KB.
+        // both budgets that carry the entry moved up by 1 KB. Inbox Pause (which
+        // mail is held, shared by the list, the badges and the alerts) put
+        // Vercel's build about 1 KB over, so the entry moved up by 2 KB.
         const budget = chunk.isEntry
-          ? 541_000
+          ? 543_000
           : // The inbox view statically imports the entry, so it carries the
             // same Auth0 growth: 646 KB plain, about 654 KB with Vercel's
             // Sentry debug IDs. With the window dock's share of the entry and
@@ -99,9 +101,10 @@ export function bundleBudgetPlugin() {
             // entry) moved the view up by 1 KB with the entry. Smart Send
             // Checks keep their rules and panel in lazy chunks; holding the
             // reply while a warning is answered is the view's share, which put
-            // Vercel's build 1.4 KB over, so the view moved up by 3 KB.
+            // Vercel's build 1.4 KB over, so the view moved up by 3 KB. Inbox Pause (its
+            // share of the entry and the pause button) moved it up by 3 KB.
             id.endsWith('/views/TraditionalInboxView.vue')
-            ? 697_000
+            ? 700_000
             : id.endsWith('/components/DocumentEditor.vue') || chunk.name === 'DocumentEditor'
               ? 1_000_000
               : chunk.name === 'facade' &&

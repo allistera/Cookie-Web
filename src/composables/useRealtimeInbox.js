@@ -5,6 +5,7 @@ import {
   showNewEmailNotification,
 } from '../lib/browserNotifications'
 import { NOTIFICATIONS_API_URL } from '../lib/apiWorkers'
+import { mapEmailRow } from '../stores/mailboxModel'
 import { realtimeAccessToken } from '../lib/supabase'
 
 const DEBOUNCE_MS = 1500
@@ -116,13 +117,13 @@ export function useRealtimeInbox(
     })
   }
 
-  // Whether a paused inbox is holding this message. Its importance can reach
-  // the list just after the alert does, so look again before keeping quiet.
+  // Whether a paused inbox is holding this message. Asks for the newest mail
+  // rather than reading the list, which may show search results or predate the
+  // message's importance rating.
   async function isHeld(messageId) {
-    const held = () => store.heldEmails.some(({ id }) => id === messageId)
-    if (!held()) return false
-    await store.refreshInbox()
-    return held()
+    if (!store.inboxPause) return false
+    const { emails } = await store.fetchEmailPage()
+    return emails.some((row) => row.id === messageId && store.isHeldEmail(mapEmailRow(row)))
   }
 
   async function claimNotificationEvent(

@@ -1,7 +1,7 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { inboxPausedAt, setInboxPaused } from '../../lib/inboxPause'
+import { inboxPauseOf, pauseInbox, resumeInbox } from '../../lib/inboxPause'
 import { useInboxStore } from '../inbox'
 
 const PAUSED = Date.parse('2026-12-16T12:00:00Z')
@@ -21,7 +21,7 @@ describe('inbox pause', () => {
     vi.useFakeTimers({ now: PAUSED })
   })
   afterEach(() => {
-    setInboxPaused('user-1', false)
+    resumeInbox('user-1')
     vi.useRealTimers()
   })
 
@@ -38,32 +38,52 @@ describe('inbox pause', () => {
     store.unreadInboxCount = 6
     expect(heldIds()).toEqual([])
 
-    setInboxPaused('user-1', true)
+    pauseInbox('user-1', [])
     expect(heldIds()).toEqual(['plain'])
     expect(store.visibleUnreadCount).toBe(5)
 
-    setInboxPaused('user-1', false)
+    resumeInbox('user-1')
     expect(heldIds()).toEqual([])
     expect(store.visibleUnreadCount).toBe(6)
   })
 
   it('never holds the open email, so the reader stays open', () => {
     store.traditionalEmails = [email('open')]
-    setInboxPaused('user-1', true)
+    pauseInbox('user-1', [])
     store.openEmailId = 'open'
     expect(heldIds()).toEqual([])
   })
 
+  it('keeps mail already in the inbox whose sender has a fast clock', () => {
+    store.traditionalEmails = [email('early')]
+    pauseInbox('user-1', store.traditionalEmails)
+    store.traditionalEmails.push(email('later'))
+    expect(heldIds()).toEqual(['later'])
+  })
+
+  it('keeps the unread count steady while search results replace the list', () => {
+    store.traditionalEmails = [email('plain'), email('rated', { isPriority: true })]
+    store.unreadInboxCount = 2
+    pauseInbox('user-1', [])
+    store.showSearchResults('query', [])
+    expect(store.visibleUnreadCount).toBe(1)
+    store.showSearchResults('another', [])
+    expect(store.visibleUnreadCount).toBe(1)
+  })
+
   it('belongs to one account', () => {
-    setInboxPaused('user-1', true)
-    expect(inboxPausedAt('user-1')).toBe(PAUSED)
-    expect(inboxPausedAt('user-2')).toBeNull()
-    expect(inboxPausedAt(null)).toBeNull()
+    pauseInbox('user-1', [])
+    expect(inboxPauseOf('user-1').at).toBe(PAUSED)
+    expect(inboxPauseOf('user-2')).toBeNull()
+    expect(inboxPauseOf(null)).toBeNull()
   })
 
   it('follows a pause made in another tab', () => {
-    localStorage.setItem('cookie:inbox-paused-at', JSON.stringify({ 'user-1': BEFORE }))
-    globalThis.dispatchEvent(new StorageEvent('storage', { key: 'cookie:inbox-paused-at' }))
-    expect(store.inboxPausedAt).toBe(Date.parse(BEFORE))
+    localStorage.setItem(
+      'cookie:inbox-pause',
+      JSON.stringify({ 'user-1': { at: BEFORE, shown: [] } }),
+    )
+    globalThis.dispatchEvent(new StorageEvent('storage', { key: 'cookie:inbox-pause' }))
+    expect(store.inboxPause.at).toBe(Date.parse(BEFORE))
   })
 })

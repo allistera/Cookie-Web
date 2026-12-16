@@ -12,7 +12,7 @@ import {
   OTHER_TAB,
 } from '../stores/inbox'
 import { isDueNow } from '../stores/mailboxModel'
-import { setInboxPaused } from '../lib/inboxPause'
+import { pauseInbox, resumeInbox } from '../lib/inboxPause'
 import { useAuth } from '../composables/useAuth'
 import { isOnline } from '../lib/connectivity'
 import ComposerEditor from '../components/ComposerEditor.vue'
@@ -141,8 +141,13 @@ const inboxEmails = computed(() => {
   )
 })
 
-const inboxPaused = computed(() => store.inboxPausedAt !== null)
+const inboxPaused = computed(() => store.inboxPause !== null)
 const heldCount = computed(() => store.heldEmails.length)
+
+function toggleInboxPause() {
+  if (inboxPaused.value) resumeInbox(store.userId)
+  else pauseInbox(store.userId, store.traditionalEmails)
+}
 
 // Category ids looked up once per category change, so sorting every loaded
 // row into a tab costs a set lookup instead of a scan of all categories.
@@ -2426,7 +2431,7 @@ onUnmounted(() => {
               : 'Pause inbox: hold new mail unless it is important'
           "
           :aria-label="inboxPaused ? 'Resume inbox' : 'Pause inbox'"
-          @click="setInboxPaused(store.userId, !inboxPaused)"
+          @click="toggleInboxPause"
         >
           <span class="material-symbols-outlined" aria-hidden="true">{{
             inboxPaused ? 'play_arrow' : 'pause'
