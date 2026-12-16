@@ -1296,6 +1296,42 @@ body {
   scrollbar-width: none;
 }
 
+/* Pause / resume, beside the tabs */
+.ni-pause {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ni-pause-button {
+  display: inline-flex;
+  padding: 6px;
+  border: 1px solid var(--border-color);
+  border-radius: 50%;
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.ni-pause-button:hover:not(:disabled) {
+  color: var(--text-blue);
+  background: var(--accent-soft);
+}
+
+.ni-pause-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.ni-pause-button .material-symbols-outlined {
+  font-size: 18px;
+}
+
+.ni-pause-status {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
 .ni-tab {
   display: inline-flex;
   align-items: baseline;

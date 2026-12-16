@@ -11,6 +11,8 @@ import {
   PRIORITY_TAB,
   OTHER_TAB,
 } from '../stores/inbox'
+import { isDueNow } from '../stores/mailboxModel'
+import { pauseInbox, resumeInbox } from '../lib/inboxPause'
 import { useAuth } from '../composables/useAuth'
 import { isOnline } from '../lib/connectivity'
 import ComposerEditor from '../components/ComposerEditor.vue'
@@ -125,41 +127,31 @@ watch(
 // Tab ids: PRIORITY_TAB, OTHER_TAB, or inboxTabForCategory(id).
 const categoryTabId = inboxTabForCategory
 
-// Whether the email is asking for attention now: the Due Today group and
-// the Important tab share this test.
-function isDueNow(email, now = Date.now()) {
-  const scheduledFor = email.scheduledFor ? new Date(email.scheduledFor).getTime() : null
-  return Boolean((scheduledFor && scheduledFor <= now) || email.followUpAt)
-}
-
 // The inbox list before any tab narrows it: starred rows are hidden
-// client-side so starring moves mail out of Inbox immediately.
+// client-side so starring moves mail out of Inbox immediately, and a paused
+// inbox leaves out the mail it is holding.
 const inboxEmails = computed(() => {
   const emails = store.traditionalEmails
-  return store.activeSearchQuery
-    ? emails
-    : emails.filter(
-        (e) => !e.starred || (e.scheduledFor && new Date(e.scheduledFor).getTime() <= Date.now()),
-      )
+  if (store.activeSearchQuery) return emails
+  const held = new Set(store.heldEmails.map(({ id }) => id))
+  return emails.filter(
+    (e) =>
+      !held.has(e.id) &&
+      (!e.starred || (e.scheduledFor && new Date(e.scheduledFor).getTime() <= Date.now())),
+  )
 })
+
+const inboxPaused = computed(() => store.inboxPause !== null)
+const heldCount = computed(() => store.heldEmails.length)
+
+function toggleInboxPause() {
+  if (inboxPaused.value) resumeInbox(store.userId)
+  else pauseInbox(store.userId, store.traditionalEmails)
+}
 
 // Category ids looked up once per category change, so sorting every loaded
 // row into a tab costs a set lookup instead of a scan of all categories.
 const categoryIds = computed(() => new Set(store.allCategories.map((category) => category.id)))
-const importantCategoryIds = computed(
-  () => new Set(store.allCategories.filter(isImportantCategory).map(({ id }) => id)),
-)
-
-// What the Important tab holds: high-rated mail, due mail, and mail in a
-// category named Important. The reader also trusts these enough to load
-// their remote images without asking.
-function isImportantEmail(email) {
-  return (
-    Boolean(email.isPriority) ||
-    isDueNow(email) ||
-    importantCategoryIds.value.has(email.category?.id)
-  )
-}
 
 // Mail from a sender you accepted (that address, or its domain) is trusted
 // like Important mail and opens with its remote images. The decision can
@@ -173,7 +165,7 @@ function senderAccepted(email) {
 function showsRemoteImages(email) {
   return (
     !['held', 'blocked'].includes(email.screeningStatus) &&
-    (isImportantEmail(email) || senderAccepted(email))
+    (store.isImportantEmail(email) || senderAccepted(email))
   )
 }
 
@@ -189,7 +181,7 @@ function threadMessageShowsImages(message) {
 // so an email is never listed twice. A category tab therefore only shows the
 // rest of its category, and never a Due Today group.
 function inboxTabOf(email) {
-  if (isImportantEmail(email)) return PRIORITY_TAB
+  if (store.isImportantEmail(email)) return PRIORITY_TAB
   const categoryId = email.category?.id
   return categoryIds.value.has(categoryId) ? categoryTabId(categoryId) : OTHER_TAB
 }
@@ -1542,7 +1534,7 @@ function archiveOpenEmail() {
 const canMarkNotImportant = computed(() => {
   const email = openEmail.value
   if (!email || email.isSent) return false
-  return Boolean(email.isPriority) || importantCategoryIds.value.has(email.category?.id)
+  return Boolean(email.isPriority) || store.importantCategoryIds.has(email.category?.id)
 })
 
 function markOpenEmailNotImportant() {
@@ -2428,6 +2420,28 @@ onUnmounted(() => {
         </button>
       </div>
 
+      <div class="ni-pause">
+        <button
+          type="button"
+          class="ni-pause-button"
+          :disabled="!store.userId || (!inboxPaused && !store.isInboxLoaded)"
+          :title="
+            inboxPaused
+              ? 'Resume inbox: show the held mail'
+              : 'Pause inbox: hold new mail unless it is important'
+          "
+          :aria-label="inboxPaused ? 'Resume inbox' : 'Pause inbox'"
+          @click="toggleInboxPause"
+        >
+          <span class="material-symbols-outlined" aria-hidden="true">{{
+            inboxPaused ? 'play_arrow' : 'pause'
+          }}</span>
+        </button>
+        <span class="ni-pause-status" role="status">{{
+          inboxPaused ? `Paused${heldCount ? ` · ${heldCount} held` : ''}` : ''
+        }}</span>
+      </div>
+
       <!-- The calendar rail has its own Up next card while it is open. -->
       <NextCalendarEvent v-if="!calendarRailOpen" :key="user?.sub" />
     </div>
@@ -2538,7 +2552,11 @@ onUnmounted(() => {
           {{ emptyText }}
         </div>
         <div class="ni-empty ni-inbox-zero" v-if="showInboxZero" role="status" aria-live="polite">
-          No emails in your inbox.
+          {{
+            heldCount
+              ? 'Nothing important has arrived since you paused.'
+              : 'No emails in your inbox.'
+          }}
         </div>
         <button
           v-if="showLoadMore"

@@ -2,12 +2,14 @@ import { watch, onScopeDispose } from 'vue'
 import { clearAppBadge, setAppBadge, setDesktopLatestMail } from '../lib/appBadge'
 
 // The newest unread mail in the loaded inbox, or null. Search results fill
-// the same list, so there is no telling while a search is showing.
+// the same list, so there is no telling while a search is showing. Mail held
+// by a paused inbox is left out, as it is from the count.
 function newestUnread(store) {
   if (store.activeSearchQuery) return null
+  const held = new Set(store.heldEmails)
   let newest = null
   for (const email of store.traditionalEmails) {
-    if (!email.unread || email.isSent) continue
+    if (!email.unread || email.isSent || held.has(email)) continue
     if (!newest || Date.parse(email.sentAt) > Date.parse(newest.sentAt)) newest = email
   }
   return newest
@@ -25,7 +27,7 @@ export function useAppBadge(
   { set = setAppBadge, clear = clearAppBadge, setLatestMail = setDesktopLatestMail } = {},
 ) {
   watch(
-    [() => store.unreadInboxCount, () => newestUnread(store)?.id],
+    [() => store.visibleUnreadCount, () => newestUnread(store)?.id],
     ([count]) => {
       setLatestMail(newestUnread(store))
       set(count)

@@ -44,8 +44,7 @@ export const mailboxSearch = {
       }
       const { emails } = await response.json()
       if (seq !== this.listSeq) return
-      this.activeSearchQuery = q
-      this.traditionalEmails = emails.map(mapEmailRow)
+      this.showSearchResults(q, emails)
     } catch (error) {
       if (seq !== this.listSeq) return
       if (error?.name === 'AbortError') return
@@ -57,6 +56,14 @@ export const mailboxSearch = {
         this.isRefreshing = false
       }
     }
+  },
+
+  showSearchResults(query, emails) {
+    if (!this.activeSearchQuery) {
+      this.heldUnreadBeforeSearch = this.heldEmails.filter((email) => email.unread).length
+    }
+    this.activeSearchQuery = query
+    this.traditionalEmails = emails.map(mapEmailRow)
   },
 
   // Leaves search mode and reloads the full inbox. Bumping listSeq also
@@ -126,8 +133,7 @@ export const mailboxSearch = {
       if (seq !== this.listSeq) return false
       const emails = await chat.loadListedEmails(ids, headers, controller.signal)
       if (seq !== this.listSeq || emails.length === 0) return false
-      this.activeSearchQuery = question
-      this.traditionalEmails = emails.map(mapEmailRow)
+      this.showSearchResults(question, emails)
       return true
     } catch (error) {
       if (seq !== this.listSeq || error?.name === 'AbortError') return false

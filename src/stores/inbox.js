@@ -21,7 +21,8 @@ import { authHeaders as buildAuthHeaders } from '../lib/authHeaders'
 import { TASKS_API_URL } from '../lib/apiWorkers'
 import { localToday } from '../lib/localDate'
 import { invokeMailSettings } from '../lib/lazyMailSettings'
-import { matchingEmailCopies, MESSAGE_PATCH } from './mailboxModel'
+import { inboxPauseOf } from '../lib/inboxPause'
+import { isDueNow, isImportantCategory, matchingEmailCopies, MESSAGE_PATCH } from './mailboxModel'
 import { registerOutboxHandler } from '../lib/outbox'
 let tasksLoadSeq = 0
 
@@ -35,6 +36,7 @@ export const useInboxStore = defineStore('inbox', {
     isInboxLoaded: false,
     isRefreshing: false,
     activeSearchQuery: '',
+    heldUnreadBeforeSearch: 0, // see visibleUnreadCount
     // Guards every async operation that populates traditionalEmails
     // (loadEmails, loadMoreEmails, searchEmails) against out-of-order
     // responses: only the response whose seq still matches listSeq at
@@ -341,6 +343,50 @@ export const useInboxStore = defineStore('inbox', {
     },
     allCategories(state) {
       return [...state.categories].sort((a, b) => a.name.localeCompare(b.name))
+    },
+    importantCategoryIds(state) {
+      return new Set(state.categories.filter(isImportantCategory).map(({ id }) => id))
+    },
+    // What the Important tab holds: high-rated mail, due mail, and mail in a
+    // category named Important. A paused inbox still lets these through, and
+    // the reader trusts them enough to load their remote images unasked.
+    isImportantEmail() {
+      return (email) =>
+        Boolean(email.isPriority) ||
+        isDueNow(email) ||
+        this.importantCategoryIds.has(email.category?.id)
+    },
+    // Inbox Pause: { at, shown } while the inbox is paused, or null.
+    inboxPause: (state) => inboxPauseOf(state.userId),
+    // Whether a paused inbox holds this inbox email back: sent since the
+    // pause and not Important. The open email is never held: the reader
+    // closes when its row leaves the list.
+    isHeldEmail(state) {
+      const pause = this.inboxPause
+      return (email) =>
+        pause !== null &&
+        Date.parse(email.sentAt) > pause.at &&
+        !pause.shown.has(email.id) &&
+        email.id !== state.openEmailId &&
+        !email.starred &&
+        !this.isImportantEmail(email)
+    },
+    // Held mail stays in traditionalEmails and only the inbox leaves it out,
+    // so search and labels still find it.
+    heldEmails(state) {
+      if (!this.inboxPause || state.activeSearchQuery) return []
+      return state.traditionalEmails.filter(this.isHeldEmail)
+    },
+    // The unread total the badges show, without the mail being held. Search
+    // results replace the inbox rows, so the last count stands meanwhile.
+    visibleUnreadCount(state) {
+      let held = 0
+      if (this.inboxPause) {
+        held = state.activeSearchQuery
+          ? state.heldUnreadBeforeSearch
+          : this.heldEmails.filter((email) => email.unread).length
+      }
+      return Math.max(0, state.unreadInboxCount - held)
     },
     // Drives the sidebar's Drafts folder, which only renders once there is
     // something in it. Kept current by autosave (rememberDraft) and discard
