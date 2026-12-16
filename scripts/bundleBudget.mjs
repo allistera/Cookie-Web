@@ -96,9 +96,12 @@ export function bundleBudgetPlugin() {
             // remembered choice and adding the signature on send) put
             // Vercel's build 1.1 KB over, so the view moved up by 2 KB. The
             // newest-unread report to Cookie Desktop (about 360 bytes in the
-            // entry) moved the view up by 1 KB with the entry.
+            // entry) moved the view up by 1 KB with the entry. Smart Send
+            // Checks keep their rules and panel in lazy chunks; holding the
+            // reply while a warning is answered is the view's share, which put
+            // Vercel's build 1.4 KB over, so the view moved up by 3 KB.
             id.endsWith('/views/TraditionalInboxView.vue')
-            ? 694_000
+            ? 697_000
             : id.endsWith('/components/DocumentEditor.vue') || chunk.name === 'DocumentEditor'
               ? 1_000_000
               : chunk.name === 'facade' &&

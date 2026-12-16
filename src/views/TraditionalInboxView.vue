@@ -43,7 +43,7 @@ import { emailDockTab } from '../lib/dockTabs'
 import { PAPER_TRAIL_LABEL } from '../lib/paperTrail'
 import { isFeedQuery, isFromToday } from '../lib/theFeed'
 import { useBucketCandidate } from '../composables/useBucketCandidate'
-import { loadSendChecks, useSendChecks } from '../composables/useSendChecks'
+import { loadSendChecks, threadPeople, useSendChecks } from '../composables/useSendChecks'
 import { useSwipeTabs } from '../composables/useSwipeTabs'
 import { detectCalendarSuggestion, formatCalendarSuggestion } from '../utils/calendarSuggestion'
 import {
@@ -1984,8 +1984,7 @@ const {
   keepEditing: keepEditingReply,
 } = useSendChecks(
   () => {
-    const { address, sender, recipients } = openEmail.value ?? {}
-    const thread = [{ name: sender, address }, ...(recipients?.to ?? []), ...(recipients?.cc ?? [])]
+    const thread = threadPeople(openEmail.value)
     return {
       ...replyDraftPayload(),
       contacts: [...thread, ...store.contacts],

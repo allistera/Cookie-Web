@@ -91,6 +91,29 @@ describe('ComposerWindow send checks', () => {
     expect(store.sendEmailLater).toHaveBeenCalledWith(date.toISOString(), 'Tomorrow')
   })
 
+  it('knows the sender and the people already in the conversation', async () => {
+    store.composerTo = 'alice@acme.com, bob@acme.com'
+    store.composerHtml = '<p>Hello</p>'
+    store.composerCc = 'me@home.org'
+    await wrapper.setProps({ self: 'Me@Home.org' })
+    await send()
+    expect(store.sendEmail).toHaveBeenCalledTimes(1)
+
+    store.composerCc = 'someone@gmial.com'
+    await nextTick()
+    await send()
+    expect(panel().text()).toContain('looks like a slip')
+    await press('Keep editing')
+
+    store.traditionalEmails = [
+      { id: 'm1', sender: 'Someone', address: 'someone@gmial.com', recipients: { to: [], cc: [] } },
+    ]
+    store.composerReplyToMessageId = 'm1'
+    await nextTick()
+    await send()
+    expect(store.sendEmail).toHaveBeenCalledTimes(2)
+  })
+
   it('does not question a retry of the original schedule', async () => {
     store.composerSendIdentity = { outgoing: { sendAt: new Date().toISOString() } }
     await nextTick()

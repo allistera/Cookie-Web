@@ -14,6 +14,17 @@ export async function loadSendChecks() {
   }
 }
 
+// Who is already in the conversation a reply belongs to: their names help
+// check the greeting, and their addresses are not slips.
+export function threadPeople(email) {
+  if (!email) return []
+  return [
+    { name: email.sender, address: email.address },
+    ...(email.recipients?.to ?? []),
+    ...(email.recipients?.cc ?? []),
+  ]
+}
+
 // Stands between a Send button and the send. `describe` gives the message as
 // it is now, and `session` a value that changes when another message takes its
 // place, which drops a warning left unanswered.

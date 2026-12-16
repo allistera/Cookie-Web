@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 
-import { loadSendChecks, useSendChecks } from '../composables/useSendChecks'
+import { loadSendChecks, threadPeople, useSendChecks } from '../composables/useSendChecks'
 import { useInboxStore } from '../stores/inbox'
 import { formatFileSize } from '../lib/attachments'
 import { isOnline } from '../lib/connectivity'
@@ -24,6 +24,9 @@ import ComposerEditor from './ComposerEditor.vue'
 import ScheduleMenu from './ScheduleMenu.vue'
 import SendCheckWarnings from './SendCheckWarnings.vue'
 import ShareAvailability from './ShareAvailability.vue'
+
+// The signed-in address, so a copy to oneself is not taken for a stranger.
+const props = defineProps({ self: { type: String, default: '' } })
 
 const store = useInboxStore()
 
@@ -162,7 +165,10 @@ const {
   sendAnyway,
   keepEditing,
 } = useSendChecks(
-  () => ({
+  () => {
+    // Empty when the message being answered is not loaded.
+    const thread = threadPeople(store.emailById(store.composerReplyToMessageId))
+    return {
     to: store.composerTo,
     cc: store.composerCc,
     bcc: store.composerBcc,
@@ -170,10 +176,13 @@ const {
     html: store.composerHtml,
     text: store.composerTextArea,
     attachments: store.composerAttachments,
-    contacts: store.contacts,
+    contacts: [...thread, ...store.contacts],
     signatureHtml: store.signatureHtml,
+    self: props.self,
     isReply: Boolean(store.composerReplyToMessageId),
-  }),
+    participants: thread.map((person) => person.address),
+    }
+  },
   () => `${store.composerSessionId}:${store.composerTabKey}:${store.isComposerActive}`,
 )
 
