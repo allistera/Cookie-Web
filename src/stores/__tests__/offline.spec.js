@@ -281,10 +281,10 @@ describe('inbox store offline', () => {
     expect(store.unreadInboxCount).toBe(8)
   })
 
-  it.each(['live edit', 'queued replay'])(
+  it.each(['live edit', 'queued replay', 'replay after the count'])(
     'counts a %s during a total retry only once',
     async (scenario) => {
-      const queued = scenario === 'queued replay'
+      const queued = scenario !== 'live edit'
       if (queued) {
         await enqueueOutbox({
           kind: MESSAGE_PATCH,
@@ -300,6 +300,8 @@ describe('inbox store offline', () => {
       const readC = { ...c, is_unread: false }
       const pending = Promise.withResolvers()
       const retry = Promise.withResolvers()
+      const flags = Promise.withResolvers()
+      const checkingFlags = Promise.withResolvers()
       const fetch = vi
         .spyOn(store, 'fetchEmailPage')
         .mockResolvedValueOnce(first)
@@ -307,7 +309,10 @@ describe('inbox store offline', () => {
         .mockReturnValueOnce(pending.promise)
         .mockResolvedValueOnce({ emails: [readA, c] })
         .mockReturnValueOnce(retry.promise)
-        .mockResolvedValueOnce({ emails: [readA, readC] })
+        .mockImplementationOnce(() => {
+          checkingFlags.resolve()
+          return flags.promise
+        })
       await store.loadEmails()
       await store.loadMoreEmails()
       vi.spyOn(store, 'sendMessagePatch').mockResolvedValue({})
@@ -316,17 +321,56 @@ describe('inbox store offline', () => {
       if (!queued) await store.setUnread(store.traditionalEmails[2], false)
       pending.resolve(first)
       await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(5))
+      if (scenario === 'replay after the count') {
+        retry.resolve({ ...first, unreadCount: 8 })
+        await checkingFlags.promise
+      }
       if (queued) await flushOutbox()
       else {
         await store.setUnread(store.traditionalEmails[2], true)
         await store.setUnread(store.traditionalEmails[2], false)
       }
-      retry.resolve({ ...first, unreadCount: 7 })
+      if (scenario !== 'replay after the count') retry.resolve({ ...first, unreadCount: 7 })
+      flags.resolve({ emails: [readA, readC] })
       await refresh
       expect(store.traditionalEmails.slice(1).map((row) => row.unread)).toEqual([false, false])
       expect(store.unreadInboxCount).toBe(7)
     },
   )
+
+  it('keeps a first-page read acknowledged before the retry outbox lookup completes', async () => {
+    await enqueueOutbox({ kind: MESSAGE_PATCH, key: 'b', payload: { id: 'b', is_unread: false } })
+    const store = prepare(useInboxStore())
+    const first = { ...INBOX_PAGE, emails: [{ ...EMAIL_ROWS[1], is_unread: true }] }
+    const pending = Promise.withResolvers()
+    const retry = Promise.withResolvers()
+    const fetch = vi
+      .spyOn(store, 'fetchEmailPage')
+      .mockResolvedValueOnce(first)
+      .mockResolvedValueOnce({ emails: [EMAIL_ROWS[0]] })
+      .mockReturnValueOnce(pending.promise)
+      .mockResolvedValueOnce({ emails: [{ ...EMAIL_ROWS[0], is_unread: false }] })
+      .mockReturnValueOnce(retry.promise)
+    await store.loadEmails()
+    await store.loadMoreEmails()
+    vi.spyOn(store, 'sendMessagePatch').mockResolvedValue({})
+    const refresh = store.refreshInboxEmails()
+    await store.setUnread(store.traditionalEmails[1], false)
+    const lookup = Promise.withResolvers()
+    const outboxBy = db.outboxBy
+    vi.spyOn(db, 'outboxBy').mockImplementation(async (index, key) => {
+      if (index === 'kind') await lookup.promise
+      return outboxBy(index, key)
+    })
+    pending.resolve(first)
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(5))
+    await flushOutbox()
+    lookup.resolve()
+    retry.resolve({ ...first, unreadCount: 6 })
+    await refresh
+    expect(store.traditionalEmails[0]).toMatchObject({ id: 'b', unread: false })
+    expect(store.unreadInboxCount).toBe(5)
+  })
 
   it('keeps the optimistic count if a different page changes while a retained page is loading', async () => {
     await enqueueOutbox({ kind: MESSAGE_PATCH, key: 'a', payload: { id: 'a', is_unread: false } })

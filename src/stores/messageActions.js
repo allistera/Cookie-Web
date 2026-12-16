@@ -227,7 +227,17 @@ export const messageActions = {
     return serializePerMessage(pendingUnreadUpdates, id, async () => {
       if (entry && !(await stillQueued(entry))) return
       await send()
-      await acknowledge?.()
+      const removed = await acknowledge?.()
+      // A fetch can start before replay and read the outbox after the
+      // acknowledgement. Order the replay against that fetch like a live
+      // edit, without replacing a newer click waiting in this queue.
+      if (
+        removed &&
+        owner === offlineOwner() &&
+        latestUnreadAction.get(id)?.settledSeq !== Infinity
+      ) {
+        finishReadChange(startReadChange(id, changes.is_unread))
+      }
     })
   },
 
