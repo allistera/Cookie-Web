@@ -166,6 +166,12 @@ Cookie-Worker lives in the separate [Cookie-Worker repository](https://github.co
   Send Later keep all three lines. Needs migration `0114_cc_bcc_recipients.sql`
   and the `cookie-web-send` and `cookie-web-drafts` Workers from Cookie-Worker;
   deploy those Workers first.
+- Private notes: **Add private note** in the reader keeps plain-text notes on an
+  email or its whole conversation. They sync with the account, and no reply,
+  forward, search or AI feature reads them, so recipients never see them
+  (`src/components/PrivateNotes.vue`). Needs migration `0129_private_notes.sql` and
+  the `cookie-web-messages` Worker from Cookie-Worker; until that Worker is
+  deployed the section stays hidden.
 - Smart Send Checks look over a message when Send or Schedule send is pressed, in
   the composer and the reply box. They warn about a mentioned attachment that is
   missing, a greeting that names nobody on the message, dates that contradict

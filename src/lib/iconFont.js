@@ -45,6 +45,7 @@ export const MATERIAL_SYMBOL_NAMES = [
   'draw',
   'drive_file_move',
   'edit',
+  'edit_note',
   'edit_square',
   'event_available',
   'expand_less',

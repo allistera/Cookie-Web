@@ -2992,7 +2992,7 @@ export function localApiPlugin() {
   }
 
   // cookie-web-messages:
-  // /messages[/attachment|attachments|calendar-invite|contacts|contact-insights|subscriptions]
+  // /messages[/attachment|attachments|calendar-invite|contacts|contact-insights|notes|subscriptions]
   const handleWorkerMessagesApi = async (req, res) => {
     const url = new URL(req.url, 'http://localhost')
     const segments = url.pathname.split('/').filter(Boolean)
@@ -3011,6 +3011,42 @@ export function localApiPlugin() {
         return json(res, { id, status })
       }
       return json(res, { commitments: state.commitments })
+    }
+    if (sub === 'notes') {
+      const state = fixtureMailboxState(req, res)
+      state.privateNotes ??= []
+      const noteId = url.searchParams.get('id')
+      if (req.method === 'DELETE') {
+        state.privateNotes = state.privateNotes.filter((entry) => entry.id !== noteId)
+        res.statusCode = 204
+        return res.end()
+      }
+      const strip = ({ threadId: _threadId, ...note }) => note
+      const now = new Date().toISOString()
+      if (req.method === 'PATCH') {
+        const { id, body } = await readBody(req)
+        const note = state.privateNotes.find((entry) => entry.id === id)
+        if (!note) return json(res, { error: 'Note not found.' }, 404)
+        Object.assign(note, { body, updatedAt: now })
+        return json(res, { note: strip(note) })
+      }
+      if (req.method === 'POST') {
+        const { messageId, scope, body } = await readBody(req)
+        const note = {
+          id: crypto.randomUUID(),
+          threadId: fixtureThreadId(messageId),
+          messageId: scope === 'message' ? messageId : null,
+          body,
+          createdAt: now,
+          updatedAt: now,
+        }
+        state.privateNotes.push(note)
+        return json(res, { note: strip(note) }, 201)
+      }
+      const threadId = fixtureThreadId(url.searchParams.get('messageId'))
+      return json(res, {
+        notes: state.privateNotes.filter((entry) => entry.threadId === threadId).map(strip),
+      })
     }
     if (sub === 'subscriptions') {
       const { fixtureSubscriptions } = await import('./fixtures/subscriptions.js')
