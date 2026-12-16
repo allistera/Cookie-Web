@@ -205,7 +205,7 @@ export const mailboxFolders = {
     try {
       const [page, queued, { applyInboxPage }] = await fetchInboxPage(this)
       if (seq !== this.listSeq) return
-      applyInboxPage(this, page, queued, fetchSeq, 'load')
+      applyInboxPage(this, 'load', { page, queued, fetchSeq })
       this.applyFolderCounts(page)
       if (page.userId) this.userId = page.userId
       this.isInboxStateLoaded = true
@@ -238,7 +238,7 @@ export const mailboxFolders = {
       const before = this.emailsCursor
       const [page, queued, { applyInboxPage }] = await fetchInboxPage(this, { before })
       if (seq !== this.listSeq) return
-      applyInboxPage(this, page, queued, fetchSeq, 'append', { before })
+      applyInboxPage(this, 'append', { page, queued, fetchSeq, before })
     } catch (error) {
       if (seq !== this.listSeq) return
       console.error('Failed to load more emails:', error)
@@ -275,15 +275,10 @@ export const mailboxFolders = {
     try {
       const [first, queued, { applyInboxPage, reconcileRefresh }] = await fetchInboxPage(this)
       if (superseded()) return
-      const { page, retainedReads } = await reconcileRefresh(
-        this,
-        first,
-        queued,
-        fetchSeq,
-        superseded,
-      )
+      const snapshot = await reconcileRefresh(this, { page: first, queued, fetchSeq }, superseded)
       if (superseded()) return
-      applyInboxPage(this, page, queued, fetchSeq, 'refresh', { retainedReads })
+      const { page } = snapshot
+      applyInboxPage(this, 'refresh', snapshot)
       this.applyFolderCounts(page)
       if (page.userId) this.userId = page.userId
       this.isInboxStateLoaded = true

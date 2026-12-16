@@ -1,7 +1,9 @@
-import { mapEmailRow } from './mailboxModel'
+import { pendingOutboxEntries } from '../lib/outbox'
+import { MESSAGE_PATCH, mapEmailRow } from './mailboxModel'
 import {
   adjustUnreadCount,
   dropPendingRemovals,
+  inboxFetchSeq,
   latestUnreadAction,
   pendingStarUpdates,
   pendingUnreadUpdates,
@@ -12,8 +14,8 @@ import {
 // so a change already included in the new total doesn't get counted twice.
 const rowCursors = new WeakMap()
 
-export async function reconcileRefresh(store, page, queued, fetchSeq, superseded) {
-  if (!page.nextCursor || !Number.isFinite(page.unreadCount)) return { page }
+async function checkRetainedReads(store, { page, queued, fetchSeq }) {
+  if (!page.nextCursor || !Number.isFinite(page.unreadCount)) return {}
   const ids = new Set(
     queued
       .filter(({ payload }) => payload.is_unread !== undefined)
@@ -27,7 +29,7 @@ export async function reconcileRefresh(store, page, queued, fetchSeq, superseded
     if (latestUnreadAction.get(row.id)?.settledSeq > fetchSeq) ids.add(row.id)
     if (ids.has(row.id)) cursors.add(rowCursors.get(row) ?? page.nextCursor)
   }
-  if (!cursors.size) return { page }
+  if (!cursors.size) return {}
   // A failed lookup must not discard the fresh first page. Only correct
   // its total for flags we could verify on this refresh.
   const pages = await Promise.allSettled(
@@ -44,23 +46,30 @@ export async function reconcileRefresh(store, page, queued, fetchSeq, superseded
       if (latest?.settledSeq > fetchSeq && latest.unread === email.is_unread) recheckTotal = true
     }
   }
-  // The later page can already reflect an edit that the first page's
-  // count predates. Read the total again once in that case, falling back
-  // to the optimistic count if the request fails.
-  if (recheckTotal && !superseded()) {
-    const fresh = await store.fetchEmailPage().catch(() => null)
-    return { page: fresh ?? { ...page, unreadCount: undefined }, retainedReads }
-  }
-  return { page, retainedReads }
+  return { retainedReads, recheckTotal }
+}
+
+// A later page may already reflect a read that the first page's total
+// predates. Retry the whole snapshot once, pairing the new total with
+// fresh row flags, outbox entries and the new request's starting sequence.
+export async function reconcileRefresh(store, snapshot, superseded) {
+  const first = await checkRetainedReads(store, snapshot)
+  if (!first.recheckTotal || superseded()) return { ...snapshot, ...first }
+
+  const fetchSeq = inboxFetchSeq()
+  const [page, queued] = await Promise.all([
+    store.fetchEmailPage().catch(() => null),
+    pendingOutboxEntries(MESSAGE_PATCH),
+  ])
+  if (!page || superseded()) return { ...snapshot, ...first }
+  const retry = { page, queued, fetchSeq }
+  return { ...retry, ...(await checkRetainedReads(store, retry)) }
 }
 
 export function applyInboxPage(
   store,
-  page,
-  queued,
-  fetchSeq,
   mode,
-  { before, retainedReads } = {},
+  { page, queued, fetchSeq, before, retainedReads, recheckTotal },
 ) {
   const { emails, nextCursor, unreadCount } = page
   const incoming = dropPendingRemovals(emails.map(mapEmailRow), fetchSeq)
@@ -91,8 +100,8 @@ export function applyInboxPage(
     store.hasMoreEmails = Boolean(nextCursor)
   }
 
-  // Keep the optimistic badge while a read is in flight or if a later
-  // page changed after we chose which cursors to recheck.
+  // Keep the optimistic badge while reads are in flight or if the retry
+  // still raced an edit. The next refresh can take a stable total.
   const rows = store.traditionalEmails
   const unverifiedRead =
     refresh &&
@@ -104,7 +113,11 @@ export function applyInboxPage(
     )
   const resetCount =
     !append &&
-    (!refresh || (Number.isFinite(unreadCount) && !pendingUnreadUpdates.size && !unverifiedRead))
+    (!refresh ||
+      (Number.isFinite(unreadCount) &&
+        !pendingUnreadUpdates.size &&
+        !unverifiedRead &&
+        !recheckTotal))
   if (resetCount) {
     store.unreadInboxCount = Number.isFinite(unreadCount)
       ? unreadCount
