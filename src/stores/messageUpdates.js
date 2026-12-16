@@ -7,7 +7,14 @@ const pendingStarUpdates = new Map()
 const pendingUnreadUpdates = new Map()
 const pendingLabelUpdates = new Map()
 const latestStarAction = new Map()
-const latestUnreadAction = new Map()
+const pendingReadActions = new Map()
+const settledReads = new Map()
+
+// Keep the most recent successful write independent of the optimistic
+// action. If that action fails, an older fetch still needs the success.
+export function latestReadChange(id) {
+  return pendingReadActions.get(id) ?? settledReads.get(id)
+}
 
 // A page requested before a write settled can still carry the previous
 // state. Reads and removals share the sequence captured by inboxFetchSeq.
@@ -15,8 +22,10 @@ let inboxChangeSeq = 0
 
 // A write can finish in IndexedDB. Until sent or discarded, the outbox
 // supplies that change to later page loads, including across reloads.
-export function finishReadChange(action) {
+export function finishReadChange(id, action) {
   action.settledSeq = ++inboxChangeSeq
+  settledReads.set(id, action)
+  if (pendingReadActions.get(id) === action) pendingReadActions.delete(id)
 }
 
 // Record only the change actually applied to the badge. A detached message
@@ -227,7 +236,8 @@ export function resetMessageUpdates() {
   pendingLabelUpdates.clear()
   pendingSpamUpdates.clear()
   latestStarAction.clear()
-  latestUnreadAction.clear()
+  pendingReadActions.clear()
+  settledReads.clear()
   latestSpamAction.clear()
   inboxRemovals.clear()
 }
@@ -251,5 +261,5 @@ export {
   restoreCapturedLists,
   latestSpamAction,
   pendingSpamUpdates,
-  latestUnreadAction,
+  pendingReadActions,
 }

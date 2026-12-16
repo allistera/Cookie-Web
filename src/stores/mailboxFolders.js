@@ -205,12 +205,7 @@ export const mailboxFolders = {
     try {
       const [page, queued, { applyInboxPage }] = await fetchInboxPage(this)
       if (seq !== this.listSeq) return
-      applyInboxPage(this, 'load', { page, queued, fetchSeq })
-      this.applyFolderCounts(page)
-      if (page.userId) this.userId = page.userId
-      this.isInboxStateLoaded = true
-      this.isInboxLoaded = true
-      writeOfflineCache('inbox:page', page, owner)
+      applyInboxPage(this, 'load', { page, queued, fetchSeq, owner })
     } catch (error) {
       if (seq !== this.listSeq) return
       if (isNetworkError(error)) {
@@ -277,12 +272,7 @@ export const mailboxFolders = {
       if (superseded()) return
       const snapshot = await reconcileRefresh(this, { page: first, queued, fetchSeq }, superseded)
       if (superseded()) return
-      const { page } = snapshot
-      applyInboxPage(this, 'refresh', snapshot)
-      this.applyFolderCounts(page)
-      if (page.userId) this.userId = page.userId
-      this.isInboxStateLoaded = true
-      writeOfflineCache('inbox:page', page, owner)
+      applyInboxPage(this, 'refresh', { ...snapshot, owner })
     } catch (error) {
       if (superseded()) return
       // A refresh runs on every focus and Realtime ping; offline, the list

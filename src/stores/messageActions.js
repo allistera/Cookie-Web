@@ -21,7 +21,7 @@ import {
   restoreCapturedLists,
   latestSpamAction,
   pendingSpamUpdates,
-  latestUnreadAction,
+  pendingReadActions,
   adjustUnreadCount,
   finishReadChange,
 } from './messageUpdates'
@@ -38,7 +38,7 @@ function serializeFlag(pending, id, run) {
 
 function startReadChange(id, unread) {
   const action = { unread, delta: 0, settledSeq: Infinity }
-  latestUnreadAction.set(id, action)
+  pendingReadActions.set(id, action)
   return action
 }
 
@@ -206,8 +206,8 @@ export const messageActions = {
       return result
     } finally {
       for (const [id, action] of reads) {
-        if (updated?.has(id)) finishReadChange(action)
-        else if (latestUnreadAction.get(id) === action) latestUnreadAction.delete(id)
+        if (updated?.has(id) && owner === offlineOwner()) finishReadChange(id, action)
+        else if (pendingReadActions.get(id) === action) pendingReadActions.delete(id)
       }
       release()
       await Promise.all(reservations)
@@ -229,15 +229,8 @@ export const messageActions = {
       await send()
       const removed = await acknowledge?.()
       // A fetch can start before replay and read the outbox after the
-      // acknowledgement. Order the replay against that fetch like a live
-      // edit, without replacing a newer click waiting in this queue.
-      if (
-        removed &&
-        owner === offlineOwner() &&
-        latestUnreadAction.get(id)?.settledSeq !== Infinity
-      ) {
-        finishReadChange(startReadChange(id, changes.is_unread))
-      }
+      // acknowledgement, even while a newer click waits in this queue.
+      if (removed && owner === offlineOwner()) finishReadChange(id, { unread: changes.is_unread })
     })
   },
 
@@ -621,14 +614,14 @@ export const messageActions = {
     return serializeFlag(pendingUnreadUpdates, email.id, () =>
       this.updateMessage(email.id, { is_unread: unread })
         .then((result) => {
-          finishReadChange(action)
+          if (generation === this.composeGeneration) finishReadChange(email.id, action)
           return result
         })
         .catch((error) => {
           if (generation !== this.composeGeneration) return
           // Only revert if a later toggle hasn't already moved past this one.
-          if (latestUnreadAction.get(email.id) === action) {
-            latestUnreadAction.delete(email.id)
+          if (pendingReadActions.get(email.id) === action) {
+            pendingReadActions.delete(email.id)
             for (const copy of matchingEmailCopies(this, email)) {
               copy.unread = !unread
             }

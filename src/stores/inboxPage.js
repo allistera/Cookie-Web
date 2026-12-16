@@ -1,10 +1,11 @@
+import { writeOfflineCache } from '../lib/offlineCache'
 import { pendingOutboxEntries } from '../lib/outbox'
 import { MESSAGE_PATCH, mapEmailRow } from './mailboxModel'
 import {
   adjustUnreadCount,
   dropPendingRemovals,
   inboxFetchSeq,
-  latestUnreadAction,
+  latestReadChange,
   pendingStarUpdates,
   pendingUnreadUpdates,
 } from './messageUpdates'
@@ -26,7 +27,7 @@ async function checkRetainedReads(store, { page, queued, fetchSeq }) {
   for (const row of store.traditionalEmails) {
     if (firstPage.has(row.id)) continue
     // The outbox snapshot predates edits that completed during this fetch.
-    if (latestUnreadAction.get(row.id)?.settledSeq > fetchSeq) ids.add(row.id)
+    if (latestReadChange(row.id)?.settledSeq > fetchSeq) ids.add(row.id)
     if (ids.has(row.id)) cursors.add(rowCursors.get(row) ?? page.nextCursor)
   }
   if (!cursors.size) return {}
@@ -42,7 +43,7 @@ async function checkRetainedReads(store, { page, queued, fetchSeq }) {
     for (const email of result.value.emails) {
       if (!ids.has(email.id)) continue
       retainedReads.set(email.id, email.is_unread)
-      const latest = latestUnreadAction.get(email.id)
+      const latest = latestReadChange(email.id)
       if (latest?.settledSeq > fetchSeq && latest.unread === email.is_unread) recheckTotal = true
     }
   }
@@ -69,7 +70,7 @@ export async function reconcileRefresh(store, snapshot, superseded) {
 export function applyInboxPage(
   store,
   mode,
-  { page, queued, fetchSeq, before, retainedReads, recheckTotal },
+  { page, queued, fetchSeq, before, owner, retainedReads, recheckTotal },
 ) {
   const { emails, nextCursor, unreadCount } = page
   const incoming = dropPendingRemovals(emails.map(mapEmailRow), fetchSeq)
@@ -108,7 +109,7 @@ export function applyInboxPage(
     rows.some(
       (row, i) =>
         i >= incoming.length &&
-        latestUnreadAction.get(row.id)?.settledSeq > fetchSeq &&
+        latestReadChange(row.id)?.settledSeq > fetchSeq &&
         !retainedReads?.has(row.id),
     )
   const resetCount =
@@ -130,7 +131,7 @@ export function applyInboxPage(
     if (append) rowCursors.set(row, before)
     else if (i < incoming.length) rowCursors.delete(row)
 
-    const latest = latestUnreadAction.get(row.id)
+    const latest = latestReadChange(row.id)
     const queuedRead = reads.get(row.id)
     // An action overlapping the request is newer than either snapshot.
     const action = latest?.settledSeq > fetchSeq ? latest : { unread: queuedRead }
@@ -145,6 +146,13 @@ export function applyInboxPage(
     if (resetCount || (append && queuedRead !== undefined && !action.delta)) {
       adjustUnreadCount(store, action)
     }
+  }
+  if (!append) {
+    store.applyFolderCounts(page)
+    if (page.userId) store.userId = page.userId
+    store.isInboxStateLoaded = true
+    if (!refresh) store.isInboxLoaded = true
+    writeOfflineCache('inbox:page', page, owner)
   }
 }
 

@@ -372,6 +372,45 @@ describe('inbox store offline', () => {
     expect(store.unreadInboxCount).toBe(5)
   })
 
+  it.each(['single', 'bulk'])(
+    'retains the acknowledged read after a failed %s change',
+    async (mode) => {
+      await enqueueOutbox({ kind: MESSAGE_PATCH, key: 'b', payload: { id: 'b', is_unread: true } })
+      const store = prepare(useInboxStore())
+      const page = Promise.withResolvers()
+      vi.spyOn(store, 'fetchEmailPage')
+        .mockResolvedValueOnce(INBOX_PAGE)
+        .mockReturnValueOnce(page.promise)
+      await store.loadEmails()
+      expect(store.unreadInboxCount).toBe(8)
+      const replay = Promise.withResolvers()
+      const send = vi
+        .spyOn(store, 'sendMessagePatch')
+        .mockReturnValueOnce(replay.promise)
+        .mockRejectedValue(new Error('Read failed'))
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      // The page predates replay, but the outbox lookup sees it acknowledged.
+      vi.spyOn(db, 'outboxBy').mockResolvedValueOnce([])
+      const refresh = store.refreshInboxEmails()
+      const sync = flushOutbox()
+      await vi.waitFor(() => expect(send).toHaveBeenCalledOnce())
+      // A single toggle waits behind replay. The bulk edit starts after it.
+      const click = mode === 'single' ? store.setUnread(store.traditionalEmails[1], false) : null
+      replay.resolve({})
+      await sync
+      await click
+      if (mode === 'bulk') {
+        vi.spyOn(store, 'sendMessagesPatch').mockRejectedValue(new Error('Read failed'))
+        await store.sendMessagesPatchSerialized(['b'], { is_unread: false }).catch(() => {})
+      }
+      expect(await outboxPayloads()).toEqual([])
+      page.resolve(INBOX_PAGE)
+      await refresh
+      expect(store.traditionalEmails[1].unread).toBe(true)
+      expect(store.unreadInboxCount).toBe(8)
+    },
+  )
+
   it('keeps the optimistic count if a different page changes while a retained page is loading', async () => {
     await enqueueOutbox({ kind: MESSAGE_PATCH, key: 'a', payload: { id: 'a', is_unread: false } })
     const store = prepare(useInboxStore())
