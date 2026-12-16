@@ -43,6 +43,7 @@ import { emailDockTab } from '../lib/dockTabs'
 import { PAPER_TRAIL_LABEL } from '../lib/paperTrail'
 import { isFeedQuery, isFromToday } from '../lib/theFeed'
 import { useBucketCandidate } from '../composables/useBucketCandidate'
+import { loadSendChecks, useSendChecks } from '../composables/useSendChecks'
 import { useSwipeTabs } from '../composables/useSwipeTabs'
 import { detectCalendarSuggestion, formatCalendarSuggestion } from '../utils/calendarSuggestion'
 import {
@@ -58,6 +59,7 @@ import {
 import { lazyComponent } from '../router/chunkReload'
 
 const ComposerCopies = lazyComponent(() => import('../components/ComposerCopies.vue'))
+const SendCheckWarnings = lazyComponent(() => import('../components/SendCheckWarnings.vue'))
 const ShareAvailability = lazyComponent(() => import('../components/ShareAvailability.vue'))
 const TheFeed = lazyComponent(() => import('../components/TheFeed.vue'))
 const InvitationCard = lazyComponent(() => import('../components/InvitationCard.vue'))
@@ -1370,6 +1372,17 @@ const replyRecipientValues = computed(() =>
 const unresolvedReplyFields = computed(() =>
   unresolvedSnippetFields(replyHtml.value, replyTextPlain.value),
 )
+const isReplySendDisabled = computed(
+  () =>
+    !isOnline.value ||
+    isSendingReply.value ||
+    isGeneratingReply.value ||
+    replySnippetPreviewOpen.value ||
+    replyAvailabilityPreviewOpen.value ||
+    store.pendingAttachmentUploads > 0 ||
+    !replyRecipientsValid.value ||
+    !replyTextPlain.value.trim(),
+)
 const replySubject = computed(() => {
   if (savedReplySubject.value !== null) return savedReplySubject.value
   const subject = openEmail.value?.subject || ''
@@ -1963,6 +1976,28 @@ watch(
     store.scheduleReplyDraftSave(pendingReplyDraft.value)
   },
 )
+
+const {
+  warnings: replyWarnings,
+  checkThenSend: checkThenSendReply,
+  sendAnyway: sendReplyAnyway,
+  keepEditing: keepEditingReply,
+} = useSendChecks(
+  () => {
+    const { address, sender, recipients } = openEmail.value ?? {}
+    const thread = [{ name: sender, address }, ...(recipients?.to ?? []), ...(recipients?.cc ?? [])]
+    return {
+      ...replyDraftPayload(),
+      contacts: [...thread, ...store.contacts],
+      signatureHtml: store.signatureHtml,
+      self: user.value?.email,
+      isReply: true,
+      participants: thread.map((person) => person.address),
+    }
+  },
+  () => `${store.replySessionId}:${isReplyOpen.value}`,
+)
+watch(isReplyOpen, (open) => open && loadSendChecks(), { immediate: true })
 
 async function sendReply() {
   if (
@@ -3190,21 +3225,19 @@ onUnmounted(() => {
                 </button>
               </div>
             </div>
+            <SendCheckWarnings
+              v-if="replyWarnings.length && !isSendingReply"
+              :warnings="replyWarnings"
+              :disabled="isReplySendDisabled"
+              @send="sendReplyAnyway"
+              @dismiss="keepEditingReply"
+            />
             <div class="ni-reply-footer">
               <button
                 class="btn btn-primary"
-                :disabled="
-                  !isOnline ||
-                  isSendingReply ||
-                  isGeneratingReply ||
-                  replySnippetPreviewOpen ||
-                  replyAvailabilityPreviewOpen ||
-                  store.pendingAttachmentUploads > 0 ||
-                  !replyRecipientsValid ||
-                  !replyTextPlain.trim()
-                "
+                :disabled="isReplySendDisabled"
                 :aria-busy="isSendingReply"
-                @click="sendReply"
+                @click="checkThenSendReply(sendReply)"
               >
                 {{ isSendingReply ? 'Sending…' : 'Send' }}
               </button>

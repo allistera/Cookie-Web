@@ -977,7 +977,7 @@ test('Composer offers Cc and Bcc from its header and sends both lines', async ({
   await expect(bcc).toBeFocused()
 
   // Writing the message puts the links away, with the line left empty.
-  await composer.locator('.composer-editor').fill('The plan is attached.')
+  await composer.locator('.composer-editor').fill('The plan is ready.')
   await expect(composer.locator('.composer-copy-add')).toHaveCount(0)
   await expect(bcc).toHaveCount(0)
   await expect(cc).toHaveValue('dana@example.com')
@@ -995,7 +995,7 @@ test('Composer offers Cc and Bcc from its header and sends both lines', async ({
       to: 'priya@example.com',
       cc: 'dana@example.com',
       bcc: 'finance@example.com',
-      text: 'The plan is attached.',
+      text: 'The plan is ready.',
     })
 })
 

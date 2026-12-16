@@ -1,0 +1,100 @@
+import { createPinia, setActivePinia } from 'pinia'
+import { flushPromises, mount } from '@vue/test-utils'
+import { nextTick } from 'vue'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import ComposerWindow from '../ComposerWindow.vue'
+import ScheduleMenu from '../ScheduleMenu.vue'
+import { loadSendChecks } from '../../composables/useSendChecks'
+import { useInboxStore } from '../../stores/inbox'
+
+describe('ComposerWindow send checks', () => {
+  let store
+  let wrapper
+  beforeAll(loadSendChecks)
+  beforeEach(async () => {
+    setActivePinia(createPinia())
+    store = useInboxStore()
+    vi.spyOn(store, 'sendEmail').mockResolvedValue()
+    vi.spyOn(store, 'sendEmailLater').mockResolvedValue(true)
+    vi.spyOn(store, 'scheduleComposerDraftSave').mockImplementation(() => {})
+    store.isComposerActive = true
+    store.composerTo = 'alice@example.com'
+    store.composerTextArea = 'The report is attached.'
+    store.composerHtml = '<p>The report is attached.</p>'
+    wrapper = mount(ComposerWindow, { attachTo: document.body })
+    await nextTick()
+  })
+  afterEach(() => {
+    wrapper.unmount()
+    vi.restoreAllMocks()
+  })
+
+  const panel = () => wrapper.find('.send-checks')
+  const press = (text) =>
+    panel()
+      .findAll('button')
+      .find((button) => button.text() === text)
+      .trigger('click')
+  const send = async () => {
+    await wrapper.get('.composer-send-btn-split').trigger('click')
+    await flushPromises()
+  }
+
+  it('holds the message until the person sends it anyway', async () => {
+    await send()
+    expect(panel().text()).toContain('nothing is attached')
+    expect(document.activeElement.textContent.trim()).toBe('Keep editing')
+    await send()
+    expect(store.sendEmail).not.toHaveBeenCalled()
+
+    await press('Send anyway')
+    expect(store.sendEmail).toHaveBeenCalledOnce()
+    expect(panel().exists()).toBe(false)
+  })
+
+  it('goes back to editing, by button or Escape, with the composer open', async () => {
+    await send()
+    await press('Keep editing')
+    expect(panel().exists()).toBe(false)
+    await send()
+    await panel().trigger('keydown', { key: 'Escape' })
+    expect(panel().exists()).toBe(false)
+    expect(store.isComposerActive).toBe(true)
+    expect(store.sendEmail).not.toHaveBeenCalled()
+  })
+
+  it('clears once put right, then sends on the next press', async () => {
+    await send()
+    store.composerAttachments = [{ id: 'a', filename: 'report.pdf' }]
+    await nextTick()
+    expect(panel().exists()).toBe(false)
+    expect(store.sendEmail).not.toHaveBeenCalled()
+    await send()
+    expect(store.sendEmail).toHaveBeenCalledOnce()
+  })
+
+  it('drops the warning when another message takes the window', async () => {
+    await send()
+    store.composerTabKey = 'compose:2'
+    await nextTick()
+    expect(panel().exists()).toBe(false)
+  })
+
+  it('checks a scheduled send and keeps the chosen time', async () => {
+    const date = new Date(Date.now() + 86_400_000)
+    await wrapper.get('.composer-schedule-caret').trigger('click')
+    wrapper.findComponent(ScheduleMenu).vm.$emit('select', { date, label: 'Tomorrow' })
+    await flushPromises()
+    expect(store.sendEmailLater).not.toHaveBeenCalled()
+    await press('Schedule anyway')
+    expect(store.sendEmailLater).toHaveBeenCalledWith(date.toISOString(), 'Tomorrow')
+  })
+
+  it('does not question a retry of the original schedule', async () => {
+    store.composerSendIdentity = { outgoing: { sendAt: new Date().toISOString() } }
+    await nextTick()
+    await send()
+    expect(store.sendEmail).toHaveBeenCalledOnce()
+  })
+})

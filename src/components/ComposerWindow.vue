@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 
+import { loadSendChecks, useSendChecks } from '../composables/useSendChecks'
 import { useInboxStore } from '../stores/inbox'
 import { formatFileSize } from '../lib/attachments'
 import { isOnline } from '../lib/connectivity'
@@ -21,6 +22,7 @@ import { scheduleChoices } from '../utils/schedule'
 import ComposerCopies from './ComposerCopies.vue'
 import ComposerEditor from './ComposerEditor.vue'
 import ScheduleMenu from './ScheduleMenu.vue'
+import SendCheckWarnings from './SendCheckWarnings.vue'
 import ShareAvailability from './ShareAvailability.vue'
 
 const store = useInboxStore()
@@ -149,7 +151,37 @@ function selectScheduleSend(choice) {
     store.notify('Choose a reminder at least one minute after the scheduled send.', 'error')
     return
   }
-  store.sendEmailLater(choice.date.toISOString(), choice.label)
+  const sendAt = choice.date.toISOString()
+  checkThenSend(() => store.sendEmailLater(sendAt, choice.label), { sendAt })
+}
+
+const {
+  warnings: sendWarnings,
+  isScheduled: isScheduleHeld,
+  checkThenSend,
+  sendAnyway,
+  keepEditing,
+} = useSendChecks(
+  () => ({
+    to: store.composerTo,
+    cc: store.composerCc,
+    bcc: store.composerBcc,
+    subject: store.composerSubject,
+    html: store.composerHtml,
+    text: store.composerTextArea,
+    attachments: store.composerAttachments,
+    contacts: store.contacts,
+    signatureHtml: store.signatureHtml,
+    isReply: Boolean(store.composerReplyToMessageId),
+  }),
+  () => `${store.composerSessionId}:${store.composerTabKey}:${store.isComposerActive}`,
+)
+
+function onSend() {
+  // Retrying a schedule confirms the message already handed over, which has
+  // to stay as it was, so there is nothing left to put right.
+  if (scheduledRetryAt.value) return store.sendEmail()
+  return checkThenSend(() => store.sendEmail())
 }
 
 function selectFollowUp(choice) {
@@ -298,6 +330,7 @@ function onComposerFocusOut(event) {
 }
 
 onMounted(() => {
+  loadSendChecks()
   document.addEventListener('click', onDocumentClick)
   document.addEventListener('visibilitychange', onVisibilityChange)
 })
@@ -493,6 +526,14 @@ onUnmounted(() => {
     <p v-if="unresolvedFields.length" class="snippet-unresolved-warning" role="alert">
       {{ unresolvedSnippetWarning(unresolvedFields) }}
     </p>
+    <SendCheckWarnings
+      v-if="sendWarnings.length"
+      :warnings="sendWarnings"
+      :send-label="isScheduleHeld ? 'Schedule anyway' : 'Send anyway'"
+      :disabled="isSendDisabled"
+      @send="sendAnyway"
+      @dismiss="keepEditing"
+    />
     <div class="composer-footer">
       <div v-if="aiPromptOpen" class="composer-ai-inline">
         <span class="material-symbols-outlined gemini-color" aria-hidden="true">auto_fix_high</span>
@@ -523,7 +564,7 @@ onUnmounted(() => {
               class="btn btn-primary composer-send-btn composer-send-btn-split"
               :disabled="isSendDisabled"
               :aria-busy="store.isSendingEmail"
-              @click="store.sendEmail"
+              @click="onSend"
             >
               {{ store.isSendingEmail ? 'Sending…' : scheduledRetryAt ? 'Retry schedule' : 'Send' }}
             </button>

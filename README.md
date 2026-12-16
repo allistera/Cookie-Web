@@ -166,6 +166,12 @@ Cookie-Worker lives in the separate [Cookie-Worker repository](https://github.co
   Send Later keep all three lines. Needs migration `0114_cc_bcc_recipients.sql`
   and the `cookie-web-send` and `cookie-web-drafts` Workers from Cookie-Worker;
   deploy those Workers first.
+- Smart Send Checks look over a message when Send or Schedule send is pressed, in
+  the composer and the reply box. They warn about a mentioned attachment that is
+  missing, a greeting that names nobody on the message, dates that contradict
+  themselves, and addresses that look mistyped or out of place. **Send anyway**
+  sends it; **Keep editing** goes back. The checks run in the browser
+  (`src/lib/sendChecks.js`) and stay quiet when unsure.
 - A draft that is not starred is deleted 30 days after its last edit, and the
   deletion is permanent. The star on a row in Drafts keeps a draft; removing it
   starts the 30 days again. Needs migration `0119_draft_retention.sql` and the
