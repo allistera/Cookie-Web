@@ -6,6 +6,13 @@ export const inboxTabForCategory = (id) => `category:${id}`
 export const isImportantCategory = (category) =>
   category?.name?.trim().toLowerCase() === 'important'
 
+// Whether the email is asking for attention now: the Due Today group and
+// the Important tab share this test.
+export function isDueNow(email, now = Date.now()) {
+  const scheduledFor = email.scheduledFor ? new Date(email.scheduledFor).getTime() : null
+  return Boolean((scheduledFor && scheduledFor <= now) || email.followUpAt)
+}
+
 // Outbox kind for message flag changes (star, read, done, snooze) made while
 // the messages Worker was unreachable. The payload is the PATCH body itself:
 // { id, ...changes }, so later changes to the same message coalesce over

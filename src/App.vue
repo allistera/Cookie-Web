@@ -978,8 +978,8 @@ onUnmounted(() => {
             >
               <span class="material-symbols-outlined nav-icon-red">inbox</span>
               <span class="nav-text">Inbox</span>
-              <span class="nav-badge" v-if="store.unreadInboxCount">{{
-                store.unreadInboxCount
+              <span class="nav-badge" v-if="store.visibleUnreadCount">{{
+                store.visibleUnreadCount
               }}</span>
             </router-link>
             <!-- Starred only shows while it holds mail (the count arrives with

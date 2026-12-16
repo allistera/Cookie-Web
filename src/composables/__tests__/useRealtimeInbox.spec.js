@@ -11,6 +11,8 @@ import {
 } from '../useRealtimeInbox'
 import { useTitleUnreadBadge } from '../useTitleUnreadBadge'
 import { useInboxStore } from '../../stores/inbox'
+import { saveBrowserNotificationsEnabled } from '../../lib/browserNotifications'
+import { setInboxPaused } from '../../lib/inboxPause'
 import { NOTIFICATIONS_API_URL } from '../../lib/apiWorkers'
 
 const BASE_TITLE = 'Cookie AI Inbox - Workspace Intelligence'
@@ -214,6 +216,45 @@ describe('useRealtimeInbox', () => {
         }),
       }),
     )
+  })
+
+  it('keeps quiet about mail a paused inbox is holding, unless it turns out important', async () => {
+    const Notification = Object.assign(vi.fn(), { permission: 'granted' })
+    vi.stubGlobal('Notification', Notification)
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json({
+          eventId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+          claimToken: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+          message: { id: 'new', sender: 'Shop', subject: 'Sale' },
+        }),
+      ),
+    )
+    const client = makeMockClient()
+    store.userId = 'user-1'
+    saveBrowserNotificationsEnabled('user-1', true)
+    setInboxPaused('user-1', true)
+    store.traditionalEmails = [{ id: 'new', sentAt: new Date(Date.now() + 1000).toISOString() }]
+    setHidden(true)
+    await mount(client)
+    const ping = async () => {
+      client.ping({ op: 'INSERT', event_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' })
+      await vi.advanceTimersByTimeAsync(BROADCAST_REFRESH_INTERVAL_MS)
+      await flushAsync()
+    }
+
+    await ping()
+    expect(fetch).toHaveBeenCalledOnce()
+    expect(Notification).not.toHaveBeenCalled()
+
+    // The classifier's rating reaches the list on the second look.
+    store.refreshInbox.mockImplementation(async () => {
+      if (store.refreshInbox.mock.calls.length > 3) store.traditionalEmails[0].isPriority = true
+    })
+    await ping()
+    expect(Notification).toHaveBeenCalledOnce()
+    setInboxPaused('user-1', false)
   })
 
   it('retries a browser notification claim while categorisation is pending', async () => {

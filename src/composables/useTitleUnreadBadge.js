@@ -9,23 +9,23 @@ import { watch, onScopeDispose } from 'vue'
 export function useTitleUnreadBadge(store) {
   const baseTitle = document.title
   // Unread count at the moment the tab went hidden; null while visible.
-  let hiddenBaseline = document.hidden ? store.unreadInboxCount : null
+  let hiddenBaseline = document.hidden ? store.visibleUnreadCount : null
 
   function render() {
     const newCount =
-      hiddenBaseline === null ? 0 : Math.max(0, store.unreadInboxCount - hiddenBaseline)
+      hiddenBaseline === null ? 0 : Math.max(0, store.visibleUnreadCount - hiddenBaseline)
     document.title = newCount > 0 ? `(${newCount}) ${baseTitle}` : baseTitle
   }
 
   function onVisibilityChange() {
-    hiddenBaseline = document.hidden ? store.unreadInboxCount : null
+    hiddenBaseline = document.hidden ? store.visibleUnreadCount : null
     render()
   }
 
   document.addEventListener('visibilitychange', onVisibilityChange)
 
   watch(
-    () => store.unreadInboxCount,
+    () => store.visibleUnreadCount,
     () => render(),
   )
 

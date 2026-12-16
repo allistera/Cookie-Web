@@ -116,6 +116,15 @@ export function useRealtimeInbox(
     })
   }
 
+  // Whether a paused inbox is holding this message. Its importance can reach
+  // the list just after the alert does, so look again before keeping quiet.
+  async function isHeld(messageId) {
+    const held = () => store.heldEmails.some(({ id }) => id === messageId)
+    if (!held()) return false
+    await store.refreshInbox()
+    return held()
+  }
+
   async function claimNotificationEvent(
     eventId,
     userId,
@@ -139,6 +148,7 @@ export function useRealtimeInbox(
       if (!response.ok) throw new Error(`POST /notification-event responded ${response.status}`)
 
       const claimed = await response.json()
+      if (await isHeld(claimed.message?.id)) return
       if (!canShowBrowserNotification(userId, version)) return
       const notification = showNewEmailNotification(claimed.message)
       if (!notification) return
