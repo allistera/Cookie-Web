@@ -35,7 +35,7 @@ describe('PrivateNotes', () => {
       vi.fn(async (url, { method, body }) => {
         const call = { method, url: new URL(url), body: body && JSON.parse(body) }
         requests.push(call)
-        const result = respond(call)
+        const result = await respond(call)
         if (result instanceof Response) return result
         return result ? Response.json(result) : new Response(null, { status: 204 })
       }),
@@ -143,6 +143,25 @@ describe('PrivateNotes', () => {
     wrapper.unmount()
 
     await open({ messageId: 'draft-1' })
+    expect(wrapper.find('textarea').exists()).toBe(false)
+  })
+
+  it('waits for a save still on its way when its email is opened again', async () => {
+    await open({ messageId: 'slow' })
+    await write('Slow to save')
+    let finish
+    respond = () => new Promise((resolve) => (finish = resolve))
+    await submit()
+    wrapper.unmount()
+
+    await open({ messageId: 'slow' })
+    expect(wrapper.find('section').exists()).toBe(false)
+    expect(requests).toHaveLength(2)
+
+    respond = () => ({ notes: [note('n1', { body: 'Slow to save' })] })
+    finish({ note: note('n1', { body: 'Slow to save' }) })
+    await flushPromises()
+    expect(wrapper.findAll('li')).toHaveLength(1)
     expect(wrapper.find('textarea').exists()).toBe(false)
   })
 

@@ -39,7 +39,8 @@ function cleanTaskText(value, max) {
 // from per-session fixture state.
 export function localApiPlugin() {
   const fixtureThreadId = (messageId) =>
-    String(messageId ?? '').startsWith('fixture-1')
+    // fixture-1 and its earlier messages, but not fixture-10 and up.
+    /^fixture-1(?!\d)/.test(String(messageId ?? ''))
       ? 'fixture-thread-1'
       : `fixture-thread-${messageId}`
 

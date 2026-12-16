@@ -2,6 +2,10 @@
 // Text typed but not saved, by email, so moving to another email and back
 // does not lose it. Only ever in memory: a note is nobody else's to find.
 const drafts = new Map()
+// Saves still on their way, by email. A save outlives the panel it was made
+// in, and one opened meanwhile has to wait for it: only then is it known
+// whether the draft was kept and whether the list will hold the note.
+const saving = new Map()
 </script>
 
 <script setup>
@@ -54,7 +58,12 @@ async function load() {
   }
 }
 
-onMounted(load)
+onMounted(async () => {
+  await saving.get(props.messageId)
+  if (loading.signal.aborted) return
+  restoreDraft()
+  await load()
+})
 onBeforeUnmount(() => loading.abort())
 watch(isOnline, (online) => {
   if (online && status.value === 'failed') load()
@@ -62,11 +71,10 @@ watch(isOnline, (online) => {
 
 // --- Writing and editing ---
 
-const saved = drafts.get(props.messageId)
-const composing = ref(Boolean(saved))
-const text = ref(saved?.text ?? '')
-const about = ref(saved?.about ?? CONVERSATION)
-const editingId = ref(saved?.editingId ?? null)
+const composing = ref(false)
+const text = ref('')
+const about = ref(CONVERSATION)
+const editingId = ref(null)
 const inputRef = ref(null)
 const addRef = ref(null)
 
@@ -79,6 +87,15 @@ watch([composing, text, about, editingId], () => {
     })
   else drafts.delete(props.messageId)
 })
+
+function restoreDraft() {
+  const draft = drafts.get(props.messageId)
+  if (!draft) return
+  text.value = draft.text
+  about.value = draft.about
+  editingId.value = draft.editingId
+  composing.value = true
+}
 
 const canSave = computed(() => isOnline.value && !busy.value && Boolean(text.value.trim()))
 const rows = computed(() => Math.min(10, Math.max(3, text.value.split('\n').length)))
@@ -109,6 +126,14 @@ function onEscape() {
 
 async function save() {
   if (!canSave.value) return
+  const sent = submit()
+  saving.set(props.messageId, sent)
+  await sent
+  saving.delete(props.messageId)
+}
+
+// Reports its own failure, so waiting on it never throws.
+async function submit() {
   busy.value = true
   const body = text.value.trim()
   const id = editingId.value
