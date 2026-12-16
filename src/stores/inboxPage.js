@@ -7,11 +7,48 @@ import {
   pendingUnreadUpdates,
 } from './messageUpdates'
 
-// A partial refresh replaces the whole badge but keeps older rows. Retain
-// their server flags so we can account for queued changes exactly once.
-const serverUnread = new WeakMap()
+// A partial refresh supplies a new mailbox total but no flags for retained
+// rows. Recheck only pages with queued reads, once per cursor, so a change
+// already included in the new total doesn't get counted twice.
+const rowCursors = new WeakMap()
 
-export function applyInboxPage(store, page, queued, fetchSeq, mode) {
+export async function fetchRetainedReads(store, page, queued) {
+  if (!page.nextCursor || !Number.isFinite(page.unreadCount) || !queued.length) return
+  const ids = new Set(
+    queued
+      .filter(({ payload }) => payload.is_unread !== undefined)
+      .map(({ payload }) => payload.id),
+  )
+  for (const row of page.emails) ids.delete(row.id)
+  if (!ids.size) return
+
+  const cursors = new Set()
+  for (const row of store.traditionalEmails) {
+    if (ids.has(row.id)) cursors.add(rowCursors.get(row) ?? page.nextCursor)
+  }
+  // A failed lookup must not discard the fresh first page. Only correct
+  // its total for flags we could verify on this refresh.
+  const pages = await Promise.allSettled(
+    [...cursors].map((before) => store.fetchEmailPage({ before })),
+  )
+  const reads = new Map()
+  for (const result of pages) {
+    if (result.status !== 'fulfilled') continue
+    for (const email of result.value.emails) {
+      if (ids.has(email.id)) reads.set(email.id, email.is_unread)
+    }
+  }
+  return reads
+}
+
+export function applyInboxPage(
+  store,
+  page,
+  queued,
+  fetchSeq,
+  mode,
+  { before, retainedReads } = {},
+) {
   const { emails, nextCursor, unreadCount } = page
   const incoming = dropPendingRemovals(emails.map(mapEmailRow), fetchSeq)
   const existing = store.traditionalEmails
@@ -54,16 +91,20 @@ export function applyInboxPage(store, page, queued, fetchSeq, mode) {
   for (let i = start; i < rows.length; i++) {
     const row = rows[i]
     // Refreshed rows lead the merged list, followed by any retained pages.
-    if (append) serverUnread.set(row, row.unread)
-    else if (i < incoming.length) serverUnread.set(row, incoming[i].unread)
+    if (append) rowCursors.set(row, before)
+    else if (i < incoming.length) rowCursors.delete(row)
 
     const latest = latestUnreadAction.get(row.id)
     const queuedRead = reads.get(row.id)
     // An action overlapping the request is newer than either snapshot.
     const action = latest?.settledSeq > fetchSeq ? latest : { unread: queuedRead }
     if (action.unread === undefined) continue
+    const original = append
+      ? row.unread
+      : i < incoming.length
+        ? incoming[i].unread
+        : retainedReads?.get(row.id)
     row.unread = action.unread
-    const original = serverUnread.get(row)
     if (original === undefined || original === action.unread) continue
     if (resetCount || (append && queuedRead !== undefined && !action.delta)) {
       adjustUnreadCount(store, action)

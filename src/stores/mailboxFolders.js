@@ -235,11 +235,10 @@ export const mailboxFolders = {
     const fetchSeq = inboxFetchSeq()
     this.isRefreshing = true
     try {
-      const [page, queued, { applyInboxPage }] = await fetchInboxPage(this, {
-        before: this.emailsCursor,
-      })
+      const before = this.emailsCursor
+      const [page, queued, { applyInboxPage }] = await fetchInboxPage(this, { before })
       if (seq !== this.listSeq) return
-      applyInboxPage(this, page, queued, fetchSeq, 'append')
+      applyInboxPage(this, page, queued, fetchSeq, 'append', { before })
     } catch (error) {
       if (seq !== this.listSeq) return
       console.error('Failed to load more emails:', error)
@@ -267,30 +266,24 @@ export const mailboxFolders = {
     const seq = this.listSeq
     const fetchSeq = inboxFetchSeq()
     const owner = offlineOwner()
+    const superseded = () =>
+      this.activeSearchQuery ||
+      refresh !== this.inboxRefreshSeq ||
+      seq !== this.listSeq ||
+      generation !== this.composeGeneration ||
+      queueGeneration !== this.senderQueueGeneration
     try {
-      const [page, queued, { applyInboxPage }] = await fetchInboxPage(this)
-      if (
-        this.activeSearchQuery ||
-        refresh !== this.inboxRefreshSeq ||
-        seq !== this.listSeq ||
-        generation !== this.composeGeneration ||
-        queueGeneration !== this.senderQueueGeneration
-      )
-        return
-      applyInboxPage(this, page, queued, fetchSeq, 'refresh')
+      const [page, queued, { applyInboxPage, fetchRetainedReads }] = await fetchInboxPage(this)
+      if (superseded()) return
+      const retainedReads = await fetchRetainedReads(this, page, queued)
+      if (superseded()) return
+      applyInboxPage(this, page, queued, fetchSeq, 'refresh', { retainedReads })
       this.applyFolderCounts(page)
       if (page.userId) this.userId = page.userId
       this.isInboxStateLoaded = true
       writeOfflineCache('inbox:page', page, owner)
     } catch (error) {
-      if (
-        this.activeSearchQuery ||
-        refresh !== this.inboxRefreshSeq ||
-        seq !== this.listSeq ||
-        generation !== this.composeGeneration ||
-        queueGeneration !== this.senderQueueGeneration
-      )
-        return
+      if (superseded()) return
       // A refresh runs on every focus and Realtime ping; offline, the list
       // on screen stays and the banner says why.
       if (isNetworkError(error)) {
