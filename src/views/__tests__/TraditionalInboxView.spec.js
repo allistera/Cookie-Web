@@ -2244,6 +2244,23 @@ describe('TraditionalInboxView reply send button', () => {
     await vi.waitFor(() => expect(wrapper.find('.ni-reply-box').exists()).toBe(false))
   })
 
+  it('holds a reply that mentions a missing attachment until it is sent anyway', async () => {
+    vi.spyOn(store, 'sendMail').mockResolvedValue({})
+    const sendButton = await openReplyBox()
+    const editor = wrapper.find('.ni-reply-box .composer-editor')
+    editor.element.innerHTML = '<p>The report is attached.</p>'
+    await editor.trigger('input')
+
+    await sendButton.trigger('click')
+    await vi.waitFor(() => expect(wrapper.find('.send-checks').exists()).toBe(true))
+    expect(wrapper.get('.send-checks').text()).toContain('nothing is attached')
+    expect(store.sendMail).not.toHaveBeenCalled()
+
+    await wrapper.get('.send-checks .btn-text').trigger('click')
+    await vi.waitFor(() => expect(store.sendMail).toHaveBeenCalledOnce())
+    await vi.waitFor(() => expect(wrapper.find('.ni-reply-box').exists()).toBe(false))
+  })
+
   it('sends only once when Send is clicked twice in quick succession', async () => {
     vi.spyOn(store, 'sendMail').mockReturnValue(new Promise(() => {}))
     const sendButton = await openReplyBox()

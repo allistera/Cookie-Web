@@ -4379,6 +4379,11 @@ body:has(.window-dock) .ni-reader {
   min-height: 70px;
 }
 
+/* In the reply box the panel takes the box's own padding and gap. */
+.composer-toast > .send-checks {
+  margin: 8px 24px;
+}
+
 .composer-footer {
   margin: 0 24px;
   padding: 14px 0 18px;

@@ -1200,7 +1200,7 @@ onUnmounted(() => {
       </TransitionGroup>
     </div>
 
-    <ComposerWindow v-if="composerLoaded" />
+    <ComposerWindow v-if="composerLoaded" :self="user?.email" />
     <WindowDock v-if="store.dockTabs.length" />
   </template>
 </template>
