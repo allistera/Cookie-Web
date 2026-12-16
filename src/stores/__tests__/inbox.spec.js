@@ -2,6 +2,7 @@ import { setActivePinia, createPinia } from 'pinia'
 import { isProxy } from 'vue'
 import { describe, beforeEach, afterEach, it, expect, vi } from 'vitest'
 import { mergeInboxPage, useInboxStore, mapEmailRow } from '../inbox'
+import { draftCommitmentReply } from '../commitmentReply'
 import { setAuth0Client } from '../../auth0-client'
 import { localToday } from '../../lib/localDate'
 import {
@@ -2027,7 +2028,7 @@ describe('Inbox Store', () => {
     const store = useInboxStore()
     vi.spyOn(store, 'loadContacts').mockResolvedValue()
     const send = vi.spyOn(store, 'sendEmail')
-    await store.draftCommitmentReply({
+    await draftCommitmentReply(store, {
       quote: "I'll send the <img> tomorrow.",
       message: { id: 'source', subject: 'Re: Artwork', from_address: 'james@example.com' },
     })
@@ -2041,7 +2042,7 @@ describe('Inbox Store', () => {
   it('addresses an update to the original recipients and makes no progress claims', async () => {
     const store = useInboxStore()
     vi.spyOn(store, 'loadContacts').mockResolvedValue()
-    await store.draftCommitmentReply({
+    await draftCommitmentReply(store, {
       quote: "I'll send the proposal on Friday.",
       message: {
         id: 'sent',
@@ -2722,7 +2723,7 @@ describe('Inbox Store', () => {
       store.setComposeOwner('auth0|a')
       vi.spyOn(store, 'loadContacts').mockResolvedValue()
       const startup = store.loadComposePreferences()
-      const draft = store.draftCommitmentReply({
+      const draft = draftCommitmentReply(store, {
         message: { id: 'm1', from_address: 'support@example.com' },
         quote: 'We will process the refund.',
       })
@@ -2745,7 +2746,7 @@ describe('Inbox Store', () => {
       )
       const store = useInboxStore()
       store.setComposeOwner('auth0|a')
-      const draft = store.draftCommitmentReply({
+      const draft = draftCommitmentReply(store, {
         message: { id: 'private', from_address: 'support@example.com' },
         quote: 'We will process the refund.',
       })

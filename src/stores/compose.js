@@ -30,7 +30,7 @@ function bodyWithoutSignature(bodyText, signatureHtml) {
   return bodyText.slice(0, at).trimEnd()
 }
 
-function followUpSubject(subject) {
+export function followUpSubject(subject) {
   const value = String(subject ?? '').trim()
   if (!value) return ''
   return /^re:/i.test(value) ? value : `Re: ${value}`
@@ -461,36 +461,6 @@ export const compose = {
       : generatedHtml
     this.composerTextArea = htmlToText(this.composerHtml)
     this.isAiDraftActive = false
-  },
-
-  // Reply in the source thread, without copying Cc or Bcc. Leave an update
-  // on our own promise blank so it never claims progress we cannot verify.
-  async draftCommitmentReply({ message, quote }, signal) {
-    // Join the startup load before filling the body. A late signature can
-    // only be added automatically to a blank draft.
-    if (this.composeOwnerSub && !this.composePreferencesLoaded) {
-      const session = this.composerSessionId
-      await this.loadComposePreferences()
-      if (signal?.aborted || session !== this.composerSessionId) return
-      if (!this.composePreferencesLoaded) {
-        this.notify('Could not load your signature. Check the draft before sending.', 'error')
-      }
-    }
-    this.setComposerAside()
-    this.openComposer()
-    this.composerTo = message.is_sent
-      ? (message.recipients?.to ?? [])
-          .map((person) => person.address)
-          .filter(Boolean)
-          .join(', ')
-      : message.from_address
-    this.composerSubject = followUpSubject(message.subject)
-    this.composerReplyToMessageId = message.id
-    if (!message.is_sent) {
-      const text = `Hi,\n\nI'm following up on your earlier message. Could you let me know where things stand?\n\n> ${quote}\n\nThanks!`
-      this.composerHtml = plainTextToHtml(text) + this.composerHtml
-      this.composerTextArea = [text, htmlToText(this.signatureHtml)].filter(Boolean).join('\n\n')
-    }
   },
 
   // Generates an editable, review-before-send reply for an email-sourced

@@ -5,6 +5,7 @@ import { MESSAGES_API_URL } from '../lib/apiWorkers'
 import { authHeaders } from '../lib/authHeaders'
 import { jsonRequest } from '../lib/jsonRequest'
 import { mapEmailRow, useInboxStore } from '../stores/inbox'
+import { draftCommitmentReply } from '../stores/commitmentReply'
 
 const store = useInboxStore()
 const router = useRouter()
@@ -78,7 +79,7 @@ async function draftReply(item) {
   if (drafting.value) return
   drafting.value = item.id
   try {
-    await store.draftCommitmentReply(item, controller.signal)
+    await draftCommitmentReply(store, item, controller.signal)
   } finally {
     drafting.value = ''
   }
