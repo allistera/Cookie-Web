@@ -59,6 +59,7 @@ import {
 import { lazyComponent } from '../router/chunkReload'
 
 const ComposerCopies = lazyComponent(() => import('../components/ComposerCopies.vue'))
+const PrivateNotes = lazyComponent(() => import('../components/PrivateNotes.vue'))
 const SendCheckWarnings = lazyComponent(() => import('../components/SendCheckWarnings.vue'))
 const ShareAvailability = lazyComponent(() => import('../components/ShareAvailability.vue'))
 const TheFeed = lazyComponent(() => import('../components/TheFeed.vue'))
@@ -3143,6 +3144,8 @@ onUnmounted(() => {
             }}</span>
           </component>
         </div>
+
+        <PrivateNotes :key="openEmail.id" :message-id="openEmail.id" :messages="conversation" />
 
         <!-- Inline reply box: above the conversation, which runs latest first,
              so the reply sits next to the newest message rather than under the
