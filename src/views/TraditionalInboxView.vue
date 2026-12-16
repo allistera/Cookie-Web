@@ -104,13 +104,7 @@ watch(
     if (filter === 'starred') store.loadStarredEmails()
     if (filter === 'label') store.loadLabelEmails(label, { keepsDone: feed })
     if (['screening', 'blocked'].includes(filter)) store.loadFolder(filter)
-    if (
-      !['sent', 'spam', 'snoozed', 'done', 'starred', 'label', 'screening', 'blocked'].includes(
-        filter,
-      ) &&
-      !store.isInboxLoaded &&
-      store.traditionalEmails.length === 0
-    ) {
+    if (!filter && !store.isInboxLoaded && !store.traditionalEmails.length) {
       store.loadEmails()
     }
   },
@@ -1486,13 +1480,21 @@ watch(
 watch(filteredEmails, (emails) => {
   // The initial inbox page can arrive after opening a commitment. Its
   // source need not be in the inbox or in the selected tab.
-  if (store.linkedEmail && !activeFilter.value && !store.activeSearchQuery) return
+  if (store.linkedEmail && showInboxTabs.value) return
   if (openEmail.value && !emails.some((email) => email.id === openEmail.value.id)) {
     closeReader()
   }
 })
 
 const openIndex = computed(() => flatEmails.value.indexOf(openEmail.value))
+
+// A linked message outside the list has no neighbour to advance to.
+function advanceReader(index) {
+  if (index < 0 || store.openEmailId) return
+  const remaining = flatEmails.value
+  const next = remaining[index] ?? remaining.at(-1)
+  if (next) openReader(next)
+}
 
 // Runs an action that takes the open email out of the list and auto-advances
 // the reader to the email that followed it (or the new last one when the
@@ -1502,19 +1504,14 @@ function removeOpenEmail(remove) {
   const email = openEmail.value
   const index = openIndex.value
   remove(email)
-  if (index < 0) return
-  const remaining = flatEmails.value
   // Some lists keep the row (Starred, labels and search all show spam):
   // then the reader simply stays on it, without the read-marking a fresh
   // open would do.
-  if (remaining.some((candidate) => candidate.id === email.id)) {
+  if (flatEmails.value.some((candidate) => candidate.id === email.id)) {
     store.openEmailId = email.id
     return
   }
-  const next = remaining[index] ?? remaining[remaining.length - 1]
-  if (next) {
-    openReader(next)
-  }
+  advanceReader(index)
 }
 
 function archiveOpenEmail() {
@@ -1590,10 +1587,7 @@ async function scheduleOpenEmail(choice) {
   const index = openIndex.value
   readerScheduleOpen.value = false
   const scheduled = await store.scheduleEmail(email, choice.date.toISOString(), choice.label)
-  if (!scheduled || index < 0 || store.openEmailId) return
-  const remaining = flatEmails.value
-  const next = remaining[index] ?? remaining[remaining.length - 1]
-  if (next) openReader(next)
+  if (scheduled) advanceReader(index)
 }
 
 async function setOpenEmailFollowUp(choice) {
