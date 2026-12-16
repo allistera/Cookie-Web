@@ -119,11 +119,16 @@ export function useRealtimeInbox(
 
   // Whether a paused inbox is holding this message. Asks for the newest mail
   // rather than reading the list, which may show search results or predate the
-  // message's importance rating.
+  // message's importance rating. If that fails the alert is shown: a needless
+  // one is better than a missed important one.
   async function isHeld(messageId) {
     if (!store.inboxPause) return false
-    const { emails } = await store.fetchEmailPage()
-    return emails.some((row) => row.id === messageId && store.isHeldEmail(mapEmailRow(row)))
+    try {
+      const { emails } = await store.fetchEmailPage()
+      return emails.some((row) => row.id === messageId && store.isHeldEmail(mapEmailRow(row)))
+    } catch {
+      return false
+    }
   }
 
   async function claimNotificationEvent(

@@ -253,6 +253,11 @@ describe('useRealtimeInbox', () => {
     page.mockResolvedValue({ emails: [{ ...row, priority: 'high' }] })
     await ping()
     expect(Notification).toHaveBeenCalledOnce()
+
+    // Not being able to tell is no reason to keep quiet.
+    page.mockRejectedValue(new Error('offline'))
+    await ping()
+    expect(Notification).toHaveBeenCalledTimes(2)
     resumeInbox('user-1')
   })
 

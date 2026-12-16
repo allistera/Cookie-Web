@@ -2424,7 +2424,7 @@ onUnmounted(() => {
         <button
           type="button"
           class="ni-pause-button"
-          :disabled="!store.userId"
+          :disabled="!store.userId || (!inboxPaused && !store.isInboxLoaded)"
           :title="
             inboxPaused
               ? 'Resume inbox: show the held mail'
