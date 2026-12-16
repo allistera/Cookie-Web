@@ -881,8 +881,8 @@ export const useInboxStore = defineStore('inbox', {
 })
 
 // Replays flag changes queued while offline; see updateMessage.
-registerOutboxHandler(MESSAGE_PATCH, (payload, { owner } = {}) =>
-  useInboxStore().replayMessagePatch(payload, owner),
+registerOutboxHandler(MESSAGE_PATCH, (payload, context) =>
+  useInboxStore().replayMessagePatch(payload, context),
 )
 
 export { PRIORITY_TAB } from './mailboxModel'
@@ -897,5 +897,3 @@ export { isInboxRow } from './messageUpdates'
 export { formatEmailDate } from './mailboxModel'
 export { draftContentKey } from './drafts'
 export { mapEmailRow } from './mailboxModel'
-/** @internal */
-export { mergeInboxPage } from './mailboxModel'

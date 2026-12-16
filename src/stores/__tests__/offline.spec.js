@@ -38,7 +38,9 @@ function prepare(store) {
 }
 
 function registerHandlers() {
-  registerOutboxHandler(MESSAGE_PATCH, (payload) => useInboxStore().replayMessagePatch(payload))
+  registerOutboxHandler(MESSAGE_PATCH, (payload, context) =>
+    useInboxStore().replayMessagePatch(payload, context),
+  )
   registerOutboxHandler(TASK_PATCH, (payload, { owner, entry, acknowledge }) =>
     useTaskItemsStore().replayTaskPatch(payload, owner, entry, acknowledge),
   )
@@ -181,6 +183,11 @@ describe('inbox store offline', () => {
     expect(store.traditionalEmails[0].unread).toBe(false)
     expect(store.unreadInboxCount).toBe(6)
 
+    await store.refreshInboxEmails()
+    await store.refreshInboxEmails()
+    expect(store.traditionalEmails[0].unread).toBe(false)
+    expect(store.unreadInboxCount).toBe(6)
+
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => ok({ message: {} })),
@@ -190,6 +197,115 @@ describe('inbox store offline', () => {
     await store.loadEmails()
     expect(store.traditionalEmails[0].unread).toBe(true)
     expect(store.unreadInboxCount).toBe(7)
+  })
+
+  it('counts queued reads on later pages once, including across a first-page refresh', async () => {
+    await enqueueOutbox({ kind: MESSAGE_PATCH, key: 'a', payload: { id: 'a', is_unread: false } })
+    const store = prepare(useInboxStore())
+    const first = { ...INBOX_PAGE, emails: [EMAIL_ROWS[1]] }
+    vi.spyOn(store, 'fetchEmailPage')
+      .mockResolvedValueOnce(first)
+      .mockResolvedValueOnce(INBOX_PAGE)
+      .mockResolvedValueOnce(INBOX_PAGE)
+      .mockResolvedValueOnce(first)
+    await store.loadEmails()
+    expect(store.unreadInboxCount).toBe(7)
+    await store.loadMoreEmails()
+    expect(store.traditionalEmails[1]).toMatchObject({ id: 'a', unread: false })
+    expect(store.unreadInboxCount).toBe(6)
+    await store.loadMoreEmails()
+    expect(store.unreadInboxCount).toBe(6)
+    await store.refreshInboxEmails()
+    expect(store.traditionalEmails[1]).toMatchObject({ id: 'a', unread: false })
+    expect(store.unreadInboxCount).toBe(6)
+  })
+
+  it('supersedes a queued read after a live toggle while leaving a queued star intact', async () => {
+    const store = prepare(useInboxStore())
+    vi.spyOn(store, 'fetchEmailPage').mockResolvedValue(INBOX_PAGE)
+    await store.loadEmails()
+    vi.stubGlobal('fetch', vi.fn(offline))
+    await store.setUnread(store.traditionalEmails[0], false)
+    await enqueueOutbox({ kind: MESSAGE_PATCH, key: 'a', payload: { id: 'a', is_starred: true } })
+
+    const send = vi.spyOn(store, 'sendMessagePatch').mockResolvedValue({})
+    await store.setUnread(store.traditionalEmails[0], true)
+    await store.loadEmails()
+    expect(store.traditionalEmails[0].unread).toBe(true)
+    expect(store.unreadInboxCount).toBe(7)
+    expect(await outboxPayloads()).toEqual([{ id: 'a', is_starred: true }])
+    await flushOutbox()
+    expect(send.mock.calls.map(([, changes]) => changes)).toEqual([
+      { is_unread: true },
+      { is_starred: true },
+    ])
+  })
+
+  it('skips a stale replay snapshot waiting behind a newer read', async () => {
+    await enqueueOutbox({ kind: MESSAGE_PATCH, key: 'a', payload: { id: 'a', is_unread: false } })
+    const store = prepare(useInboxStore())
+    const patch = Promise.withResolvers()
+    const send = vi
+      .spyOn(store, 'sendMessagePatch')
+      .mockReturnValueOnce(patch.promise)
+      .mockResolvedValue({})
+    const replay = vi.spyOn(store, 'replayMessagePatch')
+    const write = store.setUnread({ id: 'a', unread: false }, true)
+    await vi.waitFor(() => expect(send).toHaveBeenCalledOnce())
+    const sync = flushOutbox()
+    await vi.waitFor(() => expect(replay).toHaveBeenCalledOnce())
+    patch.resolve({})
+    await Promise.all([write, sync])
+    expect(send).toHaveBeenCalledOnce()
+    expect(await outboxPayloads()).toEqual([])
+  })
+
+  it('lets an in-flight replay finish before sending the newer read choice', async () => {
+    await enqueueOutbox({ kind: MESSAGE_PATCH, key: 'a', payload: { id: 'a', is_unread: false } })
+    const store = prepare(useInboxStore())
+    const patch = Promise.withResolvers()
+    const send = vi
+      .spyOn(store, 'sendMessagePatch')
+      .mockReturnValueOnce(patch.promise)
+      .mockResolvedValue({})
+    const sync = flushOutbox()
+    await vi.waitFor(() => expect(send).toHaveBeenCalledOnce())
+    const write = store.setUnread({ id: 'a', unread: false }, true)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(send).toHaveBeenCalledOnce()
+    patch.resolve({})
+    await Promise.all([sync, write])
+    expect(send.mock.calls.map(([, changes]) => changes.is_unread)).toEqual([false, true])
+    expect(await outboxPayloads()).toEqual([])
+  })
+
+  it('leaves the earlier queued read in place when the live edit fails', async () => {
+    await enqueueOutbox({ kind: MESSAGE_PATCH, key: 'a', payload: { id: 'a', is_unread: false } })
+    const store = prepare(useInboxStore())
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(store, 'sendMessagePatch').mockRejectedValue(new Error('Read failed'))
+    const email = { id: 'a', unread: false }
+    await store.setUnread(email, true)
+    expect(email.unread).toBe(false)
+    expect(await outboxPayloads()).toEqual([{ id: 'a', is_unread: false }])
+  })
+
+  it('supersedes queued unread flags when a bulk mark-read succeeds', async () => {
+    await enqueueOutbox({ kind: MESSAGE_PATCH, key: 'b', payload: { id: 'b', is_unread: true } })
+    const store = prepare(useInboxStore())
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ok({ updated: 2, ids: ['a', 'b'] })),
+    )
+    const page = Promise.withResolvers()
+    vi.spyOn(store, 'fetchEmailPage').mockReturnValueOnce(page.promise)
+    const refresh = store.refreshInboxEmails()
+    await store.sendMessagesPatchSerialized(['a', 'b'], { is_unread: false })
+    page.resolve(INBOX_PAGE)
+    await refresh
+    expect(await outboxPayloads()).toEqual([])
+    expect(store.traditionalEmails.map((email) => email.unread)).toEqual([false, false])
+    expect(store.unreadInboxCount).toBe(6)
   })
 
   it('keeps a star made offline, queues it, and sends it on replay', async () => {

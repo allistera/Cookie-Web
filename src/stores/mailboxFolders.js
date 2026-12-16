@@ -2,22 +2,20 @@ import { fetchMailboxPage, fetchMailboxState } from '../services/mailboxApi'
 import { noteNetworkSuccess, isNetworkError, noteNetworkFailure } from '../lib/connectivity'
 import { offlineOwner, writeOfflineCache, readOfflineCache } from '../lib/offlineCache'
 import { pendingOutboxEntries } from '../lib/outbox'
-import {
-  MESSAGE_PATCH,
-  applyQueuedMessageChanges,
-  mapEmailRow,
-  mergeInboxPage,
-} from './mailboxModel'
-import {
-  adjustUnreadCount,
-  dropPendingRemovals,
-  inboxFetchSeq,
-  latestUnreadAction,
-  pendingStarUpdates,
-  pendingUnreadUpdates,
-} from './messageUpdates'
+import { MESSAGE_PATCH, applyQueuedMessageChanges, mapEmailRow } from './mailboxModel'
+import { dropPendingRemovals, inboxFetchSeq } from './messageUpdates'
 import { pendingBodyFetches } from './mailReader'
 import { invokeMailSettings } from '../lib/lazyMailSettings'
+
+// Snapshot the outbox when the request starts, even before its count has
+// loaded at boot. Load the page reconciliation code alongside the request.
+function fetchInboxPage(store, options) {
+  return Promise.all([
+    store.fetchEmailPage(options),
+    pendingOutboxEntries(MESSAGE_PATCH),
+    import('./inboxPage'),
+  ])
+}
 
 const folderCacheKey = (folder, label) => `folder:${folder}:${folder === 'label' ? label : ''}`
 let doneLoadSeq = 0
@@ -205,34 +203,11 @@ export const mailboxFolders = {
     const owner = offlineOwner()
     this.isRefreshing = true
     try {
-      // Take a snapshot of the outbox alongside the page request, even on a
-      // fresh start when the pending count has not been populated yet.
-      const [page, queued] = await Promise.all([
-        this.fetchEmailPage(),
-        pendingOutboxEntries(MESSAGE_PATCH),
-      ])
-      const { emails, nextCursor, unreadCount, userId } = page
+      const [page, queued, { applyInboxPage }] = await fetchInboxPage(this)
       if (seq !== this.listSeq) return
-      this.traditionalEmails = dropPendingRemovals(emails.map(mapEmailRow), fetchSeq)
-      this.emailsCursor = nextCursor ?? null
-      this.hasMoreEmails = Boolean(nextCursor)
-      this.unreadInboxCount = Number.isFinite(unreadCount)
-        ? unreadCount
-        : this.traditionalEmails.filter((e) => e.unread).length
-      // A read that overlapped the request is newer than either snapshot.
-      const reads = new Map(
-        queued.map(({ payload }) => [payload.id, { unread: payload.is_unread }]),
-      )
-      for (const row of this.traditionalEmails) {
-        const latest = latestUnreadAction.get(row.id)
-        const action = latest?.settledSeq > fetchSeq ? latest : reads.get(row.id)
-        if (action?.unread !== undefined && row.unread !== action.unread) {
-          row.unread = action.unread
-          adjustUnreadCount(this, action)
-        }
-      }
+      applyInboxPage(this, page, queued, fetchSeq, 'load')
       this.applyFolderCounts(page)
-      if (userId) this.userId = userId
+      if (page.userId) this.userId = page.userId
       this.isInboxStateLoaded = true
       this.isInboxLoaded = true
       writeOfflineCache('inbox:page', page, owner)
@@ -260,15 +235,11 @@ export const mailboxFolders = {
     const fetchSeq = inboxFetchSeq()
     this.isRefreshing = true
     try {
-      const { emails, nextCursor } = await this.fetchEmailPage({ before: this.emailsCursor })
+      const [page, queued, { applyInboxPage }] = await fetchInboxPage(this, {
+        before: this.emailsCursor,
+      })
       if (seq !== this.listSeq) return
-      // A refresh merged since the cursor was taken may already hold rows
-      // from this page (mail arriving shifts the page boundary).
-      const loadedIds = new Set(this.traditionalEmails.map((email) => email.id))
-      const incoming = dropPendingRemovals(emails.map(mapEmailRow), fetchSeq)
-      this.traditionalEmails.push(...incoming.filter((email) => !loadedIds.has(email.id)))
-      this.emailsCursor = nextCursor ?? null
-      this.hasMoreEmails = Boolean(nextCursor)
+      applyInboxPage(this, page, queued, fetchSeq, 'append')
     } catch (error) {
       if (seq !== this.listSeq) return
       console.error('Failed to load more emails:', error)
@@ -297,8 +268,7 @@ export const mailboxFolders = {
     const fetchSeq = inboxFetchSeq()
     const owner = offlineOwner()
     try {
-      const page = await this.fetchEmailPage()
-      const { emails, nextCursor, unreadCount, userId } = page
+      const [page, queued, { applyInboxPage }] = await fetchInboxPage(this)
       if (
         this.activeSearchQuery ||
         refresh !== this.inboxRefreshSeq ||
@@ -307,27 +277,9 @@ export const mailboxFolders = {
         queueGeneration !== this.senderQueueGeneration
       )
         return
-      const incoming = dropPendingRemovals(emails.map(mapEmailRow), fetchSeq)
-      const existing = this.traditionalEmails
-      this.traditionalEmails = mergeInboxPage(
-        existing,
-        incoming,
-        pendingStarUpdates,
-        pendingUnreadUpdates,
-        { complete: !nextCursor, keepId: this.openEmailId },
-      )
-      if (!nextCursor || existing.length <= incoming.length) {
-        this.emailsCursor = nextCursor ?? null
-        this.hasMoreEmails = Boolean(nextCursor)
-      }
-      // Like the rows above, the count keeps its optimistic value while a
-      // read/unread change is still on its way: the server's count may
-      // predate it, and taking it would undo the change on screen.
-      if (Number.isFinite(unreadCount) && !pendingUnreadUpdates.size) {
-        this.unreadInboxCount = unreadCount
-      }
+      applyInboxPage(this, page, queued, fetchSeq, 'refresh')
       this.applyFolderCounts(page)
-      if (userId) this.userId = userId
+      if (page.userId) this.userId = page.userId
       this.isInboxStateLoaded = true
       writeOfflineCache('inbox:page', page, owner)
     } catch (error) {
