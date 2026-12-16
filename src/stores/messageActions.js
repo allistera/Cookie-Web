@@ -1,6 +1,7 @@
 import { offlineOwner } from '../lib/offlineCache'
 import { isNetworkError, noteNetworkFailure } from '../lib/connectivity'
-import { enqueueOutbox, enqueueOutboxBatch } from '../lib/outbox'
+import { OUTBOX_STORE, getOfflineDb } from '../lib/offlineDb'
+import { enqueueOutbox, enqueueOutboxBatch, refreshOutboxPending, stillQueued } from '../lib/outbox'
 import { MESSAGE_PATCH, matchingEmailCopies } from './mailboxModel'
 import { writeMessages } from '../services/messageApi'
 import {
@@ -20,11 +21,12 @@ import {
   restoreCapturedLists,
   latestSpamAction,
   pendingSpamUpdates,
-  latestUnreadAction,
+  pendingReadActions,
+  adjustUnreadCount,
+  finishReadChange,
 } from './messageUpdates'
 
 let starActionSeq = 0
-let unreadActionSeq = 0
 let spamActionSeq = 0
 
 // Capture ownership before waiting behind an earlier click. A batch has its
@@ -32,6 +34,81 @@ let spamActionSeq = 0
 function serializeFlag(pending, id, run) {
   const owner = offlineOwner()
   return serializePerMessage(pending, id, () => (owner === offlineOwner() ? run() : undefined))
+}
+
+function startReadChange(id, unread) {
+  const action = { unread, delta: 0, settledSeq: Infinity }
+  pendingReadActions.set(id, action)
+  return action
+}
+
+// Replace older reads durably before sending. Even if cleanup fails or the
+// tab closes after the PATCH, replay then sends the user's latest choice.
+async function stageQueuedReads(db, owner, ids, unread) {
+  const entries = await Promise.all(ids.map((id) => db.outboxEntry(owner, MESSAGE_PATCH, id)))
+  const queued = new Map(
+    entries
+      .filter((entry) => entry?.payload.is_unread !== undefined)
+      .map((entry) => [entry.seq, entry]),
+  )
+  if (!queued.size) return []
+  const staged = []
+  const keys = [...queued.values()].map(({ key }) => [owner, MESSAGE_PATCH, key])
+  const stored = await db.updateOutbox(keys, (current) => {
+    const writes = []
+    for (const entry of current) {
+      const original = queued.get(entry.seq)
+      if (!original || original.readRevision !== entry.readRevision) continue
+      const revision = (entry.revision ?? 1) + 1
+      staged.push({ original, revision })
+      writes.push({
+        ...entry,
+        revision,
+        readRevision: revision,
+        payload: { ...entry.payload, is_unread: unread },
+      })
+    }
+    return writes
+  })
+  if (!stored) throw new Error('Could not replace the queued read')
+  return staged
+}
+
+// A refusal restores the previous flag. A newer read owns its own revision,
+// while other queued edits to the same message survive either outcome.
+async function settleQueuedRead(db, { original, revision }, accepted) {
+  const settle = (current) => {
+    if (current?.owner !== original.owner || current.readRevision !== revision) return
+    const payload = { ...current.payload }
+    if (accepted) delete payload.is_unread
+    else payload.is_unread = original.payload.is_unread
+    if (Object.keys(payload).length === 1) return null
+    const next = current.revision + 1
+    return { ...current, payload, revision: next, readRevision: next }
+  }
+  // null means the transaction failed. false means a newer edit won.
+  const commit = () => db.mutate(OUTBOX_STORE, original.seq, settle)
+  return (await commit()) ?? commit()
+}
+
+async function writeWithQueuedReads(owner, ids, changes, send) {
+  if (changes.is_unread === undefined) return send()
+  const db = getOfflineDb()
+  const staged = await stageQueuedReads(db, owner, ids, changes.is_unread)
+  let updated
+  try {
+    if (owner !== offlineOwner()) throw new Error('The signed-in account changed')
+    const result = await send()
+    if (staged.length) updated = new Set(result?.ids ?? ids)
+    return result
+  } finally {
+    if (staged.length) {
+      const settled = await Promise.all(
+        staged.map((entry) => settleQueuedRead(db, entry, updated?.has(entry.original.key))),
+      )
+      if (settled.some(Boolean)) await refreshOutboxPending()
+    }
+  }
 }
 
 export const messageActions = {
@@ -43,7 +120,9 @@ export const messageActions = {
   async updateMessage(id, changes) {
     const owner = offlineOwner()
     try {
-      return await this.sendMessagePatch(id, changes)
+      return await writeWithQueuedReads(owner, [id], changes, () =>
+        this.sendMessagePatch(id, changes),
+      )
     } catch (error) {
       if (!isNetworkError(error)) throw error
       noteNetworkFailure()
@@ -65,7 +144,9 @@ export const messageActions = {
     try {
       const headers = await this.authHeaders({ 'Content-Type': 'application/json' })
       if (owner !== offlineOwner()) throw new Error('The signed-in account changed')
-      return await writeMessages(headers, 'PATCH', { ids, ...changes })
+      return await writeWithQueuedReads(owner, ids, changes, () =>
+        writeMessages(headers, 'PATCH', { ids, ...changes }),
+      )
     } catch (error) {
       if (!isNetworkError(error)) throw error
       noteNetworkFailure()
@@ -95,6 +176,12 @@ export const messageActions = {
 
     const uniqueIds = [...new Set(ids)]
     if (!uniqueIds.length) return { updated: 0, ids: [] }
+    // A refresh may have already captured the old queued flags. Give a
+    // bulk read the same ordering against that request as a single toggle.
+    const reads =
+      changes.is_unread === undefined
+        ? []
+        : uniqueIds.map((id) => [id, startReadChange(id, changes.is_unread)])
     let release
     const hold = new Promise((resolve) => {
       release = resolve
@@ -111,10 +198,17 @@ export const messageActions = {
         await hold
       }),
     )
+    let updated
     try {
       await allReady
-      return await this.sendMessagesPatch(uniqueIds, changes, owner)
+      const result = await this.sendMessagesPatch(uniqueIds, changes, owner)
+      updated = new Set(result?.ids ?? uniqueIds)
+      return result
     } finally {
+      for (const [id, action] of reads) {
+        if (updated?.has(id) && owner === offlineOwner()) finishReadChange(id, action)
+        else if (pendingReadActions.get(id) === action) pendingReadActions.delete(id)
+      }
       release()
       await Promise.all(reservations)
     }
@@ -125,8 +219,19 @@ export const messageActions = {
     return await writeMessages(headers, 'POST', { ids, action, ...extra })
   },
 
-  replayMessagePatch({ id, ...changes }, owner = offlineOwner()) {
-    return this.sendMessagePatch(id, changes, owner)
+  replayMessagePatch({ id, ...changes }, { owner = offlineOwner(), entry, acknowledge } = {}) {
+    const send = () => this.sendMessagePatch(id, changes, owner)
+    if (changes.is_unread === undefined) return send()
+    // A live toggle may have already superseded this replay snapshot by
+    // the time its turn arrives. Check inside the same per-message queue.
+    return serializePerMessage(pendingUnreadUpdates, id, async () => {
+      if (entry && !(await stillQueued(entry))) return
+      await send()
+      const removed = await acknowledge?.()
+      // A fetch can start before replay and read the outbox after the
+      // acknowledgement, even while a newer click waits in this queue.
+      if (removed && owner === offlineOwner()) finishReadChange(id, { unread: changes.is_unread })
+    })
   },
 
   // Optimistically flips starred state and persists it; reverts on failure.
@@ -493,36 +598,39 @@ export const messageActions = {
   // the loaded list is a subset, so recounting it would be wrong. PATCHes
   // are serialized per message (see pendingUnreadUpdates) so two rapid
   // toggles can't reach the server out of click order. Resolves once the
-  // PATCH has settled (never rejects), for callers that reload afterwards;
+  // PATCH has settled (digest callers need errors for their own rollback);
   // a no-op still waits for a write in flight, so a reload can't outrun it.
-  setUnread(email, unread) {
+  setUnread(email, unread, { digest = false } = {}) {
     const generation = this.composeGeneration
     if (email.unread === unread) return pendingUnreadUpdates.get(email.id) ?? Promise.resolve()
-    const seq = ++unreadActionSeq
-    latestUnreadAction.set(email.id, seq)
+    const action = startReadChange(email.id, unread)
     const countsTowardInbox =
-      this.traditionalEmails.some((item) => item.id === email.id) && isInboxRow(this, email)
+      digest ||
+      (this.traditionalEmails.some((item) => item.id === email.id) && isInboxRow(this, email))
     for (const copy of matchingEmailCopies(this, email)) {
       copy.unread = unread
     }
-    if (countsTowardInbox) {
-      this.unreadInboxCount = Math.max(0, this.unreadInboxCount + (unread ? 1 : -1))
-    }
+    if (countsTowardInbox) adjustUnreadCount(this, action)
     return serializeFlag(pendingUnreadUpdates, email.id, () =>
-      this.updateMessage(email.id, { is_unread: unread }).catch((error) => {
-        if (generation !== this.composeGeneration) return
-        console.error('Failed to update read state:', error)
-        // Only revert if a later toggle hasn't already moved past this one.
-        if (latestUnreadAction.get(email.id) === seq) {
-          for (const copy of matchingEmailCopies(this, email)) {
-            copy.unread = !unread
+      this.updateMessage(email.id, { is_unread: unread })
+        .then((result) => {
+          if (generation === this.composeGeneration) finishReadChange(email.id, action)
+          return result
+        })
+        .catch((error) => {
+          if (generation !== this.composeGeneration) return
+          // Only revert if a later toggle hasn't already moved past this one.
+          if (pendingReadActions.get(email.id) === action) {
+            pendingReadActions.delete(email.id)
+            for (const copy of matchingEmailCopies(this, email)) {
+              copy.unread = !unread
+            }
+            this.unreadInboxCount = Math.max(0, this.unreadInboxCount - action.delta)
           }
-          if (countsTowardInbox) {
-            this.unreadInboxCount = Math.max(0, this.unreadInboxCount + (unread ? -1 : 1))
-          }
-        }
-        this.notify('Failed to update read state.', 'error')
-      }),
+          if (digest) throw error
+          console.error('Failed to update read state:', error)
+          this.notify('Failed to update read state.', 'error')
+        }),
     )
   },
 }

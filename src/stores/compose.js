@@ -4,6 +4,7 @@ import { sanitizeEmailHtml } from '../lib/sanitizeEmailHtml'
 import { SEND_API_URL, EMAILS_API_URL, AI_API_URL } from '../lib/apiWorkers'
 import { matchingEmailCopies } from './mailboxModel'
 import { parseComposePreferences } from '../lib/composePreferences'
+import { createSharedLoad } from '../lib/sharedLoad'
 import { invokeMailSettings } from '../lib/lazyMailSettings'
 import { cancelComposerAutosave } from './drafts'
 import { MAX_ATTACHMENTS } from '../lib/attachmentLimits'
@@ -29,7 +30,7 @@ function bodyWithoutSignature(bodyText, signatureHtml) {
   return bodyText.slice(0, at).trimEnd()
 }
 
-function followUpSubject(subject) {
+export function followUpSubject(subject) {
   const value = String(subject ?? '').trim()
   if (!value) return ''
   return /^re:/i.test(value) ? value : `Re: ${value}`
@@ -48,8 +49,10 @@ function normalizeOutgoingDraft(draft) {
 const ATTACHMENT_UPLOAD_CONCURRENCY = 3
 // The newest AI compose request; only it may clear isAiDraftLoading.
 let aiDraftRequestSeq = 0
+const sharedPreferencesLoad = createSharedLoad()
 
-export function resetComposeRequests() {
+export function resetComposeRequests(store) {
+  sharedPreferencesLoad.reset(store)
   aiDraftRequestSeq++
   clearInterval(sendCountdownTimer)
 }
@@ -103,8 +106,12 @@ export const compose = {
   },
 
   async loadComposePreferences({ force = false } = {}) {
-    if (!this.composeOwnerSub || this.composePreferencesLoading) return
+    if (!this.composeOwnerSub) return
     if (this.composePreferencesLoaded && !force) return
+    return sharedPreferencesLoad(this, () => this.loadComposePreferencesUncached(force), { force })
+  },
+
+  async loadComposePreferencesUncached(force) {
     const owner = this.composeOwnerSub
     const generation = this.composeGeneration
     this.composePreferencesLoading = true
@@ -229,7 +236,7 @@ export const compose = {
   // The email left the list it was open in, so the reader and a tab kept
   // on it would point at nothing.
   releaseEmail(id) {
-    if (this.openEmailId === id) this.openEmailId = null
+    if (this.openEmailId === id) this.closeReader()
     this.closeDockTab(`email:${id}`)
   },
 

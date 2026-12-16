@@ -276,6 +276,7 @@ export const useInboxStore = defineStore('inbox', {
 
     // Reading panel: id of the email open in the traditional inbox reader
     openEmailId: null,
+    linkedEmail: null,
     // Bumped by the window dock before it routes to /inbox?open=<id>, so a
     // tab opens its email again even when the route is already that one.
     emailOpenRequests: 0,
@@ -356,7 +357,7 @@ export const useInboxStore = defineStore('inbox', {
     // The sidebar lists Scheduled only while a Send Later is still queued.
     scheduledSendCount: (state) =>
       state.isScheduledSendsLoaded ? state.scheduledSends.length : state.scheduledCountHint,
-    // Finds a loaded email by id across every list the reader can open from.
+    // Prefer a loaded mailbox row over the copy supplied by a direct link.
     // Returns null for a blank id so an absent one never resolves to the first
     // email of a list.
     emailById: (state) => (id) => {
@@ -371,12 +372,10 @@ export const useInboxStore = defineStore('inbox', {
         state.blockedEmails.find((e) => e.id === id) ??
         state.snoozedEmails.find((e) => e.id === id) ??
         state.doneEmails.find((e) => e.id === id) ??
-        null
+        (state.linkedEmail?.id === id ? state.linkedEmail : null)
       )
     },
-    // The email open in the reading panel; null once it leaves the list
-    // (archived, or the list was replaced by a search). Sent mail opens from
-    // its own list.
+    // The reading panel can also show a linked message outside the loaded lists.
     openEmail() {
       return this.emailById(this.openEmailId)
     },
@@ -543,7 +542,7 @@ export const useInboxStore = defineStore('inbox', {
       this.composeOwnerSub = owner
       this.senderQueueGeneration++
       resetMailboxSearch()
-      resetComposeRequests()
+      resetComposeRequests(this)
       resetDraftRequests(this)
       invalidateDonePage()
       invalidateScheduledSends()
@@ -642,7 +641,7 @@ export const useInboxStore = defineStore('inbox', {
       this.spamRetentionBounds = { defaultDays: 30, minDays: 1, maxDays: 365 }
       tasksLoadSeq++
       pendingInviteFetches.clear()
-      this.openEmailId = null
+      this.closeReader()
       this.bodyLoadingId = null
       this.messageBodies.clear()
       this.threadSummaries.clear()
@@ -760,24 +759,14 @@ export const useInboxStore = defineStore('inbox', {
       this.spamRetentionLoaded = true
     },
 
-    // Marks one digest item's message read (no-op if already read), updating
-    // both the digest item and the inbox list in place. Goes through
-    // updateMessage rather than setUnread because the digest cites messages
-    // by id whether or not the inbox list has loaded them. Throws on failure
-    // so a caller acting on a single item (e.g. a per-item done checkbox) can
-    // roll back its optimistic UI.
+    // Digest rows can precede their mailbox page. Use the same write queue
+    // as the reader so an earlier toggle cannot overtake the digest read.
     async markTopicItemRead(item) {
       if (!item?.unread) return
       const generation = this.composeGeneration
-      await this.updateMessage(item.message_id, { is_unread: false })
-      if (generation !== this.composeGeneration) return
-      item.unread = false
-      const email = this.emailById(item.message_id)
-      if (email) {
-        for (const copy of matchingEmailCopies(this, email)) copy.unread = false
-      }
-      // If the triage item is unread, this is one fewer in the inbox badge.
-      this.unreadInboxCount = Math.max(0, this.unreadInboxCount - 1)
+      const email = this.emailById(item.message_id) ?? { id: item.message_id, unread: true }
+      await this.setUnread(email, false, { digest: true })
+      if (generation === this.composeGeneration) item.unread = email.unread
     },
 
     // Mark the referenced email Done. Apply local state after persistence so
@@ -883,9 +872,7 @@ export const useInboxStore = defineStore('inbox', {
     },
 
     // Reschedules a triage item's underlying message so it drops off today's
-    // digest and reappears in a later one. Goes through the same lightweight,
-    // id-based updateMessage markTopicItemRead uses - digest items carry only
-    // a message_id, not a full email object like scheduleEmail expects.
+    // digest and reappears in a later one. Digest items carry only a message_id.
     // Throws on failure so the caller can roll back its optimistic UI.
     async rescheduleDigestItem(item, scheduledFor) {
       await this.updateMessage(item.message_id, { scheduled_for: scheduledFor })
@@ -894,8 +881,8 @@ export const useInboxStore = defineStore('inbox', {
 })
 
 // Replays flag changes queued while offline; see updateMessage.
-registerOutboxHandler(MESSAGE_PATCH, (payload, { owner } = {}) =>
-  useInboxStore().replayMessagePatch(payload, owner),
+registerOutboxHandler(MESSAGE_PATCH, (payload, context) =>
+  useInboxStore().replayMessagePatch(payload, context),
 )
 
 export { PRIORITY_TAB } from './mailboxModel'
@@ -910,5 +897,3 @@ export { isInboxRow } from './messageUpdates'
 export { formatEmailDate } from './mailboxModel'
 export { draftContentKey } from './drafts'
 export { mapEmailRow } from './mailboxModel'
-/** @internal */
-export { mergeInboxPage } from './mailboxModel'

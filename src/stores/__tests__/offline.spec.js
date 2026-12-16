@@ -38,7 +38,9 @@ function prepare(store) {
 }
 
 function registerHandlers() {
-  registerOutboxHandler(MESSAGE_PATCH, (payload) => useInboxStore().replayMessagePatch(payload))
+  registerOutboxHandler(MESSAGE_PATCH, (payload, context) =>
+    useInboxStore().replayMessagePatch(payload, context),
+  )
   registerOutboxHandler(TASK_PATCH, (payload, { owner, entry, acknowledge }) =>
     useTaskItemsStore().replayTaskPatch(payload, owner, entry, acknowledge),
   )
@@ -167,6 +169,465 @@ describe('inbox store offline', () => {
     await saving
     expect(send).not.toHaveBeenCalled()
     expect(await outboxPayloads()).toEqual([])
+  })
+
+  it('keeps a queued read over a live inbox page until the outbox replays it', async () => {
+    const store = prepare(useInboxStore())
+    vi.spyOn(store, 'fetchEmailPage').mockResolvedValue(INBOX_PAGE)
+    await store.loadEmails()
+    vi.stubGlobal('fetch', vi.fn(offline))
+    await store.setUnread(store.traditionalEmails[0], false)
+    expect(await outboxPayloads()).toEqual([{ id: 'a', is_unread: false }])
+
+    await store.loadEmails()
+    expect(store.traditionalEmails[0].unread).toBe(false)
+    expect(store.unreadInboxCount).toBe(6)
+
+    await store.refreshInboxEmails()
+    await store.refreshInboxEmails()
+    expect(store.traditionalEmails[0].unread).toBe(false)
+    expect(store.unreadInboxCount).toBe(6)
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ok({ message: {} })),
+    )
+    expect(await flushOutbox()).toMatchObject({ replayed: 1, remaining: 0 })
+    // A subsequent change on another device now takes precedence.
+    await store.loadEmails()
+    expect(store.traditionalEmails[0].unread).toBe(true)
+    expect(store.unreadInboxCount).toBe(7)
+  })
+
+  it('counts queued reads on later pages once, even after the server catches up', async () => {
+    await enqueueOutbox({ kind: MESSAGE_PATCH, key: 'a', payload: { id: 'a', is_unread: false } })
+    const store = prepare(useInboxStore())
+    const first = { ...INBOX_PAGE, emails: [EMAIL_ROWS[1]] }
+    const later = { emails: [{ ...EMAIL_ROWS[0] }] }
+    vi.spyOn(store, 'fetchEmailPage')
+      .mockResolvedValueOnce(first)
+      .mockResolvedValueOnce(INBOX_PAGE)
+      .mockResolvedValueOnce(INBOX_PAGE)
+      .mockImplementation(async ({ before } = {}) => (before ? later : first))
+    await store.loadEmails()
+    expect(store.unreadInboxCount).toBe(7)
+    await store.loadMoreEmails()
+    expect(store.traditionalEmails[1]).toMatchObject({ id: 'a', unread: false })
+    expect(store.unreadInboxCount).toBe(6)
+    await store.loadMoreEmails()
+    expect(store.unreadInboxCount).toBe(6)
+    await store.refreshInboxEmails()
+    expect(store.traditionalEmails[1]).toMatchObject({ id: 'a', unread: false })
+    expect(store.unreadInboxCount).toBe(6)
+    later.emails[0].is_unread = false
+    first.unreadCount = 6
+    await store.refreshInboxEmails()
+    expect(store.unreadInboxCount).toBe(6)
+    // Other unread mail still affects the total while the read remains queued.
+    first.unreadCount = 8
+    await store.refreshInboxEmails()
+    expect(store.unreadInboxCount).toBe(8)
+    expect(await outboxPayloads()).toEqual([{ id: 'a', is_unread: false }])
+  })
+
+  it.each([
+    { unread: false, queued: false },
+    { unread: true, queued: true },
+  ])(
+    'reconciles an overlapping later-page edit (unread=$unread, queued=$queued)',
+    async ({ unread, queued }) => {
+      const store = prepare(useInboxStore())
+      const first = { ...INBOX_PAGE, emails: [EMAIL_ROWS[1]] }
+      const later = { emails: [{ ...EMAIL_ROWS[0], is_unread: !unread }] }
+      const pending = Promise.withResolvers()
+      const fetch = vi
+        .spyOn(store, 'fetchEmailPage')
+        .mockResolvedValueOnce(first)
+        .mockResolvedValueOnce(later)
+        .mockReturnValueOnce(pending.promise)
+        .mockResolvedValue(later)
+      await store.loadEmails()
+      await store.loadMoreEmails()
+      vi.spyOn(store, 'sendMessagePatch').mockImplementation(queued ? offline : async () => ({}))
+      const refresh = store.refreshInboxEmails()
+      await store.setUnread(store.traditionalEmails[1], unread)
+      // The total includes other new mail, but predates this edit.
+      pending.resolve({ ...first, unreadCount: 8 })
+      await refresh
+      expect(store.traditionalEmails[1].unread).toBe(unread)
+      expect(store.unreadInboxCount).toBe(unread ? 9 : 7)
+      expect(fetch).toHaveBeenLastCalledWith({ before: 'more' })
+    },
+  )
+
+  it('refreshes an older total when the later page already reflects an overlapping edit', async () => {
+    const store = prepare(useInboxStore())
+    const first = { ...INBOX_PAGE, emails: [EMAIL_ROWS[1]] }
+    const pending = Promise.withResolvers()
+    vi.spyOn(store, 'fetchEmailPage')
+      .mockResolvedValueOnce(first)
+      .mockResolvedValueOnce({ emails: [EMAIL_ROWS[0]] })
+      .mockReturnValueOnce(pending.promise)
+      .mockResolvedValueOnce({ emails: [{ ...EMAIL_ROWS[0], is_unread: false }] })
+      .mockResolvedValueOnce({ ...first, unreadCount: 8 })
+    await store.loadEmails()
+    await store.loadMoreEmails()
+    vi.spyOn(store, 'sendMessagePatch').mockResolvedValue({})
+    const refresh = store.refreshInboxEmails()
+    await store.setUnread(store.traditionalEmails[1], false)
+    pending.resolve({ ...first, unreadCount: 9 })
+    await refresh
+    expect(store.traditionalEmails[1].unread).toBe(false)
+    expect(store.unreadInboxCount).toBe(8)
+  })
+
+  it.each(['live edit', 'queued replay', 'replay after the count'])(
+    'counts a %s during a total retry only once',
+    async (scenario) => {
+      const queued = scenario !== 'live edit'
+      if (queued) {
+        await enqueueOutbox({
+          kind: MESSAGE_PATCH,
+          key: 'c',
+          payload: { id: 'c', is_unread: false },
+        })
+      }
+      const store = prepare(useInboxStore())
+      const first = { ...INBOX_PAGE, unreadCount: 9, emails: [EMAIL_ROWS[1]] }
+      const a = EMAIL_ROWS[0]
+      const c = { ...a, id: 'c' }
+      const readA = { ...a, is_unread: false }
+      const readC = { ...c, is_unread: false }
+      const pending = Promise.withResolvers()
+      const retry = Promise.withResolvers()
+      const flags = Promise.withResolvers()
+      const checkingFlags = Promise.withResolvers()
+      const fetch = vi
+        .spyOn(store, 'fetchEmailPage')
+        .mockResolvedValueOnce(first)
+        .mockResolvedValueOnce({ emails: [a, c] })
+        .mockReturnValueOnce(pending.promise)
+        .mockResolvedValueOnce({ emails: [readA, c] })
+        .mockReturnValueOnce(retry.promise)
+        .mockImplementationOnce(() => {
+          checkingFlags.resolve()
+          return flags.promise
+        })
+      await store.loadEmails()
+      await store.loadMoreEmails()
+      vi.spyOn(store, 'sendMessagePatch').mockResolvedValue({})
+      const refresh = store.refreshInboxEmails()
+      await store.setUnread(store.traditionalEmails[1], false)
+      if (!queued) await store.setUnread(store.traditionalEmails[2], false)
+      pending.resolve(first)
+      await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(5))
+      if (scenario === 'replay after the count') {
+        retry.resolve({ ...first, unreadCount: 8 })
+        await checkingFlags.promise
+      }
+      if (queued) await flushOutbox()
+      else {
+        await store.setUnread(store.traditionalEmails[2], true)
+        await store.setUnread(store.traditionalEmails[2], false)
+      }
+      if (scenario !== 'replay after the count') retry.resolve({ ...first, unreadCount: 7 })
+      flags.resolve({ emails: [readA, readC] })
+      await refresh
+      expect(store.traditionalEmails.slice(1).map((row) => row.unread)).toEqual([false, false])
+      expect(store.unreadInboxCount).toBe(7)
+    },
+  )
+
+  it('keeps a first-page read acknowledged before the retry outbox lookup completes', async () => {
+    await enqueueOutbox({ kind: MESSAGE_PATCH, key: 'b', payload: { id: 'b', is_unread: false } })
+    const store = prepare(useInboxStore())
+    const first = { ...INBOX_PAGE, emails: [{ ...EMAIL_ROWS[1], is_unread: true }] }
+    const pending = Promise.withResolvers()
+    const retry = Promise.withResolvers()
+    const fetch = vi
+      .spyOn(store, 'fetchEmailPage')
+      .mockResolvedValueOnce(first)
+      .mockResolvedValueOnce({ emails: [EMAIL_ROWS[0]] })
+      .mockReturnValueOnce(pending.promise)
+      .mockResolvedValueOnce({ emails: [{ ...EMAIL_ROWS[0], is_unread: false }] })
+      .mockReturnValueOnce(retry.promise)
+    await store.loadEmails()
+    await store.loadMoreEmails()
+    vi.spyOn(store, 'sendMessagePatch').mockResolvedValue({})
+    const refresh = store.refreshInboxEmails()
+    await store.setUnread(store.traditionalEmails[1], false)
+    const lookup = Promise.withResolvers()
+    const outboxBy = db.outboxBy
+    vi.spyOn(db, 'outboxBy').mockImplementation(async (index, key) => {
+      if (index === 'kind') await lookup.promise
+      return outboxBy(index, key)
+    })
+    pending.resolve(first)
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(5))
+    await flushOutbox()
+    lookup.resolve()
+    retry.resolve({ ...first, unreadCount: 6 })
+    await refresh
+    expect(store.traditionalEmails[0]).toMatchObject({ id: 'b', unread: false })
+    expect(store.unreadInboxCount).toBe(5)
+  })
+
+  it.each(['single', 'bulk'])(
+    'retains the acknowledged read after a failed %s change',
+    async (mode) => {
+      await enqueueOutbox({ kind: MESSAGE_PATCH, key: 'b', payload: { id: 'b', is_unread: true } })
+      const store = prepare(useInboxStore())
+      const page = Promise.withResolvers()
+      vi.spyOn(store, 'fetchEmailPage')
+        .mockResolvedValueOnce(INBOX_PAGE)
+        .mockReturnValueOnce(page.promise)
+      await store.loadEmails()
+      expect(store.unreadInboxCount).toBe(8)
+      const replay = Promise.withResolvers()
+      const send = vi
+        .spyOn(store, 'sendMessagePatch')
+        .mockReturnValueOnce(replay.promise)
+        .mockRejectedValue(new Error('Read failed'))
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      // The page predates replay, but the outbox lookup sees it acknowledged.
+      vi.spyOn(db, 'outboxBy').mockResolvedValueOnce([])
+      const refresh = store.refreshInboxEmails()
+      const sync = flushOutbox()
+      await vi.waitFor(() => expect(send).toHaveBeenCalledOnce())
+      // A single toggle waits behind replay. The bulk edit starts after it.
+      const click = mode === 'single' ? store.setUnread(store.traditionalEmails[1], false) : null
+      replay.resolve({})
+      await sync
+      await click
+      if (mode === 'bulk') {
+        vi.spyOn(store, 'sendMessagesPatch').mockRejectedValue(new Error('Read failed'))
+        await store.sendMessagesPatchSerialized(['b'], { is_unread: false }).catch(() => {})
+      }
+      expect(await outboxPayloads()).toEqual([])
+      page.resolve(INBOX_PAGE)
+      await refresh
+      expect(store.traditionalEmails[1].unread).toBe(true)
+      expect(store.unreadInboxCount).toBe(8)
+    },
+  )
+
+  it('keeps the optimistic count if a different page changes while a retained page is loading', async () => {
+    await enqueueOutbox({ kind: MESSAGE_PATCH, key: 'a', payload: { id: 'a', is_unread: false } })
+    const store = prepare(useInboxStore())
+    const first = { ...INBOX_PAGE, emails: [EMAIL_ROWS[1]] }
+    const second = { emails: [EMAIL_ROWS[0]], nextCursor: 'third' }
+    const pending = Promise.withResolvers()
+    const fetch = vi
+      .spyOn(store, 'fetchEmailPage')
+      .mockResolvedValueOnce(first)
+      .mockResolvedValueOnce(second)
+      .mockResolvedValueOnce({ emails: [{ ...EMAIL_ROWS[0], id: 'third-row' }] })
+      .mockResolvedValueOnce(first)
+      .mockReturnValueOnce(pending.promise)
+    await store.loadEmails()
+    await store.loadMoreEmails()
+    await store.loadMoreEmails()
+    expect(store.unreadInboxCount).toBe(6)
+    const refresh = store.refreshInboxEmails()
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(5))
+    vi.spyOn(store, 'sendMessagePatch').mockResolvedValue({})
+    await store.setUnread(store.traditionalEmails[2], false)
+    expect(store.unreadInboxCount).toBe(5)
+    pending.resolve(second)
+    await refresh
+    expect(store.unreadInboxCount).toBe(5)
+  })
+
+  it('supersedes a queued read after a live toggle while leaving a queued star intact', async () => {
+    const store = prepare(useInboxStore())
+    vi.spyOn(store, 'fetchEmailPage').mockResolvedValue(INBOX_PAGE)
+    await store.loadEmails()
+    vi.stubGlobal('fetch', vi.fn(offline))
+    await store.setUnread(store.traditionalEmails[0], false)
+    await enqueueOutbox({ kind: MESSAGE_PATCH, key: 'a', payload: { id: 'a', is_starred: true } })
+
+    const send = vi.spyOn(store, 'sendMessagePatch').mockResolvedValue({})
+    await store.setUnread(store.traditionalEmails[0], true)
+    await store.loadEmails()
+    expect(store.traditionalEmails[0].unread).toBe(true)
+    expect(store.unreadInboxCount).toBe(7)
+    expect(await outboxPayloads()).toEqual([{ id: 'a', is_starred: true }])
+    await flushOutbox()
+    expect(send.mock.calls.map(([, changes]) => changes)).toEqual([
+      { is_unread: true },
+      { is_starred: true },
+    ])
+  })
+
+  it('refreshes the first page if a shared lookup for older queued reads fails', async () => {
+    for (const id of ['a', 'c']) {
+      await enqueueOutbox({ kind: MESSAGE_PATCH, key: id, payload: { id, is_unread: false } })
+    }
+    const store = prepare(useInboxStore())
+    const first = { ...INBOX_PAGE, emails: [EMAIL_ROWS[1]] }
+    const fetch = vi
+      .spyOn(store, 'fetchEmailPage')
+      .mockResolvedValueOnce(first)
+      .mockResolvedValueOnce({ emails: [EMAIL_ROWS[0], { ...EMAIL_ROWS[0], id: 'c' }] })
+      .mockResolvedValueOnce({
+        ...first,
+        emails: [{ ...EMAIL_ROWS[1], subject: 'Updated' }],
+        unreadCount: 9,
+      })
+      .mockImplementation(offline)
+    await store.loadEmails()
+    await store.loadMoreEmails()
+    await store.refreshInboxEmails()
+    expect(fetch).toHaveBeenCalledTimes(4)
+    expect(fetch).toHaveBeenLastCalledWith({ before: 'more' })
+    expect(store.traditionalEmails[0].subject).toBe('Updated')
+    expect(store.traditionalEmails.slice(1).map((row) => row.unread)).toEqual([false, false])
+    expect(store.unreadInboxCount).toBe(9)
+  })
+
+  it('keeps a later queued archive even when its read flag matches the old snapshot', async () => {
+    await enqueueOutbox({ kind: MESSAGE_PATCH, key: 'a', payload: { id: 'a', is_unread: false } })
+    const store = prepare(useInboxStore())
+    const patch = Promise.withResolvers()
+    const send = vi
+      .spyOn(store, 'sendMessagePatch')
+      .mockReturnValueOnce(patch.promise)
+      .mockImplementationOnce(offline)
+      .mockResolvedValue({})
+    const write = store.setUnread({ id: 'a', unread: false }, true)
+    await vi.waitFor(() => expect(send).toHaveBeenCalledOnce())
+    await store.updateMessage('a', { is_archived: true, is_unread: false })
+    patch.resolve({})
+    await write
+    expect(await outboxPayloads()).toEqual([{ id: 'a', is_archived: true, is_unread: false }])
+    await flushOutbox()
+    expect(send.mock.calls.at(-1)[1]).toEqual({ is_archived: true, is_unread: false })
+  })
+
+  it('distinguishes a repeated read from a star added while a bulk read is saving', async () => {
+    for (const id of ['a', 'b']) {
+      await enqueueOutbox({ kind: MESSAGE_PATCH, key: id, payload: { id, is_unread: true } })
+    }
+    const store = prepare(useInboxStore())
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        await enqueueOutbox({
+          kind: MESSAGE_PATCH,
+          key: 'a',
+          payload: { id: 'a', is_unread: false },
+        })
+        await enqueueOutbox({
+          kind: MESSAGE_PATCH,
+          key: 'b',
+          payload: { id: 'b', is_starred: true },
+        })
+        return ok({ updated: 2, ids: ['a', 'b'] })
+      }),
+    )
+    await store.sendMessagesPatchSerialized(['a', 'b'], { is_unread: false })
+    expect(await outboxPayloads()).toEqual([
+      { id: 'a', is_unread: false },
+      { id: 'b', is_starred: true },
+    ])
+  })
+
+  it('cannot replay a stale read after cleanup fails and the app reloads', async () => {
+    await enqueueOutbox({
+      kind: MESSAGE_PATCH,
+      key: 'a',
+      payload: { id: 'a', is_unread: false, is_starred: true },
+    })
+    const store = prepare(useInboxStore())
+    vi.spyOn(store, 'sendMessagePatch').mockImplementation(async () => {
+      vi.spyOn(db, 'mutate').mockResolvedValue(null)
+      return {}
+    })
+    await store.setUnread({ id: 'a', unread: false }, true)
+    db.mutate.mockRestore()
+
+    freshPinia()
+    const reloaded = prepare(useInboxStore())
+    vi.spyOn(reloaded, 'fetchEmailPage').mockResolvedValue(INBOX_PAGE)
+    await reloaded.loadEmails()
+    expect(reloaded.traditionalEmails[0].unread).toBe(true)
+    const send = vi.spyOn(reloaded, 'sendMessagePatch').mockResolvedValue({})
+    await flushOutbox()
+    expect(send).toHaveBeenCalledOnce()
+    expect(send.mock.calls[0][1].is_starred).toBe(true)
+    expect(send.mock.calls[0][1].is_unread).not.toBe(false)
+    expect(await outboxPayloads()).toEqual([])
+  })
+
+  it('skips a stale replay snapshot waiting behind a newer read', async () => {
+    await enqueueOutbox({ kind: MESSAGE_PATCH, key: 'a', payload: { id: 'a', is_unread: false } })
+    const store = prepare(useInboxStore())
+    const patch = Promise.withResolvers()
+    const send = vi
+      .spyOn(store, 'sendMessagePatch')
+      .mockReturnValueOnce(patch.promise)
+      .mockResolvedValue({})
+    const replay = vi.spyOn(store, 'replayMessagePatch')
+    const write = store.setUnread({ id: 'a', unread: false }, true)
+    await vi.waitFor(() => expect(send).toHaveBeenCalledOnce())
+    const sync = flushOutbox()
+    await vi.waitFor(() => expect(replay).toHaveBeenCalledOnce())
+    patch.resolve({})
+    await Promise.all([write, sync])
+    expect(send).toHaveBeenCalledOnce()
+    expect(await outboxPayloads()).toEqual([])
+  })
+
+  it('lets an in-flight replay finish before sending the newer read choice', async () => {
+    await enqueueOutbox({ kind: MESSAGE_PATCH, key: 'a', payload: { id: 'a', is_unread: false } })
+    const store = prepare(useInboxStore())
+    const patch = Promise.withResolvers()
+    const send = vi
+      .spyOn(store, 'sendMessagePatch')
+      .mockReturnValueOnce(patch.promise)
+      .mockResolvedValue({})
+    const sync = flushOutbox()
+    await vi.waitFor(() => expect(send).toHaveBeenCalledOnce())
+    const write = store.setUnread({ id: 'a', unread: false }, true)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(send).toHaveBeenCalledOnce()
+    patch.resolve({})
+    await Promise.all([sync, write])
+    expect(send.mock.calls.map(([, changes]) => changes.is_unread)).toEqual([false, true])
+    expect(await outboxPayloads()).toEqual([])
+  })
+
+  it('leaves the earlier queued read in place when the live edit fails', async () => {
+    await enqueueOutbox({ kind: MESSAGE_PATCH, key: 'a', payload: { id: 'a', is_unread: false } })
+    const store = prepare(useInboxStore())
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(store, 'sendMessagePatch').mockImplementation(async () => {
+      await enqueueOutbox({ kind: MESSAGE_PATCH, key: 'a', payload: { id: 'a', is_starred: true } })
+      vi.spyOn(db, 'mutate').mockResolvedValueOnce(null)
+      throw new Error('Read failed')
+    })
+    const email = { id: 'a', unread: false }
+    await store.setUnread(email, true)
+    expect(email.unread).toBe(false)
+    expect(await outboxPayloads()).toEqual([{ id: 'a', is_unread: false, is_starred: true }])
+  })
+
+  it('supersedes queued unread flags when a bulk mark-read succeeds', async () => {
+    await enqueueOutbox({ kind: MESSAGE_PATCH, key: 'b', payload: { id: 'b', is_unread: true } })
+    const store = prepare(useInboxStore())
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ok({ updated: 2, ids: ['a', 'b'] })),
+    )
+    const page = Promise.withResolvers()
+    vi.spyOn(store, 'fetchEmailPage').mockReturnValueOnce(page.promise)
+    const refresh = store.refreshInboxEmails()
+    await store.sendMessagesPatchSerialized(['a', 'b'], { is_unread: false })
+    page.resolve(INBOX_PAGE)
+    await refresh
+    expect(await outboxPayloads()).toEqual([])
+    expect(store.traditionalEmails.map((email) => email.unread)).toEqual([false, false])
+    expect(store.unreadInboxCount).toBe(6)
   })
 
   it('keeps a star made offline, queues it, and sends it on replay', async () => {

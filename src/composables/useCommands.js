@@ -334,6 +334,12 @@ export function useCommands() {
         run: () => router.push({ name: 'ai-inbox' }),
       },
       {
+        id: 'go-commitments',
+        title: 'Go to Commitments',
+        icon: 'flag',
+        run: () => router.push({ name: 'commitments' }),
+      },
+      {
         id: 'go-inbox',
         title: 'Go to Inbox',
         icon: 'inbox',

@@ -374,16 +374,16 @@ describe('application shell', () => {
     const [areas, boxes] = wrapper
       .findAll('.left-sidebar .sidebar-nav')
       .map((nav) => nav.findAll('.nav-text').map((node) => node.text()))
-    expect(areas).toEqual(['AI Today', 'Paper Trail', 'The Feed', 'New senders'])
+    expect(areas).toEqual(['AI Today', 'Commitments', 'Paper Trail', 'The Feed', 'New senders'])
     expect(boxes).toEqual(['Inbox', 'More'])
     store.screeningCount = 0
     await nextTick()
     expect(
       wrapper
         .findAll('.left-sidebar .sidebar-nav .nav-text')
-        .slice(0, 4)
+        .slice(0, 5)
         .map((node) => node.text()),
-    ).toEqual(['AI Today', 'Paper Trail', 'The Feed', 'Inbox'])
+    ).toEqual(['AI Today', 'Commitments', 'Paper Trail', 'The Feed', 'Inbox'])
   })
 
   it('folds the Labels section down to its heading', async () => {

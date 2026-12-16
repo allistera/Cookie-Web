@@ -1,7 +1,9 @@
 import { setActivePinia, createPinia } from 'pinia'
 import { isProxy } from 'vue'
 import { describe, beforeEach, afterEach, it, expect, vi } from 'vitest'
-import { mergeInboxPage, useInboxStore, mapEmailRow } from '../inbox'
+import { useInboxStore, mapEmailRow } from '../inbox'
+import { mergeInboxPage } from '../inboxPage'
+import { draftCommitmentReply } from '../commitmentReply'
 import { setAuth0Client } from '../../auth0-client'
 import { localToday } from '../../lib/localDate'
 import {
@@ -1184,6 +1186,96 @@ describe('Inbox Store', () => {
     ).toEqual(['a'])
   })
 
+  it('keeps linked mail read across a stale first page and rolls back a failed write', async () => {
+    const store = useInboxStore()
+    const sent = { id: 'm1', sent_at: new Date().toISOString(), is_unread: true }
+    const patch = Promise.withResolvers()
+    const page = Promise.withResolvers()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(store, 'fetchMessageBody').mockResolvedValue(null)
+    vi.spyOn(store, 'ensureThreadSummary').mockResolvedValue(null)
+    vi.spyOn(store, 'fetchEmailPage').mockReturnValue(page.promise)
+    const write = vi.spyOn(store, 'updateMessage').mockReturnValue(patch.promise)
+
+    store.openReader(mapEmailRow(sent), { linked: true })
+    const load = store.loadEmails()
+    page.resolve({ emails: [sent], unreadCount: 6 })
+    await load
+    expect(store.openEmail.unread).toBe(false)
+    expect(store.traditionalEmails[0].unread).toBe(false)
+    expect(store.unreadInboxCount).toBe(5)
+    expect(write).toHaveBeenCalledTimes(1)
+
+    patch.reject(new Error('Read failed'))
+    await vi.waitFor(() => expect(store.openEmail.unread).toBe(true))
+    expect(store.unreadInboxCount).toBe(6)
+  })
+
+  it('keeps a later mark-unread when clearing search reloads the linked message', async () => {
+    const store = useInboxStore()
+    const row = { id: 'm1', sent_at: new Date().toISOString(), is_unread: true }
+    vi.spyOn(store, 'fetchMessageBody').mockResolvedValue(null)
+    vi.spyOn(store, 'ensureThreadSummary').mockResolvedValue(null)
+    vi.spyOn(store, 'updateMessage').mockResolvedValue({})
+    vi.spyOn(store, 'fetchEmailPage').mockResolvedValue({ emails: [row], unreadCount: 6 })
+
+    store.openReader(mapEmailRow(row), { linked: true })
+    await store.loadEmails()
+    await store.setUnread(store.openEmail, true)
+    store.activeSearchQuery = 'refund'
+    await store.clearSearch()
+
+    expect(store.openEmail.unread).toBe(true)
+    expect(store.unreadInboxCount).toBe(6)
+  })
+
+  it('keeps a read that finished after the inbox request started but before its response', async () => {
+    const store = useInboxStore()
+    const row = { id: 'm1', sent_at: new Date().toISOString(), is_unread: true }
+    const page = Promise.withResolvers()
+    vi.spyOn(store, 'fetchEmailPage').mockReturnValue(page.promise)
+    vi.spyOn(store, 'updateMessage').mockResolvedValue({})
+    const load = store.loadEmails()
+    await store.setUnread(mapEmailRow(row), false)
+    page.resolve({ emails: [row], unreadCount: 6 })
+    await load
+    expect(store.traditionalEmails[0].unread).toBe(false)
+    expect(store.unreadInboxCount).toBe(5)
+  })
+
+  it('respects a read change from elsewhere when reloading a linked message', async () => {
+    const store = useInboxStore()
+    const row = { id: 'm1', sent_at: new Date().toISOString(), is_unread: true }
+    vi.spyOn(store, 'fetchMessageBody').mockResolvedValue(null)
+    vi.spyOn(store, 'ensureThreadSummary').mockResolvedValue(null)
+    vi.spyOn(store, 'updateMessage').mockResolvedValue({})
+    vi.spyOn(store, 'fetchEmailPage').mockResolvedValue({ emails: [row], unreadCount: 6 })
+
+    store.openReader(mapEmailRow(row), { linked: true })
+    await store.setUnread(store.openEmail, false)
+    await store.loadEmails()
+    expect(store.openEmail.unread).toBe(true)
+    expect(store.unreadInboxCount).toBe(6)
+  })
+
+  it('does not increase the unread badge when a failed read only joined through Load More', async () => {
+    const store = useInboxStore()
+    const row = { id: 'older', sent_at: new Date().toISOString(), is_unread: true }
+    const patch = Promise.withResolvers()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(store, 'updateMessage').mockReturnValue(patch.promise)
+    vi.spyOn(store, 'fetchEmailPage').mockResolvedValue({ emails: [row] })
+    store.unreadInboxCount = 6
+    store.emailsCursor = 'more'
+    const read = store.setUnread(mapEmailRow(row), false)
+    await store.loadMoreEmails()
+    expect(store.unreadInboxCount).toBe(6)
+    patch.reject(new Error('Read failed'))
+    await read
+    expect(store.traditionalEmails[0].unread).toBe(true)
+    expect(store.unreadInboxCount).toBe(6)
+  })
+
   it('refreshInboxEmails keeps an older email opened from search open', async () => {
     const listRow = (id) => ({
       id,
@@ -2023,6 +2115,41 @@ describe('Inbox Store', () => {
     })
   })
 
+  it('prepares an escaped commitment follow-up in the right thread without sending', async () => {
+    const store = useInboxStore()
+    vi.spyOn(store, 'loadContacts').mockResolvedValue()
+    const send = vi.spyOn(store, 'sendEmail')
+    await draftCommitmentReply(store, {
+      quote: "I'll send the <img> tomorrow.",
+      message: { id: 'source', subject: 'Re: Artwork', from_address: 'james@example.com' },
+    })
+    expect(store.composerTo).toBe('james@example.com')
+    expect(store.composerSubject).toBe('Re: Artwork')
+    expect(store.composerHtml).toContain('&lt;img&gt;')
+    expect(store.composerReplyToMessageId).toBe('source')
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('addresses an update to the original recipients and makes no progress claims', async () => {
+    const store = useInboxStore()
+    vi.spyOn(store, 'loadContacts').mockResolvedValue()
+    await draftCommitmentReply(store, {
+      quote: "I'll send the proposal on Friday.",
+      message: {
+        id: 'sent',
+        subject: 'Proposal',
+        is_sent: true,
+        from_address: 'me@example.com',
+        recipients: { to: [{ address: 'mia@example.com' }], cc: [{ address: 'cc@example.com' }] },
+      },
+    })
+    expect(store.composerTo).toBe('mia@example.com')
+    expect(store.composerCc).toBe('')
+    expect(store.composerSubject).toBe('Re: Proposal')
+    expect(store.composerReplyToMessageId).toBe('sent')
+    expect(store.composerTextArea).toBe('')
+  })
+
   it('turns an email task into an editable, threaded follow-up draft', async () => {
     const fetchMock = vi.fn(async (url) => {
       if (url === `${MESSAGES_API_URL}/messages/contacts`) {
@@ -2677,6 +2804,51 @@ describe('Inbox Store', () => {
       expect(store.snippets).toEqual([])
       expect(store.composerHtml).toBe('')
       expect(store.composePreferencesLoaded).toBe(false)
+    })
+
+    it('shares the startup request with the first commitment draft and signs it once', async () => {
+      const prefs = Promise.withResolvers()
+      const fetchMock = vi.fn(() => prefs.promise)
+      vi.stubGlobal('fetch', fetchMock)
+      const store = useInboxStore()
+      store.setComposeOwner('auth0|a')
+      vi.spyOn(store, 'loadContacts').mockResolvedValue()
+      const startup = store.loadComposePreferences()
+      const draft = draftCommitmentReply(store, {
+        message: { id: 'm1', from_address: 'support@example.com' },
+        quote: 'We will process the refund.',
+      })
+      expect(store.isComposerActive).toBe(false)
+      prefs.resolve(response({ ...empty, signatureHtml: '<p>My signature</p>' }))
+      await Promise.all([startup, draft])
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      expect(store.composerHtml.match(/<p>My signature<\/p>/g)).toHaveLength(1)
+      expect(store.composerTextArea).toMatch(/Thanks!\n\nMy signature$/)
+    })
+
+    it('drops a pending commitment draft when the account changes', async () => {
+      const prefs = Promise.withResolvers()
+      vi.stubGlobal(
+        'fetch',
+        vi
+          .fn()
+          .mockReturnValueOnce(prefs.promise)
+          .mockResolvedValue(response({ ...empty, signatureHtml: '<p>New account</p>' })),
+      )
+      const store = useInboxStore()
+      store.setComposeOwner('auth0|a')
+      const draft = draftCommitmentReply(store, {
+        message: { id: 'private', from_address: 'support@example.com' },
+        quote: 'We will process the refund.',
+      })
+      await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1))
+      store.setComposeOwner('auth0|b')
+      const fresh = store.loadComposePreferences()
+      prefs.resolve(response({ ...empty, signatureHtml: '<p>Old account</p>' }))
+      await Promise.all([draft, fresh])
+      expect(store.signatureHtml).toBe('<p>New account</p>')
+      expect(store.isComposerActive).toBe(false)
+      expect(store.composerTo).toBe('')
     })
 
     it('ignores a late response from the previous account', async () => {
@@ -6065,6 +6237,25 @@ describe('Inbox Store', () => {
   })
 
   describe('markTopicItemRead', () => {
+    it('keeps a digest read newer than a mark-unread overlapping an inbox load', async () => {
+      const store = useInboxStore()
+      const row = { id: 'm1', sent_at: new Date().toISOString(), is_unread: false }
+      store.traditionalEmails = [mapEmailRow(row)]
+      const page = Promise.withResolvers()
+      vi.spyOn(store, 'fetchEmailPage').mockReturnValue(page.promise)
+      const write = vi.spyOn(store, 'updateMessage').mockResolvedValue({})
+      const loading = store.loadEmails()
+      const unread = store.setUnread(store.traditionalEmails[0], true)
+      const item = { message_id: row.id, unread: true }
+      await Promise.all([unread, store.markTopicItemRead(item)])
+      page.resolve({ emails: [row], unreadCount: 5 })
+      await loading
+      expect(write).toHaveBeenLastCalledWith('m1', { is_unread: false })
+      expect(item.unread).toBe(false)
+      expect(store.traditionalEmails[0].unread).toBe(false)
+      expect(store.unreadInboxCount).toBe(5)
+    })
+
     it('marks an unread item read, clearing its dot, row and the badge', async () => {
       const store = useInboxStore()
       store.traditionalEmails = [{ id: 'msg-1', unread: true }]

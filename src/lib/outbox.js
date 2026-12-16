@@ -90,13 +90,17 @@ export async function enqueueOutboxBatch(entries, owner = offlineOwner()) {
     for (const { kind, key, payload } of entries) {
       const compoundKey = `${kind}\0${key}`
       const existing = writes.get(compoundKey) ?? byKey.get(compoundKey)
+      const revision = existing ? (existing.revision ?? 1) + 1 : 1
       writes.set(
         compoundKey,
         existing
           ? {
               ...existing,
               payload: { ...existing.payload, ...payload },
-              revision: (existing.revision ?? 1) + 1,
+              revision,
+              // A new read can repeat the same value. A coalesced star,
+              // for example, leaves the earlier read's revision alone.
+              ...(payload.is_unread !== undefined && { readRevision: revision }),
               updatedAt: Date.now(),
               failure: null,
             }

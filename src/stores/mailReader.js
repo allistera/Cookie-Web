@@ -60,7 +60,10 @@ export const mailReader = {
     }
   },
 
-  openReader(email) {
+  openReader(email, { linked = false } = {}) {
+    // A linked conversation can be sent, archived or beyond the loaded page.
+    // Keep it available to the reader without seeding the inbox list.
+    this.linkedEmail = linked ? email : null
     this.setUnread(email, false)
     this.openEmailId = email.id
     this.fetchMessageBody(email.id).then(() => this.ensureThreadSummary(email))
@@ -376,6 +379,7 @@ export const mailReader = {
 
   closeReader() {
     this.openEmailId = null
+    this.linkedEmail = null
   },
 
   // Automated unsubscribe for newsletters (List-Unsubscribe header). The

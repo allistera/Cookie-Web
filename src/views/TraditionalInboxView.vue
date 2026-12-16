@@ -5,6 +5,7 @@ import {
   useInboxStore,
   draftContentKey,
   isInboxRow,
+  mapEmailRow,
   inboxTabForCategory,
   isImportantCategory,
   PRIORITY_TAB,
@@ -103,13 +104,7 @@ watch(
     if (filter === 'starred') store.loadStarredEmails()
     if (filter === 'label') store.loadLabelEmails(label, { keepsDone: feed })
     if (['screening', 'blocked'].includes(filter)) store.loadFolder(filter)
-    if (
-      !['sent', 'spam', 'snoozed', 'done', 'starred', 'label', 'screening', 'blocked'].includes(
-        filter,
-      ) &&
-      !store.isInboxLoaded &&
-      store.traditionalEmails.length === 0
-    ) {
+    if (!filter && !store.isInboxLoaded && !store.traditionalEmails.length) {
       store.loadEmails()
     }
   },
@@ -1030,15 +1025,56 @@ watch(
 // closing the reader does not immediately reopen it; a tab in the window dock
 // asks again (emailOpenRequests) to bring its email back.
 const requestedEmailId = computed(() => (route.query.open ? String(route.query.open) : ''))
+const dockedLink = computed(() =>
+  store.dockTabs.find((tab) => tab.item?.meta?.linked && tab.item.id === requestedEmailId.value),
+)
 let openedFromRoute = ''
 
+// Dock storage carries only metadata. Rehydrate a linked message by id when
+// the tab is restored after a reload and no mailbox holds the row.
+async function restoreLinkedEmail(tab) {
+  const controller = new AbortController()
+  onWatcherCleanup(() => controller.abort())
+  const { signal } = controller
+  const generation = store.composeGeneration
+  const previous = store.openEmailId
+  const current = () =>
+    !signal.aborted && generation === store.composeGeneration && previous === store.openEmailId
+  try {
+    const [{ loadListedEmails }, headers] = await Promise.all([
+      import('../lib/assistantChat'),
+      store.authHeaders(),
+    ])
+    if (!current()) return
+    const [row] = await loadListedEmails([tab.item.id], headers, signal)
+    if (!current()) return
+    if (row?.id !== tab.item.id) throw new Error('Missing linked message')
+    tab.linkedEmail = mapEmailRow(row)
+  } catch {
+    if (current()) store.notify('Could not reopen this message. Try again.', 'error')
+  }
+}
+
 watch(
-  [requestedEmailId, () => store.emailById(requestedEmailId.value), () => store.emailOpenRequests],
-  ([id, email, requests], [, , previousRequests] = []) => {
+  [
+    requestedEmailId,
+    () => store.emailById(requestedEmailId.value) ?? dockedLink.value?.linkedEmail,
+    () => store.emailOpenRequests,
+    dockedLink,
+  ],
+  ([id, email, requests, tab], [, , previousRequests] = []) => {
     if (!id || requests !== previousRequests) openedFromRoute = ''
-    if (!id) return
-    if (!email || openedFromRoute === id) return
+    if (!id || openedFromRoute === id) return
+    if (!email) {
+      if (tab) void restoreLinkedEmail(tab)
+      return
+    }
     openedFromRoute = id
+    // A docked commitment has no inbox tab of its own.
+    if (tab) {
+      store.openReader(email, { linked: true })
+      return
+    }
     // A linked email outside the saved tab would be closed again as soon as
     // the list settles, so move to a tab that holds it first.
     if (activeTab.value && !emailInTab(email, activeTab.value)) {
@@ -1381,7 +1417,13 @@ function closeReader() {
 function minimizeReader() {
   if (!openEmailItem.value) return
   const tab = emailDockTab(openEmailItem.value)
-  if (!store.dockTabs.some((entry) => entry.key === tab.key)) store.dockTabs.push(tab)
+  const existing = store.dockTabs.find((entry) => entry.key === tab.key)
+  if (store.linkedEmail) {
+    tab.item.meta.linked = true
+    tab.linkedEmail = openEmail.value
+  }
+  if (existing) Object.assign(existing, tab)
+  else store.dockTabs.push(tab)
   closeReader()
 }
 
@@ -1436,12 +1478,23 @@ watch(
 )
 
 watch(filteredEmails, (emails) => {
+  // The initial inbox page can arrive after opening a commitment. Its
+  // source need not be in the inbox or in the selected tab.
+  if (store.linkedEmail && showInboxTabs.value) return
   if (openEmail.value && !emails.some((email) => email.id === openEmail.value.id)) {
     closeReader()
   }
 })
 
 const openIndex = computed(() => flatEmails.value.indexOf(openEmail.value))
+
+// A linked message outside the list has no neighbour to advance to.
+function advanceReader(index) {
+  if (index < 0 || store.openEmailId) return
+  const remaining = flatEmails.value
+  const next = remaining[index] ?? remaining.at(-1)
+  if (next) openReader(next)
+}
 
 // Runs an action that takes the open email out of the list and auto-advances
 // the reader to the email that followed it (or the new last one when the
@@ -1451,18 +1504,14 @@ function removeOpenEmail(remove) {
   const email = openEmail.value
   const index = openIndex.value
   remove(email)
-  const remaining = flatEmails.value
   // Some lists keep the row (Starred, labels and search all show spam):
   // then the reader simply stays on it, without the read-marking a fresh
   // open would do.
-  if (remaining.some((candidate) => candidate.id === email.id)) {
+  if (flatEmails.value.some((candidate) => candidate.id === email.id)) {
     store.openEmailId = email.id
     return
   }
-  const next = remaining[index] ?? remaining[remaining.length - 1]
-  if (next) {
-    openReader(next)
-  }
+  advanceReader(index)
 }
 
 function archiveOpenEmail() {
@@ -1538,10 +1587,7 @@ async function scheduleOpenEmail(choice) {
   const index = openIndex.value
   readerScheduleOpen.value = false
   const scheduled = await store.scheduleEmail(email, choice.date.toISOString(), choice.label)
-  if (!scheduled) return
-  const remaining = flatEmails.value
-  const next = remaining[index] ?? remaining[remaining.length - 1]
-  if (next) openReader(next)
+  if (scheduled) advanceReader(index)
 }
 
 async function setOpenEmailFollowUp(choice) {

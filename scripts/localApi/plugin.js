@@ -773,7 +773,11 @@ export function localApiPlugin() {
     // Rows by id, in the order asked, for the assistant's listed emails
     // (stores/inbox.js showAssistantEmails).
     if (url.searchParams.has('ids')) {
-      const all = new Map([...fixtureEmails(), ...fixtureSentEmails()].map((e) => [e.id, e]))
+      const { fixtureCommitments } = await import('./fixtures/commitments.js')
+      const linked = fixtureCommitments().map((entry) => entry.message)
+      const all = new Map(
+        [...fixtureEmails(), ...fixtureSentEmails(), ...linked].map((e) => [e.id, e]),
+      )
       const emails = url.searchParams
         .get('ids')
         .split(',')
@@ -2994,6 +2998,20 @@ export function localApiPlugin() {
     const segments = url.pathname.split('/').filter(Boolean)
     if (segments[0] !== 'messages') return json(res, { error: 'Not Found' }, 404)
     const sub = segments[1]
+    if (sub === 'commitments') {
+      const state = fixtureMailboxState(req, res)
+      const { fixtureCommitments } = await import('./fixtures/commitments.js')
+      state.commitments ??= fixtureCommitments()
+      if (req.method === 'POST') return json(res, { checked: 0, more: false })
+      if (req.method === 'PATCH') {
+        const { id, status } = await readBody(req)
+        const item = state.commitments.find((entry) => entry.id === id)
+        if (!item) return json(res, { error: 'Commitment not found' }, 404)
+        item.status = status
+        return json(res, { id, status })
+      }
+      return json(res, { commitments: state.commitments })
+    }
     if (sub === 'subscriptions') {
       const { fixtureSubscriptions } = await import('./fixtures/subscriptions.js')
       const { unsubscribedSenders } = fixtureMailboxState(req, res)

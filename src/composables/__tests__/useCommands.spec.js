@@ -491,6 +491,9 @@ describe('useCommands', () => {
     byId['go-ai-today'].run()
     expect(push).toHaveBeenCalledWith({ name: 'ai-inbox' })
 
+    byId['go-commitments'].run()
+    expect(push).toHaveBeenCalledWith({ name: 'commitments' })
+
     byId['go-tasks'].run()
     expect(push).toHaveBeenCalledWith({ name: 'tasks' })
 
