@@ -230,6 +230,84 @@ describe('inbox store offline', () => {
     expect(await outboxPayloads()).toEqual([{ id: 'a', is_unread: false }])
   })
 
+  it.each([
+    { unread: false, queued: false },
+    { unread: true, queued: true },
+  ])(
+    'reconciles an overlapping later-page edit (unread=$unread, queued=$queued)',
+    async ({ unread, queued }) => {
+      const store = prepare(useInboxStore())
+      const first = { ...INBOX_PAGE, emails: [EMAIL_ROWS[1]] }
+      const later = { emails: [{ ...EMAIL_ROWS[0], is_unread: !unread }] }
+      const pending = Promise.withResolvers()
+      const fetch = vi
+        .spyOn(store, 'fetchEmailPage')
+        .mockResolvedValueOnce(first)
+        .mockResolvedValueOnce(later)
+        .mockReturnValueOnce(pending.promise)
+        .mockResolvedValue(later)
+      await store.loadEmails()
+      await store.loadMoreEmails()
+      vi.spyOn(store, 'sendMessagePatch').mockImplementation(queued ? offline : async () => ({}))
+      const refresh = store.refreshInboxEmails()
+      await store.setUnread(store.traditionalEmails[1], unread)
+      // The total includes other new mail, but predates this edit.
+      pending.resolve({ ...first, unreadCount: 8 })
+      await refresh
+      expect(store.traditionalEmails[1].unread).toBe(unread)
+      expect(store.unreadInboxCount).toBe(unread ? 9 : 7)
+      expect(fetch).toHaveBeenLastCalledWith({ before: 'more' })
+    },
+  )
+
+  it('refreshes an older total when the later page already reflects an overlapping edit', async () => {
+    const store = prepare(useInboxStore())
+    const first = { ...INBOX_PAGE, emails: [EMAIL_ROWS[1]] }
+    const pending = Promise.withResolvers()
+    vi.spyOn(store, 'fetchEmailPage')
+      .mockResolvedValueOnce(first)
+      .mockResolvedValueOnce({ emails: [EMAIL_ROWS[0]] })
+      .mockReturnValueOnce(pending.promise)
+      .mockResolvedValueOnce({ emails: [{ ...EMAIL_ROWS[0], is_unread: false }] })
+      .mockResolvedValueOnce({ ...first, unreadCount: 8 })
+    await store.loadEmails()
+    await store.loadMoreEmails()
+    vi.spyOn(store, 'sendMessagePatch').mockResolvedValue({})
+    const refresh = store.refreshInboxEmails()
+    await store.setUnread(store.traditionalEmails[1], false)
+    pending.resolve({ ...first, unreadCount: 9 })
+    await refresh
+    expect(store.traditionalEmails[1].unread).toBe(false)
+    expect(store.unreadInboxCount).toBe(8)
+  })
+
+  it('keeps the optimistic count if a different page changes while a retained page is loading', async () => {
+    await enqueueOutbox({ kind: MESSAGE_PATCH, key: 'a', payload: { id: 'a', is_unread: false } })
+    const store = prepare(useInboxStore())
+    const first = { ...INBOX_PAGE, emails: [EMAIL_ROWS[1]] }
+    const second = { emails: [EMAIL_ROWS[0]], nextCursor: 'third' }
+    const pending = Promise.withResolvers()
+    const fetch = vi
+      .spyOn(store, 'fetchEmailPage')
+      .mockResolvedValueOnce(first)
+      .mockResolvedValueOnce(second)
+      .mockResolvedValueOnce({ emails: [{ ...EMAIL_ROWS[0], id: 'third-row' }] })
+      .mockResolvedValueOnce(first)
+      .mockReturnValueOnce(pending.promise)
+    await store.loadEmails()
+    await store.loadMoreEmails()
+    await store.loadMoreEmails()
+    expect(store.unreadInboxCount).toBe(6)
+    const refresh = store.refreshInboxEmails()
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(5))
+    vi.spyOn(store, 'sendMessagePatch').mockResolvedValue({})
+    await store.setUnread(store.traditionalEmails[2], false)
+    expect(store.unreadInboxCount).toBe(5)
+    pending.resolve(second)
+    await refresh
+    expect(store.unreadInboxCount).toBe(5)
+  })
+
   it('supersedes a queued read after a live toggle while leaving a queued star intact', async () => {
     const store = prepare(useInboxStore())
     vi.spyOn(store, 'fetchEmailPage').mockResolvedValue(INBOX_PAGE)

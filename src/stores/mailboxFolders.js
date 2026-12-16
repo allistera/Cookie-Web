@@ -273,9 +273,15 @@ export const mailboxFolders = {
       generation !== this.composeGeneration ||
       queueGeneration !== this.senderQueueGeneration
     try {
-      const [page, queued, { applyInboxPage, fetchRetainedReads }] = await fetchInboxPage(this)
+      const [first, queued, { applyInboxPage, reconcileRefresh }] = await fetchInboxPage(this)
       if (superseded()) return
-      const retainedReads = await fetchRetainedReads(this, page, queued)
+      const { page, retainedReads } = await reconcileRefresh(
+        this,
+        first,
+        queued,
+        fetchSeq,
+        superseded,
+      )
       if (superseded()) return
       applyInboxPage(this, page, queued, fetchSeq, 'refresh', { retainedReads })
       this.applyFolderCounts(page)
