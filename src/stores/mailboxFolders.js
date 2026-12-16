@@ -200,6 +200,8 @@ export const mailboxFolders = {
     this.inboxRefreshSeq++
     const seq = ++this.listSeq
     const fetchSeq = inboxFetchSeq()
+    // Keep the row even if the reader closes before the page arrives.
+    const linked = this.linkedEmail
     const owner = offlineOwner()
     this.isRefreshing = true
     try {
@@ -212,6 +214,14 @@ export const mailboxFolders = {
       this.unreadInboxCount = Number.isFinite(unreadCount)
         ? unreadCount
         : this.traditionalEmails.filter((e) => e.unread).length
+      // The first page may predate the read PATCH from opening a link.
+      // Reconcile the row and badge together, without sending a second write.
+      const source = linked ?? this.linkedEmail
+      const row = source && this.traditionalEmails.find((email) => email.id === source.id)
+      if (row && row.unread !== source.unread) {
+        row.unread = source.unread
+        this.unreadInboxCount = Math.max(0, this.unreadInboxCount + (row.unread ? 1 : -1))
+      }
       this.applyFolderCounts(page)
       if (userId) this.userId = userId
       this.isInboxStateLoaded = true

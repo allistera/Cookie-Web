@@ -773,7 +773,11 @@ export function localApiPlugin() {
     // Rows by id, in the order asked, for the assistant's listed emails
     // (stores/inbox.js showAssistantEmails).
     if (url.searchParams.has('ids')) {
-      const all = new Map([...fixtureEmails(), ...fixtureSentEmails()].map((e) => [e.id, e]))
+      const { fixtureCommitments } = await import('./fixtures/commitments.js')
+      const linked = fixtureCommitments().map((entry) => entry.message)
+      const all = new Map(
+        [...fixtureEmails(), ...fixtureSentEmails(), ...linked].map((e) => [e.id, e]),
+      )
       const emails = url.searchParams
         .get('ids')
         .split(',')

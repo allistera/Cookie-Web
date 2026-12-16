@@ -517,7 +517,11 @@ export const messageActions = {
           for (const copy of matchingEmailCopies(this, email)) {
             copy.unread = !unread
           }
-          if (countsTowardInbox) {
+          // A linked row may have joined the inbox while its PATCH was pending.
+          if (
+            countsTowardInbox ||
+            (!this.activeSearchQuery && this.traditionalEmails.some((row) => row.id === email.id))
+          ) {
             this.unreadInboxCount = Math.max(0, this.unreadInboxCount + (unread ? -1 : 1))
           }
         }

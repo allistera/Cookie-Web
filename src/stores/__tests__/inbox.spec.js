@@ -1185,6 +1185,31 @@ describe('Inbox Store', () => {
     ).toEqual(['a'])
   })
 
+  it('keeps linked mail read across a stale first page and rolls back a failed write', async () => {
+    const store = useInboxStore()
+    const sent = { id: 'm1', sent_at: new Date().toISOString(), is_unread: true }
+    const patch = Promise.withResolvers()
+    const page = Promise.withResolvers()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(store, 'fetchMessageBody').mockResolvedValue(null)
+    vi.spyOn(store, 'ensureThreadSummary').mockResolvedValue(null)
+    vi.spyOn(store, 'fetchEmailPage').mockReturnValue(page.promise)
+    const write = vi.spyOn(store, 'updateMessage').mockReturnValue(patch.promise)
+
+    store.openReader(mapEmailRow(sent), { linked: true })
+    const load = store.loadEmails()
+    page.resolve({ emails: [sent], unreadCount: 6 })
+    await load
+    expect(store.openEmail.unread).toBe(false)
+    expect(store.traditionalEmails[0].unread).toBe(false)
+    expect(store.unreadInboxCount).toBe(5)
+    expect(write).toHaveBeenCalledTimes(1)
+
+    patch.reject(new Error('Read failed'))
+    await vi.waitFor(() => expect(store.openEmail.unread).toBe(true))
+    expect(store.unreadInboxCount).toBe(6)
+  })
+
   it('refreshInboxEmails keeps an older email opened from search open', async () => {
     const listRow = (id) => ({
       id,

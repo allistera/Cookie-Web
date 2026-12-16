@@ -46,6 +46,52 @@ test('opening a promise on a fresh visit loads the inbox without adding the sour
   await expect(inboxRow).toBeVisible()
 })
 
+test('a docked commitment reopens after reload without storing the message body', async ({
+  page,
+}) => {
+  await page.goto('/commitments')
+  await page.getByRole('button', { name: 'Design proposal' }).click()
+  await page.getByRole('button', { name: 'Minimise to a tab' }).click()
+  const tab = page.getByRole('button', { name: 'Design proposal', exact: true })
+  await expect(tab).toBeVisible()
+  const savedTabs = () =>
+    page.evaluate(() =>
+      Object.keys(localStorage)
+        .filter((key) => key.startsWith('cookie.dockTabs.'))
+        .map((key) => localStorage.getItem(key))
+        .join(''),
+    )
+  await expect.poll(savedTabs).toContain('Design proposal')
+  expect(await savedTabs()).not.toContain('proposal by Friday')
+  await page.reload()
+  await tab.click()
+  await expect(page.locator('.ni-reader')).toContainText("I'll send you the proposal by Friday.")
+})
+
+const readerActions = {
+  Done: (reader) => reader.getByRole('button', { name: 'Done', exact: true }).click(),
+  'Report spam': async (reader) => {
+    await reader.getByRole('button', { name: 'More actions' }).click()
+    await reader.getByRole('menuitemcheckbox', { name: 'Report spam' }).click()
+  },
+  Snooze: async (reader) => {
+    await reader.getByRole('button', { name: 'Snooze' }).click()
+    await reader.getByRole('menuitem', { name: /Tomorrow/ }).click()
+  },
+}
+
+for (const [action, perform] of Object.entries(readerActions)) {
+  test(`${action} on a linked commitment leaves unrelated inbox mail closed`, async ({ page }) => {
+    await page.goto('/commitments')
+    await page.getByRole('button', { name: /Return confirmation/ }).click()
+    await expect(page.locator('.ni-row', { hasText: 'City Construction' })).toBeAttached()
+    const reader = page.locator('.ni-reader')
+    await perform(reader)
+    await expect(reader).toBeHidden()
+    await expect(page.locator('.ni-row', { hasText: 'City Construction' })).toBeVisible()
+  })
+}
+
 test('the first follow-up includes the signature even when preferences arrive late', async ({
   page,
 }) => {
