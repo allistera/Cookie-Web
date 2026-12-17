@@ -6,8 +6,18 @@ import { isWithheld } from '../stores/messageUpdates'
 
 // Recorded marks are kept by thread id, apart from the cached bodies: a body
 // requested before its conversation was marked lands with the old mark, and
-// would otherwise bring read messages back as new.
+// would otherwise bring read messages back as new. They belong to one sign-in, as
+// those bodies do, so a change of account starts them afresh.
 const marksByStore = new WeakMap()
+function marksFor(store) {
+  const generation = store.composeGeneration
+  let entry = marksByStore.get(store)
+  if (entry?.generation !== generation) {
+    entry = { generation, marks: new Map() }
+    marksByStore.set(store, entry)
+  }
+  return entry.marks
+}
 
 // What arrived in the open conversation since its owner last read it. The
 // Worker keeps how far they have read (threads.read_through_at) as the arrival
@@ -20,10 +30,8 @@ const marksByStore = new WeakMap()
 // Date would round away, so they are compared as text.
 export function useThreadChanges({ onOpen }) {
   const store = useInboxStore()
-  if (!marksByStore.has(store)) marksByStore.set(store, new Map())
-  const marks = marksByStore.get(store)
   const readThrough = ({ threadId, threadReadThrough = '' }) => {
-    const recorded = marks.get(threadId) ?? ''
+    const recorded = marksFor(store).get(threadId) ?? ''
     return recorded > threadReadThrough ? recorded : threadReadThrough
   }
   // { id, since } of the open email once its conversation has loaded.
@@ -58,7 +66,9 @@ export function useThreadChanges({ onOpen }) {
         body: JSON.stringify({ id, action: 'read_thread', read_through: through }),
       })
       if (!response.ok) throw new Error(`POST /messages responded ${response.status}`)
+      if (generation !== store.composeGeneration) return
       // Responses can land out of order; the mark only moves forward.
+      const marks = marksFor(store)
       if (through > (marks.get(body.threadId) ?? '')) marks.set(body.threadId, through)
     } catch (error) {
       // The same changes show again next time, which needs no interruption.

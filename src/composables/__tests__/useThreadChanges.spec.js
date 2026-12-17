@@ -113,6 +113,25 @@ describe('useThreadChanges', () => {
     expect(marks()).toHaveLength(2)
   })
 
+  it('forgets recorded marks, and one still being saved, when the account changes', async () => {
+    const thread = [message('a', FIRST), message('b', SECOND)]
+    load('b', thread, FIRST)
+    await open('b')
+    await open(null)
+    store.composeGeneration += 1
+    let finish
+    fetchMock.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)))
+    await open('b')
+    expect(changedIds()).toEqual(['b'])
+
+    await open(null)
+    store.composeGeneration += 1
+    finish({ ok: true })
+    await flushPromises()
+    await open('b')
+    expect(changedIds()).toEqual(['b'])
+  })
+
   it('leaves out what the owner sent, but reads past it', async () => {
     load('a', [message('a', FIRST), message('mine', SECOND, { is_sent: true })], FIRST)
     await open('a')
