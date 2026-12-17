@@ -2653,6 +2653,12 @@ body {
   font-size: 13px;
 }
 
+.ni-thread-toolbar-actions {
+  display: flex;
+  flex-shrink: 0;
+}
+
+.ni-thread-changes-toggle,
 .ni-thread-toggle-all {
   padding: 4px 8px;
   border: none;
@@ -2663,6 +2669,7 @@ body {
   cursor: pointer;
 }
 
+.ni-thread-changes-toggle:hover,
 .ni-thread-toggle-all:hover {
   background: var(--bg-hover);
   color: var(--text-primary);

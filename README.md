@@ -176,6 +176,13 @@ Cookie-Worker lives in the separate [Cookie-Worker repository](https://github.co
   (`src/components/PrivateNotes.vue`). Needs migration `0129_private_notes.sql` and
   the `cookie-web-messages` Worker from Cookie-Worker; until that Worker is
   deployed the section stays hidden.
+- Thread Changes: a conversation you have read before opens on just the messages
+  that arrived since, each expanded, under a line that counts them. **Show all**
+  brings back the whole conversation. How far you have read syncs with the
+  account, and a conversation counts as read once it has been opened with this
+  in place (`src/composables/useThreadChanges.js`). Needs migration
+  `0130_thread_read_through.sql` and the `cookie-web-messages` Worker from
+  Cookie-Worker; until that Worker is deployed conversations open in full.
 - Smart Send Checks look over a message when Send or Schedule send is pressed, in
   the composer and the reply box. They warn about a mentioned attachment that is
   missing, a greeting that names nobody on the message, dates that contradict

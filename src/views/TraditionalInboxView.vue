@@ -46,6 +46,7 @@ import { PAPER_TRAIL_LABEL } from '../lib/paperTrail'
 import { isFeedQuery, isFromToday } from '../lib/theFeed'
 import { useBucketCandidate } from '../composables/useBucketCandidate'
 import { loadSendChecks, threadPeople, useSendChecks } from '../composables/useSendChecks'
+import { useThreadChanges } from '../composables/useThreadChanges'
 import { useSwipeTabs } from '../composables/useSwipeTabs'
 import { detectCalendarSuggestion, formatCalendarSuggestion } from '../utils/calendarSuggestion'
 import {
@@ -1192,9 +1193,6 @@ const openEmailHtml = computed(() => store.openEmailHtml)
 // renders. Expanded state resets per open so a previous conversation's
 // never leaks.
 const conversation = computed(() => store.openEmailConversation)
-const conversationItems = computed(() =>
-  conversation.value.length ? conversation.value : [{ id: store.openEmailId }],
-)
 const expandedThreadIds = ref(new Set())
 watch(
   () => store.openEmailId,
@@ -1202,8 +1200,34 @@ watch(
     expandedThreadIds.value = new Set()
   },
 )
+// New messages open expanded, up to a handful: each loads its full body.
+const MAX_CHANGES_EXPANDED = 5
+const { changedMessages, changesOnly } = useThreadChanges({
+  onOpen(changed) {
+    const ids = changed.map((message) => message.id).filter((id) => id !== store.openEmailId)
+    expandedThreadIds.value = new Set(ids.slice(0, MAX_CHANGES_EXPANDED))
+  },
+})
+// The changes plus the open message, which always shows.
+const changedItems = computed(() =>
+  conversation.value.filter(
+    (message) => message.id === store.openEmailId || changedMessages.value.includes(message),
+  ),
+)
+const hasUnchangedMessages = computed(
+  () => changedMessages.value.length > 0 && changedItems.value.length < conversation.value.length,
+)
+const conversationItems = computed(() => {
+  if (!conversation.value.length) return [{ id: store.openEmailId }]
+  return hasUnchangedMessages.value && changesOnly.value ? changedItems.value : conversation.value
+})
+const threadCountLabel = computed(() => {
+  const changed = changedMessages.value.length
+  if (!changed) return `${conversation.value.length} messages`
+  return `${changed} new ${changed === 1 ? 'message' : 'messages'} since you last read this`
+})
 const collapsibleThreadIds = computed(() =>
-  conversation.value.map((message) => message.id).filter((id) => id !== store.openEmailId),
+  conversationItems.value.map((message) => message.id).filter((id) => id !== store.openEmailId),
 )
 const allThreadExpanded = computed(
   () =>
@@ -3336,10 +3360,25 @@ onUnmounted(() => {
         </Transition>
 
         <div v-if="conversation.length" class="ni-thread-toolbar">
-          <span>{{ conversation.length }} messages</span>
-          <button type="button" class="ni-thread-toggle-all" @click="toggleAllThreadMessages">
-            {{ allThreadExpanded ? 'Collapse all' : 'Expand all' }}
-          </button>
+          <span>{{ threadCountLabel }}</span>
+          <div class="ni-thread-toolbar-actions">
+            <button
+              v-if="hasUnchangedMessages"
+              type="button"
+              class="ni-thread-changes-toggle"
+              @click="changesOnly = !changesOnly"
+            >
+              {{ changesOnly ? `Show all ${conversation.length} messages` : 'Show only changes' }}
+            </button>
+            <button
+              v-if="collapsibleThreadIds.length"
+              type="button"
+              class="ni-thread-toggle-all"
+              @click="toggleAllThreadMessages"
+            >
+              {{ allThreadExpanded ? 'Collapse all' : 'Expand all' }}
+            </button>
+          </div>
         </div>
 
         <div class="ni-conversation" aria-label="Conversation">
