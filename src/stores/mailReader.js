@@ -181,6 +181,7 @@ export const mailReader = {
         thread: Array.isArray(thread) ? thread : [],
         attachments: Array.isArray(attachments) ? attachments : [],
       }
+      if (payload.expires_at) body.expiresAt = payload.expires_at
       if (payload.thread_id) {
         body.threadId = payload.thread_id
         body.threadLatestMessageId = thread_latest_message_id ?? null

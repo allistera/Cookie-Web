@@ -28,6 +28,7 @@ const DailyNoteSettings = lazyComponent(() => import('../components/DailyNoteSet
 const OutOfOfficeSettings = lazyComponent(() => import('../components/OutOfOfficeSettings.vue'))
 const SenderSettings = lazyComponent(() => import('../components/SenderSettings.vue'))
 const SubscriptionSettings = lazyComponent(() => import('../components/SubscriptionSettings.vue'))
+const EmailExpirySettings = lazyComponent(() => import('../components/EmailExpirySettings.vue'))
 const SpamRetentionSettings = lazyComponent(() => import('../components/SpamRetentionSettings.vue'))
 const AiTodaySettings = lazyComponent(() => import('../components/AiTodaySettings.vue'))
 const CategorySettings = lazyComponent(() => import('../components/CategorySettings.vue'))
@@ -1089,6 +1090,10 @@ function toggleRuleEnabled(rule) {
           <!-- Labels -->
           <AiTodaySettings v-if="activeSection === 'ai-today'" />
 
+          <EmailExpirySettings
+            v-if="activeSection === 'email-expiry' && user?.sub"
+            :key="user.sub"
+          />
           <SpamRetentionSettings v-if="activeSection === 'spam'" />
 
           <!-- Personalisation -->

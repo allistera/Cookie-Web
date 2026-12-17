@@ -17,6 +17,7 @@ import { useAuth } from '../composables/useAuth'
 import { isOnline } from '../lib/connectivity'
 import ComposerEditor from '../components/ComposerEditor.vue'
 import EmojiPicker from '../components/EmojiPicker.vue'
+import EmailExpiryNotice from '../components/EmailExpiryNotice.vue'
 import EmailBody from '../components/EmailBody.vue'
 import ContactAddress from '../components/ContactAddress.vue'
 import EmailRow from '../components/EmailRow.vue'
@@ -3454,6 +3455,11 @@ onUnmounted(() => {
                   </span>
                 </div>
               </div>
+              <EmailExpiryNotice
+                v-if="store.messageBodies.get(openEmail.id)?.expiresAt"
+                :expires-at="store.messageBodies.get(openEmail.id).expiresAt"
+                :email="openEmail"
+              />
               <EmailBody
                 :key="openEmail.id"
                 :html="openEmailHtml"

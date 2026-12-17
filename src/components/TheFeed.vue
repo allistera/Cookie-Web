@@ -1,6 +1,7 @@
 <script setup>
 import { onBeforeUnmount, onMounted, reactive, ref, shallowReactive, watch } from 'vue'
 
+import EmailExpiryNotice from './EmailExpiryNotice.vue'
 import EmailBody from './EmailBody.vue'
 import { useInboxStore } from '../stores/inbox'
 import { normalizeSender, useSendersStore } from '../stores/senders'
@@ -123,6 +124,11 @@ onBeforeUnmount(() => observer?.disconnect())
         </button>
       </header>
 
+      <EmailExpiryNotice
+        v-if="bodies.get(email.id)?.expiresAt"
+        :expires-at="bodies.get(email.id).expiresAt"
+        :email="email"
+      />
       <p v-if="failed.has(email.id)" class="feed-post-status">
         Couldn't load this newsletter.
         <button type="button" class="btn btn-text" @click="load(email)">Try again</button>

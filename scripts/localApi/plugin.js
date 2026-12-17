@@ -103,6 +103,7 @@ export function localApiPlugin() {
     const url = new URL(req.url, 'http://localhost')
     const segments = url.pathname.split('/').filter(Boolean)
     const isState = segments.length === 2 && segments[1] === 'state'
+    const isExpiry = segments.length === 2 && segments[1] === 'expiry'
     const isSpamRetention = segments.length === 2 && segments[1] === 'spam-retention'
     const isComposePreferences = segments.length === 2 && segments[1] === 'compose-preferences'
     const isOutOfOffice = segments.length === 2 && segments[1] === 'out-of-office'
@@ -111,6 +112,7 @@ export function localApiPlugin() {
       segments[0] !== 'emails' ||
       (segments.length > 1 &&
         !isState &&
+        !isExpiry &&
         !isSpamRetention &&
         !isComposePreferences &&
         !isOutOfOffice &&
@@ -293,6 +295,24 @@ export function localApiPlugin() {
       }
       res.end(JSON.stringify(state.composePreferences))
       return
+    }
+    if (isExpiry) {
+      if (req.method === 'PUT') {
+        const { emailExpiry } = await readBody(req)
+        if (
+          !['codes', 'promotions', 'links'].every(
+            (key) =>
+              Number.isInteger(emailExpiry?.[key]) &&
+              emailExpiry[key] >= 0 &&
+              emailExpiry[key] <= 365,
+          )
+        )
+          return json(res, { error: 'Invalid expiry period' }, 400)
+        if (emailExpiry.promotions !== state.emailExpiry?.promotions)
+          state.promotionsSince = Date.now()
+        state.emailExpiry = emailExpiry
+      }
+      return json(res, { emailExpiry: state.emailExpiry ?? { codes: 0, promotions: 0, links: 0 } })
     }
     // GET/PUT /emails/spam-retention: how long spam and blocked mail are kept, stored per
     // fixture session like the Worker stores it in users.prefs.
@@ -3155,8 +3175,16 @@ export function localApiPlugin() {
     if (req.method === 'GET') {
       const { fixtureMessageBody } = await import('./fixtures/messages.js')
       const id = url.searchParams.get('id')
-      const { summaries } = fixtureMailboxState(req, res)
+      const { summaries, emailExpiry, promotionsSince, stars, archived } = fixtureMailboxState(
+        req,
+        res,
+      )
       const body = fixtureMessageBody(id)
+      // The Target Shop sale is the promotional message in the demo mailbox.
+      if (id === 'fixture-11' && emailExpiry?.promotions && !stars.get(id) && !archived.has(id))
+        body.expires_at = new Date(
+          promotionsSince + emailExpiry.promotions * 86400000,
+        ).toISOString()
       const { FIXTURE_INVITATION_MESSAGE_ID } = await import('./fixtures/invitations.js')
       // The reader asks /messages/calendar-invite only when told to.
       if (id === FIXTURE_INVITATION_MESSAGE_ID) body.calendar_invite_pending = true

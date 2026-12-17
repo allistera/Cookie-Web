@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 
+import EmailExpiryNotice from './EmailExpiryNotice.vue'
 import EmailBody from './EmailBody.vue'
 import ContactAddress from './ContactAddress.vue'
 import { attachmentIcon, formatFileSize } from '../lib/attachments'
@@ -111,6 +112,11 @@ watch(
         </component>
       </div>
 
+      <EmailExpiryNotice
+        v-if="body.expiresAt"
+        :expires-at="body.expiresAt"
+        :email="store.emailById(message.id)"
+      />
       <EmailBody
         :html="body.html"
         :text="body.text ?? ''"

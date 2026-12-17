@@ -634,6 +634,24 @@ test('Settings AI Today pane changes the enrichment model and preserves the back
   await expect(pane.getByLabel('AI Today model')).toHaveValue('gpt-6.1-terra')
 })
 
+test('Email Expiry saves a promotion rule and shows the countdown on the message', async ({
+  page,
+}) => {
+  await page.goto('/settings/email-expiry')
+  const pane = page.getByTestId('email-expiry')
+  await expect(pane.getByRole('checkbox', { name: 'Promotions' })).not.toBeChecked()
+  await pane.getByRole('checkbox', { name: 'Promotions' }).check()
+  await pane.getByLabel('Days to keep promotions').fill('7')
+  await pane.getByRole('button', { name: 'Save' }).click()
+  await expect(page.locator('.toast', { hasText: 'Email expiry saved.' })).toBeVisible()
+  await page.reload()
+  await expect(pane.getByLabel('Days to keep promotions')).toHaveValue('7')
+  await page.goto('/inbox?open=fixture-11')
+  await expect(page.locator('.ni-email-card .expiry-notice time')).toHaveText(
+    'Will be deleted in 7 days',
+  )
+})
+
 test('Settings Spam pane changes how long spam and blocked mail are kept, and the change survives a reload', async ({
   page,
 }) => {

@@ -155,6 +155,9 @@ describe('SettingsView', () => {
               },
             }
           }
+          if (String(url).includes('/emails/expiry')) {
+            return { emailExpiry: { codes: 0, promotions: 30, links: 0 } }
+          }
           if (String(url).includes('/emails/spam-retention')) {
             return { spamRetentionDays: 30, defaultDays: 30, minDays: 1, maxDays: 365 }
           }
@@ -403,7 +406,7 @@ describe('SettingsView', () => {
     const wrapper = await openView()
 
     const navItems = wrapper.findAll('.settings-nav-item').map((n) => n.text())
-    expect(navItems).toHaveLength(19)
+    expect(navItems).toHaveLength(20)
     for (const [i, name] of [
       'Account',
       'Appearance',
@@ -418,6 +421,7 @@ describe('SettingsView', () => {
       'Labels',
       'Categories',
       'Rules',
+      'Email Expiry',
       'Spam',
       'Calendars',
       'Task Labels',
@@ -886,6 +890,42 @@ describe('SettingsView', () => {
     expect(wrapper.find('.browser-notifications-switch').element.checked).toBe(false)
     expect(wrapper.find('.browser-notifications-switch').element.disabled).toBe(true)
     expect(wrapper.find('.browser-notifications-status').text()).toContain('blocked')
+  })
+
+  it('edits expiry rules independently and clears old message deadlines only after saving', async () => {
+    const wrapper = await openView()
+    await openPane(wrapper, 'email-expiry')
+    const pane = wrapper.get('[data-testid="email-expiry"]')
+    const codes = pane.get('[aria-label="Verification codes"]')
+    expect(codes.element.checked).toBe(false)
+    expect(pane.get('[aria-label="Days to keep promotions"]').element.value).toBe('30')
+    await pane.get('[aria-label="Promotions"]').setValue(false)
+    await codes.setValue(true)
+    const days = pane.get('[aria-label="Days to keep verification codes"]')
+    expect(days.element.value).toBe('1')
+    await days.setValue('1.5')
+    await pane.get('form').trigger('submit')
+    expect(pane.get('[role="alert"]').text()).toContain('whole number')
+    await days.setValue('2')
+    store.messageBodies.set('old', { text: 'cached' })
+    fetch.mockResolvedValueOnce({ ok: false })
+    await pane.get('form').trigger('submit')
+    await flushPromises()
+    expect(store.messageBodies.has('old')).toBe(true)
+    expect(pane.get('[role="alert"]').text()).toContain('Could not save')
+    const emailExpiry = { codes: 2, promotions: 0, links: 0 }
+    fetch.mockResolvedValueOnce({ ok: true, json: async () => ({ emailExpiry }) })
+    await pane.get('form').trigger('submit')
+    await flushPromises()
+    expect(fetch).toHaveBeenCalledWith(
+      `${EMAILS_API_URL}/emails/expiry`,
+      expect.objectContaining({
+        method: 'PUT',
+        body: JSON.stringify({ emailExpiry }),
+      }),
+    )
+    expect(store.messageBodies.has('old')).toBe(false)
+    expect(pane.get('button[type="submit"]').element.disabled).toBe(true)
   })
 
   describe('Spam pane', () => {
