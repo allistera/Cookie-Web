@@ -5,6 +5,7 @@ import { messageActions } from './messageActions'
 import { mailReader, pendingInviteFetches, pendingBodyFetches } from './mailReader'
 import { compose, resetComposeRequests } from './compose'
 import { drafts, resetDraftRequests } from './drafts'
+import { resetPrivateNoteSession } from './privateNoteSession'
 import { scheduledEmails, invalidateScheduledSends } from './scheduledEmails'
 import {
   resetMessageUpdates,
@@ -590,6 +591,7 @@ export const useInboxStore = defineStore('inbox', {
       resetMailboxSearch()
       resetComposeRequests(this)
       resetDraftRequests(this)
+      resetPrivateNoteSession(this)
       invalidateDonePage()
       invalidateScheduledSends()
       resetMessageUpdates()
