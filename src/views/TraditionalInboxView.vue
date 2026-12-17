@@ -2457,9 +2457,13 @@ onUnmounted(() => {
           :aria-label="inboxPaused ? 'Resume inbox' : 'Pause inbox'"
           @click="toggleInboxPause"
         >
-          <span class="material-symbols-outlined" aria-hidden="true">{{
-            inboxPaused ? 'play_arrow' : 'pause'
-          }}</span>
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true">
+            <path v-if="inboxPaused" d="M5 2 16 9 5 16Z" />
+            <g v-else>
+              <rect x="3" y="2" width="5" height="14" rx="1" />
+              <rect x="10" y="2" width="5" height="14" rx="1" />
+            </g>
+          </svg>
         </button>
         <span class="ni-pause-status" role="status">{{
           inboxPaused ? `Paused${heldCount ? ` · ${heldCount} held` : ''}` : ''
