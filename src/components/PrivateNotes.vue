@@ -1,13 +1,3 @@
-<script>
-// Text typed but not saved, by email, so moving to another email and back
-// does not lose it. Only ever in memory: a note is nobody else's to find.
-const drafts = new Map()
-// Saves still on their way, by email. A save outlives the panel it was made
-// in, and one opened meanwhile has to wait for it: only then is it known
-// whether the draft was kept and whether the list will hold the note.
-const saving = new Map()
-</script>
-
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
@@ -17,6 +7,7 @@ import { authHeaders } from '../lib/authHeaders'
 import { jsonRequest } from '../lib/jsonRequest'
 import { formatCommentTime } from '../lib/taskComments'
 import { formatEmailDate, useInboxStore } from '../stores/inbox'
+import { privateNoteSession } from '../stores/privateNoteSession'
 
 // The owner's own notes on the open email and its conversation. They are
 // stored apart from mail and nothing here touches a reply, a forward or a
@@ -32,6 +23,8 @@ const MAX_LENGTH = 10_000
 const ENDPOINT = `${MESSAGES_API_URL}/messages/notes`
 
 const store = useInboxStore()
+const generation = store.composeGeneration
+const { drafts, saving } = privateNoteSession(store)
 const notes = ref([])
 const status = ref('loading')
 const busy = ref(false)
@@ -39,6 +32,7 @@ const loading = new AbortController()
 
 async function request(method, query = '', body = undefined, signal = undefined) {
   const headers = await authHeaders(body ? { 'Content-Type': 'application/json' } : {})
+  if (generation !== store.composeGeneration) throw new Error('Account changed')
   return jsonRequest(`${ENDPOINT}${query}`, { method, headers, body, signal })
 }
 
@@ -59,6 +53,7 @@ async function load() {
 }
 
 onMounted(async () => {
+  // A save can outlive the reader that started it.
   await saving.get(props.messageId)
   if (loading.signal.aborted) return
   restoreDraft()
@@ -153,6 +148,7 @@ async function submit() {
     drafts.delete(props.messageId)
     await stopWriting()
   } catch (error) {
+    if (generation !== store.composeGeneration) return
     store.notify(error.userMessage || 'Could not save your note. Try again.', 'error')
   } finally {
     busy.value = false
@@ -166,6 +162,7 @@ async function remove(note) {
     await request('DELETE', `?id=${encodeURIComponent(note.id)}`)
     notes.value = notes.value.filter((entry) => entry.id !== note.id)
   } catch (error) {
+    if (generation !== store.composeGeneration) return
     store.notify(error.userMessage || 'Could not delete your note. Try again.', 'error')
   } finally {
     busy.value = false
@@ -176,20 +173,19 @@ async function remove(note) {
 
 const senderOf = (message) =>
   message.is_sent ? 'You' : message.from_name || message.from_address || 'Unknown sender'
-const choices = computed(() =>
-  props.messages.length > 1
-    ? props.messages.map((message) => ({
-        id: message.id,
-        label: `${senderOf(message)}, ${formatEmailDate(message.sent_at)}`,
-      }))
-    : [],
+const otherEmails = computed(() =>
+  props.messages
+    .filter((message) => message.id !== props.messageId)
+    .map((message) => ({
+      id: message.id,
+      label: `${senderOf(message)}, ${formatEmailDate(message.sent_at)}`,
+    })),
 )
 
-// A lone email needs no telling apart from its conversation.
 function aboutLabel(note) {
-  if (!choices.value.length) return ''
   if (!note.messageId) return 'Whole conversation'
-  const choice = choices.value.find(({ id }) => id === note.messageId)
+  if (note.messageId === props.messageId) return 'This email'
+  const choice = otherEmails.value.find(({ id }) => id === note.messageId)
   return `About ${choice?.label ?? 'another email'}`
 }
 </script>
@@ -216,7 +212,7 @@ function aboutLabel(note) {
         <li v-for="note in notes" v-show="note.id !== editingId" :key="note.id">
           <p class="private-notes-body">{{ note.body }}</p>
           <div class="private-notes-meta">
-            <span v-if="aboutLabel(note)">{{ aboutLabel(note) }}</span>
+            <span>{{ aboutLabel(note) }}</span>
             <time :datetime="note.updatedAt">
               {{ formatCommentTime(note.updatedAt)
               }}{{ note.updatedAt === note.createdAt ? '' : ' (edited)' }}
@@ -242,21 +238,24 @@ function aboutLabel(note) {
           @keydown.enter.ctrl.prevent="save"
         ></textarea>
         <div class="private-notes-actions">
-          <label v-if="choices.length && !editingId">
+          <label v-if="!editingId">
             About
             <select v-model="about" :disabled="busy">
               <option :value="CONVERSATION">Whole conversation</option>
-              <option v-for="choice in choices" :key="choice.id" :value="choice.id">
+              <option :value="messageId">This email</option>
+              <option v-for="choice in otherEmails" :key="choice.id" :value="choice.id">
                 {{ choice.label }}
               </option>
             </select>
           </label>
-          <button type="submit" class="btn btn-primary" :disabled="!canSave" :aria-busy="busy">
-            {{ busy ? 'Saving…' : 'Save note' }}
-          </button>
-          <button type="button" class="btn btn-text" :disabled="busy" @click="stopWriting">
-            Cancel
-          </button>
+          <div class="private-notes-buttons">
+            <button type="submit" class="btn btn-primary" :disabled="!canSave" :aria-busy="busy">
+              {{ busy ? 'Saving…' : 'Save note' }}
+            </button>
+            <button type="button" class="btn btn-text" :disabled="busy" @click="stopWriting">
+              Cancel
+            </button>
+          </div>
           <span v-if="!isOnline" class="private-notes-hint">Saving needs a connection</span>
         </div>
       </form>
@@ -289,6 +288,7 @@ function aboutLabel(note) {
 
 .private-notes-heading,
 .private-notes-actions,
+.private-notes-buttons,
 .private-notes-meta {
   display: flex;
   flex-wrap: wrap;
@@ -366,6 +366,7 @@ function aboutLabel(note) {
 }
 
 .private-notes select {
+  min-width: 0;
   max-width: 220px;
   padding: 6px 8px;
   border: 1px solid var(--border-color);

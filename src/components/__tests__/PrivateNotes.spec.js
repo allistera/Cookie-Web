@@ -97,6 +97,48 @@ describe('PrivateNotes', () => {
     expect(labels()).toHaveLength(4)
   })
 
+  it('can attach a note to the open email even if it has no replies yet', async () => {
+    await open()
+    await write('Check the receipt')
+    await wrapper.get('select').setValue('m2')
+    respond = ({ body }) => ({ note: note('n1', body) })
+    await submit()
+    expect(requests[1].body).toEqual({
+      messageId: 'm2',
+      scope: 'message',
+      body: 'Check the receipt',
+    })
+    expect(wrapper.get('.private-notes-meta span').text()).toBe('This email')
+  })
+
+  it('drops unsaved notes when the signed-in account changes', async () => {
+    const store = useInboxStore()
+    store.setComposeOwner('first')
+    await open()
+    await write('Never restore this after logout')
+    wrapper.unmount()
+    store.setComposeOwner(null)
+    store.setComposeOwner('second')
+    await open()
+    expect(wrapper.find('textarea').exists()).toBe(false)
+  })
+
+  it('does not send a note if the account changes while waiting for credentials', async () => {
+    const store = useInboxStore()
+    store.setComposeOwner('first')
+    const notify = vi.spyOn(store, 'notify')
+    await open()
+    await write('Only for the first account')
+    const token = Promise.withResolvers()
+    setAuth0Client({ getAccessTokenSilently: () => token.promise })
+    await submit()
+    store.setComposeOwner('second')
+    token.resolve('new token')
+    await flushPromises()
+    expect(requests.map(({ method }) => method)).toEqual(['GET'])
+    expect(notify).not.toHaveBeenCalled()
+  })
+
   it('edits and deletes', async () => {
     respond = () => ({ notes: [note('n1')] })
     await open()
