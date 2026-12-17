@@ -166,9 +166,9 @@ Cookie-Worker lives in the separate [Cookie-Worker repository](https://github.co
   Send Later keep all three lines. Needs migration `0114_cc_bcc_recipients.sql`
   and the `cookie-web-send` and `cookie-web-drafts` Workers from Cookie-Worker;
   deploy those Workers first.
-- Inbox Pause: the pause button beside the inbox tabs holds mail that arrives
-  from then on, except what belongs in **Important**; play shows it again. Badges
-  and browser notifications leave held mail out. Kept per browser
+- Select **Pause** beside the inbox tabs to hold new mail except messages in
+  **Important**. Select **Resume** to show the held mail. Badges and browser
+  notifications leave held mail out. The pause is saved per browser
   (`src/lib/inboxPause.js`).
 - Private notes: **Add private note** in the reader keeps plain-text notes on an
   email or its whole conversation. They sync with the account, and no reply,

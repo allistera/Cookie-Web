@@ -1304,22 +1304,102 @@ body {
 }
 
 .ni-pause-button {
-  display: inline-flex;
-  padding: 7px;
+  position: relative;
+  display: inline-grid;
+  align-items: center;
+  min-width: 100px;
+  overflow: hidden;
   border: 0;
-  border-radius: 50%;
-  background: var(--text-secondary);
-  color: #fff;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--bg-dialog);
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: var(--shadow-sm);
   cursor: pointer;
 }
 
+.ni-pause-button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
 .ni-pause-button:hover:not(:disabled) {
-  background: var(--accent);
+  box-shadow: var(--shadow-md);
 }
 
 .ni-pause-button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
+}
+
+.ni-pause-action {
+  padding: 8px 14px 8px 32px;
+  line-height: 16px;
+  background: var(--text-primary);
+}
+
+.ni-pause-action.resume {
+  background: var(--ni-accent);
+}
+
+/* Reveal the new action from the right as the old one recedes. */
+.ni-pause-sweep-leave-active {
+  position: absolute;
+  inset: 0;
+  clip-path: circle(145% at 0 0);
+  transition: clip-path 360ms ease-in-out;
+}
+
+.ni-pause-sweep-leave-to {
+  clip-path: circle(0 at 0 0);
+}
+
+.ni-pause-icon {
+  position: absolute;
+  left: 15px;
+  z-index: 1;
+  width: 11px;
+  height: 12px;
+}
+
+.ni-pause-icon::before,
+.ni-pause-icon::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: currentColor;
+}
+
+/* Fold the right bar into the left before opening it into a triangle. */
+.ni-pause-icon::before {
+  clip-path: polygon(0 0, 3px 0, 3px 100%, 0 100%);
+  transition: clip-path 180ms ease-in-out;
+}
+
+.ni-pause-icon::after {
+  left: 7px;
+  width: 3px;
+  transform-origin: bottom;
+  transition: transform 220ms ease-in-out 160ms;
+}
+
+.ni-pause-button.paused .ni-pause-icon::before {
+  clip-path: polygon(0 0, 100% 50%, 100% 50%, 0 100%);
+  transition-delay: 160ms;
+}
+
+.ni-pause-button.paused .ni-pause-icon::after {
+  transform: translateX(-7px) scaleY(0);
+  transition-delay: 0s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ni-pause-sweep-leave-active,
+  .ni-pause-icon::before,
+  .ni-pause-icon::after {
+    transition: none;
+  }
 }
 
 .ni-pause-status {
