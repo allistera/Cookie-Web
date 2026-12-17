@@ -2,7 +2,7 @@ import { toRaw } from 'vue'
 
 import { deepEqual } from './deepEqual'
 import { isNetworkError } from './connectivity'
-import { offlineOwner, readOfflineCache, writeOfflineCache } from './offlineCache'
+import { cacheDocumentUpdate, offlineOwner, readOfflineCache } from './offlineCache'
 import { enqueueOutbox } from './outbox'
 // One queue per store/session. Failed payloads remain owned by this queue until
 // acknowledged or explicitly saved as a copy; navigation cannot discard them.
@@ -69,12 +69,14 @@ export async function flushPendingSave() {
         const update = { ...document }
         const newer = queue.pending.get(id)
         for (const key of CONTENT_FIELDS) if (newer?.[key] !== undefined) delete update[key]
-        if (row) {
+        // A newer metadata response can arrive before this content save.
+        if (row && !(row.updated_at > document.updated_at)) {
           const previous = { ...row }
           Object.assign(row, update)
           this.syncDocumentPages(row, previous)
         }
-        if (this.openDoc?.id === id) Object.assign(this.openDoc, update)
+        if (this.openDoc?.id === id && !(this.openDoc.updated_at > document.updated_at))
+          Object.assign(this.openDoc, update)
         this.saveConflict = false
         // The Worker returns metadata only. Cache the acknowledged content,
         // never a newer optimistic edit that arrived during the PATCH.
@@ -141,20 +143,8 @@ export function forgetDeletedDocument(id) {
   queue.pending.delete(id)
 }
 
-// Keep the offline merge baseline in step with confirmed content and
-// metadata changes. Only update documents already in the recent cache.
-export async function cacheDocumentUpdate(id, update, owner) {
-  const key = `document:${id}`
-  const cached = await readOfflineCache(key, owner)
-  if (!cached || owner !== offlineOwner()) return
-  if (cached.value.updated_at && update.updated_at && cached.value.updated_at > update.updated_at)
-    return
-  await writeOfflineCache(key, { ...cached.value, ...update }, owner)
-}
-
-// Hands an edit to the outbox and lays it over the document's offline copy,
-// so reopening the document offline shows the edit rather than the version
-// last fetched. Resolves false when the outbox could not keep the edit.
+// Reopening offline overlays the queued fields on the last confirmed
+// document. Leave that version intact for conflict resolution.
 async function queueOfflineSave(id, content, updatedAt, owner) {
   const payload = { id, ...content }
   if (updatedAt) payload.updatedAt = updatedAt
@@ -169,7 +159,6 @@ async function queueOfflineSave(id, content, updatedAt, owner) {
     console.error('Failed to queue the document edit for later:', error)
     return false
   }
-  if (cached) await writeOfflineCache(`document:${id}`, { ...cached.value, ...content }, owner)
   return true
 }
 

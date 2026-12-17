@@ -48,6 +48,30 @@ export async function writeOfflineCache(name, value, owner = offlineOwner()) {
   }
 }
 
+// PATCH returns metadata even for a content save. A later star or move
+// can arrive first, so track the last confirmed body separately. A full
+// document GET supplies both versions. Compare and write in one transaction
+// so interleaved responses (including other tabs) cannot undo each other.
+export function cacheDocumentUpdate(id, update, owner) {
+  return getOfflineDb().mutate(CACHE_STORE, cacheKey(`document:${id}`, owner), (entry) => {
+    if (!entry?.value || owner !== offlineOwner() || !update.updated_at) return
+    const { blocks, ...metadata } = update
+    const previous = entry.value
+    const blocksUpdatedAt = entry.blocksUpdatedAt ?? previous.updated_at
+    const takeMetadata = !previous.updated_at || update.updated_at >= previous.updated_at
+    const takeBlocks = blocks && (!blocksUpdatedAt || update.updated_at >= blocksUpdatedAt)
+    if (!takeMetadata && !takeBlocks) return
+    const value = { ...previous }
+    if (takeMetadata) Object.assign(value, metadata)
+    if (takeBlocks) value.blocks = blocks
+    return {
+      value: JSON.parse(JSON.stringify(value)),
+      blocksUpdatedAt: takeBlocks ? update.updated_at : blocksUpdatedAt,
+      savedAt: Date.now(),
+    }
+  })
+}
+
 /** @internal */
 export function removeOfflineCache(name, owner = offlineOwner()) {
   return getOfflineDb().delete(CACHE_STORE, cacheKey(name, owner))

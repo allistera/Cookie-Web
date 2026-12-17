@@ -1174,6 +1174,48 @@ describe('documents store offline', () => {
     expect(store.openDoc).toEqual(updated)
   })
 
+  it.each(['metadata', 'content'])(
+    'keeps the saved body and later star when %s arrives first',
+    async (first) => {
+      vi.stubGlobal('fetch', documentRoutes())
+      const store = prepare(useDocumentsStore())
+      await store.loadWorkspace()
+      await store.openDocument(DOC.id)
+      await vi.waitFor(async () => expect(await db.getAll('cache')).toHaveLength(3))
+      const content = Promise.withResolvers()
+      const metadata = Promise.withResolvers()
+      vi.spyOn(store, 'request')
+        .mockReturnValueOnce(content.promise)
+        .mockReturnValueOnce(metadata.promise)
+      const blocks = [{ type: 'paragraph', data: { text: 'Saved while online' } }]
+      store.scheduleContentSave(DOC.id, { blocks })
+      const saved = store.flushPendingSave()
+      const starred = store.toggleStar(DOC.id)
+      const confirmContent = () =>
+        content.resolve({ document: { id: DOC.id, updated_at: 't1', starred: false } })
+      const confirmStar = () =>
+        metadata.resolve({ document: { id: DOC.id, updated_at: 't2', starred: true } })
+      if (first === 'metadata') {
+        confirmStar()
+        await starred
+        confirmContent()
+      } else {
+        confirmContent()
+        await saved
+        confirmStar()
+      }
+      await Promise.all([saved, starred])
+      const expected = { blocks, updated_at: 't2', starred: true }
+      expect(store.openDoc).toMatchObject(expected)
+
+      freshPinia()
+      vi.stubGlobal('fetch', vi.fn(offline))
+      const reopened = prepare(useDocumentsStore())
+      await reopened.openDocument(DOC.id)
+      expect(reopened.openDoc).toMatchObject(expected)
+    },
+  )
+
   it.each([false, true])(
     'merges independent blocks after reload (online save first = %s)',
     async (savedOnline) => {

@@ -5,7 +5,6 @@ import {
   scheduleContentSave,
   flushPendingSave,
   mergeDocumentBlocks,
-  cacheDocumentUpdate,
   discardPendingSave,
   restorePendingSave,
   forgetDeletedDocument,
@@ -16,6 +15,7 @@ import { AI_API_URL, TASKS_API_URL } from '../lib/apiWorkers'
 import { isNetworkError } from '../lib/connectivity'
 import { MAX_UPLOAD_BYTES, droppedFiles, fileFolderKey } from '../lib/documentFiles'
 import {
+  cacheDocumentUpdate,
   offlineOwner,
   readOfflineCache,
   writeOfflineCache,
@@ -717,7 +717,7 @@ export const useDocumentsStore = defineStore('documents', {
       if (entry && !(await stillQueued(entry))) return
       const document = { ...result.document }
       const row = this.documents.find((doc) => doc.id === payload.id)
-      if (row) {
+      if (row && !(row.updated_at > document.updated_at)) {
         const previous = { ...row }
         Object.assign(row, document)
         this.syncDocumentPages(row, previous)
@@ -729,7 +729,9 @@ export const useDocumentsStore = defineStore('documents', {
         this.saveState !== 'saving' &&
         this.saveState !== 'error'
       ) {
-        Object.assign(this.openDoc, document)
+        if (!(this.openDoc.updated_at > document.updated_at)) Object.assign(this.openDoc, document)
+        else if (document.blocks && this.saveState === 'offline')
+          this.openDoc.blocks = document.blocks
         if (this.saveState === 'offline') this.saveState = 'saved'
       }
       await cacheDocumentUpdate(payload.id, document, owner)
