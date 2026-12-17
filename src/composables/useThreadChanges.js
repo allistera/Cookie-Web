@@ -4,6 +4,11 @@ import { MESSAGES_API_URL } from '../lib/apiWorkers'
 import { useInboxStore } from '../stores/inbox'
 import { isWithheld } from '../stores/messageUpdates'
 
+// Recorded marks are kept by thread id, apart from the cached bodies: a body
+// requested before its conversation was marked lands with the old mark, and
+// would otherwise bring read messages back as new.
+const marksByStore = new WeakMap()
+
 // What arrived in the open conversation since its owner last read it. The
 // Worker keeps how far they have read (threads.read_through_at) as the arrival
 // time of the newest message shown to them. Opening a conversation takes that
@@ -15,6 +20,12 @@ import { isWithheld } from '../stores/messageUpdates'
 // Date would round away, so they are compared as text.
 export function useThreadChanges({ onOpen }) {
   const store = useInboxStore()
+  if (!marksByStore.has(store)) marksByStore.set(store, new Map())
+  const marks = marksByStore.get(store)
+  const readThrough = ({ threadId, threadReadThrough = '' }) => {
+    const recorded = marks.get(threadId) ?? ''
+    return recorded > threadReadThrough ? recorded : threadReadThrough
+  }
   // { id, since } of the open email once its conversation has loaded.
   const opened = shallowRef(null)
   const changesOnly = ref(true)
@@ -29,14 +40,14 @@ export function useThreadChanges({ onOpen }) {
     )
   })
 
-  async function markRead(id, { thread = [], threadId, threadReadThrough }) {
+  async function markRead(id, body) {
     // Only as far as was loaded: a reply that lands while the conversation is
     // open is still new next time. An older Worker sends no arrival times.
-    const through = thread.reduce(
+    const through = (body.thread ?? []).reduce(
       (latest, { received_at }) => (received_at > latest ? received_at : latest),
       '',
     )
-    if (!through || through <= (threadReadThrough ?? '')) return
+    if (through <= readThrough(body)) return
     const generation = store.composeGeneration
     try {
       const headers = await store.authHeaders({ 'Content-Type': 'application/json' })
@@ -47,12 +58,8 @@ export function useThreadChanges({ onOpen }) {
         body: JSON.stringify({ id, action: 'read_thread', read_through: through }),
       })
       if (!response.ok) throw new Error(`POST /messages responded ${response.status}`)
-      if (generation !== store.composeGeneration) return
-      // Reopening any of its emails from the cache must not show them again.
-      for (const [cachedId, cached] of store.messageBodies.entries()) {
-        if (cached.threadId === threadId)
-          store.replaceMessageBody(cachedId, { threadReadThrough: through })
-      }
+      // Responses can land out of order; the mark only moves forward.
+      if (through > (marks.get(body.threadId) ?? '')) marks.set(body.threadId, through)
     } catch (error) {
       // The same changes show again next time, which needs no interruption.
       if (generation === store.composeGeneration)
@@ -67,7 +74,7 @@ export function useThreadChanges({ onOpen }) {
       opened.value = null
       changesOnly.value = true
       if (!id || !body?.threadId || isWithheld(store.openEmail)) return
-      opened.value = { id, since: body.threadReadThrough ?? null }
+      opened.value = { id, since: readThrough(body) }
       onOpen(changedMessages.value)
       void markRead(id, body)
     },

@@ -66,7 +66,6 @@ describe('useThreadChanges', () => {
     await open('b')
     expect(changedIds()).toEqual(['b'])
     expect(onOpen).toHaveBeenLastCalledWith([thread[1]])
-    expect(store.messageBodies.get('a').threadReadThrough).toBe(SECOND)
 
     await open(null)
     await open('a')
@@ -82,6 +81,36 @@ describe('useThreadChanges', () => {
     await flushPromises()
     expect(changedIds()).toEqual(['c', 'b'])
     expect(marks().map((mark) => mark.read_through)).toEqual([SECOND])
+  })
+
+  it('keeps the mark when a body requested earlier lands after it', async () => {
+    const thread = [message('a', FIRST), message('b', SECOND)]
+    load('b', thread, FIRST)
+    await open('b')
+    load('a', thread, FIRST)
+    load('b', thread, FIRST)
+    for (const id of ['a', null, 'b']) {
+      await open(id)
+      expect(changedIds()).toEqual([])
+    }
+    expect(marks()).toHaveLength(1)
+  })
+
+  it('does not go back when an earlier request finishes last', async () => {
+    let finishFirst
+    fetchMock.mockReturnValueOnce(new Promise((resolve) => (finishFirst = resolve)))
+    load('a', [message('a', FIRST)])
+    await open('a')
+    const thread = [message('a', FIRST), message('b', SECOND)]
+    load('b', thread)
+    await open('b')
+    finishFirst({ ok: true })
+    await flushPromises()
+
+    load('a', thread, FIRST)
+    await open('a')
+    expect(changedIds()).toEqual([])
+    expect(marks()).toHaveLength(2)
   })
 
   it('leaves out what the owner sent, but reads past it', async () => {
