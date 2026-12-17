@@ -77,6 +77,12 @@ export async function flushPendingSave() {
         }
         if (this.openDoc?.id === id && !(this.openDoc.updated_at > document.updated_at))
           Object.assign(this.openDoc, update)
+        if (
+          this.openDoc?.id === id &&
+          content.blocks &&
+          !(this.openBlocksUpdatedAt > document.updated_at)
+        )
+          this.openBlocksUpdatedAt = document.updated_at
         this.saveConflict = false
         // The Worker returns metadata only. Cache the acknowledged content,
         // never a newer optimistic edit that arrived during the PATCH.

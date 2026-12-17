@@ -1132,7 +1132,16 @@ describe('documents store offline', () => {
   })
 
   it('updates the existing document when queued edits conflict with a newer version', async () => {
-    vi.stubGlobal('fetch', documentRoutes())
+    const { blocks: _originalBlocks, ...row } = DOC
+    vi.stubGlobal(
+      'fetch',
+      documentRoutes({
+        GET: (url) =>
+          String(url).includes('view=meta')
+            ? ok({ folders: FOLDERS, documents: [row] })
+            : ok({ document: structuredClone(DOC) }),
+      }),
+    )
     const store = prepare(useDocumentsStore())
     await store.loadWorkspace()
     await store.openDocument('d-1')
@@ -1150,12 +1159,13 @@ describe('documents store offline', () => {
       updated_at: 't1',
       blocks: [{ type: 'paragraph', data: { text: 'edited elsewhere' } }],
     }
+    const { blocks: _remoteBlocks, ...remoteRow } = current
     const fetchMock = documentRoutes({
       GET: () => ok({ document: current }),
       PATCH: (url, body) =>
         body.updatedAt === 't0'
           ? { ok: false, status: 409, json: async () => ({ error: 'Changed elsewhere' }) }
-          : ok({ document: { ...current, title: body.title, updated_at: 't2' } }),
+          : ok({ document: { ...remoteRow, title: body.title, updated_at: 't2' } }),
     })
     vi.stubGlobal('fetch', fetchMock)
 
@@ -1170,7 +1180,8 @@ describe('documents store offline', () => {
       ['PATCH', { id: 'd-1', title: 'Plan v2', updatedAt: 't1' }],
     ])
     const updated = { ...current, title: 'Plan v2', updated_at: 't2' }
-    expect(store.documents).toEqual([updated])
+    const { blocks: _blocks, ...metadata } = updated
+    expect(store.documents).toEqual([metadata])
     expect(store.openDoc).toEqual(updated)
   })
 
@@ -1253,11 +1264,13 @@ describe('documents store offline', () => {
       const reopened = prepare(useDocumentsStore())
       await reopened.openDocument(doc.id)
       const latest = { ...doc, blocks: [a, c, remote], updated_at: 't1' }
-      const patch = vi.fn((url, body) =>
-        body.updatedAt === baseline
-          ? { ok: false, status: 409, json: async () => ({}) }
-          : ok({ document: { id: doc.id, updated_at: 't2' } }),
-      )
+      const patch = vi.fn((url, body) => {
+        if (body.updatedAt === baseline) return { ok: false, status: 409, json: async () => ({}) }
+        // A star request can return after the merge commits but before its
+        // response reaches the reloaded editor.
+        if (savedOnline) Object.assign(reopened.openDoc, { starred: true, updated_at: 't3' })
+        return ok({ document: { id: doc.id, updated_at: 't2', starred: false } })
+      })
       vi.stubGlobal('fetch', documentRoutes({ GET: () => ok({ document: latest }), PATCH: patch }))
       expect(await flushOutbox()).toMatchObject({ replayed: 1, remaining: 0 })
       expect(patch.mock.calls[1][1]).toEqual({
@@ -1266,6 +1279,9 @@ describe('documents store offline', () => {
         updatedAt: 't1',
       })
       expect(reopened.openDoc.blocks).toEqual([local, c, remote])
+      expect(reopened.openDoc.updated_at).toBe(savedOnline ? 't3' : 't2')
+      expect(reopened.openDoc.starred).toBe(savedOnline)
+      expect(reopened.editorRevision).toBe(1)
       expect(notify).not.toHaveBeenCalled()
     },
   )

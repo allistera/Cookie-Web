@@ -47,7 +47,6 @@ const aiMessages = ref([])
 const aiBusy = ref(false)
 const aiError = ref('')
 const aiConversation = ref(null)
-const editorRevision = ref(0)
 let aiController = null
 let aiRequestSerial = 0
 let aiConversationId = null
@@ -174,7 +173,7 @@ async function applyAiProposal(message) {
       title: message.proposal.title,
       blocks: message.proposal.blocks,
     })
-    if (current && serial === aiRequestSerial) editorRevision.value++
+    if (current && serial === aiRequestSerial) store.editorRevision++
     message.applied = true
     const saved = await store.flushPendingSave()
     if (!current && serial === aiRequestSerial) await router.push(`/documents/${id}`)
@@ -529,7 +528,7 @@ function onEditorSave(payload) {
       <div v-else-if="store.openDoc" class="editor-with-sidebar">
         <DocumentEditor
           ref="editorComponent"
-          :key="`${route.params.id}:${editorRevision}`"
+          :key="`${route.params.id}:${store.editorRevision}`"
           class="editor-column"
           :doc="store.openDoc"
           :is-daily-note="Boolean(store.openDocDailyDate)"

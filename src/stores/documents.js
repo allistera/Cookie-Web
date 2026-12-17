@@ -1,5 +1,6 @@
 import { toRaw } from 'vue'
 import { defineStore } from 'pinia'
+import { deepEqual } from '../lib/deepEqual'
 import { jsonRequest } from '../lib/jsonRequest'
 import {
   scheduleContentSave,
@@ -110,6 +111,8 @@ export const useDocumentsStore = defineStore('documents', {
     openDocId: null,
     // The open document including its blocks; list rows never carry blocks.
     openDoc: null,
+    openBlocksUpdatedAt: null,
+    editorRevision: 0,
     isOpenDocLoading: false,
     // null | 'saving' | 'saved' | 'error' — drives the editor's status line.
     saveState: null,
@@ -643,6 +646,7 @@ export const useDocumentsStore = defineStore('documents', {
       if (!(await this.flushPendingSave())) return false
       this.openDocId = id
       this.openDoc = null
+      this.openBlocksUpdatedAt = null
       this.saveState = null
       this.saveConflict = false
       if (!id) return
@@ -655,7 +659,10 @@ export const useDocumentsStore = defineStore('documents', {
         })
         if (owner !== offlineOwner()) return
         // Ignore a fetch that resolves after the user has moved on.
-        if (this.openDocId === id) this.openDoc = document
+        if (this.openDocId === id) {
+          this.openDoc = document
+          this.openBlocksUpdatedAt = document.updated_at
+        }
         writeRecentOfflineCache(
           RECENT_DOCUMENTS_INDEX,
           documentCacheKey(id),
@@ -688,6 +695,7 @@ export const useDocumentsStore = defineStore('documents', {
           .map((field) => [field, payload[field]]),
       )
       this.openDoc = { ...cached.value, ...edits }
+      this.openBlocksUpdatedAt = cached.blocksUpdatedAt ?? cached.value.updated_at
       return true
     },
 
@@ -715,26 +723,32 @@ export const useDocumentsStore = defineStore('documents', {
         result = await this.request('PATCH', { body, owner })
       }
       if (entry && !(await stillQueued(entry))) return
-      const document = { ...result.document }
+      const { blocks: returnedBlocks, ...document } = result.document
+      const blocks = body.blocks ?? returnedBlocks ?? latestBlocks
       const row = this.documents.find((doc) => doc.id === payload.id)
       if (row && !(row.updated_at > document.updated_at)) {
         const previous = { ...row }
         Object.assign(row, document)
         this.syncDocumentPages(row, previous)
       }
-      // The PATCH response carries metadata only. Keep blocks off list rows.
-      if (body.blocks || latestBlocks) document.blocks = body.blocks ?? latestBlocks
       if (
         this.openDoc?.id === payload.id &&
         this.saveState !== 'saving' &&
         this.saveState !== 'error'
       ) {
         if (!(this.openDoc.updated_at > document.updated_at)) Object.assign(this.openDoc, document)
-        else if (document.blocks && this.saveState === 'offline')
-          this.openDoc.blocks = document.blocks
+        // Metadata can be newer even when the editor still has the pre-merge
+        // body. Editor.js reads blocks on mount, so refresh only changed bodies.
+        if (blocks && !(this.openBlocksUpdatedAt > document.updated_at)) {
+          this.openBlocksUpdatedAt = document.updated_at
+          if (!deepEqual(this.openDoc.blocks, blocks)) {
+            this.openDoc.blocks = blocks
+            this.editorRevision++
+          }
+        }
         if (this.saveState === 'offline') this.saveState = 'saved'
       }
-      await cacheDocumentUpdate(payload.id, document, owner)
+      await cacheDocumentUpdate(payload.id, { ...document, blocks }, owner)
     },
 
     async createDocument({
