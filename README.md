@@ -166,7 +166,7 @@ Cookie-Worker lives in the separate [Cookie-Worker repository](https://github.co
   Send Later keep all three lines. Needs migration `0114_cc_bcc_recipients.sql`
   and the `cookie-web-send` and `cookie-web-drafts` Workers from Cookie-Worker;
   deploy those Workers first.
-- Select **Pause** beside the inbox tabs to hold new mail except messages in
+- Select **Pause** at the top right of the inbox to hold new mail except messages in
   **Important**. Select **Resume** to show the held mail. Badges and browser
   notifications leave held mail out. The pause is saved per browser
   (`src/lib/inboxPause.js`).

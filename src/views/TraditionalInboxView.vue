@@ -2444,7 +2444,11 @@ onUnmounted(() => {
         </button>
       </div>
 
-      <div class="ni-pause">
+      <div class="ni-inbox-actions">
+        <span class="ni-pause-status" role="status" :class="{ 'visually-hidden': !heldCount }">
+          <span v-if="inboxPaused" class="visually-hidden">Paused{{ heldCount ? ' · ' : '' }}</span>
+          <span v-if="heldCount">{{ heldCount }} held</span>
+        </span>
         <button
           type="button"
           class="ni-pause-button"
@@ -2464,14 +2468,10 @@ onUnmounted(() => {
             <span v-else class="ni-pause-action">Pause</span>
           </Transition>
         </button>
-        <span class="ni-pause-status" role="status">
-          <span v-if="inboxPaused" class="visually-hidden">Paused{{ heldCount ? ' · ' : '' }}</span>
-          <span v-if="heldCount">{{ heldCount }} held</span>
-        </span>
-      </div>
 
-      <!-- The calendar rail has its own Up next card while it is open. -->
-      <NextCalendarEvent v-if="!calendarRailOpen" :key="user?.sub" />
+        <!-- The calendar rail has its own Up next card while it is open. -->
+        <NextCalendarEvent v-if="!calendarRailOpen" :key="user?.sub" />
+      </div>
     </div>
 
     <!-- Header -->

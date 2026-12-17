@@ -1279,6 +1279,7 @@ body {
    with a smaller muted count beside each; the active name takes the accent
    colour. No underline, no border: whitespace does the separating. */
 .ni-tabs-row {
+  container: inbox-header / inline-size;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -1296,11 +1297,13 @@ body {
   scrollbar-width: none;
 }
 
-/* Pause / resume, beside the tabs */
-.ni-pause {
+/* Keep Pause and the next event together at the right of the inbox. */
+.ni-inbox-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
+  max-width: 100%;
+  margin-left: auto;
 }
 
 .ni-pause-button {
@@ -1403,6 +1406,7 @@ body {
 }
 
 .ni-pause-status {
+  white-space: nowrap;
   color: var(--text-secondary);
   font-size: 13px;
 }
