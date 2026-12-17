@@ -13,8 +13,12 @@ test('a paused inbox holds new mail unless it is important, until it is resumed'
   const unread = Number(await badge.textContent())
 
   // Mail that was already there stays.
-  await page.getByRole('button', { name: 'Pause inbox' }).click()
-  await expect(page.getByRole('button', { name: 'Resume inbox' })).toBeVisible()
+  const pause = page.getByRole('button', { name: 'Pause inbox' })
+  const resume = page.getByRole('button', { name: 'Resume inbox' })
+  await expect(pause).toHaveText('Pause')
+  await pause.click()
+  await expect(resume).toBeVisible()
+  await expect(resume).toHaveText('Resume')
   await expect(tabs.getByRole('tab')).toHaveText(everything)
 
   // Move the pause back to 2020, so all the fixture mail came after it.
@@ -30,7 +34,9 @@ test('a paused inbox holds new mail unless it is important, until it is resumed'
   await expect(other).toHaveCount(0)
   expect(Number(await badge.textContent())).toBeLessThan(unread)
 
-  await page.getByRole('button', { name: 'Resume inbox' }).click()
+  await expect(resume).toHaveText('Resume')
+  await resume.click()
+  await expect(pause).toHaveText('Pause')
   await expect(other).toBeVisible()
   await expect(tabs.getByRole('tab')).toHaveText(everything)
   await expect(badge).toHaveText(String(unread))

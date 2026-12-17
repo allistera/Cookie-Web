@@ -2448,6 +2448,7 @@ onUnmounted(() => {
         <button
           type="button"
           class="ni-pause-button"
+          :class="{ paused: inboxPaused }"
           :disabled="!store.userId || (!inboxPaused && !store.isInboxLoaded)"
           :title="
             inboxPaused
@@ -2457,17 +2458,16 @@ onUnmounted(() => {
           :aria-label="inboxPaused ? 'Resume inbox' : 'Pause inbox'"
           @click="toggleInboxPause"
         >
-          <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true">
-            <path v-if="inboxPaused" d="M5 2 16 9 5 16Z" />
-            <g v-else>
-              <rect x="3" y="2" width="5" height="14" rx="1" />
-              <rect x="10" y="2" width="5" height="14" rx="1" />
-            </g>
-          </svg>
+          <span class="ni-pause-icon" aria-hidden="true"></span>
+          <Transition name="ni-pause-sweep">
+            <span v-if="inboxPaused" class="ni-pause-action resume">Resume</span>
+            <span v-else class="ni-pause-action">Pause</span>
+          </Transition>
         </button>
-        <span class="ni-pause-status" role="status">{{
-          inboxPaused ? `Paused${heldCount ? ` · ${heldCount} held` : ''}` : ''
-        }}</span>
+        <span class="ni-pause-status" role="status">
+          <span v-if="inboxPaused" class="visually-hidden">Paused{{ heldCount ? ' · ' : '' }}</span>
+          <span v-if="heldCount">{{ heldCount }} held</span>
+        </span>
       </div>
 
       <!-- The calendar rail has its own Up next card while it is open. -->
