@@ -76,6 +76,9 @@ export async function flushPendingSave() {
         }
         if (this.openDoc?.id === id) Object.assign(this.openDoc, update)
         this.saveConflict = false
+        // The Worker returns metadata only. Cache the acknowledged content,
+        // never a newer optimistic edit that arrived during the PATCH.
+        await cacheDocumentUpdate(id, { ...content, ...document }, queue.owner)
       } catch (error) {
         // A PATCH that was in flight when its document was deleted: the edit
         // has nowhere to go, and re-queuing it would fail every later flush.
@@ -136,6 +139,17 @@ export function forgetDeletedDocument(id) {
   const queue = queueFor(this)
   queue.deleted.add(id)
   queue.pending.delete(id)
+}
+
+// Keep the offline merge baseline in step with confirmed content and
+// metadata changes. Only update documents already in the recent cache.
+export async function cacheDocumentUpdate(id, update, owner) {
+  const key = `document:${id}`
+  const cached = await readOfflineCache(key, owner)
+  if (!cached || owner !== offlineOwner()) return
+  if (cached.value.updated_at && update.updated_at && cached.value.updated_at > update.updated_at)
+    return
+  await writeOfflineCache(key, { ...cached.value, ...update }, owner)
 }
 
 // Hands an edit to the outbox and lays it over the document's offline copy,

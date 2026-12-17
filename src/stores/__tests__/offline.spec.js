@@ -1174,42 +1174,59 @@ describe('documents store offline', () => {
     expect(store.openDoc).toEqual(updated)
   })
 
-  it('merges independent block edits across a reload and preserves the version guard', async () => {
-    const paragraph = (id, text) => ({ id, type: 'paragraph', data: { text } })
-    const a = paragraph('a', 'First')
-    const b = paragraph('b', 'Second')
-    const c = paragraph('c', 'Added elsewhere')
-    const local = paragraph('a', 'Local')
-    const remote = paragraph('b', 'Remote')
-    const doc = { ...DOC, blocks: [a, b] }
-    vi.stubGlobal('fetch', documentRoutes({ GET: () => ok({ document: doc }) }))
-    const store = prepare(useDocumentsStore())
-    await store.openDocument(doc.id)
-    await vi.waitFor(async () => expect(await db.getAll('cache')).toHaveLength(2))
-    vi.stubGlobal('fetch', vi.fn(offline))
-    for (const edit of [paragraph('a', 'Draft'), local]) {
-      store.scheduleContentSave(doc.id, { blocks: [edit, b] })
-      await store.flushPendingSave()
-    }
-    freshPinia()
-    const reopened = prepare(useDocumentsStore())
-    await reopened.openDocument(doc.id)
-    const latest = { ...doc, blocks: [a, c, remote], updated_at: 't1' }
-    const patch = vi.fn((url, body) =>
-      body.updatedAt === 't0'
-        ? { ok: false, status: 409, json: async () => ({}) }
-        : ok({ document: { id: doc.id, updated_at: 't2' } }),
-    )
-    vi.stubGlobal('fetch', documentRoutes({ GET: () => ok({ document: latest }), PATCH: patch }))
-    expect(await flushOutbox()).toMatchObject({ replayed: 1, remaining: 0 })
-    expect(patch.mock.calls[1][1]).toEqual({
-      id: doc.id,
-      blocks: [local, c, remote],
-      updatedAt: 't1',
-    })
-    expect(reopened.openDoc.blocks).toEqual([local, c, remote])
-    expect(notify).not.toHaveBeenCalled()
-  })
+  it.each([false, true])(
+    'merges independent blocks after reload (online save first = %s)',
+    async (savedOnline) => {
+      const paragraph = (id, text) => ({ id, type: 'paragraph', data: { text } })
+      const a = paragraph('a', 'First')
+      const b = paragraph('b', 'Second')
+      const c = paragraph('c', 'Added elsewhere')
+      const local = paragraph('a', 'Local')
+      const remote = paragraph('b', 'Remote')
+      const doc = { ...DOC, blocks: [a, b] }
+      vi.stubGlobal('fetch', documentRoutes({ GET: () => ok({ document: doc }) }))
+      const store = prepare(useDocumentsStore())
+      await store.openDocument(doc.id)
+      await vi.waitFor(async () => expect(await db.getAll('cache')).toHaveLength(2))
+      const baseline = savedOnline ? 't0.1' : 't0'
+      if (savedOnline) {
+        vi.stubGlobal(
+          'fetch',
+          documentRoutes({
+            PATCH: () => ok({ document: { id: doc.id, updated_at: baseline } }),
+          }),
+        )
+        store.scheduleContentSave(doc.id, { blocks: [a, paragraph('b', 'Saved online')] })
+        await store.flushPendingSave()
+      }
+      expect(store.openDoc.updated_at).toBe(baseline)
+      vi.stubGlobal('fetch', vi.fn(offline))
+      for (const edit of [paragraph('a', 'Draft'), local]) {
+        store.scheduleContentSave(doc.id, {
+          blocks: [edit, savedOnline ? paragraph('b', 'Saved online') : b],
+        })
+        await store.flushPendingSave()
+      }
+      freshPinia()
+      const reopened = prepare(useDocumentsStore())
+      await reopened.openDocument(doc.id)
+      const latest = { ...doc, blocks: [a, c, remote], updated_at: 't1' }
+      const patch = vi.fn((url, body) =>
+        body.updatedAt === baseline
+          ? { ok: false, status: 409, json: async () => ({}) }
+          : ok({ document: { id: doc.id, updated_at: 't2' } }),
+      )
+      vi.stubGlobal('fetch', documentRoutes({ GET: () => ok({ document: latest }), PATCH: patch }))
+      expect(await flushOutbox()).toMatchObject({ replayed: 1, remaining: 0 })
+      expect(patch.mock.calls[1][1]).toEqual({
+        id: doc.id,
+        blocks: [local, c, remote],
+        updatedAt: 't1',
+      })
+      expect(reopened.openDoc.blocks).toEqual([local, c, remote])
+      expect(notify).not.toHaveBeenCalled()
+    },
+  )
 
   it('keeps the edit pending with a save error when the queue cannot be written', async () => {
     vi.stubGlobal('fetch', documentRoutes())

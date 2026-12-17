@@ -5,6 +5,7 @@ import {
   scheduleContentSave,
   flushPendingSave,
   mergeDocumentBlocks,
+  cacheDocumentUpdate,
   discardPendingSave,
   restorePendingSave,
   forgetDeletedDocument,
@@ -731,10 +732,7 @@ export const useDocumentsStore = defineStore('documents', {
         Object.assign(this.openDoc, document)
         if (this.saveState === 'offline') this.saveState = 'saved'
       }
-      const key = documentCacheKey(payload.id)
-      const cached = await readOfflineCache(key, owner)
-      if (cached && owner === offlineOwner())
-        await writeOfflineCache(key, { ...cached.value, ...document }, owner)
+      await cacheDocumentUpdate(payload.id, document, owner)
     },
 
     async createDocument({
@@ -1040,6 +1038,7 @@ export const useDocumentsStore = defineStore('documents', {
     // Only successful fields advance it; a failed edit can never become a
     // later edit's rollback snapshot.
     async updateDocumentMeta(id, patch) {
+      const owner = offlineOwner()
       const row = this.documents.find((doc) => doc.id === id)
       if (!row) return
       const requests = metaRequests.get(toRaw(this)) ?? new Map()
@@ -1083,6 +1082,7 @@ export const useDocumentsStore = defineStore('documents', {
             state.versions[key] = seq
           }
         }
+        await cacheDocumentUpdate(id, document, owner)
       } catch (error) {
         console.error('Failed to update document:', error)
         this.notify('Failed to update the document.', 'error')
