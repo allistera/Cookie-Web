@@ -1305,26 +1305,21 @@ body {
 
 .ni-pause-button {
   display: inline-flex;
-  padding: 6px;
-  border: 1px solid var(--border-color);
+  padding: 7px;
+  border: 0;
   border-radius: 50%;
-  background: none;
-  color: var(--text-secondary);
+  background: var(--text-secondary);
+  color: #fff;
   cursor: pointer;
 }
 
 .ni-pause-button:hover:not(:disabled) {
-  color: var(--text-blue);
-  background: var(--accent-soft);
+  background: var(--accent);
 }
 
 .ni-pause-button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
-}
-
-.ni-pause-button .material-symbols-outlined {
-  font-size: 18px;
 }
 
 .ni-pause-status {
