@@ -373,7 +373,7 @@ describe('application shell', () => {
     store.screeningCount = 2
     await nextTick()
     expect(wrapper.get('.header-notification-count').text()).toBe('2')
-    pauseInbox(store.userId, [])
+    pauseInbox(store.userId)
     store.screeningCount = 3
     await nextTick()
     expect(wrapper.find('.header-notification-btn').exists()).toBe(false)

@@ -357,7 +357,7 @@ export const useInboxStore = defineStore('inbox', {
         isDueNow(email) ||
         this.importantCategoryIds.has(email.category?.id)
     },
-    // Inbox Pause: { at, shown } while the inbox is paused, or null.
+    // Inbox Pause: { at } while the inbox is paused, or null.
     inboxPause: (state) => inboxPauseOf(state.userId),
     // Starring moves a row out of the inbox immediately, except when due.
     inboxTabEmails(state) {

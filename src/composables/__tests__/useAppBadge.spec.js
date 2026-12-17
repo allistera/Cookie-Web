@@ -75,13 +75,20 @@ describe('useAppBadge', () => {
     ]
     store.unreadInboxCount = 2
     mount()
-    pauseInbox(store.userId, store.traditionalEmails)
+    pauseInbox(store.userId)
     await nextTick()
     expect(setLatestMail).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'important' }))
     expect(set).toHaveBeenLastCalledWith(1)
+    set.mockClear()
+    setLatestMail.mockClear()
+    store.traditionalEmails.unshift({ id: 'later', unread: true, sentAt: '2026-01-03T10:00:00Z' })
+    store.unreadInboxCount++
+    await nextTick()
+    expect(set).not.toHaveBeenCalled()
+    expect(setLatestMail).not.toHaveBeenCalled()
     resumeInbox(store.userId)
     await nextTick()
-    expect(set).toHaveBeenLastCalledWith(2)
+    expect(set).toHaveBeenLastCalledWith(3)
   })
 
   it('reports no mail while search results fill the list', async () => {

@@ -167,8 +167,9 @@ Cookie-Worker lives in the separate [Cookie-Worker repository](https://github.co
   and the `cookie-web-send` and `cookie-web-drafts` Workers from Cookie-Worker;
   deploy those Workers first.
 - Select **Pause** at the top right of the inbox to show only **Important**.
-  Unread badges count unread mail in the loaded Important tab. Browser alerts
-  are limited to confirmed Important mail, and New senders prompts stay hidden.
+  Unread badges count unread mail in the loaded Important tab. Browser
+  and desktop alerts are limited to Important mail. New senders prompts and
+  counts of hidden mail stay silent. Server-side ntfy alerts are unchanged.
   Search and folders still work. **Resume** restores the other tabs, unread
   total and prompts. The pause is saved per account in this browser
   (`src/lib/inboxPause.js`).

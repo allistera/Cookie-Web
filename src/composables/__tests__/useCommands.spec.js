@@ -410,7 +410,7 @@ describe('useCommands', () => {
     store.userId = 'paused-commands'
     store.categories = [{ id: 'c1', name: 'Home' }]
     const { commands } = await setupCommands()
-    pauseInbox(store.userId, [])
+    pauseInbox(store.userId)
     const tabs = () => commands.value.filter((c) => c.id.startsWith('tab-')).map((c) => c.title)
     expect(tabs()).toEqual(['Switch to Important tab'])
     store.inboxTab = 'category:c1'

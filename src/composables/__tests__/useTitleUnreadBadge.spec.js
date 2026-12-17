@@ -63,7 +63,7 @@ describe('useTitleUnreadBadge', () => {
     store.unreadInboxCount = 5
     mount()
     setVisibility('hidden')
-    pauseInbox(store.userId, [])
+    pauseInbox(store.userId)
     await nextTick()
     store.traditionalEmails.push({ id: 'plain', unread: true })
     await nextTick()
@@ -71,6 +71,11 @@ describe('useTitleUnreadBadge', () => {
     store.traditionalEmails.push({ id: 'important', isPriority: true, unread: true })
     await nextTick()
     expect(document.title).toBe(`(1) ${BASE_TITLE}`)
+    // A storage change for another account must not clear this badge.
+    pauseInbox('other-account')
+    await nextTick()
+    expect(document.title).toBe(`(1) ${BASE_TITLE}`)
+    resumeInbox('other-account')
     resumeInbox(store.userId)
     await nextTick()
     expect(document.title).toBe(BASE_TITLE)
@@ -80,7 +85,7 @@ describe('useTitleUnreadBadge', () => {
     store.userId = 'paused-before-load'
     mount()
     setVisibility('hidden')
-    pauseInbox(store.userId, [])
+    pauseInbox(store.userId)
     await nextTick()
     store.traditionalEmails = [{ id: 'old', isPriority: true, unread: true }]
     store.isInboxLoaded = true

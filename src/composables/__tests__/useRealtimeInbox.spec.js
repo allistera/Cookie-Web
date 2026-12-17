@@ -234,7 +234,7 @@ describe('useRealtimeInbox', () => {
     const client = makeMockClient()
     store.userId = 'user-1'
     saveBrowserNotificationsEnabled('user-1', true)
-    pauseInbox('user-1', [])
+    pauseInbox('user-1')
     const row = { id: 'new', sent_at: new Date(Date.now() + 1000).toISOString() }
     const page = vi.spyOn(store, 'fetchEmailPage').mockResolvedValue({ emails: [row] })
     store.activeSearchQuery = 'something else'

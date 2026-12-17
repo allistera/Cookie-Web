@@ -23,7 +23,7 @@ test('Pause shows only Important and its unread badge until Resume', async ({ pa
   await expect(important).toHaveAttribute('aria-selected', 'true')
   await expect(badge).toHaveText('1')
 
-  // Move the pause back to 2020, so all the fixture mail came after it.
+  // A saved pause predating all fixture mail must not announce a held count.
   await page.evaluate(() => {
     const key = 'cookie:inbox-pause'
     const pauses = JSON.parse(localStorage.getItem(key))
@@ -31,7 +31,9 @@ test('Pause shows only Important and its unread badge until Resume', async ({ pa
     localStorage.setItem(key, JSON.stringify(pauses))
   })
   await page.reload()
-  await expect(page.locator('.ni-pause-status')).toHaveText(/^Paused · \d+ held$/)
+  const status = page.locator('.ni-inbox-actions').getByRole('status')
+  await expect(status).toHaveText('Paused')
+  await expect(page.getByText(/^\d+ held$/)).toHaveCount(0)
   await expect(important).toBeVisible()
   await expect(other).toHaveCount(0)
   await expect(badge).toHaveText('1')
@@ -43,5 +45,5 @@ test('Pause shows only Important and its unread badge until Resume', async ({ pa
   await expect(other).toBeVisible()
   await expect(tabs.getByRole('tab')).toHaveText(everything)
   await expect(badge).toHaveText(String(unread))
-  await expect(page.locator('.ni-pause-status')).toHaveText('')
+  await expect(status).toHaveText('')
 })

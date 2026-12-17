@@ -13,7 +13,6 @@ import {
 } from '../stores/inbox'
 import { isDueNow } from '../stores/mailboxModel'
 import { pauseInbox, resumeInbox } from '../lib/inboxPause'
-import { heldInboxEmails } from '../lib/heldInboxEmails'
 import { useAuth } from '../composables/useAuth'
 import { isOnline } from '../lib/connectivity'
 import ComposerEditor from '../components/ComposerEditor.vue'
@@ -135,11 +134,9 @@ const inboxEmails = computed(() => {
   return inboxPaused.value ? store.importantInboxEmails : store.inboxTabEmails
 })
 
-const heldCount = computed(() => heldInboxEmails(store).length)
-
 function toggleInboxPause() {
   if (inboxPaused.value) resumeInbox(store.userId)
-  else pauseInbox(store.userId, store.traditionalEmails)
+  else pauseInbox(store.userId)
 }
 
 // Category ids looked up once per category change, so sorting every loaded
@@ -2447,10 +2444,7 @@ onUnmounted(() => {
       </div>
 
       <div class="ni-inbox-actions">
-        <span class="ni-pause-status" role="status" :class="{ 'visually-hidden': !heldCount }">
-          <span v-if="inboxPaused" class="visually-hidden">Paused{{ heldCount ? ' · ' : '' }}</span>
-          <span v-if="heldCount">{{ heldCount }} held</span>
-        </span>
+        <span class="visually-hidden" role="status">{{ inboxPaused ? 'Paused' : '' }}</span>
         <button
           type="button"
           class="ni-pause-button"
