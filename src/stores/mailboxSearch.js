@@ -60,7 +60,7 @@ export const mailboxSearch = {
 
   showSearchResults(query, emails) {
     if (!this.activeSearchQuery) {
-      this.heldUnreadBeforeSearch = this.heldEmails.filter((email) => email.unread).length
+      this.importantUnreadBeforeSearch = this.importantUnreadCount
     }
     this.activeSearchQuery = query
     this.traditionalEmails = emails.map(mapEmailRow)

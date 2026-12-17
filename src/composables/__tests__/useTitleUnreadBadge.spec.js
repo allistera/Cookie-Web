@@ -4,6 +4,7 @@ import { describe, beforeEach, afterEach, it, expect } from 'vitest'
 
 import { useTitleUnreadBadge } from '../useTitleUnreadBadge'
 import { useInboxStore } from '../../stores/inbox'
+import { pauseInbox, resumeInbox } from '../../lib/inboxPause'
 
 const BASE_TITLE = 'Cookie AI Inbox - Workspace Intelligence'
 
@@ -54,6 +55,46 @@ describe('useTitleUnreadBadge', () => {
     await nextTick()
 
     expect(document.title).toBe(`(2) ${BASE_TITLE}`)
+  })
+
+  it('counts only new Important mail when paused in another tab', async () => {
+    store.userId = 'paused-title'
+    store.isInboxLoaded = true
+    store.unreadInboxCount = 5
+    mount()
+    setVisibility('hidden')
+    pauseInbox(store.userId)
+    await nextTick()
+    store.traditionalEmails.push({ id: 'plain', unread: true })
+    await nextTick()
+    expect(document.title).toBe(BASE_TITLE)
+    store.traditionalEmails.push({ id: 'important', isPriority: true, unread: true })
+    await nextTick()
+    expect(document.title).toBe(`(1) ${BASE_TITLE}`)
+    // A storage change for another account must not clear this badge.
+    pauseInbox('other-account')
+    await nextTick()
+    expect(document.title).toBe(`(1) ${BASE_TITLE}`)
+    resumeInbox('other-account')
+    resumeInbox(store.userId)
+    await nextTick()
+    expect(document.title).toBe(BASE_TITLE)
+  })
+
+  it('uses the first paused inbox load as the baseline in a hidden tab', async () => {
+    store.userId = 'paused-before-load'
+    mount()
+    setVisibility('hidden')
+    pauseInbox(store.userId)
+    await nextTick()
+    store.traditionalEmails = [{ id: 'old', isPriority: true, unread: true }]
+    store.isInboxLoaded = true
+    await nextTick()
+    expect(document.title).toBe(BASE_TITLE)
+    store.traditionalEmails.push({ id: 'new', isPriority: true, unread: true })
+    await nextTick()
+    expect(document.title).toBe(`(1) ${BASE_TITLE}`)
+    resumeInbox(store.userId)
   })
 
   it('does not badge while the tab is visible', async () => {

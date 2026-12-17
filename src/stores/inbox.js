@@ -37,7 +37,7 @@ export const useInboxStore = defineStore('inbox', {
     isInboxLoaded: false,
     isRefreshing: false,
     activeSearchQuery: '',
-    heldUnreadBeforeSearch: 0, // see visibleUnreadCount
+    importantUnreadBeforeSearch: 0, // see visibleUnreadCount
     // Guards every async operation that populates traditionalEmails
     // (loadEmails, loadMoreEmails, searchEmails) against out-of-order
     // responses: only the response whose seq still matches listSeq at
@@ -357,37 +357,28 @@ export const useInboxStore = defineStore('inbox', {
         isDueNow(email) ||
         this.importantCategoryIds.has(email.category?.id)
     },
-    // Inbox Pause: { at, shown } while the inbox is paused, or null.
+    // Inbox Pause: { at } while the inbox is paused, or null.
     inboxPause: (state) => inboxPauseOf(state.userId),
-    // Whether a paused inbox holds this inbox email back: sent since the
-    // pause and not Important. The open email is never held: the reader
-    // closes when its row leaves the list.
-    isHeldEmail(state) {
-      const pause = this.inboxPause
-      return (email) =>
-        pause !== null &&
-        Date.parse(email.sentAt) > pause.at &&
-        !pause.shown.has(email.id) &&
-        email.id !== state.openEmailId &&
-        !email.starred &&
-        !this.isImportantEmail(email)
+    // Starring moves a row out of the inbox immediately, except when due.
+    inboxTabEmails(state) {
+      return state.traditionalEmails.filter(
+        (email) =>
+          !email.starred || (email.scheduledFor && Date.parse(email.scheduledFor) <= Date.now()),
+      )
     },
-    // Held mail stays in traditionalEmails and only the inbox leaves it out,
-    // so search and labels still find it.
-    heldEmails(state) {
-      if (!this.inboxPause || state.activeSearchQuery) return []
-      return state.traditionalEmails.filter(this.isHeldEmail)
+    importantInboxEmails() {
+      return this.inboxTabEmails.filter(
+        (email) => !isWithheld(email) && this.isImportantEmail(email),
+      )
     },
-    // The unread total the badges show, without the mail being held. Search
-    // results replace the inbox rows, so the last count stands meanwhile.
+    importantUnreadCount() {
+      return this.importantInboxEmails.filter((email) => email.unread && !email.isSent).length
+    },
+    // Match the loaded Important tab, not the mailbox-wide unread total.
+    // Search temporarily replaces the inbox rows with its own results.
     visibleUnreadCount(state) {
-      let held = 0
-      if (this.inboxPause) {
-        held = state.activeSearchQuery
-          ? state.heldUnreadBeforeSearch
-          : this.heldEmails.filter((email) => email.unread).length
-      }
-      return Math.max(0, state.unreadInboxCount - held)
+      if (!this.inboxPause) return state.unreadInboxCount
+      return state.activeSearchQuery ? state.importantUnreadBeforeSearch : this.importantUnreadCount
     },
     // Drives the sidebar's Drafts folder, which only renders once there is
     // something in it. Kept current by autosave (rememberDraft) and discard
@@ -651,6 +642,7 @@ export const useInboxStore = defineStore('inbox', {
         this[key] = false
       for (const key of [
         'unreadInboxCount',
+        'importantUnreadBeforeSearch',
         'spamCount',
         'snoozedCount',
         'starredCount',

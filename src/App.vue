@@ -167,34 +167,9 @@ const otherApps = computed(() =>
     .map(([key, app]) => ({ key, ...app })),
 )
 
-// Header notifications flag things waiting on the user. Today that is New
-// senders awaiting approval (the held-mail count arrives with the inbox
-// state); unread mail already shows on the Inbox nav badge. Keeping the
-// sources together lets the button route to the first one.
-const notificationSources = computed(() => {
-  const sources = []
-  if (store.screeningCount > 0) {
-    sources.push({
-      key: 'new-senders',
-      count: store.screeningCount,
-      to: { path: '/inbox', query: { filter: 'screening' } },
-      label: `${store.screeningCount} new sender${store.screeningCount === 1 ? '' : 's'} to review`,
-    })
-  }
-  return sources
-})
-const notificationCount = computed(() =>
-  notificationSources.value.reduce((total, source) => total + source.count, 0),
-)
-const notificationCountText = computed(() =>
-  notificationCount.value > 99 ? '99+' : String(notificationCount.value),
-)
-
-function openFirstNotification() {
-  const source = notificationSources.value[0]
-  if (!source) return
-  router.push(source.to)
-}
+// The bell and sidebar both point to pending sender reviews.
+const notificationCount = computed(() => (store.inboxPause ? 0 : store.screeningCount))
+const screeningRoute = '/inbox?filter=screening'
 
 // Undo-send toast: hovering pauses the countdown and reveals the Undo button;
 // leaving resumes it. Undo cancels the send and reopens the composer.
@@ -611,6 +586,17 @@ watch(
 )
 useRealtimeInbox(store, realtimeClient, isAuthenticated)
 
+// Other routes bootstrap only the mailbox total. A paused badge needs
+// actual inbox rows to determine which unread messages are Important.
+watch(
+  () => store.inboxPause,
+  (pause) => {
+    if (pause && !store.isInboxLoaded && !store.isRefreshing && !store.activeSearchQuery) {
+      store.loadEmails()
+    }
+  },
+)
+
 // "(2) Cookie AI Inbox …" tab-title badge for emails that arrive while the
 // tab is in the background.
 useTitleUnreadBadge(store)
@@ -759,12 +745,12 @@ onUnmounted(() => {
             v-if="notificationCount"
             class="header-notification-btn"
             type="button"
-            :aria-label="`Open ${notificationCount} notification${notificationCount === 1 ? '' : 's'}: ${notificationSources[0].label}`"
-            @click="openFirstNotification"
+            :aria-label="`Open ${notificationCount} notification${notificationCount === 1 ? '' : 's'}: ${notificationCount} new sender${notificationCount === 1 ? '' : 's'} to review`"
+            @click="router.push(screeningRoute)"
           >
             <span class="material-symbols-outlined" aria-hidden="true">notifications</span>
             <span class="header-notification-count" aria-hidden="true">{{
-              notificationCountText
+              notificationCount > 99 ? '99+' : notificationCount
             }}</span>
           </button>
         </div>
@@ -956,8 +942,8 @@ onUnmounted(() => {
             <!-- New senders only shows while it holds mail (the count arrives
                  with the inbox state), or while it is open. -->
             <router-link
-              v-if="store.screeningCount || route.query.filter === 'screening'"
-              :to="{ path: '/inbox', query: { filter: 'screening' } }"
+              v-if="notificationCount || route.query.filter === 'screening'"
+              :to="screeningRoute"
               class="nav-item"
               :class="{ active: route.query.filter === 'screening' }"
             >

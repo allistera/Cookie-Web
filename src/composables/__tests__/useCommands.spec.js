@@ -11,6 +11,7 @@ import { useDocumentsStore } from '../../stores/documents'
 import { useSavedViewsStore } from '../../stores/savedViews'
 import { setAuth0Client } from '../../auth0-client'
 import { setTheme } from '../../lib/theme'
+import { pauseInbox, resumeInbox } from '../../lib/inboxPause'
 
 enableAutoUnmount(afterEach)
 
@@ -403,6 +404,20 @@ describe('useCommands', () => {
     tabs[1].run()
     expect(store.inboxTab).toBe('category:c1')
     expect(push).toHaveBeenCalledWith('/inbox')
+  })
+
+  it('offers only the Important tab command while paused', async () => {
+    store.userId = 'paused-commands'
+    store.categories = [{ id: 'c1', name: 'Home' }]
+    const { commands } = await setupCommands()
+    pauseInbox(store.userId)
+    const tabs = () => commands.value.filter((c) => c.id.startsWith('tab-')).map((c) => c.title)
+    expect(tabs()).toEqual(['Switch to Important tab'])
+    store.inboxTab = 'category:c1'
+    commands.value.find((c) => c.title === 'Switch to Important tab').run()
+    resumeInbox(store.userId)
+    expect(store.inboxTab).toBe('category:c1')
+    expect(tabs()).toHaveLength(3)
   })
 
   it('offers one Important command when a category has the same name', async () => {

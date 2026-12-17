@@ -117,15 +117,16 @@ export function useRealtimeInbox(
     })
   }
 
-  // Whether a paused inbox is holding this message. Asks for the newest mail
-  // rather than reading the list, which may show search results or predate the
-  // message's importance rating. If that fails the alert is shown: a needless
-  // one is better than a missed important one.
-  async function isHeld(messageId) {
-    if (!store.inboxPause) return false
+  // The loaded list may show search results or predate categorisation.
+  // While paused only notify for confirmed Important inbox messages.
+  async function isImportantArrival(messageId) {
+    if (!messageId) return false
     try {
       const { emails } = await store.fetchEmailPage()
-      return emails.some((row) => row.id === messageId && store.isHeldEmail(mapEmailRow(row)))
+      const row = emails.find((email) => email.id === messageId)
+      if (!row) return false
+      const email = mapEmailRow(row)
+      return email.screeningStatus === 'allowed' && store.isImportantEmail(email)
     } catch {
       return false
     }
@@ -154,7 +155,7 @@ export function useRealtimeInbox(
       if (!response.ok) throw new Error(`POST /notification-event responded ${response.status}`)
 
       const claimed = await response.json()
-      if (await isHeld(claimed.message?.id)) return
+      if (store.inboxPause && !(await isImportantArrival(claimed.message?.id))) return
       if (!canShowBrowserNotification(userId, version)) return
       const notification = showNewEmailNotification(claimed.message)
       if (!notification) return

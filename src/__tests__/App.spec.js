@@ -6,6 +6,7 @@ import { AUTH0_INJECTION_KEY } from '@auth0/auth0-vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App.vue'
 import { useInboxStore } from '../stores/inbox'
+import { pauseInbox, resumeInbox } from '../lib/inboxPause'
 import { useOutOfOfficeStore } from '../stores/outOfOffice'
 import { useContactInsightsStore } from '../stores/contactInsights'
 import { useSidebarWidth } from '../composables/useSidebarWidth'
@@ -363,6 +364,24 @@ describe('application shell', () => {
     store.screeningCount = 1
     await nextTick()
     expect(wrapper.get('.header-notification-count').text()).toBe('1')
+  })
+
+  it('hides sender prompts during Pause and restores the latest count on Resume', async () => {
+    await render()
+    store.userId = 'paused-senders'
+    store.isInboxLoaded = true
+    store.screeningCount = 2
+    await nextTick()
+    expect(wrapper.get('.header-notification-count').text()).toBe('2')
+    pauseInbox(store.userId)
+    store.screeningCount = 3
+    await nextTick()
+    expect(wrapper.find('.header-notification-btn').exists()).toBe(false)
+    expect(wrapper.get('.left-sidebar').text()).not.toContain('New senders')
+    resumeInbox(store.userId)
+    await nextTick()
+    expect(wrapper.get('.header-notification-count').text()).toBe('3')
+    expect(wrapper.get('.left-sidebar').text()).toContain('New senders')
   })
 
   it('groups AI Today and New senders under Areas, apart from the mail boxes', async () => {

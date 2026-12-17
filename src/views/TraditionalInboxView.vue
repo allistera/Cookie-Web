@@ -124,30 +124,19 @@ watch(
 // classifier rated high plus anything due now (a scheduled email whose time
 // has come, or a follow-up reminder). Other collects the rest that carries
 // no configured category. Categories named Important share the fixed tab.
-// Only offer tabs that contain loaded inbox mail.
+// Pause keeps Important visible even when it is empty.
 // Tab ids: PRIORITY_TAB, OTHER_TAB, or inboxTabForCategory(id).
 const categoryTabId = inboxTabForCategory
 
-// The inbox list before any tab narrows it: starred rows are hidden
-// client-side so starring moves mail out of Inbox immediately, and a paused
-// inbox leaves out the mail it is holding.
-const inboxEmails = computed(() => {
-  const emails = store.traditionalEmails
-  if (store.activeSearchQuery) return emails
-  const held = new Set(store.heldEmails.map(({ id }) => id))
-  return emails.filter(
-    (e) =>
-      !held.has(e.id) &&
-      (!e.starred || (e.scheduledFor && new Date(e.scheduledFor).getTime() <= Date.now())),
-  )
-})
-
 const inboxPaused = computed(() => store.inboxPause !== null)
-const heldCount = computed(() => store.heldEmails.length)
+const inboxEmails = computed(() => {
+  if (store.activeSearchQuery) return store.traditionalEmails
+  return inboxPaused.value ? store.importantInboxEmails : store.inboxTabEmails
+})
 
 function toggleInboxPause() {
   if (inboxPaused.value) resumeInbox(store.userId)
-  else pauseInbox(store.userId, store.traditionalEmails)
+  else pauseInbox(store.userId)
 }
 
 // Category ids looked up once per category change, so sorting every loaded
@@ -192,6 +181,16 @@ function emailInTab(email, tabId) {
 }
 
 const inboxTabs = computed(() => {
+  const important = { id: PRIORITY_TAB, name: 'Important' }
+  if (inboxPaused.value) {
+    return [
+      {
+        ...important,
+        count: store.importantInboxEmails.length,
+        hasUnread: store.importantUnreadCount > 0,
+      },
+    ]
+  }
   // One pass over the list: each email lands in exactly one tab.
   const counts = new Map()
   const unreadTabs = new Set()
@@ -201,7 +200,7 @@ const inboxTabs = computed(() => {
     if (email.unread) unreadTabs.add(tabId)
   }
   return [
-    { id: PRIORITY_TAB, name: 'Important' },
+    important,
     ...store.allCategories
       .filter((category) => !isImportantCategory(category))
       .map((category) => ({
@@ -2445,10 +2444,7 @@ onUnmounted(() => {
       </div>
 
       <div class="ni-inbox-actions">
-        <span class="ni-pause-status" role="status" :class="{ 'visually-hidden': !heldCount }">
-          <span v-if="inboxPaused" class="visually-hidden">Paused{{ heldCount ? ' · ' : '' }}</span>
-          <span v-if="heldCount">{{ heldCount }} held</span>
-        </span>
+        <span class="visually-hidden" role="status">{{ inboxPaused ? 'Paused' : '' }}</span>
         <button
           type="button"
           class="ni-pause-button"
@@ -2456,8 +2452,8 @@ onUnmounted(() => {
           :disabled="!store.userId || (!inboxPaused && !store.isInboxLoaded)"
           :title="
             inboxPaused
-              ? 'Resume inbox: show the held mail'
-              : 'Pause inbox: hold new mail unless it is important'
+              ? 'Resume inbox: show all categories and notifications'
+              : 'Pause inbox: show only Important mail and notifications'
           "
           :aria-label="inboxPaused ? 'Resume inbox' : 'Pause inbox'"
           @click="toggleInboxPause"
@@ -2580,11 +2576,7 @@ onUnmounted(() => {
           {{ emptyText }}
         </div>
         <div class="ni-empty ni-inbox-zero" v-if="showInboxZero" role="status" aria-live="polite">
-          {{
-            heldCount
-              ? 'Nothing important has arrived since you paused.'
-              : 'No emails in your inbox.'
-          }}
+          {{ inboxPaused ? 'No important emails in your inbox.' : 'No emails in your inbox.' }}
         </div>
         <button
           v-if="showLoadMore"
