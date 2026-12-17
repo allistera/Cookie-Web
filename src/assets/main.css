@@ -1279,6 +1279,7 @@ body {
    with a smaller muted count beside each; the active name takes the accent
    colour. No underline, no border: whitespace does the separating. */
 .ni-tabs-row {
+  container: inbox-header / inline-size;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -1300,8 +1301,6 @@ body {
 .ni-inbox-actions {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  flex-wrap: wrap;
   gap: 12px;
   max-width: 100%;
   margin-left: auto;
@@ -1407,6 +1406,7 @@ body {
 }
 
 .ni-pause-status {
+  white-space: nowrap;
   color: var(--text-secondary);
   font-size: 13px;
 }

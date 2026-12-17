@@ -52,8 +52,7 @@ const eventLabel = computed(() =>
   display: flex;
   align-items: center;
   gap: 8px;
-  /* Shorten the title before wrapping the event below Pause. */
-  flex: 1 1 212px;
+  flex: 0 1 auto;
   min-width: 0;
   max-width: min(360px, 100%);
   overflow: hidden;
@@ -92,5 +91,12 @@ const eventLabel = computed(() =>
 }
 .next-calendar-countdown {
   color: var(--text-secondary);
+}
+
+/* Preserve the event time and title beside Resume and the held count. */
+@container inbox-header (max-width: 420px) {
+  .next-calendar-countdown {
+    display: none;
+  }
 }
 </style>
