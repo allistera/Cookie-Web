@@ -4258,6 +4258,26 @@ describe('TraditionalInboxView inbox tabs', () => {
     expect(rowSubjects(wrapper)).toEqual(['Subject urgent-1'])
   })
 
+  it('keeps only Important, even empty, and restores the selected category on resume', async () => {
+    store.userId = 'pause-tabs'
+    store.isInboxLoaded = true
+    const wrapper = mountView()
+    await clickTab(wrapper, 'Team')
+    await wrapper.get('[aria-label="Pause inbox"]').trigger('click')
+    expect(tabTexts(wrapper)).toEqual(['Important 1'])
+    expect(rowSubjects(wrapper)).toEqual(['Subject urgent-1'])
+
+    store.traditionalEmails.find((email) => email.id === 'urgent-1').isPriority = false
+    await nextTick()
+    expect(tabTexts(wrapper)).toEqual(['Important 0'])
+    expect(rowSubjects(wrapper)).toEqual([])
+    expect(wrapper.get('.ni-inbox-zero').text()).toBe('No important emails in your inbox.')
+
+    await wrapper.get('[aria-label="Resume inbox"]').trigger('click')
+    expect(tabTexts(wrapper)).toEqual(['Docs 1', 'Team 2', 'Other 2'])
+    expect(wrapper.get('.ni-tab.active .ni-tab-name').text()).toBe('Team')
+  })
+
   it('shows high-rated mail under Important alone, never under its category', async () => {
     const wrapper = mountView()
 

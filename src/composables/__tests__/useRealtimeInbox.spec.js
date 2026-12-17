@@ -254,11 +254,17 @@ describe('useRealtimeInbox', () => {
     await ping()
     expect(Notification).toHaveBeenCalledOnce()
 
-    // Not being able to tell is no reason to keep quiet.
+    // An unknown or screened sender must not bypass Important-only mode.
+    page.mockResolvedValue({ emails: [{ ...row, priority: 'high', screening_status: 'held' }] })
+    await ping()
+    page.mockResolvedValue({ emails: [] })
+    await ping()
     page.mockRejectedValue(new Error('offline'))
     await ping()
-    expect(Notification).toHaveBeenCalledTimes(2)
+    expect(Notification).toHaveBeenCalledOnce()
     resumeInbox('user-1')
+    await ping()
+    expect(Notification).toHaveBeenCalledTimes(2)
   })
 
   it('retries a browser notification claim while categorisation is pending', async () => {

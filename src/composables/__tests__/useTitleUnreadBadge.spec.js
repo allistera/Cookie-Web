@@ -4,6 +4,7 @@ import { describe, beforeEach, afterEach, it, expect } from 'vitest'
 
 import { useTitleUnreadBadge } from '../useTitleUnreadBadge'
 import { useInboxStore } from '../../stores/inbox'
+import { pauseInbox, resumeInbox } from '../../lib/inboxPause'
 
 const BASE_TITLE = 'Cookie AI Inbox - Workspace Intelligence'
 
@@ -54,6 +55,24 @@ describe('useTitleUnreadBadge', () => {
     await nextTick()
 
     expect(document.title).toBe(`(2) ${BASE_TITLE}`)
+  })
+
+  it('counts only new Important mail when paused in another tab', async () => {
+    store.userId = 'paused-title'
+    store.unreadInboxCount = 5
+    mount()
+    setVisibility('hidden')
+    pauseInbox(store.userId, [])
+    await nextTick()
+    store.traditionalEmails.push({ id: 'plain', unread: true })
+    await nextTick()
+    expect(document.title).toBe(BASE_TITLE)
+    store.traditionalEmails.push({ id: 'important', isPriority: true, unread: true })
+    await nextTick()
+    expect(document.title).toBe(`(1) ${BASE_TITLE}`)
+    resumeInbox(store.userId)
+    await nextTick()
+    expect(document.title).toBe(BASE_TITLE)
   })
 
   it('does not badge while the tab is visible', async () => {

@@ -173,7 +173,7 @@ const otherApps = computed(() =>
 // sources together lets the button route to the first one.
 const notificationSources = computed(() => {
   const sources = []
-  if (store.screeningCount > 0) {
+  if (!store.inboxPause && store.screeningCount > 0) {
     sources.push({
       key: 'new-senders',
       count: store.screeningCount,
@@ -611,6 +611,17 @@ watch(
 )
 useRealtimeInbox(store, realtimeClient, isAuthenticated)
 
+// Other routes bootstrap only the mailbox total. A paused badge needs
+// actual inbox rows to determine which unread messages are Important.
+watch(
+  () => store.inboxPause,
+  (pause) => {
+    if (pause && !store.isInboxLoaded && !store.isRefreshing && !store.activeSearchQuery) {
+      store.loadEmails()
+    }
+  },
+)
+
 // "(2) Cookie AI Inbox …" tab-title badge for emails that arrive while the
 // tab is in the background.
 useTitleUnreadBadge(store)
@@ -956,7 +967,9 @@ onUnmounted(() => {
             <!-- New senders only shows while it holds mail (the count arrives
                  with the inbox state), or while it is open. -->
             <router-link
-              v-if="store.screeningCount || route.query.filter === 'screening'"
+              v-if="
+                (!store.inboxPause && store.screeningCount) || route.query.filter === 'screening'
+              "
               :to="{ path: '/inbox', query: { filter: 'screening' } }"
               class="nav-item"
               :class="{ active: route.query.filter === 'screening' }"

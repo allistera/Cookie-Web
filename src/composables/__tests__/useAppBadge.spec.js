@@ -4,6 +4,7 @@ import { describe, beforeEach, afterEach, it, expect, vi } from 'vitest'
 
 import { useAppBadge } from '../useAppBadge'
 import { useInboxStore } from '../../stores/inbox'
+import { pauseInbox, resumeInbox } from '../../lib/inboxPause'
 
 describe('useAppBadge', () => {
   let store
@@ -63,6 +64,23 @@ describe('useAppBadge', () => {
     expect(setLatestMail.mock.invocationCallOrder.at(-1)).toBeLessThan(
       set.mock.invocationCallOrder.at(-1),
     )
+    expect(set).toHaveBeenLastCalledWith(2)
+  })
+
+  it('sends only Important unread mail to the desktop while paused', async () => {
+    store.userId = 'paused-desktop'
+    store.traditionalEmails = [
+      { id: 'important', unread: true, isPriority: true, sentAt: '2026-01-01T10:00:00Z' },
+      { id: 'ordinary', unread: true, sentAt: '2026-01-02T10:00:00Z' },
+    ]
+    store.unreadInboxCount = 2
+    mount()
+    pauseInbox(store.userId, store.traditionalEmails)
+    await nextTick()
+    expect(setLatestMail).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'important' }))
+    expect(set).toHaveBeenLastCalledWith(1)
+    resumeInbox(store.userId)
+    await nextTick()
     expect(set).toHaveBeenLastCalledWith(2)
   })
 

@@ -166,9 +166,11 @@ Cookie-Worker lives in the separate [Cookie-Worker repository](https://github.co
   Send Later keep all three lines. Needs migration `0114_cc_bcc_recipients.sql`
   and the `cookie-web-send` and `cookie-web-drafts` Workers from Cookie-Worker;
   deploy those Workers first.
-- Select **Pause** at the top right of the inbox to hold new mail except messages in
-  **Important**. Select **Resume** to show the held mail. Badges and browser
-  notifications leave held mail out. The pause is saved per browser
+- Select **Pause** at the top right of the inbox to show only **Important**.
+  Unread badges count unread mail in the loaded Important tab. Browser alerts
+  are limited to confirmed Important mail, and New senders prompts stay hidden.
+  Search and folders still work. **Resume** restores the other tabs, unread
+  total and prompts. The pause is saved per account in this browser
   (`src/lib/inboxPause.js`).
 - Private notes: **Add private note** in the reader keeps plain-text notes on an
   email or its whole conversation. They sync with the account, and no reply,

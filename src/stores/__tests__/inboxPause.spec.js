@@ -40,14 +40,32 @@ describe('inbox pause', () => {
 
     pauseInbox('user-1', [])
     expect(heldIds()).toEqual(['plain'])
-    expect(store.visibleUnreadCount).toBe(5)
+    expect(store.visibleUnreadCount).toBe(4)
 
     resumeInbox('user-1')
     expect(heldIds()).toEqual([])
     expect(store.visibleUnreadCount).toBe(6)
   })
 
-  it('never holds the open email, so the reader stays open', () => {
+  it('counts only unread Important inbox rows, even with a larger mailbox total', () => {
+    store.traditionalEmails = [
+      email('old', { sentAt: BEFORE }),
+      email('star', { starred: true, isPriority: true }),
+      email('screened', { screeningStatus: 'held', isPriority: true }),
+      email('read', { unread: false, isPriority: true }),
+    ]
+    store.unreadInboxCount = 47
+    pauseInbox('user-1', store.traditionalEmails)
+    expect(store.visibleUnreadCount).toBe(0)
+    store.traditionalEmails[0].isPriority = true
+    expect(store.visibleUnreadCount).toBe(1)
+    store.traditionalEmails[0].unread = false
+    expect(store.visibleUnreadCount).toBe(0)
+    resumeInbox('user-1')
+    expect(store.visibleUnreadCount).toBe(47)
+  })
+
+  it('excludes the open email from the new arrivals counter', () => {
     store.traditionalEmails = [email('open')]
     pauseInbox('user-1', [])
     store.openEmailId = 'open'

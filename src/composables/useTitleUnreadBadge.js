@@ -24,10 +24,10 @@ export function useTitleUnreadBadge(store) {
 
   document.addEventListener('visibilitychange', onVisibilityChange)
 
-  watch(
-    () => store.visibleUnreadCount,
-    () => render(),
-  )
+  // A pause in another tab changes which messages are counted. Start a
+  // fresh baseline so switching back to all mail cannot look like an arrival.
+  watch(() => Boolean(store.inboxPause), onVisibilityChange)
+  watch(() => store.visibleUnreadCount, render)
 
   onScopeDispose(() => {
     document.removeEventListener('visibilitychange', onVisibilityChange)

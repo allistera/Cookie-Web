@@ -90,6 +90,7 @@ export function useCommands() {
     return {
       id: `tab-${id}`,
       title: `Switch to ${name} tab`,
+      visible: !store.inboxPause || id === PRIORITY_TAB,
       icon: 'tab',
       iconColor,
       run: () => {
