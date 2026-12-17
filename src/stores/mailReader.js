@@ -187,6 +187,8 @@ export const mailReader = {
         if ([true, false].includes(payload.thread_muted)) {
           body.threadMuted = payload.thread_muted
         }
+        // How far the owner had read it; see useThreadChanges.
+        if (payload.thread_read_through) body.threadReadThrough = payload.thread_read_through
       }
       // Keep backwards compatibility with older API responses that omit the
       // field while preserving an explicit null from the new API.

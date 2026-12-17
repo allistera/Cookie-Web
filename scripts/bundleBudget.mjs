@@ -103,8 +103,11 @@ export function bundleBudgetPlugin() {
             // reply while a warning is answered is the view's share, which put
             // Vercel's build 1.4 KB over, so the view moved up by 3 KB. Inbox Pause (its
             // share of the entry and the pause button) moved it up by 3 KB.
+            // Thread Changes (what is new in a conversation and the toggle for
+            // it, 1.9 KB) found Vercel's build about 1.7 KB under and took it
+            // 0.2 KB over, so the view moved up by 2 KB.
             id.endsWith('/views/TraditionalInboxView.vue')
-            ? 700_000
+            ? 702_000
             : id.endsWith('/components/DocumentEditor.vue') || chunk.name === 'DocumentEditor'
               ? 1_000_000
               : chunk.name === 'facade' &&

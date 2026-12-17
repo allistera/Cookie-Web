@@ -2190,6 +2190,44 @@ describe('TraditionalInboxView reading panel', () => {
     expect(wrapper.findAll('.ni-thread-message-open')).toHaveLength(0)
     expect(wrapper.findAll('.ni-thread-message')).toHaveLength(2)
   })
+
+  it('opens a conversation read before on its new messages, and shows the rest on request', async () => {
+    const at = (day) => `2026-01-0${day}T09:00:00.000000Z`
+    const message = (id, day, extra) => ({ id, sent_at: at(day), received_at: at(day), ...extra })
+    for (const id of ['mine', 'reply'])
+      store.messageBodies.set(id, { html: null, text: `Body of ${id}`, attachments: [] })
+    store.messageBodies.set('today-1', {
+      html: null,
+      text: 'Body',
+      threadId: 'thread-1',
+      threadReadThrough: at(1),
+      thread: [
+        message('read', 1, { snippet: 'Read already' }),
+        message('mine', 2, { is_sent: true, snippet: 'My own answer' }),
+        message('reply', 3, { from_name: 'Bob' }),
+        message('today-1', 4),
+      ],
+      attachments: [],
+    })
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) }))
+    const wrapper = mountView()
+    await wrapper.find('.ni-row').trigger('click')
+    await flushPromises()
+
+    const toolbar = wrapper.get('.ni-thread-toolbar')
+    expect(toolbar.text()).toContain('2 new messages since you last read this')
+    expect(wrapper.findAll('.ni-conversation > *')).toHaveLength(2)
+    expect(wrapper.get('.ni-thread-message-open').text()).toContain('Body of reply')
+
+    const toggle = wrapper.get('.ni-thread-changes-toggle')
+    expect(toggle.text()).toBe('Show all 4 messages')
+    await toggle.trigger('click')
+    expect(wrapper.findAll('.ni-conversation > *')).toHaveLength(4)
+    expect(wrapper.get('.ni-conversation').text()).toContain('My own answer')
+    await toggle.trigger('click')
+    expect(wrapper.findAll('.ni-conversation > *')).toHaveLength(2)
+    wrapper.unmount()
+  })
 })
 
 describe('TraditionalInboxView reply send button', () => {
