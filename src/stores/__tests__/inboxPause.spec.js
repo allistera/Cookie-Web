@@ -2,6 +2,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { inboxPauseOf, pauseInbox, resumeInbox } from '../../lib/inboxPause'
+import { heldInboxEmails } from '../../lib/heldInboxEmails'
 import { useInboxStore } from '../inbox'
 
 const PAUSED = Date.parse('2026-12-16T12:00:00Z')
@@ -11,7 +12,7 @@ const email = (id, values = {}) => ({ id, sentAt: AFTER, unread: true, labels: [
 
 describe('inbox pause', () => {
   let store
-  const heldIds = () => store.heldEmails.map(({ id }) => id)
+  const heldIds = () => heldInboxEmails(store).map(({ id }) => id)
 
   beforeEach(() => {
     localStorage.clear()

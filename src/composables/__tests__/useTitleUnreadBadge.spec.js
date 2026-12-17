@@ -59,6 +59,7 @@ describe('useTitleUnreadBadge', () => {
 
   it('counts only new Important mail when paused in another tab', async () => {
     store.userId = 'paused-title'
+    store.isInboxLoaded = true
     store.unreadInboxCount = 5
     mount()
     setVisibility('hidden')
@@ -73,6 +74,22 @@ describe('useTitleUnreadBadge', () => {
     resumeInbox(store.userId)
     await nextTick()
     expect(document.title).toBe(BASE_TITLE)
+  })
+
+  it('uses the first paused inbox load as the baseline in a hidden tab', async () => {
+    store.userId = 'paused-before-load'
+    mount()
+    setVisibility('hidden')
+    pauseInbox(store.userId, [])
+    await nextTick()
+    store.traditionalEmails = [{ id: 'old', isPriority: true, unread: true }]
+    store.isInboxLoaded = true
+    await nextTick()
+    expect(document.title).toBe(BASE_TITLE)
+    store.traditionalEmails.push({ id: 'new', isPriority: true, unread: true })
+    await nextTick()
+    expect(document.title).toBe(`(1) ${BASE_TITLE}`)
+    resumeInbox(store.userId)
   })
 
   it('does not badge while the tab is visible', async () => {

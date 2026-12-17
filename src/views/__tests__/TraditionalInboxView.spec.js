@@ -4266,6 +4266,7 @@ describe('TraditionalInboxView inbox tabs', () => {
     await wrapper.get('[aria-label="Pause inbox"]').trigger('click')
     expect(tabTexts(wrapper)).toEqual(['Important 1'])
     expect(rowSubjects(wrapper)).toEqual(['Subject urgent-1'])
+    await clickTab(wrapper, 'Important')
 
     store.traditionalEmails.find((email) => email.id === 'urgent-1').isPriority = false
     await nextTick()

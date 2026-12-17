@@ -471,7 +471,8 @@ export const mailboxFolders = {
     return this.loadMoreFolder('starred')
   },
   setInboxTab(tab) {
-    this.inboxTab = tab
+    // The only tab while paused is temporary. Keep the selection for Resume.
+    if (!this.inboxPause) this.inboxTab = tab
   },
   // keepsDone is for The Feed, which lists mail whether or not it is done,
   // so marking a row done there must not take it out of the list.

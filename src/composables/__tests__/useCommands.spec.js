@@ -413,7 +413,10 @@ describe('useCommands', () => {
     pauseInbox(store.userId, [])
     const tabs = () => commands.value.filter((c) => c.id.startsWith('tab-')).map((c) => c.title)
     expect(tabs()).toEqual(['Switch to Important tab'])
+    store.inboxTab = 'category:c1'
+    commands.value.find((c) => c.title === 'Switch to Important tab').run()
     resumeInbox(store.userId)
+    expect(store.inboxTab).toBe('category:c1')
     expect(tabs()).toHaveLength(3)
   })
 

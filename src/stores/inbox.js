@@ -374,24 +374,6 @@ export const useInboxStore = defineStore('inbox', {
     importantUnreadCount() {
       return this.importantInboxEmails.filter((email) => email.unread && !email.isSent).length
     },
-    // The held counter tracks new arrivals only, even though Pause also
-    // hides older non-Important rows.
-    isHeldEmail(state) {
-      const pause = this.inboxPause
-      return (email) =>
-        pause !== null &&
-        Date.parse(email.sentAt) > pause.at &&
-        !pause.shown.has(email.id) &&
-        email.id !== state.openEmailId &&
-        !email.starred &&
-        !this.isImportantEmail(email)
-    },
-    // Held mail stays in traditionalEmails and only the inbox leaves it out,
-    // so search and labels still find it.
-    heldEmails(state) {
-      if (!this.inboxPause || state.activeSearchQuery) return []
-      return state.traditionalEmails.filter(this.isHeldEmail)
-    },
     // Match the loaded Important tab, not the mailbox-wide unread total.
     // Search temporarily replaces the inbox rows with its own results.
     visibleUnreadCount(state) {

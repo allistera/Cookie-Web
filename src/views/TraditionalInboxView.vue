@@ -13,6 +13,7 @@ import {
 } from '../stores/inbox'
 import { isDueNow } from '../stores/mailboxModel'
 import { pauseInbox, resumeInbox } from '../lib/inboxPause'
+import { heldInboxEmails } from '../lib/heldInboxEmails'
 import { useAuth } from '../composables/useAuth'
 import { isOnline } from '../lib/connectivity'
 import ComposerEditor from '../components/ComposerEditor.vue'
@@ -134,7 +135,7 @@ const inboxEmails = computed(() => {
   return inboxPaused.value ? store.importantInboxEmails : store.inboxTabEmails
 })
 
-const heldCount = computed(() => store.heldEmails.length)
+const heldCount = computed(() => heldInboxEmails(store).length)
 
 function toggleInboxPause() {
   if (inboxPaused.value) resumeInbox(store.userId)
