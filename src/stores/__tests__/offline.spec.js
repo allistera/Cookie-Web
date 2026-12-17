@@ -44,8 +44,8 @@ function registerHandlers() {
   registerOutboxHandler(TASK_PATCH, (payload, { owner, entry, acknowledge }) =>
     useTaskItemsStore().replayTaskPatch(payload, owner, entry, acknowledge),
   )
-  registerOutboxHandler(DOCUMENT_PATCH, (payload) =>
-    useDocumentsStore().replayDocumentPatch(payload),
+  registerOutboxHandler(DOCUMENT_PATCH, (payload, { owner, entry }) =>
+    useDocumentsStore().replayDocumentPatch(payload, owner, entry),
   )
 }
 
@@ -810,6 +810,33 @@ const TASK = { id: 't1', projectId: 'p1', parentId: null, content: 'Ship it', co
 const TASK_2 = { id: 't2', projectId: 'p1', parentId: null, content: 'Test it', completedAt: null }
 
 describe('task items store offline', () => {
+  it('merges other edits without completing the next occurrence after a conflict', async () => {
+    const store = prepare(useTaskItemsStore())
+    const current = { ...TASK, recurrence: 'every day', dueDate: '2026-10-14' }
+    const payload = {
+      id: 't1',
+      completed: true,
+      today: '2026-10-13',
+      expectedDueDate: '2026-10-13',
+      content: 'New name',
+    }
+    await enqueueOutbox({ kind: TASK_PATCH, key: 't1', payload })
+    const request = vi
+      .spyOn(store, 'request')
+      .mockRejectedValueOnce(Object.assign(new Error('Changed'), { status: 409 }))
+      .mockResolvedValueOnce({ item: current })
+      .mockResolvedValueOnce({ item: { ...current, content: 'New name' } })
+    expect(await flushOutbox()).toMatchObject({ replayed: 1, remaining: 0 })
+    expect(
+      request.mock.calls.map(([method, options]) => [method, options.body ?? options.params]),
+    ).toEqual([
+      ['PATCH', payload],
+      ['GET', '?view=detail&id=t1'],
+      ['PATCH', { id: 't1', content: 'New name' }],
+    ])
+    expect(notify).not.toHaveBeenCalled()
+  })
+
   it('acknowledges an in-flight replay before a new task edit reads the queue', async () => {
     const store = prepare(useTaskItemsStore())
     store.items = [{ ...TASK }]
@@ -1124,25 +1151,64 @@ describe('documents store offline', () => {
       blocks: [{ type: 'paragraph', data: { text: 'edited elsewhere' } }],
     }
     const fetchMock = documentRoutes({
+      GET: () => ok({ document: current }),
       PATCH: (url, body) =>
         body.updatedAt === 't0'
           ? { ok: false, status: 409, json: async () => ({ error: 'Changed elsewhere' }) }
-          : ok({ document: { ...current, ...body, updated_at: 't2' } }),
+          : ok({ document: { ...current, title: body.title, updated_at: 't2' } }),
     })
     vi.stubGlobal('fetch', fetchMock)
 
     expect(await flushOutbox()).toEqual({ replayed: 1, dropped: 0, remaining: 0 })
     const requests = fetchMock.mock.calls.map(([, options]) => [
       options.method,
-      JSON.parse(options.body),
+      options.body && JSON.parse(options.body),
     ])
     expect(requests).toEqual([
       ['PATCH', { id: 'd-1', title: 'Plan v2', updatedAt: 't0' }],
-      ['PATCH', { id: 'd-1', title: 'Plan v2' }],
+      ['GET', undefined],
+      ['PATCH', { id: 'd-1', title: 'Plan v2', updatedAt: 't1' }],
     ])
     const updated = { ...current, title: 'Plan v2', updated_at: 't2' }
     expect(store.documents).toEqual([updated])
     expect(store.openDoc).toEqual(updated)
+  })
+
+  it('merges independent block edits across a reload and preserves the version guard', async () => {
+    const paragraph = (id, text) => ({ id, type: 'paragraph', data: { text } })
+    const a = paragraph('a', 'First')
+    const b = paragraph('b', 'Second')
+    const c = paragraph('c', 'Added elsewhere')
+    const local = paragraph('a', 'Local')
+    const remote = paragraph('b', 'Remote')
+    const doc = { ...DOC, blocks: [a, b] }
+    vi.stubGlobal('fetch', documentRoutes({ GET: () => ok({ document: doc }) }))
+    const store = prepare(useDocumentsStore())
+    await store.openDocument(doc.id)
+    await vi.waitFor(async () => expect(await db.getAll('cache')).toHaveLength(2))
+    vi.stubGlobal('fetch', vi.fn(offline))
+    for (const edit of [paragraph('a', 'Draft'), local]) {
+      store.scheduleContentSave(doc.id, { blocks: [edit, b] })
+      await store.flushPendingSave()
+    }
+    freshPinia()
+    const reopened = prepare(useDocumentsStore())
+    await reopened.openDocument(doc.id)
+    const latest = { ...doc, blocks: [a, c, remote], updated_at: 't1' }
+    const patch = vi.fn((url, body) =>
+      body.updatedAt === 't0'
+        ? { ok: false, status: 409, json: async () => ({}) }
+        : ok({ document: { id: doc.id, updated_at: 't2' } }),
+    )
+    vi.stubGlobal('fetch', documentRoutes({ GET: () => ok({ document: latest }), PATCH: patch }))
+    expect(await flushOutbox()).toMatchObject({ replayed: 1, remaining: 0 })
+    expect(patch.mock.calls[1][1]).toEqual({
+      id: doc.id,
+      blocks: [local, c, remote],
+      updatedAt: 't1',
+    })
+    expect(reopened.openDoc.blocks).toEqual([local, c, remote])
+    expect(notify).not.toHaveBeenCalled()
   })
 
   it('keeps the edit pending with a save error when the queue cannot be written', async () => {

@@ -4,6 +4,7 @@ import { jsonRequest } from '../lib/jsonRequest'
 import {
   scheduleContentSave,
   flushPendingSave,
+  mergeDocumentBlocks,
   discardPendingSave,
   restorePendingSave,
   forgetDeletedDocument,
@@ -19,7 +20,7 @@ import {
   writeOfflineCache,
   writeRecentOfflineCache,
 } from '../lib/offlineCache'
-import { pendingOutboxEntries, registerOutboxHandler } from '../lib/outbox'
+import { pendingOutboxEntries, registerOutboxHandler, stillQueued } from '../lib/outbox'
 import {
   formatDailyMonthFolder,
   formatDailyNoteTitle,
@@ -689,25 +690,51 @@ export const useDocumentsStore = defineStore('documents', {
       return true
     },
 
-    async replayDocumentPatch(payload, owner = offlineOwner()) {
+    async replayDocumentPatch(payload, owner = offlineOwner(), entry) {
+      if (entry && !(await stillQueued(entry))) return
+      let body = payload
+      let latestBlocks
       let result
       try {
-        result = await this.request('PATCH', { body: payload, owner })
+        result = await this.request('PATCH', { body, owner })
       } catch (error) {
         if (error?.status !== 409 || !payload.updatedAt) throw error
-        // The offline edits win for the fields the user changed.
-        const body = { ...payload }
-        delete body.updatedAt
+        // Rebase only the queued fields. Keep the version guard so another
+        // concurrent edit sends us through reconciliation again on retry.
+        const { document: latest } = await this.request('GET', {
+          params: `?id=${encodeURIComponent(payload.id)}`,
+          owner,
+        })
+        if (!latest?.updated_at) throw error
+        if (entry && !(await stillQueued(entry))) return
+        latestBlocks = latest.blocks
+        body = { ...payload, updatedAt: latest.updated_at }
+        if (payload.blocks)
+          body.blocks = mergeDocumentBlocks(entry?.baseBlocks, payload.blocks, latest.blocks)
         result = await this.request('PATCH', { body, owner })
       }
-      const { document } = result
+      if (entry && !(await stillQueued(entry))) return
+      const document = { ...result.document }
       const row = this.documents.find((doc) => doc.id === payload.id)
       if (row) {
         const previous = { ...row }
         Object.assign(row, document)
         this.syncDocumentPages(row, previous)
       }
-      if (this.openDoc?.id === payload.id) Object.assign(this.openDoc, document)
+      // The PATCH response carries metadata only. Keep blocks off list rows.
+      if (body.blocks || latestBlocks) document.blocks = body.blocks ?? latestBlocks
+      if (
+        this.openDoc?.id === payload.id &&
+        this.saveState !== 'saving' &&
+        this.saveState !== 'error'
+      ) {
+        Object.assign(this.openDoc, document)
+        if (this.saveState === 'offline') this.saveState = 'saved'
+      }
+      const key = documentCacheKey(payload.id)
+      const cached = await readOfflineCache(key, owner)
+      if (cached && owner === offlineOwner())
+        await writeOfflineCache(key, { ...cached.value, ...document }, owner)
     },
 
     async createDocument({
@@ -1259,6 +1286,6 @@ export const useDocumentsStore = defineStore('documents', {
   },
 })
 
-registerOutboxHandler(DOCUMENT_PATCH, (payload, { owner } = {}) =>
-  useDocumentsStore().replayDocumentPatch(payload, owner),
+registerOutboxHandler(DOCUMENT_PATCH, (payload, { owner, entry } = {}) =>
+  useDocumentsStore().replayDocumentPatch(payload, owner, entry),
 )

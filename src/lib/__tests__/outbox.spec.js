@@ -11,15 +11,12 @@ import { setOfflineOwner } from '../offlineCache'
 import { OUTBOX_STORE, createOfflineDb, setOfflineDb } from '../offlineDb'
 import {
   enqueueOutbox,
-  discardOutboxEntry,
   flushOutbox,
   installOutboxSync,
   outboxPending,
-  outboxFailures,
   pendingOutboxEntries,
   registerOutboxHandler,
   resetOutboxForTests,
-  retryOutboxEntry,
   syncOutbox,
 } from '../outbox'
 
@@ -36,6 +33,7 @@ beforeEach(() => {
 afterEach(() => {
   setOfflineDb(null)
   setOfflineOwner(null)
+  vi.useRealTimers()
   vi.restoreAllMocks()
 })
 
@@ -130,7 +128,7 @@ describe('flushOutbox', () => {
     expect(outboxPending.value).toBe(2)
   })
 
-  it('retains a refused change for review while syncing independent changes', async () => {
+  it('backs off refused changes while syncing independent changes', async () => {
     const refused = new Error('PATCH responded 404')
     refused.status = 404
     const handler = vi.fn().mockRejectedValueOnce(refused).mockResolvedValueOnce(undefined)
@@ -141,10 +139,10 @@ describe('flushOutbox', () => {
     expect(await flushOutbox()).toEqual({ replayed: 1, dropped: 0, remaining: 1 })
     const [entry] = await db.getAll(OUTBOX_STORE)
     expect(entry).toMatchObject({ key: 'gone', failure: 'blocked' })
-    expect(outboxFailures.value).toHaveLength(1)
     await flushOutbox()
     expect(handler).toHaveBeenCalledTimes(2)
-    await retryOutboxEntry(entry.seq)
+    vi.spyOn(Date, 'now').mockReturnValue(entry.retryAt)
+    await flushOutbox()
     expect(handler).toHaveBeenCalledTimes(3)
     expect(await db.getAll(OUTBOX_STORE)).toEqual([])
   })
@@ -162,20 +160,44 @@ describe('flushOutbox', () => {
       })
       expect(await flushOutbox()).toEqual({ replayed: 0, dropped: 0, remaining: 1 })
       expect((await db.getAll(OUTBOX_STORE))[0].payload.content).toBe('Keep this edit')
-      expect(outboxFailures.value[0].failure).toBe(status === 401 ? 'authentication' : 'retry')
+      expect((await db.getAll(OUTBOX_STORE))[0].failure).toBe(
+        status === 401 ? 'authentication' : 'retry',
+      )
       expect(await flushOutbox()).toEqual({ replayed: 1, dropped: 0, remaining: 0 })
     },
   )
 
-  it('requires an explicit discard and never discards another account’s entry', async () => {
-    await enqueueOutbox({ kind: 'task-patch', key: 't1', payload: { id: 't1' } })
-    const [{ seq }] = await db.getAll(OUTBOX_STORE)
-    setOfflineOwner('auth0|bob')
-    await discardOutboxEntry(seq)
-    expect(await db.getAll(OUTBOX_STORE)).toHaveLength(1)
-    setOfflineOwner('auth0|alice')
-    await discardOutboxEntry(seq)
-    expect(await db.getAll(OUTBOX_STORE)).toEqual([])
+  it('recovers old blocked entries and retries a conflict without blocking later edits', async () => {
+    const handler = vi
+      .fn()
+      .mockRejectedValueOnce(Object.assign(new Error('Conflict'), { status: 409 }))
+    registerOutboxHandler('task-patch', handler)
+    await db.put(OUTBOX_STORE, {
+      owner: 'auth0|alice',
+      kind: 'task-patch',
+      key: 'a',
+      payload: { id: 'a' },
+      failure: 'blocked',
+      revision: 1,
+    })
+    await enqueueOutbox({ kind: 'task-patch', key: 'b', payload: { id: 'b' } })
+    expect(await flushOutbox()).toMatchObject({ replayed: 1, remaining: 1 })
+    expect(await flushOutbox()).toMatchObject({ replayed: 1, remaining: 0 })
+    expect(handler.mock.calls.map(([payload]) => payload.id)).toEqual(['a', 'b', 'a'])
+  })
+
+  it('continues syncing other resources during a partial outage', async () => {
+    registerOutboxHandler(
+      'message-patch',
+      vi.fn().mockRejectedValue(new TypeError('Failed to fetch')),
+    )
+    const task = vi.fn()
+    registerOutboxHandler('task-patch', task)
+    await enqueueOutbox({ kind: 'message-patch', key: 'a', payload: { id: 'a' } })
+    await enqueueOutbox({ kind: 'task-patch', key: 'b', payload: { id: 'b' } })
+    expect(await flushOutbox()).toMatchObject({ replayed: 1, remaining: 1 })
+    expect(task).toHaveBeenCalledOnce()
+    expect((await db.getAll(OUTBOX_STORE)).map(({ key }) => key)).toEqual(['a'])
   })
 
   it('stops replay on account change without deleting the old account’s changes', async () => {
@@ -268,6 +290,47 @@ describe('flushOutbox with edits during replay', () => {
 })
 
 describe('syncOutbox and installOutboxSync', () => {
+  it('does not loop on a successful refresh while six changes wait for the failed Worker', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const handler = vi.fn().mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    registerOutboxHandler('message-patch', handler)
+    const onSynced = vi.fn(() => noteNetworkSuccess())
+    const stop = installOutboxSync({ onSynced })
+    try {
+      for (let i = 0; i < 6; i++) {
+        await enqueueOutbox({ kind: 'message-patch', key: String(i), payload: { id: String(i) } })
+      }
+      noteNetworkFailure()
+      noteNetworkSuccess()
+      await vi.waitFor(() => expect(onSynced).toHaveBeenCalledOnce())
+      noteNetworkFailure()
+      noteNetworkSuccess()
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(handler).toHaveBeenCalledOnce()
+      expect(outboxPending.value).toBe(6)
+      await vi.advanceTimersByTimeAsync(10000)
+      await vi.waitFor(() => expect(outboxPending.value).toBe(0))
+      expect(handler).toHaveBeenCalledTimes(7)
+      expect(onSynced).toHaveBeenCalledTimes(2)
+    } finally {
+      stop()
+    }
+  })
+
+  it('retries new edits without a reconnect and cancels scheduled work on teardown', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const handler = vi.fn().mockRejectedValue(Object.assign(new Error('Busy'), { status: 503 }))
+    registerOutboxHandler('task-patch', handler)
+    const stop = installOutboxSync()
+    await enqueueOutbox({ kind: 'task-patch', key: 'a', payload: { id: 'a' } })
+    await vi.advanceTimersByTimeAsync(5000)
+    await vi.waitFor(async () => expect((await db.getAll(OUTBOX_STORE))[0].failure).toBe('retry'))
+    stop()
+    await vi.advanceTimersByTimeAsync(300000)
+    expect(handler).toHaveBeenCalledOnce()
+    expect(outboxPending.value).toBe(1)
+  })
+
   it('loads handlers only when something is queued', async () => {
     const prepare = vi.fn(async () => registerOutboxHandler('message-patch', vi.fn()))
 

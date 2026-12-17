@@ -1,4 +1,4 @@
-import { readonly, ref } from 'vue'
+import { readonly, ref, watch } from 'vue'
 
 import { isDeadSession } from './authHeaders'
 import { isNetworkError, noteNetworkFailure, noteNetworkSuccess, onReconnect } from './connectivity'
@@ -20,13 +20,11 @@ import { OUTBOX_STORE, getOfflineDb } from './offlineDb'
 // replay tells that an entry changed while its request was in flight.
 const handlers = new Map()
 const pending = ref(0)
-const failures = ref([])
 let flushing = null
 let flushingOwner = null
 let refreshSeq = 0
 
 export const outboxPending = readonly(pending)
-export const outboxFailures = readonly(failures)
 
 export function registerOutboxHandler(kind, handler) {
   handlers.set(kind, handler)
@@ -39,37 +37,16 @@ async function ownEntries(owner = offlineOwner()) {
 export async function refreshOutboxPending() {
   const owner = offlineOwner()
   const seq = ++refreshSeq
-  const db = getOfflineDb()
-  const [count, ...failed] = await Promise.all([
-    db.outboxCount(owner),
-    ...['authentication', 'blocked', 'retry'].map((reason) =>
-      db.outboxBy('failure', [owner, reason]),
-    ),
-  ])
-  if (seq !== refreshSeq || owner !== offlineOwner()) return pending.value
-  pending.value = count
-  failures.value = failed
-    .flat()
-    .sort((a, b) => a.seq - b.seq)
-    .map(({ seq, kind, failure, payload }) => ({
-      seq,
-      failure,
-      label:
-        String(payload.title || payload.content || '').slice(0, 80) ||
-        (kind === 'document-patch'
-          ? 'Document edit'
-          : kind === 'task-patch'
-            ? 'Task edit'
-            : 'Email update'),
-    }))
+  const count = await getOfflineDb().outboxCount(owner)
+  if (seq === refreshSeq && owner === offlineOwner()) pending.value = count
   return pending.value
 }
 
 // Rejects when the change could not be stored (IndexedDB missing, blocked
 // or out of space): the caller must then treat the change as failed rather
 // than as saved on this device, since nothing would ever send it.
-export async function enqueueOutbox({ kind, key, payload }, owner = offlineOwner()) {
-  return enqueueOutboxBatch([{ kind, key, payload }], owner)
+export async function enqueueOutbox(entry, owner = offlineOwner()) {
+  return enqueueOutboxBatch([entry], owner)
 }
 
 // Stores a batch in one readwrite transaction. This prevents a partial offline
@@ -87,7 +64,7 @@ export async function enqueueOutboxBatch(entries, owner = offlineOwner()) {
         .map((entry) => [`${entry.kind}\0${entry.key}`, entry]),
     )
     const writes = new Map()
-    for (const { kind, key, payload } of entries) {
+    for (const { kind, key, payload, baseBlocks } of entries) {
       const compoundKey = `${kind}\0${key}`
       const existing = writes.get(compoundKey) ?? byKey.get(compoundKey)
       const revision = existing ? (existing.revision ?? 1) + 1 : 1
@@ -96,6 +73,7 @@ export async function enqueueOutboxBatch(entries, owner = offlineOwner()) {
         existing
           ? {
               ...existing,
+              ...(baseBlocks && !existing.payload.blocks && { baseBlocks }),
               payload: { ...existing.payload, ...payload },
               revision,
               // A new read can repeat the same value. A coalesced star,
@@ -103,12 +81,14 @@ export async function enqueueOutboxBatch(entries, owner = offlineOwner()) {
               ...(payload.is_unread !== undefined && { readRevision: revision }),
               updatedAt: Date.now(),
               failure: null,
+              retryAt: null,
             }
           : {
               kind,
               key,
               owner,
               payload,
+              ...(baseBlocks && { baseBlocks }),
               revision: 1,
               createdAt: Date.now(),
             },
@@ -148,8 +128,7 @@ export async function acknowledgeOutboxEntry(entry) {
 }
 
 // Resolves { replayed, dropped, remaining }. Only acknowledged changes are
-// removed. Permanent refusals wait for an explicit retry or discard, while
-// temporary failures pause the pass until the next sync. An entry whose
+// removed. Refused writes cool down without blocking other edits. An entry whose
 // handler is not registered yet (its store module has not loaded) is kept
 // and skipped; see syncOutbox. An entry edited while its request was in
 // flight (its revision moved on) is kept too, and sent in a further pass.
@@ -174,6 +153,7 @@ export function flushOutbox() {
 // Bounds the passes a stream of edits during replay can cause; whatever is
 // still queued after that goes out on the next sync.
 const MAX_REPLAY_PASSES = 5
+const REFUSAL_DELAY = 60 * 60 * 1000
 
 async function replay() {
   const result = { replayed: 0, dropped: 0, remaining: 0 }
@@ -190,6 +170,7 @@ async function replayPass(result) {
   const owner = offlineOwner()
   const entries = await ownEntries(owner)
   result.remaining = 0
+  const unavailable = new Set()
   let revised = 0
   for (const [index, entry] of entries.entries()) {
     if (owner !== offlineOwner()) {
@@ -197,7 +178,9 @@ async function replayPass(result) {
       return { stopped: true, revised }
     }
     const handler = handlers.get(entry.kind)
-    if (!handler || entry.failure === 'blocked') {
+    // Older blocked entries have no retry time. Give them another chance
+    // now that replay can resolve conflicts without user intervention.
+    if (!handler || unavailable.has(entry.kind) || entry.retryAt > Date.now()) {
       result.remaining++
       continue
     }
@@ -220,7 +203,7 @@ async function replayPass(result) {
       const network = isNetworkError(error)
       if (network) noteNetworkFailure()
       const authentication = isDeadSession(error) || error?.status === 401
-      const permanent = [400, 403, 404, 405, 409, 410, 413, 415, 422].includes(error?.status)
+      const permanent = [400, 403, 404, 405, 410, 413, 415, 422].includes(error?.status)
       const failure = authentication ? 'authentication' : permanent ? 'blocked' : 'retry'
       await db.mutate(OUTBOX_STORE, entry.seq, (current) => {
         if (
@@ -230,36 +213,19 @@ async function replayPass(result) {
           current.revision !== entry.revision
         )
           return undefined
-        return { ...current, failure }
+        return { ...current, failure, retryAt: permanent ? Date.now() + REFUSAL_DELAY : null }
       })
-      if (!permanent) {
+      if (authentication) {
         result.remaining += entries.length - index
         return { stopped: true, revised }
       }
+      // A failed service must not hold up changes to independent resources.
+      if (!permanent && error?.status !== 409) unavailable.add(entry.kind)
       result.remaining++
-      continue
     }
   }
   result.remaining += revised
   return { stopped: false, revised }
-}
-
-export async function retryOutboxEntry(seq) {
-  const owner = offlineOwner()
-  await getOfflineDb().mutate(OUTBOX_STORE, seq, (entry) =>
-    owner === offlineOwner() && entry?.owner === owner ? { ...entry, failure: null } : undefined,
-  )
-  const result = await flushOutbox()
-  await refreshOutboxPending()
-  return result
-}
-
-export async function discardOutboxEntry(seq) {
-  const owner = offlineOwner()
-  await getOfflineDb().mutate(OUTBOX_STORE, seq, (entry) =>
-    owner === offlineOwner() && entry?.owner === owner ? null : undefined,
-  )
-  await refreshOutboxPending()
 }
 
 // Replays whatever is queued, after `prepare` has had the chance to load
@@ -283,22 +249,50 @@ export function installOutboxSync({
   onSynced = async () => {},
   onError = (error) => console.error('Outbox sync failed:', error),
 } = {}) {
+  // A successful GET during refresh can signal a reconnect even while a
+  // different Worker still rejects PATCHes. Never start another pass from
+  // our own replay or refresh. Retry even if there are no new events.
+  const initialDelay = 5000
+  let delay = initialDelay
+  let timer
+  let running = false
+  let stopped = false
+  function schedule() {
+    clearTimeout(timer)
+    if (!pending.value) delay = initialDelay
+    else if (!stopped && !running) {
+      timer = setTimeout(() => sync(false), delay)
+    }
+  }
   const sync = async (always) => {
+    if (running || stopped) return
+    running = true
+    clearTimeout(timer)
     try {
       const result = await syncOutbox({ prepare })
-      if (always || result.replayed || result.dropped) await onSynced(result)
+      if (!stopped && (always || result.replayed || result.dropped)) await onSynced(result)
     } catch (error) {
       // Event listeners do not await this promise. Keep queued changes intact
       // and report the failure; the next reconnect/visibility event can retry.
       onError(error)
+    } finally {
+      running = false
+      delay = Math.min(delay * 2, 300000)
+      schedule()
     }
   }
-  const stopReconnect = onReconnect(() => sync(true))
+  const stopPending = watch(pending, schedule, { immediate: true })
+  const stopReconnect = onReconnect((source) => {
+    if (source === 'browser' || delay === initialDelay) sync(true)
+  })
   const onVisible = () => {
     if (target.visibilityState === 'visible') sync(false)
   }
   target?.addEventListener?.('visibilitychange', onVisible)
   return () => {
+    stopped = true
+    clearTimeout(timer)
+    stopPending()
     stopReconnect()
     target?.removeEventListener?.('visibilitychange', onVisible)
   }
@@ -308,7 +302,6 @@ export function installOutboxSync({
 export function resetOutboxForTests() {
   handlers.clear()
   pending.value = 0
-  failures.value = []
   flushing = null
   flushingOwner = null
   refreshSeq = 0

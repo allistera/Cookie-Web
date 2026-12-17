@@ -1,5 +1,6 @@
 import { toRaw } from 'vue'
 
+import { deepEqual } from './deepEqual'
 import { isNetworkError } from './connectivity'
 import { offlineOwner, readOfflineCache, writeOfflineCache } from './offlineCache'
 import { enqueueOutbox } from './outbox'
@@ -143,13 +144,52 @@ export function forgetDeletedDocument(id) {
 async function queueOfflineSave(id, content, updatedAt, owner) {
   const payload = { id, ...content }
   if (updatedAt) payload.updatedAt = updatedAt
+  const cached = await readOfflineCache(`document:${id}`, owner)
+  // Keep the last common version for three-way merges, separate from the
+  // PATCH body. Later offline edits must not replace this baseline.
+  const baseBlocks =
+    content.blocks && cached?.value.updated_at === updatedAt ? cached?.value.blocks : undefined
   try {
-    await enqueueOutbox({ kind: DOCUMENT_PATCH, key: id, payload }, owner)
+    await enqueueOutbox({ kind: DOCUMENT_PATCH, key: id, payload, baseBlocks }, owner)
   } catch (error) {
     console.error('Failed to queue the document edit for later:', error)
     return false
   }
-  const cached = await readOfflineCache(`document:${id}`, owner)
   if (cached) await writeOfflineCache(`document:${id}`, { ...cached.value, ...content }, owner)
   return true
+}
+
+// Local block order and edits win ties. Take a remote update or deletion
+// when the local block is unchanged, and keep remote additions by their
+// nearest preceding shared block. Legacy documents may have no stable IDs.
+export function mergeDocumentBlocks(base, local, remote) {
+  const index = (blocks) => new Map(blocks.map((block) => [block.id, block]))
+  if (
+    ![base, local, remote].every(
+      (blocks) =>
+        Array.isArray(blocks) &&
+        blocks.every((block) => block.id) &&
+        index(blocks).size === blocks.length,
+    )
+  )
+    return local
+  const original = index(base)
+  const ours = index(local)
+  const theirs = index(remote)
+  const additions = new Map()
+  let anchor = null
+  for (const block of remote) {
+    if (ours.has(block.id)) anchor = block.id
+    else if (!deepEqual(block, original.get(block.id))) {
+      if (!additions.has(anchor)) additions.set(anchor, [])
+      additions.get(anchor).push(block)
+    }
+  }
+  const merged = [...(additions.get(null) ?? [])]
+  for (const block of local) {
+    const selected = deepEqual(block, original.get(block.id)) ? theirs.get(block.id) : block
+    if (selected) merged.push(selected)
+    merged.push(...(additions.get(block.id) ?? []))
+  }
+  return merged
 }
