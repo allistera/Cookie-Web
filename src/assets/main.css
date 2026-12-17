@@ -1296,11 +1296,15 @@ body {
   scrollbar-width: none;
 }
 
-/* Pause / resume, beside the tabs */
-.ni-pause {
+/* Keep Pause and the next event together at the right of the inbox. */
+.ni-inbox-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 12px;
+  max-width: 100%;
+  margin-left: auto;
 }
 
 .ni-pause-button {

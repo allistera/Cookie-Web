@@ -17,14 +17,35 @@ test('Mail shows today’s next event beside the tabs, then hides it when no eve
   await expect(chip).toContainText('Sprint planning')
   await expect(chip).toContainText('16:30')
   await expect(chip).toContainText('in 28 min')
+  const pause = page.getByRole('button', { name: 'Pause inbox' })
+  const row = page.locator('.ni-tabs-row')
+  async function expectPauseBesideEvent() {
+    const [button, event, header] = await Promise.all([
+      pause.boundingBox(),
+      chip.boundingBox(),
+      row.boundingBox(),
+    ])
+    expect(button.y + button.height / 2).toBeCloseTo(event.y + event.height / 2, 0)
+    const gap = event.x - (button.x + button.width)
+    expect(gap).toBeGreaterThan(0)
+    expect(gap).toBeLessThanOrEqual(16)
+    expect(event.x + event.width).toBeCloseTo(header.x + header.width, 0)
+  }
+  await expectPauseBesideEvent()
+
   await page.getByRole('tab', { name: /^Other/ }).click()
   await expect(chip).toBeVisible()
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(chip).toBeInViewport()
+  await expect(pause).toBeInViewport()
+  await expectPauseBesideEvent()
   await expect(page.getByRole('tab', { name: /^Important/ })).toBeVisible()
   events = []
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await expect(chip).toBeHidden()
+  const mobileButton = await pause.boundingBox()
+  const mobileHeader = await row.boundingBox()
+  expect(mobileButton.x + mobileButton.width).toBeCloseTo(mobileHeader.x + mobileHeader.width, 0)
 })
 
 test('clicking the next event opens its entry in Calendar', async ({ page }) => {

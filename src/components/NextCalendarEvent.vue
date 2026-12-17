@@ -52,11 +52,11 @@ const eventLabel = computed(() =>
   display: flex;
   align-items: center;
   gap: 8px;
-  flex: 0 1 auto;
+  /* Shorten the title before wrapping the event below Pause. */
+  flex: 1 1 212px;
   min-width: 0;
   max-width: min(360px, 100%);
   overflow: hidden;
-  margin-left: auto;
   padding: 9px 13px;
   border: 1px solid var(--border-color);
   border-radius: 999px;
