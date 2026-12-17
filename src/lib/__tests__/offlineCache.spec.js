@@ -2,6 +2,7 @@ import { IDBFactory } from 'fake-indexeddb'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
+  cacheDocumentUpdate,
   clearOfflineData,
   readOfflineCache,
   removeOfflineCache,
@@ -60,6 +61,27 @@ describe('offline cache', () => {
     value.rows.push({ id: 2 })
 
     expect((await readOfflineCache('page')).value).toEqual({ rows: [{ id: 1 }] })
+  })
+
+  it('keeps the latest confirmed body and metadata across late full document reads', async () => {
+    const name = 'document:d'
+    const original = { id: 'd', blocks: [{ id: 'a' }], updated_at: 't0', starred: false }
+    await writeOfflineCache(name, original)
+    await cacheDocumentUpdate('d', { starred: true, updated_at: 't2' }, 'auth0|alice')
+    await writeOfflineCache(name, original)
+    const blocks = [{ id: 'b' }]
+    await cacheDocumentUpdate('d', { blocks, updated_at: 't1' }, 'auth0|alice')
+    await writeOfflineCache(name, original)
+    expect((await readOfflineCache(name)).value).toEqual({
+      id: 'd',
+      blocks,
+      updated_at: 't2',
+      starred: true,
+    })
+    const latest = { ...original, blocks: [{ id: 'c' }], updated_at: 't3' }
+    await writeOfflineCache(name, latest)
+    await cacheDocumentUpdate('d', { blocks, updated_at: 't1' }, 'auth0|alice')
+    expect((await readOfflineCache(name)).value).toEqual(latest)
   })
 
   it('never throws for a value that cannot be serialized', async () => {

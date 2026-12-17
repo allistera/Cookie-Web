@@ -38,6 +38,12 @@ export async function readOfflineCache(name, owner = offlineOwner()) {
 export async function writeOfflineCache(name, value, owner = offlineOwner()) {
   try {
     const plain = JSON.parse(JSON.stringify(value))
+    if (name.startsWith('document:')) {
+      await getOfflineDb().mutate(CACHE_STORE, cacheKey(name, owner), (entry) =>
+        mergeCachedDocument(entry, plain),
+      )
+      return
+    }
     await getOfflineDb().put(
       CACHE_STORE,
       { value: plain, savedAt: Date.now() },
@@ -45,6 +51,36 @@ export async function writeOfflineCache(name, value, owner = offlineOwner()) {
     )
   } catch (error) {
     console.error('Failed to cache for offline use:', error)
+  }
+}
+
+// PATCH returns metadata even for a content save. A later star or move
+// can arrive first, so track the last confirmed body separately. A full
+// document GET supplies both versions. Compare and write in one transaction
+// so interleaved responses (including other tabs) cannot undo each other.
+export function cacheDocumentUpdate(id, update, owner) {
+  return getOfflineDb().mutate(CACHE_STORE, cacheKey(`document:${id}`, owner), (entry) => {
+    if (!entry?.value || owner !== offlineOwner() || !update.updated_at) return
+    return mergeCachedDocument(entry, JSON.parse(JSON.stringify(update)))
+  })
+}
+
+// Both full reads and partial writes can arrive out of order. A full read
+// confirms its blocks at the returned version, just like a body PATCH.
+function mergeCachedDocument(entry, update) {
+  const { blocks, ...metadata } = update
+  const previous = entry?.value ?? {}
+  const blocksUpdatedAt = entry?.blocksUpdatedAt ?? previous.updated_at
+  const takeMetadata = !previous.updated_at || update.updated_at >= previous.updated_at
+  const takeBlocks = blocks && (!blocksUpdatedAt || update.updated_at >= blocksUpdatedAt)
+  if (!takeMetadata && !takeBlocks) return
+  const value = { ...previous }
+  if (takeMetadata) Object.assign(value, metadata)
+  if (takeBlocks) value.blocks = blocks
+  return {
+    value,
+    blocksUpdatedAt: takeBlocks ? update.updated_at : blocksUpdatedAt,
+    savedAt: Date.now(),
   }
 }
 

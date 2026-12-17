@@ -237,8 +237,7 @@ response the Workers served for the inbox and each folder's first page,
 labels and categories, the task list per project, the project list, the
 documents workspace and the last twenty opened documents, all in an
 IndexedDB database keyed by the signed-in account (`src/lib/offlineCache.js`).
-A load that fails at the network layer shows that saved copy and a banner
-saying so; HTTP errors still report as before.
+A load that fails at the network layer shows the saved copy without a banner.
 
 Changes that cannot be sent wait in a persistent outbox
 (`src/lib/outbox.js`): message flags (star, read, done, snooze), task edits
@@ -250,11 +249,19 @@ The version 2 database indexes queued entries by owner, resource, kind and
 failure. Task replay and interactive edits share a queue for each task.
 A live edit includes unsent fields and supersedes the earlier revision only
 when the server accepts it.
-Temporary server refusals (including 429 and 5xx) and expired sessions retain
-the change for a later sync. Permanent refusals stay in the sync banner with
-explicit Retry and Discard actions; no failed request silently deletes an edit.
-When a document changes elsewhere while you are offline, sync updates the
-original document. Your offline edits take precedence for the fields you changed.
+Sync runs in the background without a review prompt. While changes remain,
+automatic retries back off from five seconds to five minutes. A server refusal
+such as a missing resource stays on the device and waits an hour before the
+next attempt. A new edit clears that delay. Expired sessions still need a
+valid sign-in. A failed mail request does not prevent task or document replay.
+
+A recurring task completion applies only to the occurrence it targeted. If the
+schedule has moved on, sync preserves the new occurrence and sends the other
+queued fields. Document conflicts use the latest server version as a condition
+on the next write. When the original document and stable block IDs are available,
+sync combines edits to separate blocks and keeps additions from both clients.
+Local edits take precedence for the same field or block. Without a common
+version or stable IDs, the queued body takes precedence as a whole.
 Sending mail, search and AI features need a connection and the Send buttons wait for one.
 
 Composer and inline reply edits also keep account-scoped recovery copies in

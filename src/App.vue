@@ -32,7 +32,6 @@ import { lazyComponent } from './router/chunkReload'
 
 // Lazy chunks: one retry, then the stale-chunk reload (see router/chunkReload).
 const OutOfOfficeBanner = lazyComponent(() => import('./components/OutOfOfficeBanner.vue'))
-const OfflineBanner = lazyComponent(() => import('./components/OfflineBanner.vue'))
 const SidebarResizer = lazyComponent(() => import('./components/SidebarResizer.vue'))
 const ChatDrawer = lazyComponent(() => import('./components/ChatDrawer.vue'))
 const ContactInsightsDrawer = lazyComponent(() => import('./components/ContactInsightsDrawer.vue'))
@@ -635,8 +634,8 @@ function onDocumentClick(e) {
 // the lazy view chunks, so they are imported here on demand rather than
 // pulled into the entry bundle.
 let stopOutboxSync = () => {}
-function onOutboxSyncError() {
-  store.notify('Offline sync could not finish. Reconnect or reload to try again.', 'error')
+function onOutboxSyncError(error) {
+  console.error('Background sync failed:', error)
 }
 async function loadOfflineStores() {
   const [{ useTaskItemsStore }, { useDocumentsStore }, { useProjectsStore }] = await Promise.all([
@@ -892,7 +891,6 @@ onUnmounted(() => {
         </div>
       </header>
 
-      <OfflineBanner v-if="!isOnline || outboxPending" />
       <OutOfOfficeBanner />
 
       <button

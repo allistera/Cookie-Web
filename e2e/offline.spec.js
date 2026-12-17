@@ -66,11 +66,9 @@ test('the inbox and a star made offline survive the Workers being unreachable', 
   await cutWorkersOff(page)
   await page.reload()
 
-  // The list comes from the cache, with the banner saying why.
+  // Cached content stays in place without a sync banner or review prompt.
   await expect(row).toBeVisible()
-  await expect(
-    page.getByText('You are offline. Showing what was saved on this device.'),
-  ).toBeVisible()
+  await expect(page.getByLabel('Sync status')).toHaveCount(0)
   await expect(page.locator('.toast', { hasText: 'Failed to load inbox' })).toHaveCount(0)
 
   // Starring queues the change instead of failing: the row leaves the inbox
@@ -78,7 +76,8 @@ test('the inbox and a star made offline survive the Workers being unreachable', 
   await row.hover()
   await row.locator('[title="Star"]').click()
   await expect(row).toHaveCount(0)
-  await expect(page.getByText('1 change will sync when you are back online.')).toBeVisible()
+  await expect.poll(() => readOfflineStore(page, 'outbox')).toHaveLength(1)
+  await expect(page.getByLabel('Sync status')).toHaveCount(0)
   await expect(page.locator('.toast', { hasText: 'Failed to update starred state' })).toHaveCount(0)
 
   // Another offline start lays the queued star over the cached page, so the
@@ -94,10 +93,11 @@ test('the inbox and a star made offline survive the Workers being unreachable', 
   await expect(page.locator('.ni-row', { hasText: "Homeowner's Insurance" })).toBeVisible()
   await expect(page.locator('.toast', { hasText: 'Failed to load' })).toHaveCount(0)
 
-  // Back online: the queued PATCH goes out and the banner goes.
+  await expect(page.getByText('Review changes that have not synced')).toHaveCount(0)
+  // Back online, the queued PATCH goes out without user intervention.
   await restoreWorkers(page)
   await page.evaluate(() => window.dispatchEvent(new Event('online')))
-  await expect(page.getByText('You are offline', { exact: false })).toBeHidden()
+  await expect(page.getByLabel('Sync status')).toHaveCount(0)
   await expect.poll(() => readOfflineStore(page, 'outbox')).toHaveLength(0)
 
   // The server now holds the star: a plain reload lists the mail in Starred.
