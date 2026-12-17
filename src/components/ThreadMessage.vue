@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 
 import EmailBody from './EmailBody.vue'
+import ExpiryNotice from './ExpiryNotice.vue'
 import ContactAddress from './ContactAddress.vue'
 import { attachmentIcon, formatFileSize } from '../lib/attachments'
 import { formatEmailDate, useInboxStore } from '../stores/inbox'
@@ -83,6 +84,8 @@ watch(
     <p v-if="loadFailed" class="ni-thread-message-status">Couldn't load this message.</p>
     <p v-else-if="!body" class="ni-thread-message-status">Loading…</p>
     <template v-else>
+      <ExpiryNotice :message-id="message.id" />
+
       <div
         v-if="body.attachments?.length"
         class="ni-attachments ni-attachments-top"

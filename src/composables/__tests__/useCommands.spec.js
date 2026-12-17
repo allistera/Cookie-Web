@@ -425,7 +425,7 @@ describe('useCommands', () => {
     const { commands, push } = await setupCommands()
     const sections = commands.value.filter((c) => c.id.startsWith('settings-'))
     expect(sections.map((c) => c.title)).toContain('Settings: Appearance')
-    expect(sections).toHaveLength(19)
+    expect(sections).toHaveLength(20)
     expect(sections.map((c) => c.title)).toContain('Settings: Subscriptions')
     expect(sections.map((c) => c.title)).not.toContain('Settings: MCP clients')
     sections.find((c) => c.id === 'settings-appearance').run()

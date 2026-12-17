@@ -403,7 +403,7 @@ describe('SettingsView', () => {
     const wrapper = await openView()
 
     const navItems = wrapper.findAll('.settings-nav-item').map((n) => n.text())
-    expect(navItems).toHaveLength(19)
+    expect(navItems).toHaveLength(20)
     for (const [i, name] of [
       'Account',
       'Appearance',
@@ -418,6 +418,7 @@ describe('SettingsView', () => {
       'Labels',
       'Categories',
       'Rules',
+      'Email Expiry',
       'Spam',
       'Calendars',
       'Task Labels',
