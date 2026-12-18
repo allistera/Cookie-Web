@@ -10,6 +10,8 @@
 //                               YYYY-MM-DD, today, tomorrow or yesterday
 //   recurring                   repeats
 //   subtask                     is a sub-task
+//   blocked                     waits on a task that is not done
+//   blocking                    a task that is not done waits on it
 //   #Work                       in the project named Work
 //   ##Work                      in Work or any project beneath it
 //   %errand                     has the label (@errand reads the same)
@@ -90,6 +92,8 @@ function readTerm(raw) {
 
   if (lower === 'recurring') return { type: 'recurring' }
   if (lower === 'subtask') return { type: 'subtask' }
+  if (lower === 'blocked') return { type: 'blocked' }
+  if (lower === 'blocking') return { type: 'blocking' }
   if (lower === 'no label' || lower === 'no labels') return { type: 'nolabel' }
 
   if (text.startsWith('#')) {
@@ -314,6 +318,10 @@ function termMatches(term, item, today, projects) {
       return Boolean(item.recurrence)
     case 'subtask':
       return Boolean(item.parentId)
+    case 'blocked':
+      return Boolean(item.blockedBy?.length)
+    case 'blocking':
+      return Boolean(item.isBlocking)
     case 'search':
       return String(item.content ?? '')
         .toLowerCase()

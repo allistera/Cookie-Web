@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import TaskComments from './TaskComments.vue'
+import TaskDependencies from './TaskDependencies.vue'
 import TaskHistory from './TaskHistory.vue'
 import TaskLabelPicker from './TaskLabelPicker.vue'
 import TaskProjectPicker from './TaskProjectPicker.vue'
@@ -944,6 +945,8 @@ onBeforeUnmount(() => {
               Add sub-task
             </button>
           </section>
+
+          <TaskDependencies :task-id="taskId" @open="open" />
 
           <div class="task-panel-tabs" role="tablist" aria-label="Discussion">
             <button
