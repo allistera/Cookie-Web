@@ -56,9 +56,13 @@ export function bundleBudgetPlugin() {
         // found Vercel's build about 40 bytes under and took it 322 over, so
         // both budgets that carry the entry moved up by 1 KB. Inbox Pause (which
         // mail is held, shared by the list, the badges and the alerts) put
-        // Vercel's build about 1 KB over, so the entry moved up by 2 KB.
+        // Vercel's build about 1 KB over, so the entry moved up by 2 KB. Daily
+        // Capacity adds no code to the entry, but the Tasks view now shares the
+        // calendar's event modules, and the entry's list of chunks grew by
+        // about 250 bytes for it, which took Vercel's build over, so the entry
+        // moved up by 1 KB.
         const budget = chunk.isEntry
-          ? 543_000
+          ? 544_000
           : // The inbox view statically imports the entry, so it carries the
             // same Auth0 growth: 646 KB plain, about 654 KB with Vercel's
             // Sentry debug IDs. With the window dock's share of the entry and
