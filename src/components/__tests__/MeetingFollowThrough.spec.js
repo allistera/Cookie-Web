@@ -103,6 +103,24 @@ describe('MeetingFollowThrough', () => {
     wrapper.unmount()
   })
 
+  it('finishes adding the ticked tasks, and will not read again meanwhile', async () => {
+    const { wrapper, createItem } = await mountPanel()
+    const release = []
+    createItem.mockImplementation(
+      ({ content }) => new Promise((resolve) => release.push(() => resolve({ id: content }))),
+    )
+    await wrapper.findAll('input[type="checkbox"]')[1].setValue(true)
+    await button(wrapper, 'Add 2 tasks').trigger('click')
+    expect(button(wrapper, 'Read the notes again').element.disabled).toBe(true)
+    // Closing the panel does not leave the second task unmade.
+    wrapper.unmount()
+    release.shift()()
+    await flushPromises()
+    release.shift()()
+    await flushPromises()
+    expect(createItem).toHaveBeenCalledTimes(2)
+  })
+
   it('writes the decisions into the notes once', async () => {
     const { wrapper, addDecisions } = await mountPanel()
     await button(wrapper, 'Add to notes').trigger('click')

@@ -99,27 +99,33 @@ async function read() {
   }
 }
 
+// Every ticked task is added once the button is pressed, even if the panel
+// is closed meanwhile: stopping part-way would leave some made and some not,
+// with nothing to say which.
 async function addTasks() {
   if (addingTasks.value || !chosen.value.length) return
   addingTasks.value = true
   taskError.value = ''
-  const run = serial
+  const rows = [...chosen.value]
+  const source = documentId.value
   let failed = 0
-  for (const row of chosen.value) {
-    const draft = { content: row.title.trim(), sourceDocumentId: documentId.value }
-    if (row.dueDate) draft.dueDate = row.dueDate
-    const item = await tasks.createItem(draft)
-    if (run !== serial) return
-    if (item) {
-      addedTasks.value += 1
-      taskRows.value = taskRows.value.filter((other) => other !== row)
-    } else failed += 1
+  try {
+    for (const row of rows) {
+      const draft = { content: row.title.trim(), sourceDocumentId: source }
+      if (row.dueDate) draft.dueDate = row.dueDate
+      const item = await tasks.createItem(draft)
+      if (item) {
+        addedTasks.value += 1
+        taskRows.value = taskRows.value.filter((other) => other !== row)
+      } else failed += 1
+    }
+    if (failed) {
+      taskError.value =
+        failed === 1 ? 'One task could not be added.' : `${failed} tasks could not be added.`
+    }
+  } finally {
+    addingTasks.value = false
   }
-  if (failed) {
-    taskError.value =
-      failed === 1 ? 'One task could not be added.' : `${failed} tasks could not be added.`
-  }
-  addingTasks.value = false
 }
 
 async function writeDecisions() {
@@ -306,7 +312,12 @@ onBeforeUnmount(() => {
           <p class="follow-through-hint">Drafts are never sent for you.</p>
         </section>
 
-        <button type="button" class="follow-through-again" @click="read">
+        <button
+          type="button"
+          class="follow-through-again"
+          :disabled="addingTasks || decisionsState === 'adding'"
+          @click="read"
+        >
           Read the notes again
         </button>
       </template>
@@ -467,6 +478,10 @@ onBeforeUnmount(() => {
   overflow-y: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+.follow-through-again:disabled {
+  cursor: default;
+  opacity: 0.6;
 }
 .follow-through-again {
   border: 0;

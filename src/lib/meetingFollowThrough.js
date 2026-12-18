@@ -56,6 +56,10 @@ const escapeHtml = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').r
 
 const listItem = (text) => ({ content: escapeHtml(text), meta: {}, items: [] })
 
+// Blocks the editor makes carry an id, and a save that meets a newer copy of
+// the document merges by it (documentSaves.js), so blocks made here get one.
+const blockId = () => crypto.randomUUID().replace(/-/g, '').slice(0, 10)
+
 const itemText = (item) => fold(item?.content ?? item)
 
 /**
@@ -83,9 +87,17 @@ export function withDecisions(blocks, decisions) {
     const grown = { ...list, data: { ...list.data, items: [...list.data.items, ...added] } }
     return blocks.map((block) => (block === list ? grown : block))
   }
-  const fresh = { type: 'list', data: { style: 'unordered', meta: {}, items: added } }
+  const fresh = {
+    id: blockId(),
+    type: 'list',
+    data: { style: 'unordered', meta: {}, items: added },
+  }
   if (at !== -1) return [...blocks.slice(0, at + 1), fresh, ...blocks.slice(at + 1)]
-  return [{ type: 'header', data: { text: DECISIONS_HEADING, level: 2 } }, fresh, ...blocks]
+  return [
+    { id: blockId(), type: 'header', data: { text: DECISIONS_HEADING, level: 2 } },
+    fresh,
+    ...blocks,
+  ]
 }
 
 const ADDRESS_RE = /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/

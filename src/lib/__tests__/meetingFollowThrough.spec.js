@@ -21,7 +21,9 @@ describe('withDecisions', () => {
   it('starts a Decisions section at the top of notes that have none', () => {
     const notes = [paragraph('We met.')]
     const result = withDecisions(notes, ['Launch in March.', 'Keep the name.'])
-    expect(result[0]).toEqual(header('Decisions'))
+    expect(result[0]).toEqual({ ...header('Decisions'), id: expect.stringMatching(/^\w{10}$/) })
+    expect(result[1].id).toMatch(/^\w{10}$/)
+    expect(result[1].id).not.toBe(result[0].id)
     expect(texts(result[1])).toEqual(['Launch in March.', 'Keep the name.'])
     expect(result[2]).toBe(notes[0])
     expect(notes).toHaveLength(1)
