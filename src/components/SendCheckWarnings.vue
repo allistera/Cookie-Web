@@ -5,8 +5,10 @@ defineProps({
   warnings: { type: Array, required: true },
   sendLabel: { type: String, default: 'Send anyway' },
   disabled: Boolean,
+  // The questions a reply leaves open can be shown in the email it answers.
+  showsQuestions: Boolean,
 })
-const emit = defineEmits(['send', 'dismiss'])
+const emit = defineEmits(['send', 'dismiss', 'show'])
 
 // Focus lands on the safe choice, so a second Enter does not send.
 const keepEditingRef = ref(null)
@@ -23,7 +25,16 @@ onMounted(() => keepEditingRef.value?.focus())
     <strong>Check before sending</strong>
     <ul>
       <li v-for="warning in warnings" :key="warning.text" :data-kind="warning.kind">
-        {{ warning.text }}
+        <button
+          v-if="showsQuestions && warning.kind === 'question'"
+          type="button"
+          class="send-checks-question"
+          title="Show in the email"
+          @click="emit('show', warning.index)"
+        >
+          {{ warning.text }}
+        </button>
+        <template v-else>{{ warning.text }}</template>
       </li>
     </ul>
     <div class="send-checks-actions">
@@ -57,6 +68,24 @@ onMounted(() => keepEditingRef.value?.focus())
 .send-checks li {
   margin: 4px 0;
   overflow-wrap: anywhere;
+}
+
+.send-checks-question {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.send-checks-question:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+  border-radius: 2px;
 }
 
 .send-checks-actions {

@@ -10,6 +10,7 @@ import { useInboxStore } from '../../stores/inbox'
 import { setAuth0Client } from '../../auth0-client'
 import { AI_API_URL, EMAILS_API_URL, LABELS_API_URL, TASKS_API_URL } from '../../lib/apiWorkers'
 import { SMART_COMPOSE_STORAGE_KEY } from '../../lib/smartCompose'
+import { REPLY_COVERAGE_STORAGE_KEY } from '../../lib/replyCoverage'
 
 enableAutoUnmount(afterEach)
 
@@ -581,6 +582,21 @@ describe('SettingsView', () => {
 
     await toggle.setValue(true)
     expect(localStorage.getItem(SMART_COMPOSE_STORAGE_KEY)).toBeNull()
+  })
+
+  it('switches reply coverage off and on for this browser', async () => {
+    localStorage.clear()
+    const wrapper = await openView()
+    await openPane(wrapper, 'signature')
+
+    const toggle = wrapper.get('[data-testid="reply-coverage-switch"]')
+    expect(toggle.element.checked).toBe(true)
+
+    await toggle.setValue(false)
+    expect(localStorage.getItem(REPLY_COVERAGE_STORAGE_KEY)).toBe('1')
+
+    await toggle.setValue(true)
+    expect(localStorage.getItem(REPLY_COVERAGE_STORAGE_KEY)).toBeNull()
   })
 
   it('saves the personal signature to the account only after Save', async () => {

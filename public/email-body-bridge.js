@@ -4,7 +4,7 @@
 // Configuration and per-message identifiers travel as data attributes on
 // <body>, allowing one cacheable bridge file to serve every open message.
 //
-// Bridge revision: 3
+// Bridge revision: 4
 // Browsers keep this file for a day (vercel.json). When it changes, bump the
 // revision above and the ?v= on emailBodyBridgeUrl in
 // src/components/EmailBody.vue together, so no reader runs a cached copy.
@@ -196,6 +196,106 @@ const fixTextContrast = () => {
     element.style.setProperty('color', replacement, 'important')
   }
 }
+
+// --- Reply Coverage: the questions a reply being written leaves open ---
+//
+// The reader sends their text; each is found in the email, however it is
+// spaced or split across elements, and wrapped in <mark>. Only text nodes
+// are ever written, so nothing the reader sends can become markup. The same
+// matching for plain-text emails is src/lib/textMarks.js.
+const MARK_ATTRIBUTE = 'data-cookie-unanswered'
+const foldChar = (char) => char.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').toLowerCase()
+const squeezeText = (text) => {
+  // By code unit, as the email's own text is walked below.
+  let folded = ''
+  for (let index = 0; index < text.length; index += 1) {
+    if (!/\s/.test(text[index])) folded += foldChar(text[index])
+  }
+  return folded
+}
+
+const clearMarks = () => {
+  for (const mark of document.querySelectorAll(`mark[${MARK_ATTRIBUTE}]`)) {
+    const parent = mark.parentNode
+    mark.replaceWith(...mark.childNodes)
+    parent?.normalize()
+  }
+}
+
+// Wraps the quote where it is found. Text already marked for an earlier quote
+// is passed over, so of two quotes that overlap the first is kept.
+const markQuote = (quote, index) => {
+  const wanted = squeezeText(quote)
+  if (wanted.length < 8) return
+  const root = document.getElementById('__cookie_email_root__') || document.body
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+  const measure = document.createRange()
+  const places = []
+  let folded = ''
+  while (walker.nextNode()) {
+    const node = walker.currentNode
+    const element = node.parentElement
+    // Text that cannot hold a <mark>, or is not shown (a hidden preheader).
+    // The text is measured, not its element, which has no box of its own
+    // under display: contents.
+    if (!element || element.closest(`script, style, svg, mark[${MARK_ATTRIBUTE}]`)) continue
+    measure.selectNodeContents(node)
+    if (!measure.getClientRects().length) continue
+    const value = node.nodeValue
+    for (let offset = 0; offset < value.length; offset += 1) {
+      if (/\s/.test(value[offset])) continue
+      for (const char of foldChar(value[offset])) {
+        folded += char
+        places.push([node, offset])
+      }
+    }
+  }
+  const at = folded.indexOf(wanted)
+  if (at === -1) return
+  const spans = new Map()
+  for (const [node, offset] of places.slice(at, at + wanted.length)) {
+    const span = spans.get(node)
+    if (span) span[1] = offset + 1
+    else spans.set(node, [offset, offset + 1])
+  }
+  for (const [node, [start, end]] of spans) {
+    const range = document.createRange()
+    range.setStart(node, start)
+    range.setEnd(node, end)
+    const mark = document.createElement('mark')
+    mark.setAttribute(MARK_ATTRIBUTE, String(index))
+    mark.style.cssText =
+      'background: #ffe58a !important; color: #1a1a1a !important; border-radius: 2px;'
+    range.surroundContents(mark)
+  }
+}
+
+// Brings a marked quote into view. A long email scrolls inside its frame, so
+// that is moved first; the reader then moves itself by where the mark ended
+// up, which is null when the email does not contain the quote.
+const showMark = (index) => {
+  const mark = document.querySelector(`mark[${MARK_ATTRIBUTE}="${Number(index)}"]`)
+  if (mark) scrollBy(0, mark.getBoundingClientRect().top - innerHeight / 3)
+  send('highlight-shown', { top: mark ? Math.round(mark.getBoundingClientRect().top) : null })
+}
+
+addEventListener('message', (event) => {
+  const data = event.data
+  if (event.source !== parent || data?.source !== source) return
+  if (data.type === 'show-highlight') {
+    showMark(data.index)
+    return
+  }
+  if (data.type !== 'highlight' || !Array.isArray(data.quotes)) return
+  clearMarks()
+  data.quotes.slice(0, 10).forEach((quote, index) => {
+    try {
+      markQuote(String(quote ?? ''), index)
+    } catch {
+      // A quote that cannot be marked is left unmarked.
+    }
+  })
+})
 
 addEventListener('keydown', (event) => {
   const target = event.target instanceof Element ? event.target : null

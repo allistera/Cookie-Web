@@ -16,6 +16,7 @@ import { plainTextToHtml } from '../lib/composeHtml'
 import { normalizeSnippetName, snippetNameIsReserved } from '../lib/snippets'
 import { getLegacySignature, clearLegacySignature } from '../lib/signature'
 import { getLegacySnippets, clearLegacySnippets } from '../lib/snippets'
+import { replyCoverageEnabled, setReplyCoverageEnabled } from '../lib/replyCoverage'
 import { setSmartComposeEnabled, smartComposeEnabled } from '../lib/smartCompose'
 import ComposerEditor from '../components/ComposerEditor.vue'
 import { lazyComponent } from '../router/chunkReload'
@@ -48,6 +49,14 @@ const writingSuggestionsOn = ref(smartComposeEnabled())
 function toggleWritingSuggestions(event) {
   writingSuggestionsOn.value = event.target.checked
   setSmartComposeEnabled(writingSuggestionsOn.value)
+}
+
+// Reply coverage is likewise kept in this browser (lib/replyCoverage.js).
+const replyCoverageOn = ref(replyCoverageEnabled())
+
+function toggleReplyCoverage(event) {
+  replyCoverageOn.value = event.target.checked
+  setReplyCoverageEnabled(replyCoverageOn.value)
 }
 
 const sectionGroups = settingsSectionGroups
@@ -934,6 +943,26 @@ function toggleRuleEnabled(rule) {
                 data-testid="writing-suggestions-switch"
                 :checked="writingSuggestionsOn"
                 @change="toggleWritingSuggestions"
+              />
+            </label>
+
+            <h3 class="settings-section-title settings-subsection-title">Reply coverage</h3>
+            <label class="settings-row">
+              <div class="settings-row-text">
+                <span>Check my replies for unanswered questions</span>
+                <small>
+                  When you send a reply, Cookie AI compares it with the email you are answering. If
+                  a question was left open, the reply is held so you can answer it or send anyway.
+                  Your reply and that email are sent to the AI model each time. This choice is kept
+                  in this browser.
+                </small>
+              </div>
+              <input
+                type="checkbox"
+                class="settings-switch"
+                data-testid="reply-coverage-switch"
+                :checked="replyCoverageOn"
+                @change="toggleReplyCoverage"
               />
             </label>
           </section>

@@ -950,7 +950,7 @@ export function localApiPlugin() {
     }
     res.end(JSON.stringify(state.savedViews))
   }
-  // cookie-web-ai: /compose, /compose-suggest and /summarize. Fixture-only, like the other
+  // cookie-web-ai: /compose, /compose-suggest, /reply-coverage and /summarize. Fixture-only, like the other
   // migrated Workers — the real handlers live in Cookie-Worker now.
   const handleWorkerAiApi = async (req, res) => {
     const url = new URL(req.url, 'http://localhost')
@@ -975,6 +975,23 @@ export function localApiPlugin() {
       // those words is ever offered a suggestion.
       const suggestion = String(body.text ?? '').endsWith('Thanks for') ? ' your email.' : ''
       res.end(JSON.stringify({ suggestion }))
+      return
+    }
+    if (url.pathname === '/reply-coverage') {
+      // The floor plan email asks one thing. Only a reply opening with the
+      // e2e's own words is found to leave it open, and naming the placement
+      // answers it, so every other test's reply goes straight out. The quote
+      // runs across an <em> in the email's HTML.
+      const reply = String(body.text ?? '')
+      const open =
+        body.replyToMessageId === 'fixture-1' &&
+        reply.startsWith('Thanks, this looks great.') &&
+        !/placement/i.test(reply)
+      res.end(
+        JSON.stringify({
+          unanswered: open ? ['Can you confirm the window placement by Friday?'] : [],
+        }),
+      )
       return
     }
     if (url.pathname === '/summarize') {

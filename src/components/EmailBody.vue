@@ -5,6 +5,7 @@ import { startTiming } from '../lib/performance'
 
 import { BRIDGE_SOURCE, RESIZE_INTERVAL_MS } from '../lib/emailBodyBridgeConstants'
 import { hasBlockedRemoteImages, sanitizeEmailHtmlForReader } from '../lib/sanitizeEmailHtml'
+import { markSegments } from '../lib/textMarks'
 import { stripTrackingImages } from '../lib/trackingImages'
 import {
   BRIDGE_HINT_SOURCE,
@@ -34,6 +35,8 @@ const props = defineProps({
   // for Important mail and mail from accepted senders, which the owner trusts
   // enough to read with its images in place.
   showImages: { type: Boolean, default: false },
+  // Passages to highlight: the questions Reply Coverage found unanswered.
+  highlights: { type: Array, default: () => [] },
 })
 
 const emit = defineEmits(['keydown', 'unsubscribe-link'])
@@ -65,7 +68,7 @@ const SCRIPT_CLOSE = '</scr' + 'ipt>'
 // The bridge is cached for a day (vercel.json), so its URL carries the
 // revision: bump ?v= here and "Bridge revision" in public/email-body-bridge.js
 // together whenever that file changes, or a cached copy keeps running.
-const emailBodyBridgeUrl = '/email-body-bridge.js?v=3'
+const emailBodyBridgeUrl = '/email-body-bridge.js?v=4'
 
 function randomToken() {
   if (globalThis.crypto?.randomUUID) {
@@ -152,7 +155,9 @@ watch(
   { immediate: true },
 )
 
-const paragraphs = computed(() => (props.text || '').split('\n\n'))
+const paragraphs = computed(() =>
+  (props.text || '').split('\n\n').map((paragraph) => markSegments(paragraph, props.highlights)),
+)
 
 function currentTheme() {
   if (globalThis.document === undefined) return 'light'
@@ -228,6 +233,65 @@ function scheduleFrameResize(height) {
   }, RESIZE_INTERVAL_MS - elapsed)
 }
 
+// The message carries no token: the frame knows its parent, and a token sent
+// in could be read by any page the frame was ever navigated to.
+// The frame is told what to highlight whenever that changes, and again each
+// time its document is (re)loaded: Show images and a theme switch replace it.
+function sendHighlights() {
+  frameRef.value?.contentWindow?.postMessage(
+    { source: BRIDGE_SOURCE, type: 'highlight', quotes: [...props.highlights] },
+    '*',
+  )
+}
+watch(() => props.highlights, sendHighlights, { deep: true })
+
+function onFrameLoad() {
+  recordBodyPaint()
+  if (props.highlights.length) sendHighlights()
+}
+
+const bodyRef = ref(null)
+
+// Brings a highlight into view. The frame is as tall as its email, so it is
+// the reader around it that scrolls.
+function showHighlight(index) {
+  const frame = frameRef.value
+  if (frame) {
+    // The frame brings it into its own view and answers with where it is.
+    frame.contentWindow?.postMessage(
+      { source: BRIDGE_SOURCE, type: 'show-highlight', index: Number(index) },
+      '*',
+    )
+    return
+  }
+  bodyRef.value
+    ?.querySelector(`[data-cookie-unanswered="${Number(index)}"]`)
+    ?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+}
+
+// `top` is how far down the frame's window the highlight now sits; without
+// one (the email does not contain the words) the email's start is shown.
+function scrollReaderTo(top) {
+  const frame = frameRef.value
+  if (!frame) return
+  if (!Number.isFinite(top)) {
+    frame.scrollIntoView({ block: 'start', behavior: 'smooth' })
+    return
+  }
+  let scroller = frame.parentElement
+  while (scroller && !/auto|scroll/.test(getComputedStyle(scroller).overflowY)) {
+    scroller = scroller.parentElement
+  }
+  const target = frame.getBoundingClientRect().top + top
+  if (scroller) {
+    const box = scroller.getBoundingClientRect()
+    scroller.scrollBy({ top: target - box.top - box.height / 3, behavior: 'smooth' })
+  } else {
+    scrollBy({ top: target - innerHeight / 3, behavior: 'smooth' })
+  }
+}
+defineExpose({ showHighlight })
+
 function onFrameMessage(event) {
   const frame = frameRef.value
   const data = event.data
@@ -237,6 +301,10 @@ function onFrameMessage(event) {
     data?.source !== BRIDGE_SOURCE ||
     data?.token !== frameToken
   ) {
+    return
+  }
+  if (data.type === 'highlight-shown') {
+    scrollReaderTo(data.top)
     return
   }
   if (data.type === 'resize' && Number.isFinite(data.height) && data.height > 0) {
@@ -320,21 +388,34 @@ onBeforeUnmount(() => {
     :data-bridge-token="frameToken"
     :data-bridge-generation="frameGeneration"
     :srcdoc="srcdoc"
-    @load="recordBodyPaint"
+    @load="onFrameLoad"
     :style="{ height: frameHeight + 'px' }"
   />
   <div v-else-if="waitingForBody" class="ni-email-loading" role="status" aria-label="Loading email">
     <div v-if="showSpinner" class="spinner ni-email-spinner"></div>
   </div>
-  <div v-else class="ni-email-body">
+  <div v-else ref="bodyRef" class="ni-email-body">
     <p v-for="(paragraph, i) in paragraphs" :key="i" style="white-space: pre-wrap">
-      {{ paragraph }}
+      <template v-for="(segment, j) in paragraph" :key="j">
+        <mark
+          v-if="segment.index !== null"
+          class="ni-email-unanswered"
+          :data-cookie-unanswered="segment.index"
+          >{{ segment.text }}</mark
+        ><template v-else>{{ segment.text }}</template>
+      </template>
     </p>
     <p class="ni-email-signoff">Kind regards,<br />{{ sender }}</p>
   </div>
 </template>
 
 <style scoped>
+.ni-email-unanswered {
+  border-radius: 2px;
+  background: #ffe58a;
+  color: #1a1a1a;
+}
+
 .ni-email-frame {
   display: block;
   width: 100%;

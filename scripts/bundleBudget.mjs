@@ -105,9 +105,13 @@ export function bundleBudgetPlugin() {
             // share of the entry and the pause button) moved it up by 3 KB.
             // Thread Changes (what is new in a conversation and the toggle for
             // it, 1.9 KB) found Vercel's build about 1.7 KB under and took it
-            // 0.2 KB over, so the view moved up by 2 KB.
+            // 0.2 KB over, so the view moved up by 2 KB. Reply Coverage keeps
+            // its client in the send checks' lazy chunk; marking the open
+            // questions in the email body and holding the reply while Cookie
+            // AI is asked are the view's share, which put Vercel's build
+            // about 2.5 KB over, so the view moved up by 4 KB.
             id.endsWith('/views/TraditionalInboxView.vue')
-            ? 702_000
+            ? 706_000
             : id.endsWith('/components/DocumentEditor.vue') || chunk.name === 'DocumentEditor'
               ? 1_000_000
               : chunk.name === 'facade' &&

@@ -1994,8 +1994,18 @@ watch(
   },
 )
 
+// One array for "nothing", so the body is not told again at every render.
+const NO_HIGHLIGHTS = []
+// The open email's body sits inside the conversation's v-for, so the ref
+// arrives as a list of one.
+const openBodyRef = ref(null)
+function showUnansweredQuestion(index) {
+  ;[openBodyRef.value].flat()[0]?.showHighlight(index)
+}
 const {
   warnings: replyWarnings,
+  unanswered: replyUnanswered,
+  isChecking: isCheckingReply,
   checkThenSend: checkThenSendReply,
   sendAnyway: sendReplyAnyway,
   keepEditing: keepEditingReply,
@@ -2012,6 +2022,9 @@ const {
     }
   },
   () => `${store.replySessionId}:${isReplyOpen.value}`,
+  {
+    onAbandoned: () => store.notify('Reply not sent: you moved on before it was checked.', 'error'),
+  },
 )
 watch(isReplyOpen, (open) => open && loadSendChecks(), { immediate: true })
 
@@ -3204,7 +3217,7 @@ onUnmounted(() => {
             </div>
             <div
               class="ni-reply-copies"
-              :inert="isSendingReply || undefined"
+              :inert="isSendingReply || isCheckingReply || undefined"
               @focusin="store.loadContacts()"
             >
               <ComposerCopies
@@ -3216,7 +3229,7 @@ onUnmounted(() => {
             </div>
             <!-- Locked while sending: the mail carries what was there when Send
                  was pressed, so later edits would silently go nowhere. -->
-            <div class="ni-reply-compose" :inert="isSendingReply || undefined">
+            <div class="ni-reply-compose" :inert="isSendingReply || isCheckingReply || undefined">
               <ComposerEditor
                 ref="replyEditorRef"
                 v-model="replyHtml"
@@ -3272,22 +3285,24 @@ onUnmounted(() => {
               v-if="replyWarnings.length && !isSendingReply"
               :warnings="replyWarnings"
               :disabled="isReplySendDisabled"
+              shows-questions
               @send="sendReplyAnyway"
               @dismiss="keepEditingReply"
+              @show="showUnansweredQuestion"
             />
             <div class="ni-reply-footer">
               <button
                 class="btn btn-primary"
-                :disabled="isReplySendDisabled"
-                :aria-busy="isSendingReply"
+                :disabled="isReplySendDisabled || isCheckingReply"
+                :aria-busy="isSendingReply || isCheckingReply"
                 @click="checkThenSendReply(sendReply)"
               >
-                {{ isSendingReply ? 'Sending…' : 'Send' }}
+                {{ isSendingReply ? 'Sending…' : isCheckingReply ? 'Checking…' : 'Send' }}
               </button>
               <button
                 type="button"
                 class="btn btn-text ni-reply-ai-btn"
-                :disabled="isGeneratingReply || isSendingReply"
+                :disabled="isGeneratingReply || isSendingReply || isCheckingReply"
                 :aria-busy="isGeneratingReply"
                 title="Generate a reply with AI"
                 @click="generateInlineReply"
@@ -3307,7 +3322,7 @@ onUnmounted(() => {
               <button
                 type="button"
                 class="btn btn-text ni-reply-attach-btn"
-                :disabled="isSendingReply || store.pendingAttachmentUploads > 0"
+                :disabled="isSendingReply || isCheckingReply || store.pendingAttachmentUploads > 0"
                 :aria-busy="store.pendingAttachmentUploads > 0"
                 title="Attach files"
                 @click="replyAttachInputRef?.click()"
@@ -3458,7 +3473,9 @@ onUnmounted(() => {
                 </div>
               </div>
               <EmailBody
+                ref="openBodyRef"
                 :key="openEmail.id"
+                :highlights="isReplyOpen ? replyUnanswered : NO_HIGHLIGHTS"
                 :html="openEmailHtml"
                 :text="store.openEmailText"
                 :sender="openEmail.sender"

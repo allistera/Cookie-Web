@@ -61,6 +61,7 @@ const isSendDisabled = computed(
   () =>
     !isOnline.value ||
     store.isSendingEmail ||
+    isChecking.value ||
     store.composerSnippetPreviewOpen ||
     store.composerAvailabilityPreviewOpen ||
     store.pendingAttachmentUploads > 0 ||
@@ -160,6 +161,7 @@ function selectScheduleSend(choice) {
 
 const {
   warnings: sendWarnings,
+  isChecking,
   isScheduled: isScheduleHeld,
   checkThenSend,
   sendAnyway,
@@ -180,10 +182,15 @@ const {
       signatureHtml: store.signatureHtml,
       self: props.self,
       isReply: Boolean(store.composerReplyToMessageId),
+      replyToMessageId: store.composerReplyToMessageId,
       participants: thread.map((person) => person.address),
     }
   },
   () => `${store.composerSessionId}:${store.composerTabKey}:${store.isComposerActive}`,
+  {
+    onAbandoned: () =>
+      store.notify('Message not sent: it was closed before it was checked.', 'error'),
+  },
 )
 
 function onSend() {
@@ -575,7 +582,15 @@ onUnmounted(() => {
               :aria-busy="store.isSendingEmail"
               @click="onSend"
             >
-              {{ store.isSendingEmail ? 'Sending…' : scheduledRetryAt ? 'Retry schedule' : 'Send' }}
+              {{
+                store.isSendingEmail
+                  ? 'Sending…'
+                  : isChecking
+                    ? 'Checking…'
+                    : scheduledRetryAt
+                      ? 'Retry schedule'
+                      : 'Send'
+              }}
             </button>
             <div v-if="!scheduledRetryAt" class="ni-schedule-wrap ni-schedule-wrap-upward">
               <button
