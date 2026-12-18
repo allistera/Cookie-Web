@@ -23,6 +23,7 @@ import { SOMEDAY, isSomeday } from '../lib/taskSomeday'
 import { UPCOMING, upcomingDayAfterStep, upcomingGroups } from '../lib/taskUpcoming'
 import { useInlineEdit } from '../composables/useInlineEdit'
 import { useLocalToday } from '../composables/useLocalToday'
+import { lazyComponent } from '../router/chunkReload'
 import { labelChipStyle } from '../lib/taskLabels'
 import { useProjectsStore } from '../stores/projects'
 import { useTaskFiltersStore } from '../stores/taskFilters'
@@ -35,6 +36,9 @@ const router = useRouter()
 const projects = useProjectsStore()
 const items = useTaskItemsStore()
 const today = useLocalToday()
+// Daily Capacity: the day's tasks against the calendar's free time, above
+// Today and under each day of Upcoming.
+const DailyCapacity = lazyComponent(() => import('../components/DailyCapacity.vue'))
 const taskLayout = computed(() => (route.query.layout === 'board' ? 'board' : 'list'))
 const grouping = computed(() => (route.query.group === 'labels' ? 'labels' : 'priority'))
 function setLayout(layout) {
@@ -348,6 +352,9 @@ async function nextTaskPage() {
   }
   if (taskOffset.value + 100 < topLevelItems.value.length) taskOffset.value += 100
 }
+
+// What Today asks of the day: every task it lists, whichever page is showing.
+const capacityTasks = computed(() => topLevelItems.value.filter((item) => !isDivider(item)))
 
 const selectedIdSet = computed(() => new Set(items.selectedIds))
 
@@ -793,6 +800,7 @@ async function submitDraft() {
             </router-link>
           </template>
         </nav>
+        <DailyCapacity v-if="isToday" :date="today" :today="today" :tasks="capacityTasks" />
       </div>
       <button
         type="button"
@@ -1083,6 +1091,12 @@ async function submitDraft() {
           ></span>
           {{ group.name }} <span>{{ group.items.length }}</span>
         </h2>
+        <DailyCapacity
+          v-if="isUpcoming && group.items.length"
+          :date="group.date"
+          :today="today"
+          :tasks="group.items"
+        />
         <p v-if="(taskLayout === 'board' || isUpcoming) && !group.items.length" class="tasks-empty">
           No tasks
         </p>

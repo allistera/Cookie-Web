@@ -1,0 +1,62 @@
+<script setup>
+import { computed, toRef } from 'vue'
+
+import { useCapacityEvents } from '../composables/useCapacityEvents'
+import { UNESTIMATED_MINUTES, capacityLine, dayCapacity } from '../lib/dailyCapacity'
+
+// One day's tasks against the time its calendar leaves free, shown above
+// Today and under each day of Upcoming. It turns amber when the tasks do not
+// fit, and says nothing on a day with no tasks.
+const props = defineProps({
+  // The day weighed and the local date, both YYYY-MM-DD.
+  date: { type: String, required: true },
+  today: { type: String, required: true },
+  // The open tasks to do that day.
+  tasks: { type: Array, required: true },
+})
+
+const { eventsByDay, nowMinutes } = useCapacityEvents(toRef(props, 'today'))
+
+const capacity = computed(() =>
+  dayCapacity({
+    tasks: props.tasks,
+    events: eventsByDay.value.get(props.date) ?? [],
+    nowMinutes: props.date === props.today ? nowMinutes.value : null,
+  }),
+)
+const line = computed(() => capacityLine(capacity.value))
+const note = computed(() => {
+  const count = capacity.value.unestimated
+  const base = 'Free time is 9:00 to 17:00, less your calendar events.'
+  if (!count) return base
+  return `${base} ${count} ${count === 1 ? 'task has' : 'tasks have'} no estimate and ${
+    count === 1 ? 'is' : 'are'
+  } counted as ${UNESTIMATED_MINUTES} minutes${count === 1 ? '' : ' each'}.`
+})
+</script>
+
+<template>
+  <p
+    v-if="line"
+    class="daily-capacity"
+    :class="{ over: capacity.overMinutes > 0 }"
+    :title="note"
+    data-testid="daily-capacity"
+  >
+    <span v-if="capacity.overMinutes > 0" class="visually-hidden">Overcommitted: </span>{{ line }}
+  </p>
+</template>
+
+<style scoped>
+.daily-capacity {
+  margin: 4px 0 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.daily-capacity.over {
+  color: var(--schedule-line);
+  font-weight: 500;
+}
+</style>
