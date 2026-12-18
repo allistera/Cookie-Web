@@ -951,7 +951,24 @@ export const useTaskItemsStore = defineStore('taskItems', {
     replayTaskPatch(payload, owner = offlineOwner(), entry, acknowledge) {
       return serializeItem(this, payload.id, async () => {
         if (entry && !(await stillQueued(entry))) return
-        const { item: updated } = await this.request('PATCH', { body: payload, owner })
+        let updated
+        try {
+          const result = await this.request('PATCH', { body: payload, owner })
+          updated = result.item
+        } catch (error) {
+          if (error?.status !== 409 || !payload.completed || !payload.expectedDueDate) throw error
+          // A completion belongs to one occurrence. If another client already
+          // moved it on, only the independent edits still need to be sent.
+          const { id, completed: _completed, expectedDueDate, today: _today, ...edits } = payload
+          const params = new URLSearchParams({ view: 'detail', id })
+          const { item } = await this.request('GET', { params: `?${params}`, owner })
+          if (!item || (item.recurrence && item.dueDate === expectedDueDate && !item.completedAt))
+            throw error
+          if (entry && !(await stillQueued(entry))) return
+          updated = Object.keys(edits).length
+            ? (await this.request('PATCH', { body: { id, ...edits }, owner })).item
+            : item
+        }
         await acknowledge?.()
         if (owner !== offlineOwner()) return
         const item = this.items.find((row) => row.id === payload.id)

@@ -1,8 +1,6 @@
 import { expect, test } from './workerFixtures.js'
 
-test('a paused inbox holds new mail unless it is important, until it is resumed', async ({
-  page,
-}) => {
+test('Pause shows only Important and its unread badge until Resume', async ({ page }) => {
   await page.goto('/inbox')
   const tabs = page.getByRole('tablist', { name: 'Inbox tabs' })
   const other = tabs.getByRole('tab', { name: /^Other/ })
@@ -12,12 +10,20 @@ test('a paused inbox holds new mail unless it is important, until it is resumed'
   const everything = await tabs.getByRole('tab').allTextContents()
   const unread = Number(await badge.textContent())
 
-  // Mail that was already there stays.
-  await page.getByRole('button', { name: 'Pause inbox' }).click()
-  await expect(page.getByRole('button', { name: 'Resume inbox' })).toBeVisible()
-  await expect(tabs.getByRole('tab')).toHaveText(everything)
+  // Even a populated, selected tab disappears immediately. One of the
+  // two Important messages in the fixture is unread.
+  await other.click()
+  const pause = page.getByRole('button', { name: 'Pause inbox' })
+  const resume = page.getByRole('button', { name: 'Resume inbox' })
+  await expect(pause).toHaveText('Pause')
+  await pause.click()
+  await expect(resume).toBeVisible()
+  await expect(resume).toHaveText('Resume')
+  await expect(tabs.getByRole('tab')).toHaveCount(1)
+  await expect(important).toHaveAttribute('aria-selected', 'true')
+  await expect(badge).toHaveText('1')
 
-  // Move the pause back to 2020, so all the fixture mail came after it.
+  // A saved pause predating all fixture mail must not announce a held count.
   await page.evaluate(() => {
     const key = 'cookie:inbox-pause'
     const pauses = JSON.parse(localStorage.getItem(key))
@@ -25,14 +31,19 @@ test('a paused inbox holds new mail unless it is important, until it is resumed'
     localStorage.setItem(key, JSON.stringify(pauses))
   })
   await page.reload()
-  await expect(page.locator('.ni-pause-status')).toHaveText(/^Paused · \d+ held$/)
+  const status = page.locator('.ni-inbox-actions').getByRole('status')
+  await expect(status).toHaveText('Paused')
+  await expect(page.getByText(/^\d+ held$/)).toHaveCount(0)
   await expect(important).toBeVisible()
   await expect(other).toHaveCount(0)
+  await expect(badge).toHaveText('1')
   expect(Number(await badge.textContent())).toBeLessThan(unread)
 
-  await page.getByRole('button', { name: 'Resume inbox' }).click()
+  await expect(resume).toHaveText('Resume')
+  await resume.click()
+  await expect(pause).toHaveText('Pause')
   await expect(other).toBeVisible()
   await expect(tabs.getByRole('tab')).toHaveText(everything)
   await expect(badge).toHaveText(String(unread))
-  await expect(page.locator('.ni-pause-status')).toHaveText('')
+  await expect(status).toHaveText('')
 })

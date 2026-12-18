@@ -1,9 +1,7 @@
 import { ref } from 'vue'
 
-// Each account's pause, as { [userId]: { at, shown } }: the ISO time it began,
-// and the ids of mail already in the inbox then that is dated later still (a
-// sender's clock can run fast) and so must not be taken for new. Kept in this
-// browser only (no cross-device sync), and shared by its open tabs.
+// Pause is per account in this browser, shared by its open tabs. Keep the
+// same timestamp format so a pause set by an older version still works.
 const STORAGE_KEY = 'cookie:inbox-pause'
 
 function readStored() {
@@ -21,11 +19,11 @@ globalThis.addEventListener?.('storage', (event) => {
   if (event.key === STORAGE_KEY || event.key === null) pauses.value = readStored()
 })
 
-/** This account's pause as { at, shown }, with `at` in milliseconds, or null. */
+/** This account's pause as { at }, with `at` in milliseconds, or null. */
 export function inboxPauseOf(userId) {
   const pause = pauses.value[userId]
   const at = Date.parse(pause?.at)
-  return Number.isNaN(at) ? null : { at, shown: new Set(pause.shown) }
+  return Number.isNaN(at) ? null : { at }
 }
 
 function store(userId, pause) {
@@ -40,11 +38,8 @@ function store(userId, pause) {
   }
 }
 
-/** Pauses the inbox now; `emails` is the mail already in it. */
-export function pauseInbox(userId, emails) {
-  const now = Date.now()
-  const shown = emails.filter(({ sentAt }) => Date.parse(sentAt) > now).map(({ id }) => id)
-  store(userId, { at: new Date(now).toISOString(), shown })
+export function pauseInbox(userId) {
+  store(userId, { at: new Date().toISOString() })
 }
 
 export function resumeInbox(userId) {

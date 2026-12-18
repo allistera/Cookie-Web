@@ -44,8 +44,8 @@ function registerHandlers() {
   registerOutboxHandler(TASK_PATCH, (payload, { owner, entry, acknowledge }) =>
     useTaskItemsStore().replayTaskPatch(payload, owner, entry, acknowledge),
   )
-  registerOutboxHandler(DOCUMENT_PATCH, (payload) =>
-    useDocumentsStore().replayDocumentPatch(payload),
+  registerOutboxHandler(DOCUMENT_PATCH, (payload, { owner, entry }) =>
+    useDocumentsStore().replayDocumentPatch(payload, owner, entry),
   )
 }
 
@@ -810,6 +810,33 @@ const TASK = { id: 't1', projectId: 'p1', parentId: null, content: 'Ship it', co
 const TASK_2 = { id: 't2', projectId: 'p1', parentId: null, content: 'Test it', completedAt: null }
 
 describe('task items store offline', () => {
+  it('merges other edits without completing the next occurrence after a conflict', async () => {
+    const store = prepare(useTaskItemsStore())
+    const current = { ...TASK, recurrence: 'every day', dueDate: '2026-10-14' }
+    const payload = {
+      id: 't1',
+      completed: true,
+      today: '2026-10-13',
+      expectedDueDate: '2026-10-13',
+      content: 'New name',
+    }
+    await enqueueOutbox({ kind: TASK_PATCH, key: 't1', payload })
+    const request = vi
+      .spyOn(store, 'request')
+      .mockRejectedValueOnce(Object.assign(new Error('Changed'), { status: 409 }))
+      .mockResolvedValueOnce({ item: current })
+      .mockResolvedValueOnce({ item: { ...current, content: 'New name' } })
+    expect(await flushOutbox()).toMatchObject({ replayed: 1, remaining: 0 })
+    expect(
+      request.mock.calls.map(([method, options]) => [method, options.body ?? options.params]),
+    ).toEqual([
+      ['PATCH', payload],
+      ['GET', '?view=detail&id=t1'],
+      ['PATCH', { id: 't1', content: 'New name' }],
+    ])
+    expect(notify).not.toHaveBeenCalled()
+  })
+
   it('acknowledges an in-flight replay before a new task edit reads the queue', async () => {
     const store = prepare(useTaskItemsStore())
     store.items = [{ ...TASK }]
@@ -1105,7 +1132,16 @@ describe('documents store offline', () => {
   })
 
   it('updates the existing document when queued edits conflict with a newer version', async () => {
-    vi.stubGlobal('fetch', documentRoutes())
+    const { blocks: _originalBlocks, ...row } = DOC
+    vi.stubGlobal(
+      'fetch',
+      documentRoutes({
+        GET: (url) =>
+          String(url).includes('view=meta')
+            ? ok({ folders: FOLDERS, documents: [row] })
+            : ok({ document: structuredClone(DOC) }),
+      }),
+    )
     const store = prepare(useDocumentsStore())
     await store.loadWorkspace()
     await store.openDocument('d-1')
@@ -1123,27 +1159,132 @@ describe('documents store offline', () => {
       updated_at: 't1',
       blocks: [{ type: 'paragraph', data: { text: 'edited elsewhere' } }],
     }
+    const { blocks: _remoteBlocks, ...remoteRow } = current
     const fetchMock = documentRoutes({
+      GET: () => ok({ document: current }),
       PATCH: (url, body) =>
         body.updatedAt === 't0'
           ? { ok: false, status: 409, json: async () => ({ error: 'Changed elsewhere' }) }
-          : ok({ document: { ...current, ...body, updated_at: 't2' } }),
+          : ok({ document: { ...remoteRow, title: body.title, updated_at: 't2' } }),
     })
     vi.stubGlobal('fetch', fetchMock)
 
     expect(await flushOutbox()).toEqual({ replayed: 1, dropped: 0, remaining: 0 })
     const requests = fetchMock.mock.calls.map(([, options]) => [
       options.method,
-      JSON.parse(options.body),
+      options.body && JSON.parse(options.body),
     ])
     expect(requests).toEqual([
       ['PATCH', { id: 'd-1', title: 'Plan v2', updatedAt: 't0' }],
-      ['PATCH', { id: 'd-1', title: 'Plan v2' }],
+      ['GET', undefined],
+      ['PATCH', { id: 'd-1', title: 'Plan v2', updatedAt: 't1' }],
     ])
     const updated = { ...current, title: 'Plan v2', updated_at: 't2' }
-    expect(store.documents).toEqual([updated])
+    const { blocks: _blocks, ...metadata } = updated
+    expect(store.documents).toEqual([metadata])
     expect(store.openDoc).toEqual(updated)
   })
+
+  it.each(['metadata', 'content'])(
+    'keeps the saved body and later star when %s arrives first',
+    async (first) => {
+      vi.stubGlobal('fetch', documentRoutes())
+      const store = prepare(useDocumentsStore())
+      await store.loadWorkspace()
+      await store.openDocument(DOC.id)
+      await vi.waitFor(async () => expect(await db.getAll('cache')).toHaveLength(3))
+      const content = Promise.withResolvers()
+      const metadata = Promise.withResolvers()
+      vi.spyOn(store, 'request')
+        .mockReturnValueOnce(content.promise)
+        .mockReturnValueOnce(metadata.promise)
+      const blocks = [{ type: 'paragraph', data: { text: 'Saved while online' } }]
+      store.scheduleContentSave(DOC.id, { blocks })
+      const saved = store.flushPendingSave()
+      const starred = store.toggleStar(DOC.id)
+      const confirmContent = () =>
+        content.resolve({ document: { id: DOC.id, updated_at: 't1', starred: false } })
+      const confirmStar = () =>
+        metadata.resolve({ document: { id: DOC.id, updated_at: 't2', starred: true } })
+      if (first === 'metadata') {
+        confirmStar()
+        await starred
+        confirmContent()
+      } else {
+        confirmContent()
+        await saved
+        confirmStar()
+      }
+      await Promise.all([saved, starred])
+      const expected = { blocks, updated_at: 't2', starred: true }
+      expect(store.openDoc).toMatchObject(expected)
+
+      freshPinia()
+      vi.stubGlobal('fetch', vi.fn(offline))
+      const reopened = prepare(useDocumentsStore())
+      await reopened.openDocument(DOC.id)
+      expect(reopened.openDoc).toMatchObject(expected)
+    },
+  )
+
+  it.each([false, true])(
+    'merges independent blocks after reload (online save first = %s)',
+    async (savedOnline) => {
+      const paragraph = (id, text) => ({ id, type: 'paragraph', data: { text } })
+      const a = paragraph('a', 'First')
+      const b = paragraph('b', 'Second')
+      const c = paragraph('c', 'Added elsewhere')
+      const local = paragraph('a', 'Local')
+      const remote = paragraph('b', 'Remote')
+      const doc = { ...DOC, blocks: [a, b] }
+      vi.stubGlobal('fetch', documentRoutes({ GET: () => ok({ document: doc }) }))
+      const store = prepare(useDocumentsStore())
+      await store.openDocument(doc.id)
+      await vi.waitFor(async () => expect(await db.getAll('cache')).toHaveLength(2))
+      const baseline = savedOnline ? 't0.1' : 't0'
+      if (savedOnline) {
+        vi.stubGlobal(
+          'fetch',
+          documentRoutes({
+            PATCH: () => ok({ document: { id: doc.id, updated_at: baseline } }),
+          }),
+        )
+        store.scheduleContentSave(doc.id, { blocks: [a, paragraph('b', 'Saved online')] })
+        await store.flushPendingSave()
+      }
+      expect(store.openDoc.updated_at).toBe(baseline)
+      vi.stubGlobal('fetch', vi.fn(offline))
+      for (const edit of [paragraph('a', 'Draft'), local]) {
+        store.scheduleContentSave(doc.id, {
+          blocks: [edit, savedOnline ? paragraph('b', 'Saved online') : b],
+        })
+        await store.flushPendingSave()
+      }
+      freshPinia()
+      const reopened = prepare(useDocumentsStore())
+      await reopened.openDocument(doc.id)
+      const latest = { ...doc, blocks: [a, c, remote], updated_at: 't1' }
+      const patch = vi.fn((url, body) => {
+        if (body.updatedAt === baseline) return { ok: false, status: 409, json: async () => ({}) }
+        // A star request can return after the merge commits but before its
+        // response reaches the reloaded editor.
+        if (savedOnline) Object.assign(reopened.openDoc, { starred: true, updated_at: 't3' })
+        return ok({ document: { id: doc.id, updated_at: 't2', starred: false } })
+      })
+      vi.stubGlobal('fetch', documentRoutes({ GET: () => ok({ document: latest }), PATCH: patch }))
+      expect(await flushOutbox()).toMatchObject({ replayed: 1, remaining: 0 })
+      expect(patch.mock.calls[1][1]).toEqual({
+        id: doc.id,
+        blocks: [local, c, remote],
+        updatedAt: 't1',
+      })
+      expect(reopened.openDoc.blocks).toEqual([local, c, remote])
+      expect(reopened.openDoc.updated_at).toBe(savedOnline ? 't3' : 't2')
+      expect(reopened.openDoc.starred).toBe(savedOnline)
+      expect(reopened.editorRevision).toBe(1)
+      expect(notify).not.toHaveBeenCalled()
+    },
+  )
 
   it('keeps the edit pending with a save error when the queue cannot be written', async () => {
     vi.stubGlobal('fetch', documentRoutes())

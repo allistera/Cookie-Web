@@ -11,7 +11,6 @@ const email = (id, values = {}) => ({ id, sentAt: AFTER, unread: true, labels: [
 
 describe('inbox pause', () => {
   let store
-  const heldIds = () => store.heldEmails.map(({ id }) => id)
 
   beforeEach(() => {
     localStorage.clear()
@@ -25,7 +24,7 @@ describe('inbox pause', () => {
     vi.useRealTimers()
   })
 
-  it('holds only unimportant mail sent since the pause, until it is resumed', () => {
+  it('shows only Important mail during Pause regardless of when the mail arrived', () => {
     store.categories = [{ id: 'vip', name: 'Important' }]
     store.traditionalEmails = [
       email('plain'),
@@ -36,35 +35,44 @@ describe('inbox pause', () => {
       email('due', { scheduledFor: BEFORE }),
     ]
     store.unreadInboxCount = 6
-    expect(heldIds()).toEqual([])
+    expect(store.inboxTabEmails).toHaveLength(6)
 
-    pauseInbox('user-1', [])
-    expect(heldIds()).toEqual(['plain'])
-    expect(store.visibleUnreadCount).toBe(5)
+    pauseInbox('user-1')
+    expect(store.importantInboxEmails.map(({ id }) => id)).toEqual([
+      'rated',
+      'category',
+      'reminder',
+      'due',
+    ])
+    expect(store.visibleUnreadCount).toBe(4)
 
     resumeInbox('user-1')
-    expect(heldIds()).toEqual([])
+    expect(store.inboxTabEmails).toHaveLength(6)
     expect(store.visibleUnreadCount).toBe(6)
   })
 
-  it('never holds the open email, so the reader stays open', () => {
-    store.traditionalEmails = [email('open')]
-    pauseInbox('user-1', [])
-    store.openEmailId = 'open'
-    expect(heldIds()).toEqual([])
-  })
-
-  it('keeps mail already in the inbox whose sender has a fast clock', () => {
-    store.traditionalEmails = [email('early')]
-    pauseInbox('user-1', store.traditionalEmails)
-    store.traditionalEmails.push(email('later'))
-    expect(heldIds()).toEqual(['later'])
+  it('counts only unread Important inbox rows, even with a larger mailbox total', () => {
+    store.traditionalEmails = [
+      email('old', { sentAt: BEFORE }),
+      email('star', { starred: true, isPriority: true }),
+      email('screened', { screeningStatus: 'held', isPriority: true }),
+      email('read', { unread: false, isPriority: true }),
+    ]
+    store.unreadInboxCount = 47
+    pauseInbox('user-1')
+    expect(store.visibleUnreadCount).toBe(0)
+    store.traditionalEmails[0].isPriority = true
+    expect(store.visibleUnreadCount).toBe(1)
+    store.traditionalEmails[0].unread = false
+    expect(store.visibleUnreadCount).toBe(0)
+    resumeInbox('user-1')
+    expect(store.visibleUnreadCount).toBe(47)
   })
 
   it('keeps the unread count steady while search results replace the list', () => {
     store.traditionalEmails = [email('plain'), email('rated', { isPriority: true })]
     store.unreadInboxCount = 2
-    pauseInbox('user-1', [])
+    pauseInbox('user-1')
     store.showSearchResults('query', [])
     expect(store.visibleUnreadCount).toBe(1)
     store.showSearchResults('another', [])
@@ -72,7 +80,7 @@ describe('inbox pause', () => {
   })
 
   it('belongs to one account', () => {
-    pauseInbox('user-1', [])
+    pauseInbox('user-1')
     expect(inboxPauseOf('user-1').at).toBe(PAUSED)
     expect(inboxPauseOf('user-2')).toBeNull()
     expect(inboxPauseOf(null)).toBeNull()

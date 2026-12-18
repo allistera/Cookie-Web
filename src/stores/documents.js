@@ -1,9 +1,11 @@
 import { toRaw } from 'vue'
 import { defineStore } from 'pinia'
+import { deepEqual } from '../lib/deepEqual'
 import { jsonRequest } from '../lib/jsonRequest'
 import {
   scheduleContentSave,
   flushPendingSave,
+  mergeDocumentBlocks,
   discardPendingSave,
   restorePendingSave,
   forgetDeletedDocument,
@@ -14,12 +16,13 @@ import { AI_API_URL, TASKS_API_URL } from '../lib/apiWorkers'
 import { isNetworkError } from '../lib/connectivity'
 import { MAX_UPLOAD_BYTES, droppedFiles, fileFolderKey } from '../lib/documentFiles'
 import {
+  cacheDocumentUpdate,
   offlineOwner,
   readOfflineCache,
   writeOfflineCache,
   writeRecentOfflineCache,
 } from '../lib/offlineCache'
-import { pendingOutboxEntries, registerOutboxHandler } from '../lib/outbox'
+import { pendingOutboxEntries, registerOutboxHandler, stillQueued } from '../lib/outbox'
 import {
   formatDailyMonthFolder,
   formatDailyNoteTitle,
@@ -108,6 +111,8 @@ export const useDocumentsStore = defineStore('documents', {
     openDocId: null,
     // The open document including its blocks; list rows never carry blocks.
     openDoc: null,
+    openBlocksUpdatedAt: null,
+    editorRevision: 0,
     isOpenDocLoading: false,
     // null | 'saving' | 'saved' | 'error' — drives the editor's status line.
     saveState: null,
@@ -641,6 +646,7 @@ export const useDocumentsStore = defineStore('documents', {
       if (!(await this.flushPendingSave())) return false
       this.openDocId = id
       this.openDoc = null
+      this.openBlocksUpdatedAt = null
       this.saveState = null
       this.saveConflict = false
       if (!id) return
@@ -653,7 +659,10 @@ export const useDocumentsStore = defineStore('documents', {
         })
         if (owner !== offlineOwner()) return
         // Ignore a fetch that resolves after the user has moved on.
-        if (this.openDocId === id) this.openDoc = document
+        if (this.openDocId === id) {
+          this.openDoc = document
+          this.openBlocksUpdatedAt = document.updated_at
+        }
         writeRecentOfflineCache(
           RECENT_DOCUMENTS_INDEX,
           documentCacheKey(id),
@@ -686,28 +695,60 @@ export const useDocumentsStore = defineStore('documents', {
           .map((field) => [field, payload[field]]),
       )
       this.openDoc = { ...cached.value, ...edits }
+      this.openBlocksUpdatedAt = cached.blocksUpdatedAt ?? cached.value.updated_at
       return true
     },
 
-    async replayDocumentPatch(payload, owner = offlineOwner()) {
+    async replayDocumentPatch(payload, owner = offlineOwner(), entry) {
+      if (entry && !(await stillQueued(entry))) return
+      let body = payload
+      let latestBlocks
       let result
       try {
-        result = await this.request('PATCH', { body: payload, owner })
+        result = await this.request('PATCH', { body, owner })
       } catch (error) {
         if (error?.status !== 409 || !payload.updatedAt) throw error
-        // The offline edits win for the fields the user changed.
-        const body = { ...payload }
-        delete body.updatedAt
+        // Rebase only the queued fields. Keep the version guard so another
+        // concurrent edit sends us through reconciliation again on retry.
+        const { document: latest } = await this.request('GET', {
+          params: `?id=${encodeURIComponent(payload.id)}`,
+          owner,
+        })
+        if (!latest?.updated_at) throw error
+        if (entry && !(await stillQueued(entry))) return
+        latestBlocks = latest.blocks
+        body = { ...payload, updatedAt: latest.updated_at }
+        if (payload.blocks)
+          body.blocks = mergeDocumentBlocks(entry?.baseBlocks, payload.blocks, latest.blocks)
         result = await this.request('PATCH', { body, owner })
       }
-      const { document } = result
+      if (entry && !(await stillQueued(entry))) return
+      const { blocks: returnedBlocks, ...document } = result.document
+      const blocks = body.blocks ?? returnedBlocks ?? latestBlocks
       const row = this.documents.find((doc) => doc.id === payload.id)
-      if (row) {
+      if (row && !(row.updated_at > document.updated_at)) {
         const previous = { ...row }
         Object.assign(row, document)
         this.syncDocumentPages(row, previous)
       }
-      if (this.openDoc?.id === payload.id) Object.assign(this.openDoc, document)
+      if (
+        this.openDoc?.id === payload.id &&
+        this.saveState !== 'saving' &&
+        this.saveState !== 'error'
+      ) {
+        if (!(this.openDoc.updated_at > document.updated_at)) Object.assign(this.openDoc, document)
+        // Metadata can be newer even when the editor still has the pre-merge
+        // body. Editor.js reads blocks on mount, so refresh only changed bodies.
+        if (blocks && !(this.openBlocksUpdatedAt > document.updated_at)) {
+          this.openBlocksUpdatedAt = document.updated_at
+          if (!deepEqual(this.openDoc.blocks, blocks)) {
+            this.openDoc.blocks = blocks
+            this.editorRevision++
+          }
+        }
+        if (this.saveState === 'offline') this.saveState = 'saved'
+      }
+      await cacheDocumentUpdate(payload.id, { ...document, blocks }, owner)
     },
 
     async createDocument({
@@ -1013,6 +1054,7 @@ export const useDocumentsStore = defineStore('documents', {
     // Only successful fields advance it; a failed edit can never become a
     // later edit's rollback snapshot.
     async updateDocumentMeta(id, patch) {
+      const owner = offlineOwner()
       const row = this.documents.find((doc) => doc.id === id)
       if (!row) return
       const requests = metaRequests.get(toRaw(this)) ?? new Map()
@@ -1056,6 +1098,7 @@ export const useDocumentsStore = defineStore('documents', {
             state.versions[key] = seq
           }
         }
+        await cacheDocumentUpdate(id, document, owner)
       } catch (error) {
         console.error('Failed to update document:', error)
         this.notify('Failed to update the document.', 'error')
@@ -1259,6 +1302,6 @@ export const useDocumentsStore = defineStore('documents', {
   },
 })
 
-registerOutboxHandler(DOCUMENT_PATCH, (payload, { owner } = {}) =>
-  useDocumentsStore().replayDocumentPatch(payload, owner),
+registerOutboxHandler(DOCUMENT_PATCH, (payload, { owner, entry } = {}) =>
+  useDocumentsStore().replayDocumentPatch(payload, owner, entry),
 )

@@ -234,7 +234,7 @@ describe('useRealtimeInbox', () => {
     const client = makeMockClient()
     store.userId = 'user-1'
     saveBrowserNotificationsEnabled('user-1', true)
-    pauseInbox('user-1', [])
+    pauseInbox('user-1')
     const row = { id: 'new', sent_at: new Date(Date.now() + 1000).toISOString() }
     const page = vi.spyOn(store, 'fetchEmailPage').mockResolvedValue({ emails: [row] })
     store.activeSearchQuery = 'something else'
@@ -254,11 +254,17 @@ describe('useRealtimeInbox', () => {
     await ping()
     expect(Notification).toHaveBeenCalledOnce()
 
-    // Not being able to tell is no reason to keep quiet.
+    // An unknown or screened sender must not bypass Important-only mode.
+    page.mockResolvedValue({ emails: [{ ...row, priority: 'high', screening_status: 'held' }] })
+    await ping()
+    page.mockResolvedValue({ emails: [] })
+    await ping()
     page.mockRejectedValue(new Error('offline'))
     await ping()
-    expect(Notification).toHaveBeenCalledTimes(2)
+    expect(Notification).toHaveBeenCalledOnce()
     resumeInbox('user-1')
+    await ping()
+    expect(Notification).toHaveBeenCalledTimes(2)
   })
 
   it('retries a browser notification claim while categorisation is pending', async () => {

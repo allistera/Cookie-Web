@@ -2,7 +2,7 @@ import { isNetworkError, noteNetworkFailure, noteNetworkSuccess } from './connec
 import { startTiming } from './performance'
 // HTTP mechanics shared by stores; domain state and rollback stay with callers.
 // A failure at the network layer (as opposed to an HTTP error) marks the app
-// offline for the banner and the outbox; any response marks it back online.
+// offline for send availability and outbox replay; any response marks it back online.
 export async function jsonRequest(url, { method = 'GET', body, headers = {}, signal } = {}) {
   const resource = new URL(url, 'http://localhost').pathname.split('/')[1]
   const completeTiming = startTiming(

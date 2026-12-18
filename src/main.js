@@ -20,7 +20,7 @@ initTheme()
 // reload once so it picks up the current bundle instead of erroring.
 installStaleChunkReload()
 
-// Online/offline events feed the offline banner and the outbox replay.
+// Online/offline events feed send availability and outbox replay.
 installConnectivityListeners()
 
 const app = createApp(App)

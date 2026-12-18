@@ -20,12 +20,12 @@ export function isNetworkError(error) {
   return String(error?.error ?? '') === 'timeout'
 }
 
-function becomeOnline() {
+function becomeOnline(source) {
   if (online.value) return
   online.value = true
   for (const listener of reconnectListeners) {
     try {
-      listener()
+      listener(source)
     } catch (error) {
       console.error('Reconnect listener failed:', error)
     }
@@ -49,7 +49,7 @@ export function onReconnect(listener) {
 
 export function installConnectivityListeners(target = globalThis.window) {
   if (!target?.addEventListener) return () => {}
-  const goOnline = () => becomeOnline()
+  const goOnline = () => becomeOnline('browser')
   const goOffline = () => noteNetworkFailure()
   target.addEventListener('online', goOnline)
   target.addEventListener('offline', goOffline)

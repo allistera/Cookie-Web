@@ -56,7 +56,6 @@ const eventLabel = computed(() =>
   min-width: 0;
   max-width: min(360px, 100%);
   overflow: hidden;
-  margin-left: auto;
   padding: 9px 13px;
   border: 1px solid var(--border-color);
   border-radius: 999px;
@@ -92,5 +91,12 @@ const eventLabel = computed(() =>
 }
 .next-calendar-countdown {
   color: var(--text-secondary);
+}
+
+/* Preserve the event time and title beside Resume and the held count. */
+@container inbox-header (max-width: 420px) {
+  .next-calendar-countdown {
+    display: none;
+  }
 }
 </style>
