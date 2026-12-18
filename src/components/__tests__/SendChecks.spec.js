@@ -220,6 +220,19 @@ describe('ComposerWindow send checks', () => {
       expect(wrapper.text()).not.toContain('Checking…')
     })
 
+    it('does not send when the answer and the next message arrive together', async () => {
+      const notify = vi.spyOn(store, 'notify')
+      // The session moves on inside the answer itself, before any watcher runs.
+      fetch.mockImplementation(async () => {
+        store.composerSessionId += 1
+        return Response.json({ unanswered: [] })
+      })
+      await send()
+      expect(store.sendEmail).not.toHaveBeenCalled()
+      expect(notify).toHaveBeenCalledTimes(1)
+      expect(wrapper.text()).not.toContain('Checking…')
+    })
+
     it('says it is checking and takes no second Send meanwhile', async () => {
       let answer
       fetch.mockImplementation(() => new Promise((resolve) => (answer = resolve)))

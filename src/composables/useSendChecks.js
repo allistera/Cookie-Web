@@ -102,20 +102,35 @@ export function useSendChecks(describe, session, { onAbandoned } = {}) {
   // Counts the slow checks, so one that was left behind can tell.
   let run = 0
 
+  // Disowns the check in hand, which frees Send for the message now here.
+  function abandon() {
+    run += 1
+    isChecking.value = false
+    onAbandoned?.()
+  }
+
   async function checkSlowly(send, sendAt) {
     const mine = ++run
+    const started = session()
+    // True once this check is no longer the one in hand. The session is
+    // compared here as well as watched: the watcher below runs a moment
+    // after the change, and an answer can arrive in that moment.
+    const left = () => {
+      if (mine === run && started !== session()) abandon()
+      return mine !== run
+    }
     let request
     let questions = []
     isChecking.value = true
     try {
       if (!checks.value) await loadSendChecks()
-      if (mine !== run) return
+      if (left()) return
       request = checks.value && coverageRequest()
       if (request) {
         // Null means it could not be found out, which is not remembered: the
         // next Send asks again.
         const found = await checks.value.findUnanswered(request)
-        if (mine !== run) return
+        if (left()) return
         if (found) asked = { key: keyOf(request), questions: found }
         questions = found ?? []
       }
@@ -142,12 +157,7 @@ export function useSendChecks(describe, session, { onAbandoned } = {}) {
     asked = null
     // The message was left while it was being checked. What `send` would
     // send is no longer there, so nothing goes, and the writer is told so.
-    // The check is disowned, which frees Send for the message now here.
-    if (isChecking.value) {
-      run += 1
-      isChecking.value = false
-      onAbandoned?.()
-    }
+    if (isChecking.value) abandon()
   })
   // Putting everything right ends the hold; the next Send checks afresh.
   watch(
