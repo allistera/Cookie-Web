@@ -2594,6 +2594,39 @@ body {
   font-size: 17px;
 }
 
+.ni-expiry-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 18px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.ni-expiry-notice .material-symbols-outlined {
+  font-size: 17px;
+}
+
+.ni-expiry-keep {
+  padding: 3px 10px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: none;
+  color: var(--text-primary);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+}
+
+.ni-expiry-keep:hover {
+  background: var(--bg-hover);
+}
+
+.ni-expiry-keep:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+
 .ni-calendar-suggestion {
   display: flex;
   align-items: center;
@@ -5771,6 +5804,27 @@ body:has(.window-dock) .ni-reader {
 
 .spam-retention-input {
   width: 6em;
+}
+
+.email-expiry-row {
+  flex-wrap: wrap;
+  cursor: default;
+}
+
+.email-expiry-row .settings-row-text {
+  flex: 1 1 14em;
+}
+
+.email-expiry-row .spam-retention-field {
+  font-size: 14px;
+}
+
+.email-expiry-days {
+  width: 5em;
+}
+
+.email-expiry-kept {
+  margin-top: 16px;
 }
 
 .settings-error {

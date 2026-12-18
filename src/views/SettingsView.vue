@@ -29,6 +29,7 @@ const OutOfOfficeSettings = lazyComponent(() => import('../components/OutOfOffic
 const SenderSettings = lazyComponent(() => import('../components/SenderSettings.vue'))
 const SubscriptionSettings = lazyComponent(() => import('../components/SubscriptionSettings.vue'))
 const SpamRetentionSettings = lazyComponent(() => import('../components/SpamRetentionSettings.vue'))
+const EmailExpirySettings = lazyComponent(() => import('../components/EmailExpirySettings.vue'))
 const AiTodaySettings = lazyComponent(() => import('../components/AiTodaySettings.vue'))
 const CategorySettings = lazyComponent(() => import('../components/CategorySettings.vue'))
 const TaskLabelSettings = lazyComponent(() => import('../components/TaskLabelSettings.vue'))
@@ -1088,6 +1089,8 @@ function toggleRuleEnabled(rule) {
 
           <!-- Labels -->
           <AiTodaySettings v-if="activeSection === 'ai-today'" />
+
+          <EmailExpirySettings v-if="activeSection === 'email-expiry'" :key="user?.sub" />
 
           <SpamRetentionSettings v-if="activeSection === 'spam'" />
 

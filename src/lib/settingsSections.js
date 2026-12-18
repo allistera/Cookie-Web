@@ -22,6 +22,7 @@ export const settingsSectionGroups = [
       { id: 'labels', label: 'Labels', icon: 'label' },
       { id: 'categories', label: 'Categories', icon: 'folder' },
       { id: 'rules', label: 'Rules', icon: 'rule' },
+      { id: 'email-expiry', label: 'Email Expiry', icon: 'schedule' },
       { id: 'spam', label: 'Spam', icon: 'report' },
     ],
   },

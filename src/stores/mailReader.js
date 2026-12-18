@@ -190,6 +190,10 @@ export const mailReader = {
         // How far the owner had read it; see useThreadChanges.
         if (payload.thread_read_through) body.threadReadThrough = payload.thread_read_through
       }
+      if (payload.expiry_type) {
+        body.expiryType = payload.expiry_type
+        body.expiresAt = payload.expires_at ?? null
+      }
       // Keep backwards compatibility with older API responses that omit the
       // field while preserving an explicit null from the new API.
       if (Object.prototype.hasOwnProperty.call(payload, 'calendar_invite')) {

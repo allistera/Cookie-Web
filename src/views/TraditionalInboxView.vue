@@ -62,6 +62,7 @@ import {
 import { lazyComponent } from '../router/chunkReload'
 
 const ComposerCopies = lazyComponent(() => import('../components/ComposerCopies.vue'))
+const ExpiryNotice = lazyComponent(() => import('../components/ExpiryNotice.vue'))
 const PrivateNotes = lazyComponent(() => import('../components/PrivateNotes.vue'))
 const SendCheckWarnings = lazyComponent(() => import('../components/SendCheckWarnings.vue'))
 const ShareAvailability = lazyComponent(() => import('../components/ShareAvailability.vue'))
@@ -3109,6 +3110,8 @@ onUnmounted(() => {
             {{ label.name }}
           </span>
         </div>
+
+        <ExpiryNotice :message-id="openEmail.id" :starred="Boolean(openEmail.starred)" />
 
         <InvitationCard
           v-if="openEmailInvitation"

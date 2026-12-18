@@ -90,6 +90,12 @@ export function localApiPlugin() {
         senderDecisions: new Map(),
         screeningStates: new Map(),
         unsubscribedSenders: new Map(),
+        emailExpiry: {
+          code: { enabled: false, days: 1 },
+          promotion: { enabled: false, days: 14 },
+          other: { enabled: false, days: 7 },
+        },
+        keptMessages: new Set(),
       })
     }
     return stubMailboxState.get(sessionId)
@@ -104,6 +110,7 @@ export function localApiPlugin() {
     const segments = url.pathname.split('/').filter(Boolean)
     const isState = segments.length === 2 && segments[1] === 'state'
     const isSpamRetention = segments.length === 2 && segments[1] === 'spam-retention'
+    const isExpiry = segments.length === 2 && segments[1] === 'expiry'
     const isComposePreferences = segments.length === 2 && segments[1] === 'compose-preferences'
     const isOutOfOffice = segments.length === 2 && segments[1] === 'out-of-office'
     const isSenders = segments.length === 2 && segments[1] === 'senders'
@@ -112,6 +119,7 @@ export function localApiPlugin() {
       (segments.length > 1 &&
         !isState &&
         !isSpamRetention &&
+        !isExpiry &&
         !isComposePreferences &&
         !isOutOfOffice &&
         !isSenders)
@@ -293,6 +301,10 @@ export function localApiPlugin() {
       }
       res.end(JSON.stringify(state.composePreferences))
       return
+    }
+    if (isExpiry) {
+      if (req.method === 'PUT') Object.assign(state.emailExpiry, (await readBody(req)).expiry)
+      return json(res, { expiry: state.emailExpiry, minDays: 1, maxDays: 365 })
     }
     // GET/PUT /emails/spam-retention: how long spam and blocked mail are kept, stored per
     // fixture session like the Worker stores it in users.prefs.
@@ -3151,11 +3163,25 @@ export function localApiPlugin() {
       res.end(Buffer.from('JVBERi0xLjQKJSBDb29raWUgZml4dHVyZQo=', 'base64'))
       return
     }
+    // The patio furniture sale expires whenever promotions are set to.
+    const fixtureExpiry = (state, id) =>
+      id === 'fixture-11' && state.emailExpiry.promotion.enabled
+        ? {
+            expiry_type: 'promotion',
+            expires_at: state.keptMessages.has(id)
+              ? null
+              : new Date(Date.now() + 2.5 * 86_400_000).toISOString(),
+          }
+        : { expiry_type: null, expires_at: null }
+    if (sub === 'expiry' && req.method === 'GET') {
+      return json(res, fixtureExpiry(fixtureMailboxState(req, res), url.searchParams.get('id')))
+    }
     if (sub) return json(res, { error: 'Not Found' }, 404)
     if (req.method === 'GET') {
       const { fixtureMessageBody } = await import('./fixtures/messages.js')
       const id = url.searchParams.get('id')
-      const { summaries } = fixtureMailboxState(req, res)
+      const state = fixtureMailboxState(req, res)
+      const { summaries } = state
       const body = fixtureMessageBody(id)
       const { FIXTURE_INVITATION_MESSAGE_ID } = await import('./fixtures/invitations.js')
       // The reader asks /messages/calendar-invite only when told to.
@@ -3163,6 +3189,7 @@ export function localApiPlugin() {
       const thread = body.thread.map(({ body_text: _bodyText, ...message }) => message)
       const threadId = fixtureThreadId(id)
       const latestMessageId = thread.at(-1)?.id ?? id
+      Object.assign(body, fixtureExpiry(state, id))
       return json(res, {
         ...body,
         thread,
@@ -3241,6 +3268,7 @@ export function localApiPlugin() {
         const { stars } = fixtureMailboxState(req, res)
         stars.set(body.id, Boolean(body.is_starred))
       }
+      if (body.is_kept) fixtureMailboxState(req, res).keptMessages.add(body.id)
       return json(res, { message: body })
     }
     return json(res, { ok: true })
