@@ -229,19 +229,18 @@ const markQuote = (quote, index) => {
   if (wanted.length < 8) return
   const root = document.getElementById('__cookie_email_root__') || document.body
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+  const measure = document.createRange()
   const places = []
   let folded = ''
   while (walker.nextNode()) {
     const node = walker.currentNode
     const element = node.parentElement
-    // Text that is not shown (a hidden preheader) or cannot hold a <mark>.
-    if (
-      !element ||
-      element.closest(`script, style, svg, mark[${MARK_ATTRIBUTE}]`) ||
-      !element.getClientRects().length
-    ) {
-      continue
-    }
+    // Text that cannot hold a <mark>, or is not shown (a hidden preheader).
+    // The text is measured, not its element, which has no box of its own
+    // under display: contents.
+    if (!element || element.closest(`script, style, svg, mark[${MARK_ATTRIBUTE}]`)) continue
+    measure.selectNodeContents(node)
+    if (!measure.getClientRects().length) continue
     const value = node.nodeValue
     for (let offset = 0; offset < value.length; offset += 1) {
       if (/\s/.test(value[offset])) continue
