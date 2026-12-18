@@ -236,12 +236,14 @@ function scheduleFrameResize(height) {
 // How far down the frame each highlight starts, as the bridge last reported.
 let highlightTops = []
 
+// The message carries no token: the frame knows its parent, and a token sent
+// in could be read by any page the frame was ever navigated to.
 // The frame is told what to highlight whenever that changes, and again each
 // time its document is (re)loaded: Show images and a theme switch replace it.
 function sendHighlights() {
   highlightTops = []
   frameRef.value?.contentWindow?.postMessage(
-    { source: BRIDGE_SOURCE, token: frameToken, type: 'highlight', quotes: [...props.highlights] },
+    { source: BRIDGE_SOURCE, type: 'highlight', quotes: [...props.highlights] },
     '*',
   )
 }

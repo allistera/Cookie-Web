@@ -79,6 +79,15 @@ describe('findUnanswered', () => {
     expect(await findUnanswered(REPLY)).toHaveLength(1)
   })
 
+  it('gives up when signing the request is what is slow', async () => {
+    vi.useFakeTimers()
+    setAuth0Client({ getAccessTokenSilently: () => new Promise(() => {}) })
+    answer(Response.json({ unanswered: ['x?'] }))
+    const pending = findUnanswered(REPLY)
+    await vi.advanceTimersByTimeAsync(COVERAGE_TIMEOUT_MS)
+    expect(await pending).toEqual([])
+  })
+
   it('gives up on a slow answer so the reply can go', async () => {
     vi.useFakeTimers()
     vi.stubGlobal(

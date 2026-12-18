@@ -25,7 +25,12 @@ export function threadPeople(email) {
   ]
 }
 
-const oneLine = (text) => text.replace(/\s+/g, ' ').trim()
+// A question is shown on one line, cut short if it runs on.
+const MAX_SHOWN = 200
+const oneLine = (text) => {
+  const line = text.replace(/\s+/g, ' ').trim()
+  return line.length > MAX_SHOWN ? `${line.slice(0, MAX_SHOWN).trimEnd()}…` : line
+}
 
 // Stands between a Send button and the send. `describe` gives the message as
 // it is now, and `session` a value that changes when another message takes its
@@ -35,7 +40,9 @@ const oneLine = (text) => text.replace(/\s+/g, ' ').trim()
 // Coverage, which asks Cookie AI and so takes a moment: `isChecking` is true
 // meanwhile. `unanswered` keeps the questions it found, for highlighting in
 // the email being answered, until the reply is checked again or goes.
-export function useSendChecks(describe, session) {
+// `onAbandoned` is called when the message is left during that moment, which
+// means it was not sent.
+export function useSendChecks(describe, session, { onAbandoned } = {}) {
   const held = ref(null)
   const isChecking = ref(false)
   const unanswered = ref([])
@@ -108,7 +115,12 @@ export function useSendChecks(describe, session) {
     } finally {
       isChecking.value = false
     }
-    if (started !== session()) return
+    // The message was left while Cookie AI was asked. What `send` would send
+    // is no longer there, so nothing goes, and the writer is told so.
+    if (started !== session()) {
+      onAbandoned?.()
+      return
+    }
     return settle(send, sendAt, questions)
   }
 

@@ -1994,6 +1994,8 @@ watch(
   },
 )
 
+// One array for "nothing", so the body is not told again at every render.
+const NO_HIGHLIGHTS = []
 // The open email's body sits inside the conversation's v-for, so the ref
 // arrives as a list of one.
 const openBodyRef = ref(null)
@@ -2020,6 +2022,9 @@ const {
     }
   },
   () => `${store.replySessionId}:${isReplyOpen.value}`,
+  {
+    onAbandoned: () => store.notify('Reply not sent: you moved on before it was checked.', 'error'),
+  },
 )
 watch(isReplyOpen, (open) => open && loadSendChecks(), { immediate: true })
 
@@ -3212,7 +3217,7 @@ onUnmounted(() => {
             </div>
             <div
               class="ni-reply-copies"
-              :inert="isSendingReply || undefined"
+              :inert="isSendingReply || isCheckingReply || undefined"
               @focusin="store.loadContacts()"
             >
               <ComposerCopies
@@ -3224,7 +3229,7 @@ onUnmounted(() => {
             </div>
             <!-- Locked while sending: the mail carries what was there when Send
                  was pressed, so later edits would silently go nowhere. -->
-            <div class="ni-reply-compose" :inert="isSendingReply || undefined">
+            <div class="ni-reply-compose" :inert="isSendingReply || isCheckingReply || undefined">
               <ComposerEditor
                 ref="replyEditorRef"
                 v-model="replyHtml"
@@ -3470,7 +3475,7 @@ onUnmounted(() => {
               <EmailBody
                 ref="openBodyRef"
                 :key="openEmail.id"
-                :highlights="isReplyOpen ? replyUnanswered : []"
+                :highlights="isReplyOpen ? replyUnanswered : NO_HIGHLIGHTS"
                 :html="openEmailHtml"
                 :text="store.openEmailText"
                 :sender="openEmail.sender"

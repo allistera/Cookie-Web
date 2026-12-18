@@ -230,7 +230,11 @@ const markQuote = (quote, index) => {
   let folded = ''
   while (walker.nextNode()) {
     const node = walker.currentNode
-    if (node.parentElement?.closest('script, style, [hidden]')) continue
+    const element = node.parentElement
+    // Text that is not shown (a hidden preheader) or cannot hold a <mark>.
+    if (!element || element.closest('script, style, svg') || !element.getClientRects().length) {
+      continue
+    }
     const value = node.nodeValue
     for (let offset = 0; offset < value.length; offset += 1) {
       if (/\s/.test(value[offset])) continue
@@ -268,7 +272,6 @@ addEventListener('message', (event) => {
   if (
     event.source !== parent ||
     data?.source !== source ||
-    data?.token !== token ||
     data.type !== 'highlight' ||
     !Array.isArray(data.quotes)
   ) {

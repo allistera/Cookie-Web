@@ -82,6 +82,12 @@ onMounted(() => keepEditingRef.value?.focus())
   cursor: pointer;
 }
 
+.send-checks-question:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
 .send-checks-actions {
   display: flex;
   gap: 8px;

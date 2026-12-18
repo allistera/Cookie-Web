@@ -465,10 +465,10 @@ describe('EmailBody', () => {
         expect.objectContaining({
           type: 'highlight',
           quotes: [QUOTE],
-          token: frame.attributes('data-bridge-token'),
         }),
         '*',
       )
+      expect(postMessage.mock.calls[0][0]).not.toHaveProperty('token')
       await wrapper.setProps({ highlights: [] })
       expect(postMessage).toHaveBeenLastCalledWith(
         expect.objectContaining({ type: 'highlight', quotes: [] }),

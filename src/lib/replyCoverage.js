@@ -45,13 +45,29 @@ const MAX_QUESTIONS = 5
 export async function findUnanswered({ replyToMessageId, text }) {
   if (!replyToMessageId || !text.trim() || !replyCoverageEnabled()) return []
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), COVERAGE_TIMEOUT_MS)
+  let timer
+  // The limit covers signing the request too, which can wait on a slow token
+  // refresh that aborting the fetch would not interrupt.
+  const tooSlow = new Promise((resolve) => {
+    timer = setTimeout(() => {
+      controller.abort()
+      resolve([])
+    }, COVERAGE_TIMEOUT_MS)
+  })
+  try {
+    return await Promise.race([ask({ replyToMessageId, text }, controller.signal), tooSlow])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+async function ask(reply, signal) {
   try {
     const response = await fetch(`${AI_API_URL}/reply-coverage`, {
       method: 'POST',
       headers: await authHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify({ replyToMessageId, text }),
-      signal: controller.signal,
+      body: JSON.stringify(reply),
+      signal,
     })
     if (!response.ok) return []
     const { unanswered } = await response.json()
@@ -62,7 +78,5 @@ export async function findUnanswered({ replyToMessageId, text }) {
       .slice(0, MAX_QUESTIONS)
   } catch {
     return []
-  } finally {
-    clearTimeout(timer)
   }
 }

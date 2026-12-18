@@ -181,10 +181,34 @@ describe('ComposerWindow send checks', () => {
       let answer
       fetch.mockImplementation(() => new Promise((resolve) => (answer = resolve)))
       await send()
+      const notify = vi.spyOn(store, 'notify')
       store.composerSessionId += 1
       answer(Response.json({ unanswered: [] }))
       await flushPromises()
       expect(store.sendEmail).not.toHaveBeenCalled()
+      // Nothing went, and the writer is told so.
+      expect(notify).toHaveBeenCalledWith(expect.stringContaining('not sent'), 'error')
+    })
+
+    it('says it is checking and takes no second Send meanwhile', async () => {
+      let answer
+      fetch.mockImplementation(() => new Promise((resolve) => (answer = resolve)))
+      await send()
+      const button = wrapper.get('.composer-send-btn:not(.highlighted), .composer-send-btn')
+      expect(wrapper.text()).toContain('Checking…')
+      answer(Response.json({ unanswered: [] }))
+      await flushPromises()
+      expect(wrapper.text()).not.toContain('Checking…')
+      expect(store.sendEmail).toHaveBeenCalledOnce()
+      expect(button.exists()).toBe(true)
+    })
+
+    it('cuts a runaway question short', async () => {
+      unanswered = [`Can you ${'really '.repeat(80)}confirm?`]
+      await send()
+      const line = panel().get('[data-kind="question"]').text()
+      expect(line.length).toBeLessThan(230)
+      expect(line).toMatch(/…”$/)
     })
   })
 })
