@@ -1,12 +1,12 @@
 <script setup>
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 
-import { EXPIRY_TYPES, expiryLabel } from '../lib/emailExpiry'
+import { EXPIRY_TYPES, expiryLabel, isKept, keepMessage, refreshExpiry } from '../lib/emailExpiry'
 import { useInboxStore } from '../stores/inbox'
 
 // Says when Email Expiry will delete a message, and offers to keep it. The
-// date comes with the message's body; the Worker sends none for mail that
-// will not be deleted.
+// date comes with the message's body and is asked for again whenever the
+// notice is shown; the Worker sends none for mail that will not be deleted.
 const props = defineProps({
   messageId: { type: String, required: true },
   // Starred mail never expires. The body still holds the date it had before.
@@ -21,7 +21,16 @@ const timer = setInterval(() => {
 onBeforeUnmount(() => clearInterval(timer))
 
 const body = computed(() => store.messageBodyById(props.messageId))
-const label = computed(() => (props.starred ? '' : expiryLabel(body.value?.expiresAt, now.value)))
+const label = computed(() =>
+  props.starred || isKept(store, props.messageId)
+    ? ''
+    : expiryLabel(body.value?.expiresAt, now.value),
+)
+watch(
+  () => props.messageId,
+  (id) => void refreshExpiry(store, id),
+  { immediate: true },
+)
 const typeName = computed(
   () => EXPIRY_TYPES.find((type) => type.id === body.value?.expiryType)?.name,
 )
@@ -29,7 +38,7 @@ const typeName = computed(
 const saving = ref(false)
 async function keep() {
   saving.value = true
-  await store.keepMessage(props.messageId)
+  await keepMessage(store, props.messageId)
   saving.value = false
 }
 </script>

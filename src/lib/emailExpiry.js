@@ -1,3 +1,7 @@
+import { reactive } from 'vue'
+
+import { MESSAGES_API_URL } from './apiWorkers'
+
 // The types of short-lived mail the ingest classifier recognises
 // (message_ai.expiry_type), as Settings lists them and the notice names them.
 export const EXPIRY_TYPES = [
@@ -20,6 +24,62 @@ export const EXPIRY_TYPES = [
     hint: 'Sign-in links, reminders of events about to happen and similar',
   },
 ]
+
+// Messages kept in this session. The notice hides for these whatever a
+// cached body or a read already under way says.
+const keptBy = new WeakMap()
+const kept = (store) => {
+  if (!keptBy.has(store)) keptBy.set(store, reactive(new Set()))
+  return keptBy.get(store)
+}
+export const isKept = (store, id) => kept(store).has(id)
+
+const request = async (store, path, options = {}) => {
+  const generation = store.composeGeneration
+  const headers = await store.authHeaders(
+    options.body ? { 'Content-Type': 'application/json' } : {},
+  )
+  if (generation !== store.composeGeneration) return null
+  const response = await fetch(`${MESSAGES_API_URL}/messages${path}`, { ...options, headers })
+  if (generation !== store.composeGeneration) return null
+  return response
+}
+
+/**
+ * Asks whether and when a message will be deleted, and puts the answer on
+ * its cached body. The notice does this each time it is shown: the date
+ * moves or goes with a reply, a note or a change of settings, and a message
+ * read as it arrived had not been classified yet. A failure leaves the body
+ * as it was.
+ */
+export async function refreshExpiry(store, id) {
+  try {
+    const response = await request(store, `/expiry?id=${encodeURIComponent(id)}`)
+    if (!response?.ok) return
+    const { expiry_type: expiryType, expires_at: expiresAt } = await response.json()
+    store.replaceMessageBody(id, { expiryType: expiryType ?? null, expiresAt: expiresAt ?? null })
+  } catch {
+    // The notice is only as old as the body it came with.
+  }
+}
+
+/** Exempts a message from Email Expiry for good. */
+export async function keepMessage(store, id) {
+  try {
+    const response = await request(store, '', {
+      method: 'PATCH',
+      body: JSON.stringify({ id, is_kept: true }),
+    })
+    if (!response) return
+    if (!response.ok) throw new Error(`PATCH /messages responded ${response.status}`)
+    kept(store).add(id)
+    store.replaceMessageBody(id, { expiresAt: null })
+    store.notify('This email will be kept.')
+  } catch (error) {
+    console.error('Failed to keep message:', error)
+    store.notify('Could not keep this email. Please try again.', 'error')
+  }
+}
 
 const DAY_MS = 86_400_000
 

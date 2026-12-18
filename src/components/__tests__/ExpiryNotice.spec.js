@@ -15,6 +15,8 @@ describe('ExpiryNotice', () => {
   let wrapper
   let payload
   let patch
+  // GET /messages/expiry, which the notice asks each time it is shown.
+  let lookup
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: NOW })
@@ -23,11 +25,14 @@ describe('ExpiryNotice', () => {
     store = useInboxStore()
     payload = { body_text: 'Sale', expiry_type: 'promotion', expires_at: at(60) }
     patch = () => Response.json({ message: {} })
+    lookup = () =>
+      Response.json({ expiry_type: payload.expiry_type, expires_at: payload.expires_at })
     vi.stubGlobal(
       'fetch',
-      vi.fn(async (_url, { method } = {}) =>
-        method === 'PATCH' ? patch() : Response.json(payload),
-      ),
+      vi.fn(async (url, { method } = {}) => {
+        if (method === 'PATCH') return patch()
+        return String(url).includes('/messages/expiry') ? lookup() : Response.json(payload)
+      }),
     )
   })
   afterEach(() => {
@@ -41,6 +46,7 @@ describe('ExpiryNotice', () => {
   async function open(props = {}) {
     await store.fetchMessageBody('m1')
     wrapper = mount(ExpiryNotice, { props: { messageId: 'm1', ...props } })
+    await flushPromises()
   }
   const keep = async () => {
     await wrapper.get('button').trigger('click')
@@ -106,22 +112,49 @@ describe('ExpiryNotice', () => {
     expect(wrapper.text()).toBe('')
   })
 
-  it('checks the date again each time a short-lived email is opened', async () => {
-    await open()
-    payload.expires_at = null
+  it('asks for the date again each time it is shown, not trusting the cached email', async () => {
     await store.fetchMessageBody('m1')
-    await flushPromises()
+    lookup = () => Response.json({ expiry_type: 'promotion', expires_at: null })
+    await open()
     expect(wrapper.text()).toBe('')
+  })
+
+  // Opened as it arrived, an email has not been classified yet.
+  it('appears on an email that was first read before it was classified', async () => {
+    Object.assign(payload, { expiry_type: null, expires_at: null })
+    await store.fetchMessageBody('m1')
+    lookup = () => Response.json({ expiry_type: 'code', expires_at: at(30) })
+    await open()
+    expect(wrapper.text()).toContain('Will be deleted in 2 days')
+    expect(wrapper.text()).toContain('Verification code')
+  })
+
+  it.each([
+    ['a Worker without the lookup', () => new Response(null, { status: 404 })],
+    ['a failed lookup', () => Promise.reject(new Error('offline'))],
+  ])('keeps what came with the email after %s', async (_name, answer) => {
+    lookup = answer
+    await open()
+    expect(wrapper.text()).toContain('Will be deleted in 3 days')
+  })
+
+  it('leaves the rest of the cached email alone', async () => {
+    await store.fetchMessageBody('m1')
+    store.replaceMessageBody('m1', { unsubscribeFailed: true })
+    await open()
+    expect(store.messageBodyById('m1')).toMatchObject({ unsubscribeFailed: true, text: 'Sale' })
+    expect(fetch.mock.calls.filter(([url]) => !String(url).includes('/expiry'))).toHaveLength(1)
   })
 
   it('is not brought back by a read that was already under way', async () => {
     await open()
     let answer
-    const stale = { ...payload }
-    fetch.mockImplementationOnce(
-      () => new Promise((resolve) => (answer = () => resolve(Response.json(stale)))),
-    )
-    await store.fetchMessageBody('m1')
+    lookup = () =>
+      new Promise((resolve) => {
+        answer = () => resolve(Response.json({ expiry_type: 'promotion', expires_at: at(60) }))
+      })
+    wrapper.unmount()
+    wrapper = mount(ExpiryNotice, { props: { messageId: 'm1' } })
     await flushPromises()
     await wrapper.get('button').trigger('click')
     await flushPromises()

@@ -29,6 +29,10 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+// The expiry notice asks for the delete date by itself each time it is shown.
+const bodyFetches = (fetchMock) =>
+  fetchMock.mock.calls.filter(([url]) => !String(url).includes('/messages/expiry'))
+
 describe('ThreadMessage', () => {
   it('collapsed: shows the sender and snippet and emits toggle on click, without fetching', async () => {
     const fetchMock = vi.fn()
@@ -67,7 +71,7 @@ describe('ThreadMessage', () => {
     expect(wrapper.text()).toContain('Loading…')
     await flushPromises()
 
-    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(bodyFetches(fetchMock)).toHaveLength(1)
     expect(fetchMock.mock.calls[0][0]).toBe(
       `${MESSAGES_API_URL}/messages?id=msg-1&calendar=deferred`,
     )
@@ -82,7 +86,7 @@ describe('ThreadMessage', () => {
     await wrapper.setProps({ expanded: false })
     await wrapper.setProps({ expanded: true })
     await flushPromises()
-    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(bodyFetches(fetchMock)).toHaveLength(1)
   })
 
   it('reuses a body already cached by the store', async () => {
@@ -92,7 +96,7 @@ describe('ThreadMessage', () => {
     const wrapper = mount(ThreadMessage, { props: { message: MESSAGE, expanded: true } })
     await flushPromises()
 
-    expect(fetchMock).not.toHaveBeenCalled()
+    expect(bodyFetches(fetchMock)).toHaveLength(0)
     expect(wrapper.text()).toContain('Cached text')
   })
 

@@ -303,7 +303,7 @@ export function localApiPlugin() {
       return
     }
     if (isExpiry) {
-      if (req.method === 'PUT') state.emailExpiry = (await readBody(req)).expiry
+      if (req.method === 'PUT') Object.assign(state.emailExpiry, (await readBody(req)).expiry)
       return json(res, { expiry: state.emailExpiry, minDays: 1, maxDays: 365 })
     }
     // GET/PUT /emails/spam-retention: how long spam and blocked mail are kept, stored per
@@ -3163,6 +3163,19 @@ export function localApiPlugin() {
       res.end(Buffer.from('JVBERi0xLjQKJSBDb29raWUgZml4dHVyZQo=', 'base64'))
       return
     }
+    // The patio furniture sale expires whenever promotions are set to.
+    const fixtureExpiry = (state, id) =>
+      id === 'fixture-11' && state.emailExpiry.promotion.enabled
+        ? {
+            expiry_type: 'promotion',
+            expires_at: state.keptMessages.has(id)
+              ? null
+              : new Date(Date.now() + 2.5 * 86_400_000).toISOString(),
+          }
+        : { expiry_type: null, expires_at: null }
+    if (sub === 'expiry' && req.method === 'GET') {
+      return json(res, fixtureExpiry(fixtureMailboxState(req, res), url.searchParams.get('id')))
+    }
     if (sub) return json(res, { error: 'Not Found' }, 404)
     if (req.method === 'GET') {
       const { fixtureMessageBody } = await import('./fixtures/messages.js')
@@ -3176,13 +3189,7 @@ export function localApiPlugin() {
       const thread = body.thread.map(({ body_text: _bodyText, ...message }) => message)
       const threadId = fixtureThreadId(id)
       const latestMessageId = thread.at(-1)?.id ?? id
-      // The patio furniture sale, whenever promotions are set to expire.
-      if (id === 'fixture-11' && state.emailExpiry.promotion.enabled) {
-        body.expiry_type = 'promotion'
-        body.expires_at = state.keptMessages.has(id)
-          ? null
-          : new Date(Date.now() + 2.5 * 86_400_000).toISOString()
-      }
+      Object.assign(body, fixtureExpiry(state, id))
       return json(res, {
         ...body,
         thread,

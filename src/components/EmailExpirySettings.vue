@@ -23,6 +23,7 @@ async function request(method, body) {
   const headers = await store.authHeaders(body ? { 'Content-Type': 'application/json' } : {})
   if (generation !== store.composeGeneration) throw new Error('Account changed')
   const { expiry, minDays, maxDays } = await jsonRequest(ENDPOINT, { method, headers, body })
+  if (generation !== store.composeGeneration) throw new Error('Account changed')
   saved.value = expiry
   draft.value = structuredClone(expiry)
   bounds.value = { minDays, maxDays }
@@ -56,8 +57,12 @@ async function save() {
   error.value = ''
   saving.value = true
   try {
-    await request('PUT', { expiry: draft.value })
-    store.notify('Email expiry settings saved.')
+    // Only the types changed here, so a setting changed in another tab stays.
+    const changed = Object.entries(draft.value).filter(
+      ([id, type]) => JSON.stringify(type) !== JSON.stringify(saved.value[id]),
+    )
+    await request('PUT', { expiry: Object.fromEntries(changed) })
+    if (generation === store.composeGeneration) store.notify('Email expiry settings saved.')
   } catch {
     error.value = 'Could not save. Please try again.'
   } finally {

@@ -61,7 +61,8 @@ describe('EmailExpirySettings', () => {
       `${EMAILS_API_URL}/emails/expiry`,
       expect.objectContaining({
         method: 'PUT',
-        body: JSON.stringify({ expiry: { ...OFF, promotion: { enabled: true, days: 30 } } }),
+        // Only the type that changed, so a change made in another tab stays.
+        body: JSON.stringify({ expiry: { promotion: { enabled: true, days: 30 } } }),
       }),
     )
     expect(useInboxStore().toasts.at(-1).message).toBe('Email expiry settings saved.')
@@ -86,7 +87,7 @@ describe('EmailExpirySettings', () => {
     await toggle('verification codes').setValue(true)
     await submit()
     expect(JSON.parse(fetch.mock.lastCall[1].body)).toEqual({
-      expiry: { ...OFF, code: { enabled: true, days: 1 } },
+      expiry: { code: { enabled: true, days: 1 } },
     })
   })
 

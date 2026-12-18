@@ -2,10 +2,12 @@
 import { computed, ref, watch } from 'vue'
 
 import EmailBody from './EmailBody.vue'
-import ExpiryNotice from './ExpiryNotice.vue'
 import ContactAddress from './ContactAddress.vue'
 import { attachmentIcon, formatFileSize } from '../lib/attachments'
+import { lazyComponent } from '../router/chunkReload'
 import { formatEmailDate, useInboxStore } from '../stores/inbox'
+
+const ExpiryNotice = lazyComponent(() => import('./ExpiryNotice.vue'))
 
 // One message of the open email's conversation, other than the open email
 // itself: a collapsed one-line card, or the full message once expanded.
@@ -84,7 +86,7 @@ watch(
     <p v-if="loadFailed" class="ni-thread-message-status">Couldn't load this message.</p>
     <p v-else-if="!body" class="ni-thread-message-status">Loading…</p>
     <template v-else>
-      <ExpiryNotice :message-id="message.id" />
+      <ExpiryNotice :message-id="message.id" :starred="Boolean(message.is_starred)" />
 
       <div
         v-if="body.attachments?.length"

@@ -115,8 +115,6 @@ export const mailReader = {
       if (cached.calendarInvitePending || cached.calendarInvitation) {
         void this.fetchCalendarInvite(id)
       }
-      // A reply, a note or a settings change moves or lifts the delete date.
-      if (cached.expiryType) void this.refetchMessageBody(id)
       return cached
     }
     return this.refetchMessageBody(id)
@@ -235,32 +233,6 @@ export const mailReader = {
         this.bodyLoadingId === id
       )
         this.bodyLoadingId = null
-    }
-  },
-
-  // Exempts a message from Email Expiry for good.
-  async keepMessage(id) {
-    const generation = this.composeGeneration
-    try {
-      const headers = await this.authHeaders({ 'Content-Type': 'application/json' })
-      if (generation !== this.composeGeneration) return false
-      const response = await fetch(`${MESSAGES_API_URL}/messages`, {
-        method: 'PATCH',
-        headers,
-        body: JSON.stringify({ id, is_kept: true }),
-      })
-      if (!response.ok) throw new Error(`PATCH /messages responded ${response.status}`)
-      // A read that began before this would bring the old date back.
-      await pendingBodyFetches.get(id)
-      if (generation !== this.composeGeneration) return false
-      this.replaceMessageBody(id, { expiresAt: null })
-      this.notify('This email will be kept.')
-      return true
-    } catch (error) {
-      if (generation !== this.composeGeneration) return false
-      console.error('Failed to keep message:', error)
-      this.notify('Could not keep this email. Please try again.', 'error')
-      return false
     }
   },
 
