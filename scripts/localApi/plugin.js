@@ -978,10 +978,15 @@ export function localApiPlugin() {
       return
     }
     if (url.pathname === '/reply-coverage') {
-      // The floor plan email asks one thing; a reply that names the placement
-      // answers it. The quote runs across an <em> in the email's HTML.
+      // The floor plan email asks one thing. Only a reply opening with the
+      // e2e's own words is found to leave it open, and naming the placement
+      // answers it, so every other test's reply goes straight out. The quote
+      // runs across an <em> in the email's HTML.
+      const reply = String(body.text ?? '')
       const open =
-        body.replyToMessageId === 'fixture-1' && !/placement/i.test(String(body.text ?? ''))
+        body.replyToMessageId === 'fixture-1' &&
+        reply.startsWith('Thanks, this looks great.') &&
+        !/placement/i.test(reply)
       res.end(
         JSON.stringify({
           unanswered: open ? ['Can you confirm the window placement by Friday?'] : [],

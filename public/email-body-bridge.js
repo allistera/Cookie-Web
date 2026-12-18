@@ -206,8 +206,11 @@ const fixTextContrast = () => {
 const MARK_ATTRIBUTE = 'data-cookie-unanswered'
 const foldChar = (char) => char.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').toLowerCase()
 const squeezeText = (text) => {
+  // By code unit, as the email's own text is walked below.
   let folded = ''
-  for (const char of text) if (!/\s/.test(char)) folded += foldChar(char)
+  for (let index = 0; index < text.length; index += 1) {
+    if (!/\s/.test(text[index])) folded += foldChar(text[index])
+  }
   return folded
 }
 
@@ -219,11 +222,11 @@ const clearMarks = () => {
   }
 }
 
-// Wraps the quote where it is found and returns how far down the page it
-// starts, or null when the email does not contain it.
+// Wraps the quote where it is found. Text already marked for an earlier quote
+// is passed over, so of two quotes that overlap the first is kept.
 const markQuote = (quote, index) => {
   const wanted = squeezeText(quote)
-  if (wanted.length < 8) return null
+  if (wanted.length < 8) return
   const root = document.getElementById('__cookie_email_root__') || document.body
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
   const places = []
@@ -232,7 +235,11 @@ const markQuote = (quote, index) => {
     const node = walker.currentNode
     const element = node.parentElement
     // Text that is not shown (a hidden preheader) or cannot hold a <mark>.
-    if (!element || element.closest('script, style, svg') || !element.getClientRects().length) {
+    if (
+      !element ||
+      element.closest(`script, style, svg, mark[${MARK_ATTRIBUTE}]`) ||
+      !element.getClientRects().length
+    ) {
       continue
     }
     const value = node.nodeValue
@@ -245,14 +252,13 @@ const markQuote = (quote, index) => {
     }
   }
   const at = folded.indexOf(wanted)
-  if (at === -1) return null
+  if (at === -1) return
   const spans = new Map()
   for (const [node, offset] of places.slice(at, at + wanted.length)) {
     const span = spans.get(node)
     if (span) span[1] = offset + 1
     else spans.set(node, [offset, offset + 1])
   }
-  let first = null
   for (const [node, [start, end]] of spans) {
     const range = document.createRange()
     range.setStart(node, start)
@@ -262,30 +268,34 @@ const markQuote = (quote, index) => {
     mark.style.cssText =
       'background: #ffe58a !important; color: #1a1a1a !important; border-radius: 2px;'
     range.surroundContents(mark)
-    first ??= mark
   }
-  return Math.round(first.getBoundingClientRect().top + scrollY)
+}
+
+// Brings a marked quote into view. A long email scrolls inside its frame, so
+// that is moved first; the reader then moves itself by where the mark ended
+// up, which is null when the email does not contain the quote.
+const showMark = (index) => {
+  const mark = document.querySelector(`mark[${MARK_ATTRIBUTE}="${Number(index)}"]`)
+  if (mark) scrollBy(0, mark.getBoundingClientRect().top - innerHeight / 3)
+  send('highlight-shown', { top: mark ? Math.round(mark.getBoundingClientRect().top) : null })
 }
 
 addEventListener('message', (event) => {
   const data = event.data
-  if (
-    event.source !== parent ||
-    data?.source !== source ||
-    data.type !== 'highlight' ||
-    !Array.isArray(data.quotes)
-  ) {
+  if (event.source !== parent || data?.source !== source) return
+  if (data.type === 'show-highlight') {
+    showMark(data.index)
     return
   }
+  if (data.type !== 'highlight' || !Array.isArray(data.quotes)) return
   clearMarks()
-  const tops = data.quotes.slice(0, 10).map((quote, index) => {
+  data.quotes.slice(0, 10).forEach((quote, index) => {
     try {
-      return markQuote(String(quote ?? ''), index)
+      markQuote(String(quote ?? ''), index)
     } catch {
-      return null
+      // A quote that cannot be marked is left unmarked.
     }
   })
-  send('highlights', { tops })
 })
 
 addEventListener('keydown', (event) => {

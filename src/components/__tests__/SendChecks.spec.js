@@ -190,6 +190,36 @@ describe('ComposerWindow send checks', () => {
       expect(notify).toHaveBeenCalledWith(expect.stringContaining('not sent'), 'error')
     })
 
+    it('asks again after a failure, where an answer would have been remembered', async () => {
+      fetch.mockRejectedValueOnce(new Error('offline'))
+      await send()
+      expect(store.sendEmail).toHaveBeenCalledOnce()
+      store.sendEmail.mockClear()
+      await send()
+      expect(fetch).toHaveBeenCalledTimes(2)
+      expect(panel().text()).toContain('Not answered')
+    })
+
+    it('frees Send for the next message once the one being checked is left', async () => {
+      fetch.mockImplementation(() => new Promise(() => {}))
+      await send()
+      expect(wrapper.text()).toContain('Checking…')
+      store.composerSessionId += 1
+      await flushPromises()
+      expect(wrapper.text()).not.toContain('Checking…')
+    })
+
+    it('does not send words that changed while it was asking', async () => {
+      let answer
+      fetch.mockImplementation(() => new Promise((resolve) => (answer = resolve)))
+      await send()
+      store.composerHtml = '<p>The report is attached. One more thing</p>'
+      answer(Response.json({ unanswered: [] }))
+      await flushPromises()
+      expect(store.sendEmail).not.toHaveBeenCalled()
+      expect(wrapper.text()).not.toContain('Checking…')
+    })
+
     it('says it is checking and takes no second Send meanwhile', async () => {
       let answer
       fetch.mockImplementation(() => new Promise((resolve) => (answer = resolve)))

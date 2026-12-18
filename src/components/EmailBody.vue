@@ -233,15 +233,11 @@ function scheduleFrameResize(height) {
   }, RESIZE_INTERVAL_MS - elapsed)
 }
 
-// How far down the frame each highlight starts, as the bridge last reported.
-let highlightTops = []
-
 // The message carries no token: the frame knows its parent, and a token sent
 // in could be read by any page the frame was ever navigated to.
 // The frame is told what to highlight whenever that changes, and again each
 // time its document is (re)loaded: Show images and a theme switch replace it.
 function sendHighlights() {
-  highlightTops = []
   frameRef.value?.contentWindow?.postMessage(
     { source: BRIDGE_SOURCE, type: 'highlight', quotes: [...props.highlights] },
     '*',
@@ -260,13 +256,24 @@ const bodyRef = ref(null)
 // the reader around it that scrolls.
 function showHighlight(index) {
   const frame = frameRef.value
-  if (!frame) {
-    bodyRef.value
-      ?.querySelector(`[data-cookie-unanswered="${Number(index)}"]`)
-      ?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  if (frame) {
+    // The frame brings it into its own view and answers with where it is.
+    frame.contentWindow?.postMessage(
+      { source: BRIDGE_SOURCE, type: 'show-highlight', index: Number(index) },
+      '*',
+    )
     return
   }
-  const top = highlightTops[index]
+  bodyRef.value
+    ?.querySelector(`[data-cookie-unanswered="${Number(index)}"]`)
+    ?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+}
+
+// `top` is how far down the frame's window the highlight now sits; without
+// one (the email does not contain the words) the email's start is shown.
+function scrollReaderTo(top) {
+  const frame = frameRef.value
+  if (!frame) return
   if (!Number.isFinite(top)) {
     frame.scrollIntoView({ block: 'start', behavior: 'smooth' })
     return
@@ -296,8 +303,8 @@ function onFrameMessage(event) {
   ) {
     return
   }
-  if (data.type === 'highlights' && Array.isArray(data.tops)) {
-    highlightTops = data.tops
+  if (data.type === 'highlight-shown') {
+    scrollReaderTo(data.top)
     return
   }
   if (data.type === 'resize' && Number.isFinite(data.height) && data.height > 0) {

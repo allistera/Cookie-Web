@@ -3302,7 +3302,7 @@ onUnmounted(() => {
               <button
                 type="button"
                 class="btn btn-text ni-reply-ai-btn"
-                :disabled="isGeneratingReply || isSendingReply"
+                :disabled="isGeneratingReply || isSendingReply || isCheckingReply"
                 :aria-busy="isGeneratingReply"
                 title="Generate a reply with AI"
                 @click="generateInlineReply"
@@ -3322,7 +3322,7 @@ onUnmounted(() => {
               <button
                 type="button"
                 class="btn btn-text ni-reply-attach-btn"
-                :disabled="isSendingReply || store.pendingAttachmentUploads > 0"
+                :disabled="isSendingReply || isCheckingReply || store.pendingAttachmentUploads > 0"
                 :aria-busy="store.pendingAttachmentUploads > 0"
                 title="Attach files"
                 @click="replyAttachInputRef?.click()"

@@ -477,6 +477,19 @@ describe('EmailBody', () => {
       expect(postMessage).toHaveBeenCalledTimes(2)
     })
 
+    it('asks the frame to show a mark', () => {
+      const wrapper = mount(EmailBody, { props: { html: '<p>Hello</p>', highlights: [QUOTE] } })
+      const postMessage = vi.fn()
+      Object.defineProperty(wrapper.get('iframe').element, 'contentWindow', {
+        value: { postMessage },
+      })
+      wrapper.vm.showHighlight(1)
+      expect(postMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'show-highlight', index: 1 }),
+        '*',
+      )
+    })
+
     it('says nothing to a frame with nothing to mark', async () => {
       const wrapper = mount(EmailBody, { props: { html: '<p>Hello</p>' } })
       const postMessage = vi.fn()

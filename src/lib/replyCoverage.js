@@ -35,12 +35,13 @@ const MAX_QUESTIONS = 5
 
 /**
  * The questions the reply leaves open, as exact quotes from the email it
- * answers. Empty when there are none and whenever that cannot be found out:
- * switched off, offline, refused, too slow.
+ * answers: empty when there are none or there is nothing to ask (not a reply,
+ * switched off). Null when it could not be found out: offline, refused, too
+ * slow. Either way the reply may go.
  *
  * @param {{ replyToMessageId?: string | null, text: string }} reply `text` is
  *   what the writer wrote, without quoted mail or the signature.
- * @returns {Promise<string[]>}
+ * @returns {Promise<string[] | null>}
  */
 export async function findUnanswered({ replyToMessageId, text }) {
   if (!replyToMessageId || !text.trim() || !replyCoverageEnabled()) return []
@@ -51,7 +52,7 @@ export async function findUnanswered({ replyToMessageId, text }) {
   const tooSlow = new Promise((resolve) => {
     timer = setTimeout(() => {
       controller.abort()
-      resolve([])
+      resolve(null)
     }, COVERAGE_TIMEOUT_MS)
   })
   try {
@@ -69,14 +70,14 @@ async function ask(reply, signal) {
       body: JSON.stringify(reply),
       signal,
     })
-    if (!response.ok) return []
+    if (!response.ok) return null
     const { unanswered } = await response.json()
-    if (!Array.isArray(unanswered)) return []
+    if (!Array.isArray(unanswered)) return null
     return unanswered
       .map((quote) => String(quote ?? '').trim())
       .filter(Boolean)
       .slice(0, MAX_QUESTIONS)
   } catch {
-    return []
+    return null
   }
 }

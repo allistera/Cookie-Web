@@ -44,14 +44,14 @@ describe('findUnanswered', () => {
     ['an outage', () => new Response(null, { status: 502 })],
     ['an answer of the wrong shape', () => Response.json({ unanswered: 'all of them' })],
     ['an unreadable answer', () => new Response('<html>')],
-  ])('finds nothing after %s', async (_name, response) => {
+  ])('cannot say after %s', async (_name, response) => {
     answer(response())
-    expect(await findUnanswered(REPLY)).toEqual([])
+    expect(await findUnanswered(REPLY)).toBeNull()
   })
 
-  it('finds nothing when the request fails', async () => {
+  it('cannot say when the request fails', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')))
-    expect(await findUnanswered(REPLY)).toEqual([])
+    expect(await findUnanswered(REPLY)).toBeNull()
   })
 
   it('keeps only usable quotes, five at most', async () => {
@@ -85,7 +85,7 @@ describe('findUnanswered', () => {
     answer(Response.json({ unanswered: ['x?'] }))
     const pending = findUnanswered(REPLY)
     await vi.advanceTimersByTimeAsync(COVERAGE_TIMEOUT_MS)
-    expect(await pending).toEqual([])
+    expect(await pending).toBeNull()
   })
 
   it('gives up on a slow answer so the reply can go', async () => {
@@ -101,7 +101,7 @@ describe('findUnanswered', () => {
     )
     const pending = findUnanswered(REPLY)
     await vi.advanceTimersByTimeAsync(COVERAGE_TIMEOUT_MS)
-    expect(await pending).toEqual([])
+    expect(await pending).toBeNull()
   })
 })
 

@@ -99,28 +99,33 @@ export function useSendChecks(describe, session, { onAbandoned } = {}) {
     return checkSlowly(send, sendAt)
   }
 
+  // Counts the slow checks, so one that was left behind can tell.
+  let run = 0
+
   async function checkSlowly(send, sendAt) {
-    const started = session()
+    const mine = ++run
+    let request
     let questions = []
     isChecking.value = true
     try {
       if (!checks.value) await loadSendChecks()
-      const request = checks.value && coverageRequest()
+      if (mine !== run) return
+      request = checks.value && coverageRequest()
       if (request) {
-        if (asked?.key !== keyOf(request)) {
-          asked = { key: keyOf(request), questions: await checks.value.findUnanswered(request) }
-        }
-        questions = asked.questions
+        // Null means it could not be found out, which is not remembered: the
+        // next Send asks again.
+        const found = await checks.value.findUnanswered(request)
+        if (mine !== run) return
+        if (found) asked = { key: keyOf(request), questions: found }
+        questions = found ?? []
       }
     } finally {
-      isChecking.value = false
+      if (mine === run) isChecking.value = false
     }
-    // The message was left while Cookie AI was asked. What `send` would send
-    // is no longer there, so nothing goes, and the writer is told so.
-    if (started !== session()) {
-      onAbandoned?.()
-      return
-    }
+    // Words changed while Cookie AI was asked are words it was not asked
+    // about. The writer is still writing; Send is theirs to press again.
+    const now = request && coverageRequest()
+    if (request && (!now || keyOf(now) !== keyOf(request))) return
     return settle(send, sendAt, questions)
   }
 
@@ -135,6 +140,14 @@ export function useSendChecks(describe, session, { onAbandoned } = {}) {
     keepEditing()
     unanswered.value = []
     asked = null
+    // The message was left while it was being checked. What `send` would
+    // send is no longer there, so nothing goes, and the writer is told so.
+    // The check is disowned, which frees Send for the message now here.
+    if (isChecking.value) {
+      run += 1
+      isChecking.value = false
+      onAbandoned?.()
+    }
   })
   // Putting everything right ends the hold; the next Send checks afresh.
   watch(
