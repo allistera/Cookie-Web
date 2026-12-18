@@ -23,7 +23,9 @@ const addButton = ref(null)
 
 const loadFailed = ref(false)
 let loadSeq = 0
-async function load() {
+// `quiet` is the read that follows a saved change: the lists on screen are
+// already right, so if it fails there is nothing to report.
+async function load({ quiet = false } = {}) {
   const seq = ++loadSeq
   try {
     const result = await api.fetch(props.taskId)
@@ -34,13 +36,18 @@ async function load() {
   } catch (failure) {
     if (seq !== loadSeq) return
     console.error('Failed to load task dependencies:', failure)
+    if (quiet) return
     if (failure?.status === 404) available.value = false
     // Offline there is no status and nothing to say: the rest of the panel
     // works from what is loaded. Only a refusal from the Worker is reported.
     else loadFailed.value = Boolean(failure?.status)
   }
 }
-watch(() => [props.taskId, items.dependencyRevision], load, { immediate: true })
+watch(
+  () => [props.taskId, items.dependencyRevision],
+  () => load(),
+  { immediate: true },
+)
 
 // The row in the list reads `blockedBy` (open blockers only), so it follows
 // what was just changed here without another request.
@@ -122,7 +129,7 @@ async function add(task) {
     if (blocker && !row?.completedAt) blocker.isBlocking = true
     await stopAdding()
     // A read that began before this change would put the old lists back.
-    void load()
+    void load({ quiet: true })
   } catch (failure) {
     // A refusal the Worker put into words is an answer, not a fault.
     if (!failure?.userMessage) console.error('Failed to add a task dependency:', failure)
@@ -142,7 +149,7 @@ async function remove(blocker) {
     syncRow()
     await nextTick()
     addButton.value?.focus()
-    void load()
+    void load({ quiet: true })
     // Whether the other task still blocks anything is the Worker's to say;
     // the next load of the list settles it.
   } catch (failure) {

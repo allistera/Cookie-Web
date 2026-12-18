@@ -191,6 +191,23 @@ describe('TaskDependencies', () => {
     expect(wrapper.find('[aria-label="Blocked by"]').text()).toContain('Sign the lease')
   })
 
+  it('keeps a saved link on screen, without an error, when the read after it fails', async () => {
+    const { wrapper } = await mountSection()
+    await wrapper.find('.add-dep-btn').trigger('click')
+    await flushPromises()
+    const answer = fetch.getMockImplementation()
+    fetch.mockImplementation(async (url, options = {}) =>
+      (options.method ?? 'GET') === 'GET'
+        ? { ok: false, status: 500, json: async () => ({}) }
+        : answer(url, options),
+    )
+    await wrapper.find('.task-dep-result').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('[aria-label="Blocked by"]').text()).toContain('Sign the lease')
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+  })
+
   it('reads its lists again when a blocker is completed elsewhere', async () => {
     const { items } = await mountSection()
     const before = calls.length
