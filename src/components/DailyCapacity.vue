@@ -13,6 +13,8 @@ const props = defineProps({
   today: { type: String, required: true },
   // The open tasks to do that day.
   tasks: { type: Array, required: true },
+  // More of the list is still to be loaded, so the tasks are a least amount.
+  more: Boolean,
 })
 
 const { eventsByDay, nowMinutes, isLoaded, isPartial } = useCapacityEvents(toRef(props, 'today'))
@@ -26,7 +28,10 @@ const capacity = computed(() =>
   }),
 )
 const isOver = computed(() => isLoaded.value && capacity.value.overMinutes > 0)
-const line = computed(() => capacityLine(capacity.value, isLoaded.value))
+const line = computed(() => {
+  const text = capacityLine(capacity.value, isLoaded.value)
+  return text && props.more ? `At least ${text}` : text
+})
 // How the line was arrived at: shown on hover, and read out after it.
 const note = computed(() => {
   const count = capacity.value.unestimated
@@ -38,6 +43,7 @@ const note = computed(() => {
       } counted as ${UNESTIMATED_MINUTES} minutes${count === 1 ? '' : ' each'}.`,
     )
   }
+  if (props.more) parts.push('Only the tasks loaded so far are counted.')
   if (isPartial.value) parts.push('Some calendar events could not be loaded.')
   return parts.join(' ')
 })

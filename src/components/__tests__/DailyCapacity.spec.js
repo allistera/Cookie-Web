@@ -95,6 +95,12 @@ describe('DailyCapacity', () => {
     expect(shown(wrapper)).toBe('Overcommitted: 10h of tasks · 8h free · 2h over')
   })
 
+  it('calls the tasks a least amount while more of the list is to be loaded', async () => {
+    const wrapper = await show({ date: TOMORROW, tasks: [{ durationMinutes: 60 }], more: true })
+    expect(shown(wrapper)).toBe('At least 1h of tasks · 8h free')
+    expect(line(wrapper).attributes('title')).toContain('loaded so far')
+  })
+
   it('says when some of the calendar is missing', async () => {
     fetch.mockResolvedValue(Response.json({ events: [], googleError: 'Google is unavailable' }))
     const wrapper = await show({ date: TOMORROW, tasks: [{ durationMinutes: 60 }] })

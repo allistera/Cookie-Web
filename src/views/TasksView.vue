@@ -808,7 +808,13 @@ async function submitDraft() {
             </router-link>
           </template>
         </nav>
-        <DailyCapacity v-if="isToday" :date="today" :today="today" :tasks="capacityTasks" />
+        <DailyCapacity
+          v-if="isToday"
+          :date="today"
+          :today="today"
+          :more="Boolean(items.nextCursor)"
+          :tasks="capacityTasks"
+        />
       </div>
       <button
         type="button"
@@ -1103,6 +1109,7 @@ async function submitDraft() {
           v-if="isUpcoming && group.items.length"
           :date="group.date"
           :today="today"
+          :more="Boolean(items.nextCursor)"
           :tasks="capacityTasksByDay.get(group.date) ?? group.items"
         />
         <p v-if="(taskLayout === 'board' || isUpcoming) && !group.items.length" class="tasks-empty">
