@@ -75,6 +75,14 @@ describe('dayCapacity', () => {
     expect(dayCapacity({ tasks, events: [], nowMinutes: 15 * 60 }).taskMinutes).toBe(120)
   })
 
+  it('counts a task left over from an earlier day whatever time it was set for', () => {
+    const tasks = [
+      { durationMinutes: 60, dueTime: '18:00', dueDate: '2026-12-17' },
+      { durationMinutes: 30, dueTime: '18:00', dueDate: '2026-12-18' },
+    ]
+    expect(dayCapacity({ tasks, events: [], date: '2026-12-18' }).taskMinutes).toBe(60)
+  })
+
   it('counts a task once when it is set for the time of a meeting', () => {
     const capacity = dayCapacity({ tasks: [task(60, '10:00')], events: [event('10:00', 60)] })
     expect(capacity).toMatchObject({ taskMinutes: 60, freeMinutes: 420 })
@@ -101,6 +109,12 @@ describe('the line', () => {
   it('says how far over', () => {
     expect(capacityLine({ taskMinutes: 330, freeMinutes: 195, overMinutes: 135 })).toBe(
       '5h 30m of tasks · 3h 15m free · 2h 15m over',
+    )
+  })
+
+  it('states only the tasks until the calendar is known', () => {
+    expect(capacityLine({ taskMinutes: 330, freeMinutes: 480, overMinutes: 0 }, false)).toBe(
+      '5h 30m of tasks',
     )
   })
 

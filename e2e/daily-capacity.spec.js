@@ -38,7 +38,7 @@ test('Today and Upcoming weigh the tasks against the calendar and warn when they
 
   await page.goto('/tasks')
   const line = page.getByTestId('daily-capacity')
-  await expect(line).toHaveText('3h of tasks · 4h free')
+  await expect(line).toContainText('3h of tasks · 4h free')
   await expect(line).not.toHaveClass(/over/)
 
   // One more task than the afternoon holds.
@@ -46,12 +46,12 @@ test('Today and Upcoming weigh the tasks against the calendar and warn when they
     data: { content: 'Review the contract', dueDate: TODAY, durationMinutes: 120 },
   })
   await page.reload()
-  await expect(line).toHaveText('Overcommitted: 5h of tasks · 4h free · 1h over')
+  await expect(line).toContainText('Overcommitted: 5h of tasks · 4h free · 1h over')
   await expect(line).toHaveClass(/over/)
 
   await page.goto('/tasks?project=upcoming')
   const monday = page.getByRole('region', { name: /Monday|21 Dec/ }).getByTestId('daily-capacity')
-  await expect(monday).toHaveText('Overcommitted: 1h 30m of tasks · 1h free · 30m over')
+  await expect(monday).toContainText('Overcommitted: 1h 30m of tasks · 1h free · 30m over')
   // A day with nothing to do says nothing.
   await expect(page.getByTestId('daily-capacity')).toHaveCount(2)
 })

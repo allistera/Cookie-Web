@@ -15,23 +15,31 @@ const props = defineProps({
   tasks: { type: Array, required: true },
 })
 
-const { eventsByDay, nowMinutes } = useCapacityEvents(toRef(props, 'today'))
+const { eventsByDay, nowMinutes, isLoaded, isPartial } = useCapacityEvents(toRef(props, 'today'))
 
 const capacity = computed(() =>
   dayCapacity({
     tasks: props.tasks,
     events: eventsByDay.value.get(props.date) ?? [],
     nowMinutes: props.date === props.today ? nowMinutes.value : null,
+    date: props.date,
   }),
 )
-const line = computed(() => capacityLine(capacity.value))
+const isOver = computed(() => isLoaded.value && capacity.value.overMinutes > 0)
+const line = computed(() => capacityLine(capacity.value, isLoaded.value))
+// How the line was arrived at: shown on hover, and read out after it.
 const note = computed(() => {
   const count = capacity.value.unestimated
-  const base = 'Free time is 9:00 to 17:00, less your calendar events.'
-  if (!count) return base
-  return `${base} ${count} ${count === 1 ? 'task has' : 'tasks have'} no estimate and ${
-    count === 1 ? 'is' : 'are'
-  } counted as ${UNESTIMATED_MINUTES} minutes${count === 1 ? '' : ' each'}.`
+  const parts = ['Free time is 9:00 to 17:00, less your calendar events.']
+  if (count) {
+    parts.push(
+      `${count} ${count === 1 ? 'task has' : 'tasks have'} no estimate and ${
+        count === 1 ? 'is' : 'are'
+      } counted as ${UNESTIMATED_MINUTES} minutes${count === 1 ? '' : ' each'}.`,
+    )
+  }
+  if (isPartial.value) parts.push('Some calendar events could not be loaded.')
+  return parts.join(' ')
 })
 </script>
 
@@ -39,11 +47,12 @@ const note = computed(() => {
   <p
     v-if="line"
     class="daily-capacity"
-    :class="{ over: capacity.overMinutes > 0 }"
+    :class="{ over: isOver }"
     :title="note"
     data-testid="daily-capacity"
   >
-    <span v-if="capacity.overMinutes > 0" class="visually-hidden">Overcommitted: </span>{{ line }}
+    <span v-if="isOver" class="visually-hidden">Overcommitted: </span>{{ line
+    }}<span v-if="isLoaded" class="visually-hidden">. {{ note }}</span>
   </p>
 </template>
 

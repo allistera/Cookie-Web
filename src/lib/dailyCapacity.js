@@ -51,16 +51,18 @@ export function freeMinutes(events, from, to) {
  * calendar pieces, and `nowMinutes` the time of day when the day is today (the
  * hours already gone are not free), null for a day still to come.
  *
- * A task set for a time wholly outside the working day is planned for then
- * and is left out. One set for a time that has passed still needs doing.
+ * A task set for a time that day wholly outside the working day is planned
+ * for then and is left out. One set for a time that has passed still needs
+ * doing, as does one left over from an earlier day (`date` tells them apart).
  */
-export function dayCapacity({ tasks, events, nowMinutes = null }) {
+export function dayCapacity({ tasks, events, nowMinutes = null, date = null }) {
   let taskMinutes = 0
   let unestimated = 0
   for (const task of tasks) {
     const estimate = Number(task.durationMinutes)
     const minutes = estimate > 0 ? estimate : UNESTIMATED_MINUTES
-    const at = minutesOf(task.dueTime)
+    const late = Boolean(date && task.dueDate && task.dueDate !== date)
+    const at = late ? null : minutesOf(task.dueTime)
     if (at !== null && (at >= WORK_END || at + minutes <= WORK_START)) continue
     if (!(estimate > 0)) unestimated += 1
     taskMinutes += minutes
@@ -76,6 +78,7 @@ export function dayCapacity({ tasks, events, nowMinutes = null }) {
   }
 }
 
+/** @internal */
 export function formatMinutes(total) {
   const minutes = Math.max(0, Math.round(total))
   const hours = Math.floor(minutes / 60)
@@ -84,10 +87,18 @@ export function formatMinutes(total) {
   return rest ? `${hours}h ${rest}m` : `${hours}h`
 }
 
-/** The line shown for a day, or '' when it has no tasks to weigh. */
-export function capacityLine({ taskMinutes, freeMinutes: free, overMinutes }) {
+/**
+ * The line shown for a day, or '' when it has no tasks to weigh. Until the
+ * calendar is known (`calendarKnown` false) only the tasks are stated.
+ */
+export function capacityLine(
+  { taskMinutes, freeMinutes: free, overMinutes },
+  calendarKnown = true,
+) {
   if (!taskMinutes) return ''
-  const parts = [`${formatMinutes(taskMinutes)} of tasks`, `${formatMinutes(free)} free`]
+  const parts = [`${formatMinutes(taskMinutes)} of tasks`]
+  if (!calendarKnown) return parts[0]
+  parts.push(`${formatMinutes(free)} free`)
   if (overMinutes) parts.push(`${formatMinutes(overMinutes)} over`)
   return parts.join(' · ')
 }

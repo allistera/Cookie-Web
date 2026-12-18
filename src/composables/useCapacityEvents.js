@@ -1,23 +1,30 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import { calendarEventsUrl, calendarSession, isCalendarSessionCurrent } from './useCalendars'
+import { localToday } from '../lib/localDate'
 import { addDays } from '../lib/taskSchedule'
 import { useInboxStore } from '../stores/inbox'
 import { normalizeCalendarEvent } from '../utils/calendarDates'
 import { eventDaySegments } from '../utils/calendarEventSegments'
 
 // The calendar's events for the week Daily Capacity weighs (DailyCapacity.vue),
-// by day, and the time of day. Shared by every capacity line on the page, so
-// Upcoming's seven days make one request between them.
+// by day, and the time of day. Everything is held here, not in the lines that
+// read it: Upcoming's seven lines make one request between them, and one clock
+// and one listener serve them all, whichever line came or went first.
 
 const REFRESH_MS = 5 * 60_000
 const STALE_AFTER_MS = 60_000
 
 const eventsByDay = ref(new Map())
 const nowMinutes = ref(minutesNow())
+// False until the calendar has answered once (or failed to): until then there
+// is no free time to state. `isPartial` says some events may be missing.
+const isLoaded = ref(false)
+const isPartial = ref(false)
 let users = 0
-let loadedFrom = null
+let loadedFor = null
 let loadedAt = 0
+let loading = null
 let request = 0
 let timer
 
@@ -26,68 +33,103 @@ function minutesNow() {
   return now.getHours() * 60 + now.getMinutes()
 }
 
-// A failure leaves the last events in place, or none: the line then weighs
-// tasks against the working day alone, which is still worth showing.
-async function load(today) {
+function load(today) {
+  if (loading?.today === today) return loading.done
   const seq = ++request
   const session = calendarSession()
-  try {
-    const headers = await useInboxStore().authHeaders()
-    // From a week before: an event that began earlier can run into this week.
-    const response = await fetch(calendarEventsUrl(addDays(today, -7), addDays(today, 6)), {
-      headers,
-    })
-    if (!response.ok) throw new Error(`GET calendar-events responded ${response.status}`)
-    const body = await response.json()
-    if (seq !== request || !isCalendarSessionCurrent(session)) return
-    const byDay = new Map()
-    for (const piece of (Array.isArray(body.events) ? body.events : [])
-      .map(normalizeCalendarEvent)
-      .flatMap(eventDaySegments)) {
-      if (!byDay.has(piece.date)) byDay.set(piece.date, [])
-      byDay.get(piece.date).push(piece)
+  const done = (async () => {
+    let byDay = null
+    let partial = true
+    try {
+      const headers = await useInboxStore().authHeaders()
+      // From a week before: an event that began earlier can run into this week.
+      const response = await fetch(calendarEventsUrl(addDays(today, -7), addDays(today, 6)), {
+        headers,
+      })
+      if (!response.ok) throw new Error(`GET calendar-events responded ${response.status}`)
+      const body = await response.json()
+      byDay = new Map()
+      for (const piece of (Array.isArray(body.events) ? body.events : [])
+        .map(normalizeCalendarEvent)
+        .flatMap(eventDaySegments)) {
+        if (!byDay.has(piece.date)) byDay.set(piece.date, [])
+        byDay.get(piece.date).push(piece)
+      }
+      // Google's part failing, or too many events to send, still answers.
+      partial = Boolean(body.googleError || body.truncated)
+    } catch (error) {
+      console.error('Failed to load calendar events for Daily Capacity:', error)
     }
-    eventsByDay.value = byDay
-    loadedFrom = today
+    if (seq !== request || !isCalendarSessionCurrent(session)) return
+    // A failure keeps the events already held, and waits as long as a
+    // success before asking again.
+    if (byDay) eventsByDay.value = byDay
+    isPartial.value = partial
+    isLoaded.value = true
+    loadedFor = today
     loadedAt = Date.now()
-  } catch (error) {
-    console.error('Failed to load calendar events for Daily Capacity:', error)
-  }
+  })()
+  loading = { today, done }
+  done.finally(() => {
+    if (loading?.done === done) loading = null
+  })
+  return done
 }
 
-/** @param {import('vue').Ref<string>} today the local date, as the Tasks app holds it */
+function refresh(maxAgeMs) {
+  nowMinutes.value = minutesNow()
+  const today = localToday()
+  if (loadedFor !== today || Date.now() - loadedAt >= maxAgeMs) load(today)
+}
+
+// A hidden tab asks for nothing; coming back to it catches up.
+const onTick = () => {
+  if (!document.hidden) refresh(REFRESH_MS)
+}
+const onReturn = () => {
+  if (!document.hidden) refresh(STALE_AFTER_MS)
+}
+
+function forget() {
+  request += 1
+  loading = null
+  eventsByDay.value = new Map()
+  isLoaded.value = false
+  isPartial.value = false
+  loadedFor = null
+  loadedAt = 0
+}
+
+// Another account's calendar is not this one's: start again, at once if a
+// line is showing.
+watch(calendarSession, () => {
+  forget()
+  if (users) refresh(STALE_AFTER_MS)
+})
+
+/** @param {import('vue').Ref<string>} today the local date, which moves at midnight */
 export function useCapacityEvents(today) {
-  function refresh(maxAgeMs) {
-    nowMinutes.value = minutesNow()
-    if (loadedFrom !== today.value || Date.now() - loadedAt >= maxAgeMs) load(today.value)
-  }
-  const onReturn = () => {
-    if (!document.hidden) refresh(STALE_AFTER_MS)
-  }
   onMounted(() => {
     users += 1
+    if (users === 1) {
+      timer = setInterval(onTick, 60_000)
+      document.addEventListener('visibilitychange', onReturn)
+    }
     refresh(STALE_AFTER_MS)
-    if (users === 1) timer = setInterval(() => refresh(REFRESH_MS), 60_000)
-    document.addEventListener('visibilitychange', onReturn)
   })
   onBeforeUnmount(() => {
     users -= 1
-    if (!users) clearInterval(timer)
+    if (users) return
+    clearInterval(timer)
     document.removeEventListener('visibilitychange', onReturn)
   })
+  // Midnight: the week moves on a day. Every line sees it; one request is made.
   watch(today, () => refresh(STALE_AFTER_MS))
-  watch(calendarSession, () => {
-    eventsByDay.value = new Map()
-    loadedFrom = null
-  })
-  return { eventsByDay, nowMinutes }
+  return { eventsByDay, nowMinutes, isLoaded, isPartial }
 }
 
 /** Tests start from a clean slate. @internal */
 export function resetCapacityEventsForTests() {
-  eventsByDay.value = new Map()
+  forget()
   nowMinutes.value = minutesNow()
-  loadedFrom = null
-  loadedAt = 0
-  request += 1
 }

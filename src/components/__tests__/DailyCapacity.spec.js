@@ -44,6 +44,8 @@ describe('DailyCapacity', () => {
     return wrapper
   }
   const line = (wrapper) => wrapper.get('[data-testid="daily-capacity"]')
+  // What is on the page, without the explanation read out after it.
+  const shown = (wrapper) => line(wrapper).text().split('. Free time')[0]
 
   it('weighs a coming day against its meetings', async () => {
     events = [event(TOMORROW, '10:00', 60), event(TODAY, '09:00', 480)]
@@ -51,7 +53,7 @@ describe('DailyCapacity', () => {
       date: TOMORROW,
       tasks: [{ durationMinutes: 120 }, { durationMinutes: 45 }],
     })
-    expect(line(wrapper).text()).toBe('2h 45m of tasks · 7h free')
+    expect(shown(wrapper)).toBe('2h 45m of tasks · 7h free')
     expect(line(wrapper).classes()).not.toContain('over')
     // The week is asked for once, from a week back for events still running.
     expect(fetch).toHaveBeenCalledOnce()
@@ -64,7 +66,7 @@ describe('DailyCapacity', () => {
       date: TODAY,
       tasks: [{ durationMinutes: 240 }, { durationMinutes: null }, { durationMinutes: 60 }],
     })
-    expect(line(wrapper).text()).toBe('Overcommitted: 5h 30m of tasks · 4h free · 1h 30m over')
+    expect(shown(wrapper)).toBe('Overcommitted: 5h 30m of tasks · 4h free · 1h 30m over')
     expect(line(wrapper).classes()).toContain('over')
     expect(line(wrapper).attributes('title')).toContain('1 task has no estimate')
   })
@@ -72,14 +74,63 @@ describe('DailyCapacity', () => {
   it('counts the part of an event that runs on from the day before', async () => {
     events = [event('2026-12-18', '22:00', 12 * 60)]
     const wrapper = await show({ date: TOMORROW, tasks: [{ durationMinutes: 60 }] })
-    expect(line(wrapper).text()).toBe('1h of tasks · 7h free')
+    expect(shown(wrapper)).toBe('1h of tasks · 7h free')
   })
 
   it('still weighs the tasks against the working day when the calendar cannot be read', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     fetch.mockResolvedValue(new Response(null, { status: 500 }))
     const wrapper = await show({ date: TOMORROW, tasks: [{ durationMinutes: 600 }] })
-    expect(line(wrapper).text()).toBe('Overcommitted: 10h of tasks · 8h free · 2h over')
+    expect(shown(wrapper)).toBe('Overcommitted: 10h of tasks · 8h free · 2h over')
+  })
+
+  it('states only the tasks until the calendar has answered', async () => {
+    let answer
+    fetch.mockImplementation(() => new Promise((resolve) => (answer = resolve)))
+    const wrapper = await show({ date: TOMORROW, tasks: [{ durationMinutes: 600 }] })
+    expect(line(wrapper).text()).toBe('10h of tasks')
+    expect(line(wrapper).classes()).not.toContain('over')
+    answer(Response.json({ events: [] }))
+    await flushPromises()
+    expect(shown(wrapper)).toBe('Overcommitted: 10h of tasks · 8h free · 2h over')
+  })
+
+  it('says when some of the calendar is missing', async () => {
+    fetch.mockResolvedValue(Response.json({ events: [], googleError: 'Google is unavailable' }))
+    const wrapper = await show({ date: TOMORROW, tasks: [{ durationMinutes: 60 }] })
+    expect(line(wrapper).attributes('title')).toContain('could not be loaded')
+  })
+
+  it('makes one request for a whole week of lines', async () => {
+    const week = [0, 1, 2, 3, 4, 5, 6].map((offset) =>
+      mount(DailyCapacity, {
+        props: { today: TODAY, date: `2026-12-${18 + offset}`, tasks: [{ durationMinutes: 30 }] },
+      }),
+    )
+    await flushPromises()
+    expect(fetch).toHaveBeenCalledOnce()
+    expect(shown(week[6])).toBe('30m of tasks · 8h free')
+  })
+
+  it('moves the week on at midnight, once, even after the first line has gone', async () => {
+    const first = await show({ date: TODAY, tasks: [{ durationMinutes: 30 }] })
+    const second = await show({ date: TOMORROW, tasks: [{ durationMinutes: 30 }] })
+    const third = await show({ date: '2026-12-20', tasks: [{ durationMinutes: 30 }] })
+    first.unmount()
+    vi.setSystemTime(new Date(2026, 11, 19, 0, 1))
+    await second.setProps({ today: TOMORROW })
+    await third.setProps({ today: TOMORROW })
+    await flushPromises()
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(fetch.mock.calls[1][0]).toContain('from=2026-12-12&to=2026-12-25')
+  })
+
+  it('does not ask again within the minute after a failure', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    fetch.mockRejectedValue(new Error('offline'))
+    await show({ date: TODAY, tasks: [{ durationMinutes: 30 }] })
+    await show({ date: TOMORROW, tasks: [{ durationMinutes: 30 }] })
+    expect(fetch).toHaveBeenCalledOnce()
   })
 
   it('says nothing about a day with no tasks', async () => {

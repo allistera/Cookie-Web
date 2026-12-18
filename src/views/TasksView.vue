@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
+import DailyCapacity from '../components/DailyCapacity.vue'
 import TaskActivity from '../components/TaskActivity.vue'
 import TaskDetailPanel from '../components/TaskDetailPanel.vue'
 import TaskDisplay from '../components/TaskDisplay.vue'
@@ -23,7 +24,6 @@ import { SOMEDAY, isSomeday } from '../lib/taskSomeday'
 import { UPCOMING, upcomingDayAfterStep, upcomingGroups } from '../lib/taskUpcoming'
 import { useInlineEdit } from '../composables/useInlineEdit'
 import { useLocalToday } from '../composables/useLocalToday'
-import { lazyComponent } from '../router/chunkReload'
 import { labelChipStyle } from '../lib/taskLabels'
 import { useProjectsStore } from '../stores/projects'
 import { useTaskFiltersStore } from '../stores/taskFilters'
@@ -38,7 +38,6 @@ const items = useTaskItemsStore()
 const today = useLocalToday()
 // Daily Capacity: the day's tasks against the calendar's free time, above
 // Today and under each day of Upcoming.
-const DailyCapacity = lazyComponent(() => import('../components/DailyCapacity.vue'))
 const taskLayout = computed(() => (route.query.layout === 'board' ? 'board' : 'list'))
 const grouping = computed(() => (route.query.group === 'labels' ? 'labels' : 'priority'))
 function setLayout(layout) {
@@ -353,8 +352,17 @@ async function nextTaskPage() {
   if (taskOffset.value + 100 < topLevelItems.value.length) taskOffset.value += 100
 }
 
-// What Today asks of the day: every task it lists, whichever page is showing.
+// What a day is asked to hold: every task listed for it, whichever page of
+// the list is showing.
 const capacityTasks = computed(() => topLevelItems.value.filter((item) => !isDivider(item)))
+const capacityTasksByDay = computed(() => {
+  const byDay = new Map()
+  for (const item of capacityTasks.value) {
+    if (!byDay.has(item.dueDate)) byDay.set(item.dueDate, [])
+    byDay.get(item.dueDate).push(item)
+  }
+  return byDay
+})
 
 const selectedIdSet = computed(() => new Set(items.selectedIds))
 
@@ -1095,7 +1103,7 @@ async function submitDraft() {
           v-if="isUpcoming && group.items.length"
           :date="group.date"
           :today="today"
-          :tasks="group.items"
+          :tasks="capacityTasksByDay.get(group.date) ?? group.items"
         />
         <p v-if="(taskLayout === 'board' || isUpcoming) && !group.items.length" class="tasks-empty">
           No tasks
