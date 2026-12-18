@@ -26,6 +26,7 @@ const HOSTILE_HTML = `<!doctype html>
     <span class="fixture-preheader">Preheader hidden by the head style sheet.</span>
     <h1>Revised Floor Plan</h1>
     <p>Hi Allister, here is the <strong>updated design</strong> bringing more natural light into the kitchen.</p>
+    <p>Can you <em>confirm the window placement</em> by Friday?</p>
     <script>window.top.document.title = 'pwned'</script>
     <img src="x" onerror="window.top.location='https://evil.example/steal'" alt="">
     <table border="1" cellpadding="4">

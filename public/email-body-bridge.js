@@ -4,7 +4,7 @@
 // Configuration and per-message identifiers travel as data attributes on
 // <body>, allowing one cacheable bridge file to serve every open message.
 //
-// Bridge revision: 3
+// Bridge revision: 4
 // Browsers keep this file for a day (vercel.json). When it changes, bump the
 // revision above and the ?v= on emailBodyBridgeUrl in
 // src/components/EmailBody.vue together, so no reader runs a cached copy.
@@ -196,6 +196,94 @@ const fixTextContrast = () => {
     element.style.setProperty('color', replacement, 'important')
   }
 }
+
+// --- Reply Coverage: the questions a reply being written leaves open ---
+//
+// The reader sends their text; each is found in the email, however it is
+// spaced or split across elements, and wrapped in <mark>. Only text nodes
+// are ever written, so nothing the reader sends can become markup. The same
+// matching for plain-text emails is src/lib/textMarks.js.
+const MARK_ATTRIBUTE = 'data-cookie-unanswered'
+const foldChar = (char) => char.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').toLowerCase()
+const squeezeText = (text) => {
+  let folded = ''
+  for (const char of text) if (!/\s/.test(char)) folded += foldChar(char)
+  return folded
+}
+
+const clearMarks = () => {
+  for (const mark of document.querySelectorAll(`mark[${MARK_ATTRIBUTE}]`)) {
+    const parent = mark.parentNode
+    mark.replaceWith(...mark.childNodes)
+    parent?.normalize()
+  }
+}
+
+// Wraps the quote where it is found and returns how far down the page it
+// starts, or null when the email does not contain it.
+const markQuote = (quote, index) => {
+  const wanted = squeezeText(quote)
+  if (wanted.length < 8) return null
+  const root = document.getElementById('__cookie_email_root__') || document.body
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+  const places = []
+  let folded = ''
+  while (walker.nextNode()) {
+    const node = walker.currentNode
+    if (node.parentElement?.closest('script, style, [hidden]')) continue
+    const value = node.nodeValue
+    for (let offset = 0; offset < value.length; offset += 1) {
+      if (/\s/.test(value[offset])) continue
+      for (const char of foldChar(value[offset])) {
+        folded += char
+        places.push([node, offset])
+      }
+    }
+  }
+  const at = folded.indexOf(wanted)
+  if (at === -1) return null
+  const spans = new Map()
+  for (const [node, offset] of places.slice(at, at + wanted.length)) {
+    const span = spans.get(node)
+    if (span) span[1] = offset + 1
+    else spans.set(node, [offset, offset + 1])
+  }
+  let first = null
+  for (const [node, [start, end]] of spans) {
+    const range = document.createRange()
+    range.setStart(node, start)
+    range.setEnd(node, end)
+    const mark = document.createElement('mark')
+    mark.setAttribute(MARK_ATTRIBUTE, String(index))
+    mark.style.cssText =
+      'background: #ffe58a !important; color: #1a1a1a !important; border-radius: 2px;'
+    range.surroundContents(mark)
+    first ??= mark
+  }
+  return Math.round(first.getBoundingClientRect().top + scrollY)
+}
+
+addEventListener('message', (event) => {
+  const data = event.data
+  if (
+    event.source !== parent ||
+    data?.source !== source ||
+    data?.token !== token ||
+    data.type !== 'highlight' ||
+    !Array.isArray(data.quotes)
+  ) {
+    return
+  }
+  clearMarks()
+  const tops = data.quotes.slice(0, 10).map((quote, index) => {
+    try {
+      return markQuote(String(quote ?? ''), index)
+    } catch {
+      return null
+    }
+  })
+  send('highlights', { tops })
+})
 
 addEventListener('keydown', (event) => {
   const target = event.target instanceof Element ? event.target : null

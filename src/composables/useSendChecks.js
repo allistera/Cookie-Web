@@ -25,17 +25,35 @@ export function threadPeople(email) {
   ]
 }
 
+const oneLine = (text) => text.replace(/\s+/g, ' ').trim()
+
 // Stands between a Send button and the send. `describe` gives the message as
 // it is now, and `session` a value that changes when another message takes its
 // place, which drops a warning left unanswered.
+//
+// A reply (`replyToMessageId` in what `describe` gives) is also put to Reply
+// Coverage, which asks Cookie AI and so takes a moment: `isChecking` is true
+// meanwhile. `unanswered` keeps the questions it found, for highlighting in
+// the email being answered, until the reply is checked again or goes.
 export function useSendChecks(describe, session) {
   const held = ref(null)
-  let checking = false
+  const isChecking = ref(false)
+  const unanswered = ref([])
+  // The last reply asked about, so pressing Send twice asks once.
+  let asked = null
 
-  // Live, so a warning goes as soon as what caused it is put right.
+  // Live, so a warning goes as soon as what caused it is put right. The
+  // questions are as of the last press of Send.
   const warnings = computed(() =>
     held.value && checks.value
-      ? checks.value.findSendWarnings({ ...describe(), sendAt: held.value.sendAt })
+      ? [
+          ...checks.value.findSendWarnings({ ...describe(), sendAt: held.value.sendAt }),
+          ...held.value.questions.map((quote, index) => ({
+            kind: 'question',
+            text: `Not answered: “${oneLine(quote)}”`,
+            index,
+          })),
+        ]
       : [],
   )
 
@@ -43,28 +61,69 @@ export function useSendChecks(describe, session) {
     held.value = null
   }
 
-  async function checkThenSend(send, { sendAt = null } = {}) {
-    if (checking) return
-    if (!checks.value) {
-      checking = true
-      const started = session()
-      await loadSendChecks()
-      checking = false
-      if (started !== session()) return
-    }
-    held.value = { send, sendAt }
+  // What to ask Reply Coverage about, or null when there is nothing to ask:
+  // not a reply, nothing written, or switched off.
+  function coverageRequest() {
+    const message = describe()
+    if (!message.replyToMessageId || !checks.value.replyCoverageEnabled()) return null
+    const text = checks.value.writtenText(message)
+    if (!text) return null
+    return { replyToMessageId: message.replyToMessageId, text }
+  }
+  const keyOf = (request) => `${request.replyToMessageId}\n${request.text}`
+
+  function settle(send, sendAt, questions) {
+    held.value = { send, sendAt, questions }
+    unanswered.value = questions
     if (warnings.value.length) return
     held.value = null
     return send()
   }
 
+  // Sends at once unless there is something to wait for: the checks still
+  // loading, or a reply Cookie AI has not been asked about yet.
+  function checkThenSend(send, { sendAt = null } = {}) {
+    if (isChecking.value) return
+    if (checks.value) {
+      const request = coverageRequest()
+      if (!request) return settle(send, sendAt, [])
+      if (asked?.key === keyOf(request)) return settle(send, sendAt, asked.questions)
+    }
+    return checkSlowly(send, sendAt)
+  }
+
+  async function checkSlowly(send, sendAt) {
+    const started = session()
+    let questions = []
+    isChecking.value = true
+    try {
+      if (!checks.value) await loadSendChecks()
+      const request = checks.value && coverageRequest()
+      if (request) {
+        if (asked?.key !== keyOf(request)) {
+          asked = { key: keyOf(request), questions: await checks.value.findUnanswered(request) }
+        }
+        questions = asked.questions
+      }
+    } finally {
+      isChecking.value = false
+    }
+    if (started !== session()) return
+    return settle(send, sendAt, questions)
+  }
+
   function sendAnyway() {
     const send = held.value?.send
     held.value = null
+    unanswered.value = []
     return send?.()
   }
 
-  watch(session, keepEditing)
+  watch(session, () => {
+    keepEditing()
+    unanswered.value = []
+    asked = null
+  })
   // Putting everything right ends the hold; the next Send checks afresh.
   watch(
     () => warnings.value.length,
@@ -75,6 +134,8 @@ export function useSendChecks(describe, session) {
 
   return {
     warnings,
+    unanswered,
+    isChecking,
     isScheduled: computed(() => Boolean(held.value?.sendAt)),
     checkThenSend,
     sendAnyway,

@@ -1994,8 +1994,16 @@ watch(
   },
 )
 
+// The open email's body sits inside the conversation's v-for, so the ref
+// arrives as a list of one.
+const openBodyRef = ref(null)
+function showUnansweredQuestion(index) {
+  ;[openBodyRef.value].flat()[0]?.showHighlight(index)
+}
 const {
   warnings: replyWarnings,
+  unanswered: replyUnanswered,
+  isChecking: isCheckingReply,
   checkThenSend: checkThenSendReply,
   sendAnyway: sendReplyAnyway,
   keepEditing: keepEditingReply,
@@ -3272,17 +3280,19 @@ onUnmounted(() => {
               v-if="replyWarnings.length && !isSendingReply"
               :warnings="replyWarnings"
               :disabled="isReplySendDisabled"
+              shows-questions
               @send="sendReplyAnyway"
               @dismiss="keepEditingReply"
+              @show="showUnansweredQuestion"
             />
             <div class="ni-reply-footer">
               <button
                 class="btn btn-primary"
-                :disabled="isReplySendDisabled"
-                :aria-busy="isSendingReply"
+                :disabled="isReplySendDisabled || isCheckingReply"
+                :aria-busy="isSendingReply || isCheckingReply"
                 @click="checkThenSendReply(sendReply)"
               >
-                {{ isSendingReply ? 'Sending…' : 'Send' }}
+                {{ isSendingReply ? 'Sending…' : isCheckingReply ? 'Checking…' : 'Send' }}
               </button>
               <button
                 type="button"
@@ -3458,7 +3468,9 @@ onUnmounted(() => {
                 </div>
               </div>
               <EmailBody
+                ref="openBodyRef"
                 :key="openEmail.id"
+                :highlights="isReplyOpen ? replyUnanswered : []"
                 :html="openEmailHtml"
                 :text="store.openEmailText"
                 :sender="openEmail.sender"

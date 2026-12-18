@@ -4,6 +4,10 @@
 // real ones, so each check stays quiet when it cannot tell.
 import { parseRecipients } from './recipients'
 
+// Reply Coverage asks Cookie AI, unlike everything below. It rides in this
+// chunk because it is wanted at the same moment.
+export { findUnanswered, replyCoverageEnabled } from './replyCoverage'
+
 const DAY_MS = 86_400_000
 const listFormat = new Intl.ListFormat('en-GB', { type: 'conjunction' })
 const unique = (values) => [...new Set(values)]
@@ -30,7 +34,7 @@ function blockText(html) {
 
 // The body without quoted mail or the signature: neither says what this
 // message promises, and both are full of names and dates.
-function writtenText({ html, text, signatureHtml }) {
+export function writtenText({ html, text, signatureHtml }) {
   let body = html ? blockText(html) : String(text ?? '').trim()
   const forwarded = body.search(FORWARDED)
   if (forwarded !== -1) body = body.slice(0, forwarded).trim()

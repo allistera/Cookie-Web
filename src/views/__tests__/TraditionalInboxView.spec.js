@@ -55,6 +55,10 @@ function mountView(options = {}) {
 // requests a deterministic success response; tests that care about a request
 // replace this stub with a purpose-built mock.
 beforeEach(async () => {
+  // Reply Coverage asks Cookie AI before a reply goes; these tests are about
+  // everything else a reply does (components/__tests__/SendChecks.spec.js
+  // covers it).
+  localStorage.setItem('cookie.replyCoverage.off', '1')
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) }))
   router = createRouter({
     history: createMemoryHistory(),

@@ -5,6 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 
 import ComposerWindow from '../ComposerWindow.vue'
 import ScheduleMenu from '../ScheduleMenu.vue'
+import { setAuth0Client } from '../../auth0-client'
 import { loadSendChecks } from '../../composables/useSendChecks'
 import { useInboxStore } from '../../stores/inbox'
 
@@ -119,5 +120,71 @@ describe('ComposerWindow send checks', () => {
     await nextTick()
     await send()
     expect(store.sendEmail).toHaveBeenCalledOnce()
+  })
+
+  describe('reply coverage', () => {
+    let unanswered
+    beforeEach(() => {
+      localStorage.clear()
+      setAuth0Client({ getAccessTokenSilently: async () => 'token' })
+      unanswered = ['Is the budget\nstill OK?']
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => Response.json({ unanswered })),
+      )
+      store.composerAttachments = [{ id: 'a', filename: 'report.pdf' }]
+      store.composerReplyToMessageId = 'm1'
+    })
+    afterEach(() => {
+      setAuth0Client(null)
+      vi.unstubAllGlobals()
+    })
+    const asked = () => fetch.mock.calls.map(([, options]) => JSON.parse(options.body))
+
+    it('holds a reply that leaves a question open', async () => {
+      await send()
+      expect(asked()).toEqual([{ replyToMessageId: 'm1', text: 'The report is attached.' }])
+      expect(panel().text()).toContain('Not answered: “Is the budget still OK?”')
+      expect(store.sendEmail).not.toHaveBeenCalled()
+      await press('Send anyway')
+      expect(store.sendEmail).toHaveBeenCalledOnce()
+    })
+
+    it('asks once for the same words and again once they change', async () => {
+      await send()
+      await press('Keep editing')
+      await send()
+      expect(panel().text()).toContain('Not answered')
+      expect(fetch).toHaveBeenCalledOnce()
+
+      unanswered = []
+      store.composerHtml = '<p>The report is attached. The budget is fine.</p>'
+      await send()
+      expect(fetch).toHaveBeenCalledTimes(2)
+      expect(store.sendEmail).toHaveBeenCalledOnce()
+    })
+
+    it('sends when the questions cannot be had', async () => {
+      fetch.mockRejectedValue(new Error('offline'))
+      await send()
+      expect(store.sendEmail).toHaveBeenCalledOnce()
+    })
+
+    it('does not ask about a message that is not a reply', async () => {
+      store.composerReplyToMessageId = null
+      await send()
+      expect(fetch).not.toHaveBeenCalled()
+      expect(store.sendEmail).toHaveBeenCalledOnce()
+    })
+
+    it('does not send into a message that took the window while it was asking', async () => {
+      let answer
+      fetch.mockImplementation(() => new Promise((resolve) => (answer = resolve)))
+      await send()
+      store.composerSessionId += 1
+      answer(Response.json({ unanswered: [] }))
+      await flushPromises()
+      expect(store.sendEmail).not.toHaveBeenCalled()
+    })
   })
 })

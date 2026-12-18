@@ -415,4 +415,76 @@ describe('EmailBody', () => {
     expect(wrapper.find('[role="status"]').exists()).toBe(false)
     expect(wrapper.find('.ni-email-body').exists()).toBe(false)
   })
+
+  describe('highlighted passages', () => {
+    const QUOTE = 'Can you do Thursday at 3pm?'
+
+    it('marks them in a plain-text email and takes the marks away again', async () => {
+      const wrapper = mount(EmailBody, {
+        props: {
+          text: 'Hi Sam,\n\nCan you do Thursday\nat 3pm? Thanks.',
+          bodyResolved: true,
+          highlights: [QUOTE],
+        },
+      })
+      const mark = wrapper.get('mark')
+      expect(mark.text()).toBe('Can you do Thursday\nat 3pm?')
+      expect(mark.attributes('data-cookie-unanswered')).toBe('0')
+      expect(wrapper.text()).toContain('Hi Sam,')
+      expect(wrapper.text()).toContain('Thanks.')
+
+      await wrapper.setProps({ highlights: [] })
+      expect(wrapper.find('mark').exists()).toBe(false)
+      expect(wrapper.text()).toContain('Can you do Thursday')
+    })
+
+    it('brings a plain-text mark into view', () => {
+      const wrapper = mount(EmailBody, {
+        props: { text: 'Can you do Thursday at 3pm?', bodyResolved: true, highlights: [QUOTE] },
+      })
+      const scrollIntoView = vi.fn()
+      wrapper.get('mark').element.scrollIntoView = scrollIntoView
+      wrapper.vm.showHighlight(0)
+      expect(scrollIntoView).toHaveBeenCalledOnce()
+      // Nothing to show is not an error.
+      wrapper.vm.showHighlight(3)
+    })
+
+    it('tells the frame what to mark, on each load and each change, as text only', async () => {
+      const wrapper = mount(EmailBody, {
+        props: { html: '<p>Can you do <b>Thursday</b> at 3pm?</p>', highlights: [QUOTE] },
+      })
+      const frame = wrapper.get('iframe')
+      const postMessage = vi.fn()
+      Object.defineProperty(frame.element, 'contentWindow', { value: { postMessage } })
+      // The quote never goes into the frame's markup.
+      expect(frame.attributes('srcdoc')).not.toContain('<mark')
+
+      await frame.trigger('load')
+      expect(postMessage).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          type: 'highlight',
+          quotes: [QUOTE],
+          token: frame.attributes('data-bridge-token'),
+        }),
+        '*',
+      )
+      await wrapper.setProps({ highlights: [] })
+      expect(postMessage).toHaveBeenLastCalledWith(
+        expect.objectContaining({ type: 'highlight', quotes: [] }),
+        '*',
+      )
+      expect(postMessage).toHaveBeenCalledTimes(2)
+    })
+
+    it('says nothing to a frame with nothing to mark', async () => {
+      const wrapper = mount(EmailBody, { props: { html: '<p>Hello</p>' } })
+      const postMessage = vi.fn()
+      Object.defineProperty(wrapper.get('iframe').element, 'contentWindow', {
+        value: { postMessage },
+      })
+      await wrapper.get('iframe').trigger('load')
+      expect(postMessage).not.toHaveBeenCalled()
+    })
+  })
 })

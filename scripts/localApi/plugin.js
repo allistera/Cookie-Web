@@ -950,7 +950,7 @@ export function localApiPlugin() {
     }
     res.end(JSON.stringify(state.savedViews))
   }
-  // cookie-web-ai: /compose, /compose-suggest and /summarize. Fixture-only, like the other
+  // cookie-web-ai: /compose, /compose-suggest, /reply-coverage and /summarize. Fixture-only, like the other
   // migrated Workers — the real handlers live in Cookie-Worker now.
   const handleWorkerAiApi = async (req, res) => {
     const url = new URL(req.url, 'http://localhost')
@@ -975,6 +975,18 @@ export function localApiPlugin() {
       // those words is ever offered a suggestion.
       const suggestion = String(body.text ?? '').endsWith('Thanks for') ? ' your email.' : ''
       res.end(JSON.stringify({ suggestion }))
+      return
+    }
+    if (url.pathname === '/reply-coverage') {
+      // The floor plan email asks one thing; a reply that names the placement
+      // answers it. The quote runs across an <em> in the email's HTML.
+      const open =
+        body.replyToMessageId === 'fixture-1' && !/placement/i.test(String(body.text ?? ''))
+      res.end(
+        JSON.stringify({
+          unanswered: open ? ['Can you confirm the window placement by Friday?'] : [],
+        }),
+      )
       return
     }
     if (url.pathname === '/summarize') {

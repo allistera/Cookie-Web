@@ -29,7 +29,7 @@ const SHELL_URLS = [
   // The script the email reader frame loads, at the exact URL it requests
   // (emailBodyBridgeUrl in src/components/EmailBody.vue), so a cache match
   // finds it. Bump the ?v= here with that one.
-  '/email-body-bridge.js?v=3',
+  '/email-body-bridge.js?v=4',
 ]
 const STATIC_DESTINATIONS = new Set(['font', 'image', 'manifest', 'script', 'style'])
 

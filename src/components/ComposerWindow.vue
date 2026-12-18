@@ -180,6 +180,7 @@ const {
       signatureHtml: store.signatureHtml,
       self: props.self,
       isReply: Boolean(store.composerReplyToMessageId),
+      replyToMessageId: store.composerReplyToMessageId,
       participants: thread.map((person) => person.address),
     }
   },
