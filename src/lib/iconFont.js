@@ -76,6 +76,7 @@ export const MATERIAL_SYMBOL_NAMES = [
   'label',
   'light_mode',
   'link',
+  'lock',
   'logout',
   'low_priority',
   'mail',

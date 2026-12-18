@@ -59,6 +59,8 @@ export function dayCapacity({ tasks, events, nowMinutes = null, date = null }) {
   let taskMinutes = 0
   let unestimated = 0
   for (const task of tasks) {
+    // A blocked task cannot be started yet, so it asks nothing of the day.
+    if (task.blockedBy?.length) continue
     const estimate = Number(task.durationMinutes)
     const minutes = estimate > 0 ? estimate : UNESTIMATED_MINUTES
     const late = Boolean(date && task.dueDate && task.dueDate !== date)

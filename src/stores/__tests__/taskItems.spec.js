@@ -101,6 +101,111 @@ describe('task items store', () => {
     expect(store.items).toEqual([])
   })
 
+  describe('task dependencies', () => {
+    const KEYS = {
+      id: 't2',
+      projectId: 'p1',
+      parentId: null,
+      content: 'Collect the keys',
+      completedAt: null,
+      blockedBy: [{ id: 't1', content: 'Ship it' }],
+    }
+
+    it('unblocks what waits on a task as soon as it is completed', async () => {
+      store.items = [{ ...ITEM, isBlocking: true }, { ...KEYS }]
+      stubFetch(async () => ({
+        ok: true,
+        json: async () => ({ item: { ...ITEM, completedAt: '2026-08-29T10:00:00Z' } }),
+      }))
+
+      await store.setCompleted('t1', true)
+
+      expect(store.itemById('t2').blockedBy).toEqual([])
+      expect(store.dependencyRevision).toBe(1)
+      expect(useInboxStore().notify).not.toHaveBeenCalled()
+    })
+
+    it('keeps a task blocked when completing its blocker fails', async () => {
+      store.items = [{ ...ITEM }, { ...KEYS }]
+      stubFetch(async () => ({ ok: false, status: 500, json: async () => ({}) }))
+
+      await store.setCompleted('t1', true)
+
+      expect(store.itemById('t2').blockedBy).toHaveLength(1)
+    })
+
+    it('completes a blocked task, saying that it was blocked', async () => {
+      store.items = [{ ...ITEM }, { ...KEYS }]
+      stubFetch(async () => ({
+        ok: true,
+        json: async () => ({ item: { ...KEYS, completedAt: '2026-08-29T10:00:00Z' } }),
+      }))
+
+      await store.setCompleted('t2', true)
+
+      expect(store.items.map((row) => row.id)).toEqual(['t1'])
+      expect(useInboxStore().notify).toHaveBeenCalledWith(
+        'Completed. It was blocked by “Ship it”.',
+        'info',
+      )
+    })
+
+    it('blocks the waiting tasks again when their blocker is reopened', async () => {
+      store.items = [
+        { ...ITEM, completedAt: '2026-08-29T10:00:00Z', detailOnly: true },
+        { ...KEYS, blockedBy: [] },
+      ]
+      stubFetch(async (url) => ({
+        ok: true,
+        json: async () =>
+          String(url).includes('/task-dependencies')
+            ? { blockedBy: [], blocking: [{ id: 't2', content: 'Collect the keys' }] }
+            : { item: { ...ITEM, completedAt: null } },
+      }))
+
+      await store.setCompleted('t1', false)
+      await vi.waitFor(() => expect(store.itemById('t2').blockedBy).toHaveLength(1))
+
+      expect(store.itemById('t2').blockedBy).toEqual([{ id: 't1', content: 'Ship it' }])
+      expect(store.itemById('t1').isBlocking).toBe(true)
+    })
+
+    it('renames a blocker in the rows that wait on it', async () => {
+      store.items = [{ ...ITEM }, { ...KEYS }]
+      stubFetch(async () => ({
+        ok: true,
+        json: async () => ({ item: { ...ITEM, content: 'Sign the new lease' } }),
+      }))
+
+      await store.renameItem('t1', 'Sign the new lease')
+
+      expect(store.itemById('t2').blockedBy).toEqual([{ id: 't1', content: 'Sign the new lease' }])
+      expect(store.dependencyRevision).toBe(1)
+    })
+
+    it('unblocks what waited on a sub-task deleted along with its parent', async () => {
+      store.items = [
+        { ...ITEM },
+        { ...ITEM, id: 'sub', parentId: 't1', content: 'Sub' },
+        { ...KEYS, blockedBy: [{ id: 'sub', content: 'Sub' }] },
+      ]
+      stubFetch(async () => ({ ok: true, json: async () => ({ ok: true }) }))
+
+      await store.deleteItems(['t1'])
+
+      expect(store.itemById('t2').blockedBy).toEqual([])
+    })
+
+    it('unblocks what waited on a deleted task', async () => {
+      store.items = [{ ...ITEM }, { ...KEYS }]
+      stubFetch(async () => ({ ok: true, json: async () => ({ ok: true }) }))
+
+      await store.deleteItem('t1')
+
+      expect(store.itemById('t2').blockedBy).toEqual([])
+    })
+  })
+
   // A sub-task sends only its parent — the server derives the project from
   // the parent row — and it belongs wherever its parent is already listed.
   it('creates a sub-task against its parent and lists it beside it', async () => {

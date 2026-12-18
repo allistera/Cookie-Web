@@ -19,6 +19,7 @@ import {
   TASKS_DRAG_TYPE,
   orderAfterDrop,
 } from '../lib/taskOrder'
+import { blockedLine, isBlocked } from '../lib/taskDependencies'
 import { PRIORITIES, priorityOf } from '../lib/taskPriority'
 import { SOMEDAY, isSomeday } from '../lib/taskSomeday'
 import { UPCOMING, upcomingDayAfterStep, upcomingGroups } from '../lib/taskUpcoming'
@@ -1121,6 +1122,7 @@ async function submitDraft() {
               class="task-row"
               :class="{
                 'task-divider': isDivider(item),
+                blocked: isBlocked(item),
                 dragging: dragTaskId === item.id || (draggingMany && selectedIdSet.has(item.id)),
                 selected: selectedIdSet.has(item.id),
                 'drop-before': dropRowId === item.id && dropPlace === 'before',
@@ -1246,6 +1248,18 @@ async function submitDraft() {
                   <span v-if="isToday || isUpcoming || isFilter" class="task-home">{{
                     homeOf(item)
                   }}</span>
+                </button>
+                <!-- Its own button, beside the title rather than inside it: it
+               opens the task this one is waiting on, not this one. -->
+                <button
+                  v-if="isBlocked(item)"
+                  class="task-blocked"
+                  type="button"
+                  :title="`${blockedLine(item)}. Open that task.`"
+                  @click="open(item.blockedBy[0].id)"
+                >
+                  <span class="material-symbols-outlined" aria-hidden="true">lock</span>
+                  <span class="task-blocked-text">{{ blockedLine(item) }}</span>
                 </button>
                 <button
                   class="task-delete"
@@ -1597,6 +1611,49 @@ async function submitDraft() {
   gap: 12px;
   padding: 10px 0;
   border-bottom: 1px solid var(--border-color);
+}
+
+.task-row.blocked .task-open,
+.task-row.blocked .task-check {
+  opacity: 0.7;
+}
+
+.task-blocked {
+  flex: 0 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 45%;
+  padding: 1px 6px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.task-blocked:hover {
+  color: var(--text-primary);
+  text-decoration: underline;
+}
+
+.task-blocked:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.task-blocked .material-symbols-outlined {
+  flex: 0 0 auto;
+  font-size: 15px;
+}
+
+.task-blocked-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .task-row.dragging {

@@ -75,6 +75,7 @@ export function localApiPlugin() {
         contactInsights: new Map(),
         projects: [],
         taskItems: [],
+        taskDependencies: [],
         taskComments: [],
         taskLabels: [],
         taskFilters: { revision: 0, filters: [] },
@@ -2267,7 +2268,119 @@ export function localApiPlugin() {
       }
       return json(res, { error: 'Method not allowed' }, 405)
     }
+    // Mirrors cookie-web-tasks/src/taskDependencies.js: `taskId` waits on
+    // `blockerId`. Every row carries blockedBy (its open blockers) and
+    // isBlocking, worked out afresh before each read.
+    const refreshTaskBlockers = () => {
+      const byId = new Map(state.taskItems.map((row) => [row.id, row]))
+      state.taskDependencies = state.taskDependencies.filter(
+        (link) => byId.has(link.taskId) && byId.has(link.blockerId),
+      )
+      for (const row of state.taskItems) {
+        row.blockedBy = state.taskDependencies
+          .filter((link) => link.taskId === row.id && !byId.get(link.blockerId).completedAt)
+          .map((link) => ({ id: link.blockerId, content: byId.get(link.blockerId).content }))
+        row.isBlocking =
+          !row.completedAt &&
+          state.taskDependencies.some(
+            (link) => link.blockerId === row.id && !byId.get(link.taskId).completedAt,
+          )
+      }
+    }
+    if (segments[0] === 'task-dependencies') {
+      refreshTaskBlockers()
+      const find = (id) => state.taskItems.find((row) => row.id === id && row.kind !== 'divider')
+      const brief = ({ id, content, projectId, completedAt }) => ({
+        id,
+        content,
+        projectId: projectId ?? null,
+        completedAt: completedAt ?? null,
+      })
+      if (req.method === 'GET') {
+        const task = find(url.searchParams.get('task'))
+        if (!task) return json(res, { error: 'Task not found' }, 404)
+        const search = url.searchParams.get('search')
+        if (search !== null) {
+          const text = search.trim().toLowerCase()
+          const linked = new Set(
+            state.taskDependencies
+              .filter((link) => link.taskId === task.id)
+              .map((link) => link.blockerId),
+          )
+          return json(res, {
+            tasks: state.taskItems
+              .filter(
+                (row) =>
+                  row.kind !== 'divider' &&
+                  !row.completedAt &&
+                  row.id !== task.id &&
+                  !linked.has(row.id) &&
+                  String(row.content ?? '')
+                    .toLowerCase()
+                    .includes(text),
+              )
+              .slice(0, 20)
+              .map(({ id, content, projectId }) => ({ id, content, projectId: projectId ?? null })),
+          })
+        }
+        return json(res, {
+          blockedBy: state.taskDependencies
+            .filter((link) => link.taskId === task.id)
+            .map((link) => brief(find(link.blockerId))),
+          blocking: state.taskDependencies
+            .filter((link) => link.blockerId === task.id)
+            .map((link) => brief(find(link.taskId))),
+        })
+      }
+      if (req.method !== 'POST' && req.method !== 'DELETE') {
+        return json(res, { error: 'Method not allowed' }, 405)
+      }
+      const { taskId, blockerId } = (await readBody(req)) ?? {}
+      if (req.method === 'DELETE') {
+        state.taskDependencies = state.taskDependencies.filter(
+          (link) => link.taskId !== taskId || link.blockerId !== blockerId,
+        )
+        return json(res, { ok: true })
+      }
+      if (taskId === blockerId) {
+        return json(res, { error: 'A task cannot be blocked by itself' }, 400)
+      }
+      const task = find(taskId)
+      const blocker = find(blockerId)
+      if (!task || !blocker) return json(res, { error: 'Task not found' }, 404)
+      if (blocker.completedAt) return json(res, { error: 'That task is already completed' }, 400)
+      const ancestors = (row) => {
+        const found = []
+        for (let at = find(row.parentId); at && found.length < 50; at = find(at.parentId)) {
+          found.push(at.id)
+        }
+        return found
+      }
+      if (ancestors(task).includes(blocker.id) || ancestors(blocker).includes(task.id)) {
+        return json(res, { error: 'A task cannot be blocked by its own parent or sub-task' }, 400)
+      }
+      const waits = new Set([blocker.id])
+      for (const id of waits) {
+        for (const link of state.taskDependencies) if (link.taskId === id) waits.add(link.blockerId)
+      }
+      if (waits.has(task.id)) {
+        return json(
+          res,
+          { error: 'That task is already waiting on this one, so neither could start' },
+          409,
+        )
+      }
+      if (
+        !state.taskDependencies.some(
+          (link) => link.taskId === taskId && link.blockerId === blockerId,
+        )
+      ) {
+        state.taskDependencies.push({ taskId, blockerId })
+      }
+      return json(res, { ok: true }, 201)
+    }
     if (segments[0] === 'task-items') {
+      refreshTaskBlockers()
       if (req.method === 'GET' && url.searchParams.get('view') === 'count') {
         const ids = new Set((url.searchParams.get('projects') ?? '').split(','))
         return json(res, {
@@ -2332,6 +2445,7 @@ export function localApiPlugin() {
               durationMinutes,
               priority,
               completedAt,
+              blockedBy,
             }) => ({
               id,
               projectId,
@@ -2343,6 +2457,7 @@ export function localApiPlugin() {
               timeZone,
               priority,
               completedAt: completedAt ?? null,
+              blockedBy: blockedBy ?? [],
             }),
           )
         return json(res, { items })
@@ -2651,6 +2766,7 @@ export function localApiPlugin() {
         if (hasCompleted) {
           item.completedAt = body.completed ? new Date().toISOString() : null
         }
+        refreshTaskBlockers()
         return json(res, { item })
       }
       if (req.method === 'DELETE') {

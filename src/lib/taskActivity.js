@@ -24,6 +24,8 @@ export const FIELD_LABELS = {
   recurrence: 'Repeat',
   position: 'Order',
   today_position: 'Today order',
+  blocked_by: 'Blocked by',
+  unblocked_by: 'Unblocked',
 }
 
 const ORDER_FIELDS = new Set(['position', 'today_position'])
@@ -66,6 +68,13 @@ export function describeChange(field, change, lookups) {
     return 'Description edited'
   }
   if (field === 'project_id') return `Moved to ${displayValue(after, field, lookups)}`
+  // Task Dependencies: the values are the other task's title.
+  if (field === 'blocked_by')
+    return isEmpty(after)
+      ? `No longer blocked by ${quoted(String(before ?? 'a task'))}`
+      : `Blocked by ${quoted(String(after))}`
+  if (field === 'unblocked_by')
+    return `Unblocked: ${quoted(String(after ?? 'a task'))} was completed`
   const wrap = field === 'content' || field === 'parent_id' ? quoted : (text) => text
   if (isEmpty(before) && !isEmpty(after))
     return `${label} set to ${wrap(displayValue(after, field, lookups))}`

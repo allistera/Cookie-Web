@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { localToday } from '../lib/localDate'
+import { blockedLine } from '../lib/taskDependencies'
 import { labelChipStyle } from '../lib/taskLabels'
 import { subscribeTaskMutations } from '../lib/taskMutationRefresh'
 import { priorityOf } from '../lib/taskPriority'
@@ -261,7 +262,18 @@ onUnmounted(() => {
                 @click="complete(row.item)"
               ></button>
               <RouterLink class="tr-open" :to="row.to">
-                <span class="tr-content">{{ row.item.content }}</span>
+                <span class="tr-content" :class="{ blocked: row.item.blockedBy?.length }">
+                  <span
+                    v-if="row.item.blockedBy?.length"
+                    class="material-symbols-outlined tr-lock"
+                    :title="blockedLine(row.item)"
+                    aria-hidden="true"
+                    >lock</span
+                  ><span v-if="row.item.blockedBy?.length" class="tr-lock-text"
+                    >{{ blockedLine(row.item) }}:
+                  </span>
+                  {{ row.item.content }}
+                </span>
                 <span v-if="row.due.text || row.home || row.item.labels?.length" class="tr-meta">
                   <span v-if="row.due.text" class="tr-due" :class="{ overdue: row.due.overdue }">{{
                     row.due.text
@@ -475,6 +487,25 @@ onUnmounted(() => {
   min-width: 0;
   color: inherit;
   text-decoration: none;
+}
+
+.tr-content.blocked {
+  opacity: 0.7;
+}
+
+.tr-lock {
+  font-size: 13px;
+  vertical-align: -2px;
+  margin-right: 3px;
+}
+
+.tr-lock-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .tr-content {

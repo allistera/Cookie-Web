@@ -3,6 +3,7 @@ import { jsonRequest } from '../lib/jsonRequest'
 
 import { authHeaders as buildAuthHeaders } from '../lib/authHeaders'
 import { TASKS_API_URL } from '../lib/apiWorkers'
+import { blockedLine, dependenciesApi } from '../lib/taskDependencies'
 import { isNetworkError } from '../lib/connectivity'
 import { localToday } from '../lib/localDate'
 import { offlineOwner, readOfflineCache, writeOfflineCache } from '../lib/offlineCache'
@@ -129,6 +130,10 @@ export const useTaskItemsStore = defineStore('taskItems', {
     detailCursors: {},
     detailCounts: {},
     completingIds: [],
+    // Bumped whenever a link between tasks may have changed from outside
+    // the panel's own section (a blocker completed, reopened or deleted),
+    // so an open panel reads its lists again.
+    dependencyRevision: 0,
     // Which project the loaded items belong to ('inbox' or a project id), so
     // navigating between projects refetches rather than showing the last one.
     loadedProject: null,
@@ -675,8 +680,20 @@ export const useTaskItemsStore = defineStore('taskItems', {
       return serializeItem(this, id, perform)
     },
 
-    renameItem(id, content) {
-      return this.patchItem(id, { content }, { content }, 'Failed to rename the task.')
+    async renameItem(id, content) {
+      const item = await this.patchItem(id, { content }, { content }, 'Failed to rename the task.')
+      // Rows waiting on this task name it: keep the name they show current.
+      if (item) {
+        let renamed = false
+        for (const row of this.items) {
+          const blocker = row.blockedBy?.find((entry) => entry.id === id)
+          if (blocker) blocker.content = item.content
+          renamed ||= Boolean(blocker)
+        }
+        // An open panel holds its own copy of the names: have it read again.
+        if (renamed) this.dependencyRevision += 1
+      }
+      return item
     },
 
     // A divider's heading; blank clears it back to a plain rule.
@@ -829,10 +846,19 @@ export const useTaskItemsStore = defineStore('taskItems', {
       const removedIds = new Set(outcomes.filter(Boolean))
       if (removedIds.size) {
         const comments = useTaskCommentsStore()
+        // Sub-tasks go with their parent, and any of them may have been
+        // holding another task up.
+        const cascaded = this.items
+          .filter((row) => removedIds.has(row.parentId) && !removedIds.has(row.id))
+          .map((row) => row.id)
         this.items = this.items.filter(
           (row) => !removedIds.has(row.id) && !removedIds.has(row.parentId),
         )
-        for (const id of removedIds) comments.forgetThread(id)
+        for (const id of removedIds) {
+          comments.forgetThread(id)
+          this.releaseBlocker(id)
+        }
+        for (const id of cascaded) this.releaseBlocker(id)
         this.refreshLabelCounts()
         this.refreshProjectCounts()
       }
@@ -981,6 +1007,40 @@ export const useTaskItemsStore = defineStore('taskItems', {
       })
     },
 
+    // A task that is done, or gone, holds nothing up: take it out of what
+    // every loaded row waits on, so those rows stop reading as blocked.
+    releaseBlocker(id) {
+      for (const row of this.items) {
+        if (row.blockedBy?.some((blocker) => blocker.id === id)) {
+          row.blockedBy = row.blockedBy.filter((blocker) => blocker.id !== id)
+        }
+      }
+      const item = this.itemById(id)
+      if (item) item.isBlocking = false
+      this.dependencyRevision += 1
+    },
+
+    // A reopened task blocks again whatever still waits on it. Only the
+    // Worker knows what that is; a failed read leaves the rows as they are
+    // until the list is next loaded.
+    async restoreBlocker(id) {
+      try {
+        const api = dependenciesApi((extra) => this.authHeaders(extra))
+        const { blocking = [] } = await api.fetch(id)
+        const blocker = this.itemById(id)
+        if (!blocker || blocker.completedAt) return
+        for (const waiting of blocking) {
+          const row = this.itemById(waiting.id)
+          if (!row || row.blockedBy?.some((entry) => entry.id === id)) continue
+          row.blockedBy = [...(row.blockedBy ?? []), { id, content: blocker.content }]
+        }
+        blocker.isBlocking = blocking.some((waiting) => !waiting.completedAt)
+        this.dependencyRevision += 1
+      } catch (error) {
+        console.error('Failed to read what the task blocks:', error)
+      }
+    },
+
     async setCompleted(id, completed, { refreshCounts = true } = {}) {
       if (this.completingIds.includes(id)) return null
       let item = this.itemById(id)
@@ -1009,12 +1069,22 @@ export const useTaskItemsStore = defineStore('taskItems', {
       const localPatch = recurring
         ? {}
         : { completedAt: completed ? new Date().toISOString() : null }
+      // Completing a blocked task is allowed; say that it was, once.
+      const wasBlocked = completed ? blockedLine(item) : ''
       this.completingIds.push(id)
       try {
-        return await this.patchItem(id, localPatch, body, 'Failed to update the task.', {
+        const result = await this.patchItem(id, localPatch, body, 'Failed to update the task.', {
           refreshCounts,
           retainOpenDetail: false,
         })
+        if (result && completed) {
+          this.releaseBlocker(id)
+          if (wasBlocked)
+            this.notify(`Completed. It was ${wasBlocked.replace('Blocked', 'blocked')}.`)
+        } else if (result) {
+          void this.restoreBlocker(id)
+        }
+        return result
       } finally {
         this.completingIds = this.completingIds.filter((pending) => pending !== id)
       }
@@ -1034,6 +1104,7 @@ export const useTaskItemsStore = defineStore('taskItems', {
       try {
         await this.request('DELETE', { body: { id } })
         useTaskCommentsStore().forgetThread(id)
+        for (const removedId of removedIds) this.releaseBlocker(removedId)
         // Sub-tasks go with it and may carry labels of their own, so this
         // does not check the removed row's labels before asking.
         this.refreshLabelCounts()
