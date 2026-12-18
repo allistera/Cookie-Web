@@ -19,11 +19,13 @@ import DocumentIcon from '../components/DocumentIcon.vue'
 import DocumentsBrowser from '../components/DocumentsBrowser.vue'
 import EmailAttachmentsFolder from '../components/EmailAttachmentsFolder.vue'
 import FilePreview from '../components/FilePreview.vue'
+import MeetingFollowThrough from '../components/MeetingFollowThrough.vue'
 import { useBucketCandidate } from '../composables/useBucketCandidate'
 import { documentBucketItem } from '../lib/bucketItems'
 import { documentContentKey, requestDocumentChat } from '../lib/documentAi'
 import { confirmDocumentDelete } from '../lib/documentDeleteConfirmation'
 import { hasDraggedFiles } from '../lib/documentFiles'
+import { withDecisions } from '../lib/meetingFollowThrough'
 import { EMAIL_ATTACHMENTS_FOLDER } from '../lib/emailAttachments'
 
 // The dashboard only needs document metadata. Keep Editor.js and its tools out
@@ -194,6 +196,7 @@ const aiCloseButton = ref(null)
 
 async function toggleAiPanel() {
   if (aiPanelOpen.value) return closeAiPanel()
+  followThroughOpen.value = false
   aiPanelOpen.value = true
   await nextTick()
   aiCloseButton.value?.focus()
@@ -202,6 +205,39 @@ async function toggleAiPanel() {
 function closeAiPanel() {
   aiPanelOpen.value = false
   aiButton.value?.focus()
+}
+
+// Follow through: suggested tasks, decisions and emails from the open notes.
+// It shares the side of the page with document AI, so only one is open.
+const followThroughOpen = ref(false)
+const followThroughButton = ref(null)
+
+function toggleFollowThrough() {
+  if (followThroughOpen.value) return closeFollowThrough()
+  aiPanelOpen.value = false
+  followThroughOpen.value = true
+}
+
+function closeFollowThrough() {
+  followThroughOpen.value = false
+  followThroughButton.value?.focus()
+}
+
+// Written the way an AI proposal is applied: save what is pending, read the
+// draft again, then save it with the decisions in and reload the editor.
+async function addDecisionsToNotes(decisions) {
+  await currentAiDocument()
+  if (!(await store.flushPendingSave()))
+    throw new Error('Save your current changes before adding decisions.')
+  const latest = await currentAiDocument()
+  const blocks = withDecisions(latest.blocks, decisions)
+  if (blocks === latest.blocks) return
+  store.scheduleContentSave(latest.id, { title: latest.title, blocks })
+  store.editorRevision++
+  if (!(await store.flushPendingSave()))
+    throw new Error(
+      'The decisions are in your draft, but saving failed. Use Retry save in the document header.',
+    )
 }
 
 function onAiEscape(event) {
@@ -247,6 +283,7 @@ watch(
   (id) => {
     if (route.name !== 'documents') return
     aiPanelOpen.value = false
+    followThroughOpen.value = false
     aiDraft.value = ''
     resetAiChat()
     store.openDocument(id || null)
@@ -459,6 +496,30 @@ function onEditorSave(payload) {
         </div>
         <div v-if="editorComponent?.editorReady" class="section-actions">
           <button
+            ref="followThroughButton"
+            type="button"
+            class="follow-through-toggle"
+            aria-label="Follow through on these notes"
+            title="Follow through: suggest tasks, decisions and emails from these notes"
+            :aria-expanded="followThroughOpen"
+            aria-controls="follow-through-panel"
+            @click="toggleFollowThrough"
+          >
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m3 6 2 2 3-3M3 13l2 2 3-3M12 7h9M12 14h9M5 20h16" />
+            </svg>
+          </button>
+          <button
             ref="pasteButton"
             type="button"
             aria-label="Paste Markdown"
@@ -644,6 +705,16 @@ function onEditorSave(payload) {
           <p id="document-ai-availability">Enter to send · Shift+Enter for a new line</p>
         </div>
       </aside>
+    </Transition>
+
+    <Transition name="document-ai-slide">
+      <MeetingFollowThrough
+        v-if="followThroughOpen && route.params.id && store.openDoc"
+        :key="String(route.params.id)"
+        :read-document="currentAiDocument"
+        :add-decisions="addDecisionsToNotes"
+        @close="closeFollowThrough"
+      />
     </Transition>
 
     <FilePreview v-if="route.params.fileId" :file-id="String(route.params.fileId)" />
@@ -1010,6 +1081,7 @@ function onEditorSave(payload) {
   cursor: pointer;
 }
 .section-actions > button:hover,
+.section-actions > button[aria-expanded='true'].follow-through-toggle,
 .document-ai-toggle:hover,
 .document-ai-toggle[aria-expanded='true'],
 .document-ai-panel-header button:hover {
