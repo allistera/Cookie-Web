@@ -26,6 +26,13 @@ beforeEach(() => {
       if (method !== 'GET' && refusal) {
         return { ok: false, status: 409, json: async () => ({ error: refusal }) }
       }
+      if (method === 'POST') {
+        links = {
+          ...links,
+          blockedBy: [{ id: 'lease', content: 'Sign the lease', completedAt: null }],
+        }
+      }
+      if (method === 'DELETE') links = { ...links, blockedBy: [] }
       if (method !== 'GET') return { ok: true, status: 200, json: async () => ({ ok: true }) }
       if (searchParams.get('search') !== null) {
         return {
@@ -83,7 +90,7 @@ describe('TaskDependencies', () => {
     await wrapper.find('.task-dep-result').trigger('click')
     await flushPromises()
 
-    expect(calls.at(-1)).toMatchObject({
+    expect(calls.find((call) => call.method === 'POST')).toMatchObject({
       method: 'POST',
       body: JSON.stringify({ taskId: 'keys', blockerId: 'lease' }),
     })
@@ -119,7 +126,7 @@ describe('TaskDependencies', () => {
     await wrapper.find('[aria-label="Stop waiting on Sign the lease"]').trigger('click')
     await flushPromises()
 
-    expect(calls.at(-1).method).toBe('DELETE')
+    expect(calls.some((call) => call.method === 'DELETE')).toBe(true)
     expect(items.itemById('keys').blockedBy).toEqual([])
     expect(wrapper.find('[aria-label="Blocked by"]').exists()).toBe(false)
   })
@@ -157,6 +164,31 @@ describe('TaskDependencies', () => {
     await wrapper.find('.task-dep-result').trigger('click')
     await flushPromises()
     expect(document.activeElement).toBe(wrapper.find('.add-dep-btn').element)
+  })
+
+  it('does not let a read begun before an add put the old lists back', async () => {
+    const { wrapper, items } = await mountSection()
+    // A slow read is in flight when the link is saved.
+    let release
+    fetch.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          // It answers with the lists as they were when it was asked.
+          const stale = links
+          release = () => resolve({ ok: true, status: 200, json: async () => stale })
+        }),
+    )
+    items.dependencyRevision += 1
+    await flushPromises()
+
+    await wrapper.find('.add-dep-btn').trigger('click')
+    await flushPromises()
+    await wrapper.find('.task-dep-result').trigger('click')
+    await flushPromises()
+    release()
+    await flushPromises()
+
+    expect(wrapper.find('[aria-label="Blocked by"]').text()).toContain('Sign the lease')
   })
 
   it('reads its lists again when a blocker is completed elsewhere', async () => {

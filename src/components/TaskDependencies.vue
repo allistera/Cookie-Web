@@ -121,6 +121,8 @@ async function add(task) {
     const row = items.itemById(props.taskId)
     if (blocker && !row?.completedAt) blocker.isBlocking = true
     await stopAdding()
+    // A read that began before this change would put the old lists back.
+    void load()
   } catch (failure) {
     // A refusal the Worker put into words is an answer, not a fault.
     if (!failure?.userMessage) console.error('Failed to add a task dependency:', failure)
@@ -140,6 +142,7 @@ async function remove(blocker) {
     syncRow()
     await nextTick()
     addButton.value?.focus()
+    void load()
     // Whether the other task still blocks anything is the Worker's to say;
     // the next load of the list settles it.
   } catch (failure) {

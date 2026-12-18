@@ -684,10 +684,14 @@ export const useTaskItemsStore = defineStore('taskItems', {
       const item = await this.patchItem(id, { content }, { content }, 'Failed to rename the task.')
       // Rows waiting on this task name it: keep the name they show current.
       if (item) {
+        let renamed = false
         for (const row of this.items) {
           const blocker = row.blockedBy?.find((entry) => entry.id === id)
           if (blocker) blocker.content = item.content
+          renamed ||= Boolean(blocker)
         }
+        // An open panel holds its own copy of the names: have it read again.
+        if (renamed) this.dependencyRevision += 1
       }
       return item
     },
@@ -842,6 +846,11 @@ export const useTaskItemsStore = defineStore('taskItems', {
       const removedIds = new Set(outcomes.filter(Boolean))
       if (removedIds.size) {
         const comments = useTaskCommentsStore()
+        // Sub-tasks go with their parent, and any of them may have been
+        // holding another task up.
+        const cascaded = this.items
+          .filter((row) => removedIds.has(row.parentId) && !removedIds.has(row.id))
+          .map((row) => row.id)
         this.items = this.items.filter(
           (row) => !removedIds.has(row.id) && !removedIds.has(row.parentId),
         )
@@ -849,6 +858,7 @@ export const useTaskItemsStore = defineStore('taskItems', {
           comments.forgetThread(id)
           this.releaseBlocker(id)
         }
+        for (const id of cascaded) this.releaseBlocker(id)
         this.refreshLabelCounts()
         this.refreshProjectCounts()
       }

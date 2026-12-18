@@ -180,6 +180,20 @@ describe('task items store', () => {
       await store.renameItem('t1', 'Sign the new lease')
 
       expect(store.itemById('t2').blockedBy).toEqual([{ id: 't1', content: 'Sign the new lease' }])
+      expect(store.dependencyRevision).toBe(1)
+    })
+
+    it('unblocks what waited on a sub-task deleted along with its parent', async () => {
+      store.items = [
+        { ...ITEM },
+        { ...ITEM, id: 'sub', parentId: 't1', content: 'Sub' },
+        { ...KEYS, blockedBy: [{ id: 'sub', content: 'Sub' }] },
+      ]
+      stubFetch(async () => ({ ok: true, json: async () => ({ ok: true }) }))
+
+      await store.deleteItems(['t1'])
+
+      expect(store.itemById('t2').blockedBy).toEqual([])
     })
 
     it('unblocks what waited on a deleted task', async () => {
