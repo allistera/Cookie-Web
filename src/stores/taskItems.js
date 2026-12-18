@@ -443,6 +443,7 @@ export const useTaskItemsStore = defineStore('taskItems', {
           'durationMinutes',
           'priority',
           'labels',
+          'sourceDocumentId',
         ]) {
           if (fields[key] !== undefined) body[key] = fields[key]
         }

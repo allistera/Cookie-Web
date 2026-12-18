@@ -951,7 +951,7 @@ export function localApiPlugin() {
     }
     res.end(JSON.stringify(state.savedViews))
   }
-  // cookie-web-ai: /compose, /compose-suggest, /reply-coverage and /summarize. Fixture-only, like the other
+  // cookie-web-ai: /compose, /compose-suggest, /reply-coverage, /meeting-follow-through and /summarize. Fixture-only, like the other
   // migrated Workers — the real handlers live in Cookie-Worker now.
   const handleWorkerAiApi = async (req, res) => {
     const url = new URL(req.url, 'http://localhost')
@@ -991,6 +991,40 @@ export function localApiPlugin() {
       res.end(
         JSON.stringify({
           unanswered: open ? ['Can you confirm the window placement by Friday?'] : [],
+        }),
+      )
+      return
+    }
+    if (url.pathname === '/meeting-follow-through') {
+      // Only notes that mention the e2e's own meeting get suggestions, so no
+      // other test's document does. As the Worker does, it leaves out tasks
+      // already made from the document and decisions the notes already hold.
+      const text = JSON.stringify(body.document?.blocks ?? [])
+      if (!text.includes('Thursday practice review')) {
+        res.end(JSON.stringify({ tasks: [], decisions: [], emails: [] }))
+        return
+      }
+      const added = new Set(
+        (fixtureMailboxState(req, res).taskItems ?? [])
+          .filter((item) => item.sourceDocument?.id === body.document.id)
+          .map((item) => item.content),
+      )
+      res.end(
+        JSON.stringify({
+          tasks: [
+            { title: 'Send the practice schedule', owner: null, mine: true, dueDate: null },
+            { title: 'Confirm the pitch booking', owner: 'Coach Mike', mine: false, dueDate: null },
+          ].filter((task) => !added.has(task.title)),
+          decisions: ['Practice moves to Thursdays.'].filter(
+            (decision) => !text.includes(decision),
+          ),
+          emails: [
+            {
+              to: ['Coach Mike', 'Dana'],
+              subject: 'Practice moves to Thursdays',
+              body: 'Hi Mike,\n\nWe agreed practice moves to Thursdays. Could you confirm the pitch booking?',
+            },
+          ],
         }),
       )
       return
@@ -2680,6 +2714,21 @@ export function localApiPlugin() {
           position: Date.now() / 1000 + state.taskItems.length,
           completedAt: null,
           createdAt: new Date().toISOString(),
+        }
+        // Mirrors sourceDocumentId: the notes a task was suggested from,
+        // which the detail read names.
+        if (body.sourceDocumentId) {
+          const source = (state.documents ?? []).find((doc) => doc.id === body.sourceDocumentId)
+          if (!source) return json(res, { error: 'Document not found' }, 404)
+          // Read each time the row is sent, as the Worker's join is, so a
+          // document renamed since is named as it is today.
+          Object.defineProperty(item, 'sourceDocument', {
+            enumerable: true,
+            get: () => {
+              const current = state.documents.find((doc) => doc.id === source.id)
+              return current ? { id: current.id, title: current.title } : null
+            },
+          })
         }
         if (kind === 'divider' && body.afterId !== undefined) {
           const rows = state.taskItems

@@ -842,6 +842,14 @@ onBeforeUnmount(() => {
             </button>
           </div>
 
+          <p v-if="item.sourceDocument" class="task-panel-source">
+            <span class="material-symbols-outlined" aria-hidden="true">description</span>
+            From notes:
+            <router-link :to="`/documents/${item.sourceDocument.id}`">{{
+              item.sourceDocument.title || 'Untitled'
+            }}</router-link>
+          </p>
+
           <section class="task-subtasks" aria-label="Sub-tasks">
             <header v-if="subtasks.length" class="task-subtasks-header">
               <span class="task-subtasks-title">Sub-tasks</span>
@@ -2085,5 +2093,23 @@ onBeforeUnmount(() => {
   .task-panel-added {
     margin-top: 20px;
   }
+}
+.task-panel-source {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 12px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.task-panel-source .material-symbols-outlined {
+  font-size: 16px;
+}
+.task-panel-source a {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--accent-color);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 </style>
