@@ -45,6 +45,8 @@ const request = async (store, path, options = {}) => {
   return response
 }
 
+const lookups = new Map()
+
 /**
  * Asks whether and when a message will be deleted, and puts the answer on
  * its cached body. The notice does this each time it is shown: the date
@@ -53,9 +55,12 @@ const request = async (store, path, options = {}) => {
  * as it was.
  */
 export async function refreshExpiry(store, id) {
+  const asked = (lookups.get(id) ?? 0) + 1
+  lookups.set(id, asked)
   try {
     const response = await request(store, `/expiry?id=${encodeURIComponent(id)}`)
-    if (!response?.ok) return
+    // Only the latest answer for a message counts.
+    if (!response?.ok || lookups.get(id) !== asked) return
     const { expiry_type: expiryType, expires_at: expiresAt } = await response.json()
     store.replaceMessageBody(id, { expiryType: expiryType ?? null, expiresAt: expiresAt ?? null })
   } catch {

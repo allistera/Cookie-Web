@@ -28,7 +28,8 @@ const label = computed(() =>
 )
 watch(
   () => props.messageId,
-  (id) => void refreshExpiry(store, id),
+  // A body still on its way brings its own date.
+  (id) => store.messageBodyById(id) && void refreshExpiry(store, id),
   { immediate: true },
 )
 const typeName = computed(

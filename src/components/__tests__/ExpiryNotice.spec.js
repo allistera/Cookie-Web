@@ -138,6 +138,28 @@ describe('ExpiryNotice', () => {
     expect(wrapper.text()).toContain('Will be deleted in 3 days')
   })
 
+  it('asks nothing while the email itself is still loading', async () => {
+    wrapper = mount(ExpiryNotice, { props: { messageId: 'm1' } })
+    await flushPromises()
+    expect(fetch).not.toHaveBeenCalled()
+    await store.fetchMessageBody('m1')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Will be deleted in 3 days')
+  })
+
+  it('lets only the latest answer for an email count', async () => {
+    await open()
+    const answers = []
+    lookup = () => new Promise((resolve) => answers.push(resolve))
+    for (const id of ['m2', 'm1', 'm2', 'm1']) await wrapper.setProps({ messageId: id })
+    await flushPromises()
+    answers[1](Response.json({ expiry_type: 'promotion', expires_at: null }))
+    await flushPromises()
+    answers[0](Response.json({ expiry_type: 'promotion', expires_at: at(200) }))
+    await flushPromises()
+    expect(wrapper.text()).toBe('')
+  })
+
   it('leaves the rest of the cached email alone', async () => {
     await store.fetchMessageBody('m1')
     store.replaceMessageBody('m1', { unsubscribeFailed: true })

@@ -20,7 +20,9 @@ describe('EmailExpirySettings', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     setAuth0Client({ getAccessTokenSilently: async () => 'token' })
-    respond = ({ body }) => Response.json({ expiry: body?.expiry ?? OFF, minDays: 1, maxDays: 365 })
+    // Like the Worker, a save changes the types it names and answers with all three.
+    respond = ({ body }) =>
+      Response.json({ expiry: { ...OFF, ...body?.expiry }, minDays: 1, maxDays: 365 })
     vi.stubGlobal(
       'fetch',
       vi.fn(async (_url, { method, body }) => respond({ method, body: body && JSON.parse(body) })),
