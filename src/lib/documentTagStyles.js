@@ -6,6 +6,8 @@
 // Kept out of the documents store, which only holds the map and delegates
 // here, so the store stays within the entry bundle's budget.
 
+import { normalizeDocumentTag } from './documentTags'
+
 // Latest save per tag, per store: an older answer or failure must not undo a
 // newer choice for the same tag.
 const latestSaves = new WeakMap()
@@ -16,8 +18,8 @@ export function readTagStyles(list) {
   const styles = {}
   if (!Array.isArray(list)) return styles
   for (const entry of list) {
-    if (typeof entry?.name !== 'string') continue
-    styles[entry.name] = { icon: entry.icon ?? null, color: entry.color ?? null }
+    const name = normalizeDocumentTag(entry?.name)
+    if (name) styles[name] = { icon: entry.icon ?? null, color: entry.color ?? null }
   }
   return styles
 }
