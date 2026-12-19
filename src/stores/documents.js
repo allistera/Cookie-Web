@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 import { deepEqual } from '../lib/deepEqual'
 import { jsonRequest } from '../lib/jsonRequest'
 import {
+  CONTENT_FIELDS,
   scheduleContentSave,
   flushPendingSave,
   mergeDocumentBlocks,
@@ -15,6 +16,7 @@ import { authHeaders as buildAuthHeaders } from '../lib/authHeaders'
 import { AI_API_URL, TASKS_API_URL } from '../lib/apiWorkers'
 import { isNetworkError } from '../lib/connectivity'
 import { MAX_UPLOAD_BYTES, droppedFiles, fileFolderKey } from '../lib/documentFiles'
+import { readTagStyles, saveTagStyle, withPendingTagStyles } from '../lib/documentTagStyles'
 import {
   cacheDocumentUpdate,
   offlineOwner,
@@ -103,6 +105,8 @@ export const useDocumentsStore = defineStore('documents', {
     workspaceVersion: null,
     workspacePaged: false,
     workspaceTags: [],
+    // Each styled tag's icon and colour, by tag name (lib/documentTagStyles).
+    tagStyles: {},
     templates: [],
     templatesLoaded: false,
     templatesLoading: false,
@@ -426,20 +430,31 @@ export const useDocumentsStore = defineStore('documents', {
           return true
         }
         this.folders = metadata.folders
+        this.tagStyles = withPendingTagStyles(this, readTagStyles(metadata.tagStyles))
+        const tagStyles = metadata.tagStyles ?? []
         if (Array.isArray(metadata.documents)) {
           // Older Workers and local fixtures still return the full workspace.
           this.workspacePaged = false
           this.workspaceVersion = null
           this.pages = {}
           this.documents = metadata.documents
-          offlineWorkspace = { folders: metadata.folders, documents: metadata.documents }
+          offlineWorkspace = {
+            folders: metadata.folders,
+            documents: metadata.documents,
+            tagStyles,
+          }
           offlineWorkspaceOwner = owner
           persistOfflineWorkspace()
         } else {
           this.workspacePaged = true
           this.workspaceVersion = metadata.version
           this.workspaceTags = metadata.tags ?? []
-          offlineWorkspace = { folders: metadata.folders, tags: this.workspaceTags, pages: {} }
+          offlineWorkspace = {
+            folders: metadata.folders,
+            tags: this.workspaceTags,
+            tagStyles,
+            pages: {},
+          }
           offlineWorkspaceOwner = owner
           // Whatever was on screen (or asked for before this load landed)
           // comes back alongside the defaults; a reset that reloaded only
@@ -479,7 +494,11 @@ export const useDocumentsStore = defineStore('documents', {
       const cached = await readOfflineCache('documents:workspace')
       if (!cached) return false
       const workspace = cached.value
+      // Later changes, such as a tag style, are written back into this copy.
+      offlineWorkspace = workspace
+      offlineWorkspaceOwner = offlineOwner()
       this.folders = workspace.folders
+      this.tagStyles = readTagStyles(workspace.tagStyles)
       this.workspaceVersion = null
       if (Array.isArray(workspace.documents)) {
         this.workspacePaged = false
@@ -690,9 +709,10 @@ export const useDocumentsStore = defineStore('documents', {
       if (this.openDocId !== id) return true
       const payload = queued.find((entry) => entry.key === id)?.payload ?? {}
       const edits = Object.fromEntries(
-        ['title', 'blocks', 'tags', 'emoji']
-          .filter((field) => payload[field] !== undefined)
-          .map((field) => [field, payload[field]]),
+        CONTENT_FIELDS.filter((field) => payload[field] !== undefined).map((field) => [
+          field,
+          payload[field],
+        ]),
       )
       this.openDoc = { ...cached.value, ...edits }
       this.openBlocksUpdatedAt = cached.blocksUpdatedAt ?? cached.value.updated_at
@@ -1122,6 +1142,20 @@ export const useDocumentsStore = defineStore('documents', {
       }
     },
 
+    // Writes the stored tag styles into the offline copy of the workspace,
+    // so a style saved since the last workspace read is there offline too.
+    cacheTagStyles(styles) {
+      if (!offlineWorkspace) return
+      offlineWorkspace.tagStyles = Object.entries(styles).map(([name, style]) => ({
+        name,
+        ...style,
+      }))
+      persistOfflineWorkspace()
+    },
+    setTagStyle(name, patch) {
+      return saveTagStyle(this, name, patch)
+    },
+
     toggleStar(id) {
       const row = this.documents.find((doc) => doc.id === id)
       if (!row) return
@@ -1159,11 +1193,13 @@ export const useDocumentsStore = defineStore('documents', {
             blocks: original.blocks,
             tags: original.tags ?? [],
             emoji: original.emoji,
+            properties: original.properties ?? [],
+            color: original.color ?? null,
           },
         })
         Object.assign(copy, document)
         if (
-          ['title', 'blocks', 'tags', 'emoji'].some(
+          CONTENT_FIELDS.some(
             (field) => JSON.stringify(this.openDoc?.[field]) !== JSON.stringify(original[field]),
           )
         ) {

@@ -140,6 +140,11 @@ async function download(file) {
   }
 }
 
+// A document's background colour; folders and files have none.
+function tintOf(entry) {
+  return entry.kind === 'document' ? entry.item.color || null : null
+}
+
 function open(entry) {
   menuFor.value = null
   if (entry.kind === 'folder') return router.push(folderRoute(entry.id))
@@ -414,7 +419,12 @@ function detail(entry) {
         v-for="entry in items"
         :key="`${entry.kind}:${entry.id}`"
         class="browser-item"
-        :class="{ selected: selectedId === entry.id, 'drop-target': dropTargetId === entry.id }"
+        :class="{
+          selected: selectedId === entry.id,
+          'drop-target': dropTargetId === entry.id,
+          tinted: tintOf(entry),
+        }"
+        :style="tintOf(entry) ? { '--doc-tint': tintOf(entry) } : undefined"
         :data-kind="entry.kind"
         :data-id="entry.id"
         tabindex="0"
@@ -678,6 +688,12 @@ function detail(entry) {
 .browser-item:hover,
 .browser-item:focus-visible {
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
+}
+/* A document with a background colour: the colour mixed into the card, so
+   it reads in light and dark. */
+.browser-item.tinted {
+  background: color-mix(in srgb, var(--doc-tint) 12%, var(--bg-card));
+  border-color: color-mix(in srgb, var(--doc-tint) 28%, var(--border-color));
 }
 .browser-item.selected {
   border-color: var(--accent);

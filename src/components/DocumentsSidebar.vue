@@ -468,7 +468,21 @@ function onDragEnd() {
           :class="{ active: !route.params.id && route.query.tag === tag.name }"
           :aria-label="`#${tag.name}, ${tag.count} document${tag.count === 1 ? '' : 's'}`"
         >
-          <span class="document-tag-symbol" aria-hidden="true">#</span>
+          <span
+            class="document-tag-symbol"
+            aria-hidden="true"
+            :style="
+              store.tagStyles[tag.name]?.color
+                ? { color: store.tagStyles[tag.name].color }
+                : undefined
+            "
+          >
+            <DocumentIcon
+              v-if="store.tagStyles[tag.name]?.icon"
+              :value="store.tagStyles[tag.name].icon"
+            />
+            <template v-else>#</template>
+          </span>
           <span class="nav-text">{{ tag.name }}</span>
           <span class="nav-badge">{{ tag.count }}</span>
         </router-link>
@@ -669,5 +683,10 @@ function onDragEnd() {
   color: var(--text-secondary);
   font-size: 15px;
   text-align: center;
+}
+
+/* A tag's own icon takes the tag's colour, like the # it replaces. */
+.document-tag-symbol :deep(.material-symbols-outlined) {
+  color: inherit;
 }
 </style>

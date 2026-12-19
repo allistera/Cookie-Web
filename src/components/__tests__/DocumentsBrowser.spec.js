@@ -149,6 +149,29 @@ describe('DocumentsBrowser', () => {
     )
   })
 
+  it('tints a document that has a background colour, in the grid and in the list', async () => {
+    store.documents = [
+      { ...DOCS[0], color: '#1a73e8' },
+      { ...DOCS[1], folder_id: null },
+    ]
+    const wrapper = mountBrowser(null)
+    await flushPromises()
+    const tinted = () => wrapper.get('.browser-item[data-id="d-root"]')
+    const plain = () => wrapper.get('.browser-item[data-id="d-work"]')
+
+    expect(tinted().classes()).toContain('tinted')
+    expect(tinted().attributes('style')).toContain('--doc-tint: #1a73e8')
+    expect(plain().classes()).not.toContain('tinted')
+    expect(plain().attributes('style') ?? '').not.toContain('--doc-tint')
+    // A folder or file has no colour of its own.
+    expect(wrapper.get('.browser-item[data-kind="folder"]').classes()).not.toContain('tinted')
+
+    await wrapper.find('[aria-label="List view"]').trigger('click')
+    expect(tinted().classes()).toContain('tinted')
+    expect(tinted().attributes('style')).toContain('--doc-tint: #1a73e8')
+    expect(plain().classes()).not.toContain('tinted')
+  })
+
   it('switches to the list layout and remembers it', async () => {
     const wrapper = mountBrowser(null)
     await flushPromises()
