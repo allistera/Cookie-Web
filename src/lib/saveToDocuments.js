@@ -18,18 +18,31 @@ function attachmentType(attachment) {
   return attachment.contentType || attachment.content_type || 'application/octet-stream'
 }
 
+const UNREACHABLE = 'Cookie could not be reached. Check your connection and try again.'
+
+// fetch, with a lost connection reported in words fit to show. An abort is
+// passed on as it is.
+async function reach(url, options) {
+  try {
+    return await fetch(url, options)
+  } catch (error) {
+    if (error?.name === 'AbortError') throw error
+    throw new Error(UNREACHABLE, { cause: error })
+  }
+}
+
 // Copies the attachment into the folder (null for the top of Documents).
 // Resolves { saved, file }: saved is false when the folder already holds a
 // copy of this attachment, and file is then the copy that is there. Rejects
-// with a message fit to show.
-export async function saveAttachmentToFolder(attachment, folderId) {
+// with a message fit to show, or with an AbortError once `signal` aborts.
+export async function saveAttachmentToFolder(attachment, folderId, { signal } = {}) {
   const size = Number(attachment.sizeBytes ?? attachment.size_bytes) || 0
   if (size > MAX_UPLOAD_BYTES) throw new Error(`Files in Documents can be up to ${MAX_MB} MB.`)
 
   const headers = await authHeaders()
-  const content = await fetch(
+  const content = await reach(
     `${MESSAGES_API_URL}/messages/attachment-content?id=${encodeURIComponent(attachment.id)}`,
-    { headers },
+    { headers, signal },
   )
   if (!content.ok) throw new Error('The attachment could not be read.')
   const blob = await content.blob()
@@ -41,7 +54,12 @@ export async function saveAttachmentToFolder(attachment, folderId) {
   )
   if (folderId) form.append('folder', folderId)
   form.append('source_attachment', attachment.id)
-  const response = await fetch(`${TASKS_API_URL}/files`, { method: 'POST', headers, body: form })
+  const response = await reach(`${TASKS_API_URL}/files`, {
+    method: 'POST',
+    headers,
+    body: form,
+    signal,
+  })
   const data = await response.json().catch(() => ({}))
   if (response.status === 409 && data?.file) return { saved: false, file: data.file }
   if (!response.ok || !data?.file) {

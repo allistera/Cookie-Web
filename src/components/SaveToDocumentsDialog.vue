@@ -31,6 +31,10 @@ const pickedId = ref(null)
 const saving = ref(false)
 const error = ref('')
 let closed = false
+// Set when someone else signed in: a copy that lands after that is not theirs.
+let ownerChanged = false
+// Closing stops a copy still being made.
+const stopSave = new AbortController()
 
 const rows = computed(() => folderChoices(documents.folders, expandedIds.value))
 
@@ -43,6 +47,7 @@ function toggle(id) {
 function close() {
   if (closed) return
   closed = true
+  stopSave.abort()
   dialog.value?.close()
   emit('close')
 }
@@ -53,9 +58,12 @@ async function save() {
   error.value = ''
   const folderId = pickedId.value
   try {
-    const { saved, file } = await saveAttachmentToFolder(props.attachment, folderId)
-    // Closed meanwhile (someone else signed in): the copy is not theirs to see.
-    if (closed) return
+    const { saved, file } = await saveAttachmentToFolder(props.attachment, folderId, {
+      signal: stopSave.signal,
+    })
+    // Someone else signed in meanwhile: the copy is not theirs to see. A copy
+    // the Worker stored as the dialog was closed is still reported.
+    if (ownerChanged) return
     rememberSavedFile(documents, file)
     const where = savedWhere(documents.folders, file.folder_id ?? null)
     inbox.notify(saved ? `Saved to ${where}` : `Already saved in ${where}`, 'info', {
@@ -69,14 +77,23 @@ async function save() {
     })
     close()
   } catch (failure) {
-    if (!closed) error.value = failure?.message || 'The file could not be saved.'
+    if (!closed && failure?.name !== 'AbortError') {
+      error.value = failure?.message || 'The file could not be saved.'
+    }
   } finally {
     saving.value = false
   }
 }
 
 // Someone else signing in on this browser leaves folders that are not theirs.
-watch(() => inbox.composeOwnerSub, close, { flush: 'sync' })
+watch(
+  () => inbox.composeOwnerSub,
+  () => {
+    ownerChanged = true
+    close()
+  },
+  { flush: 'sync' },
+)
 
 onMounted(() => {
   dialog.value?.showModal()

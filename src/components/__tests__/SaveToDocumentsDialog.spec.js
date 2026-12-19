@@ -241,6 +241,61 @@ describe('SaveToDocumentsDialog', () => {
     expect(uploads()).toHaveLength(0)
   })
 
+  it('stops copying when the dialog is closed during the save', async () => {
+    let downloadSignal
+    fetchMock.mockImplementationOnce((url, options) => {
+      downloadSignal = options?.signal
+      return new Promise(() => {})
+    })
+    const dialog = await openDialog()
+    await saveButton(dialog).trigger('click')
+    await flushPromises()
+
+    await dialog.find('.save-documents-cancel').trigger('click')
+    await flushPromises()
+
+    expect(downloadSignal?.aborted).toBe(true)
+    expect(uploads()).toHaveLength(0)
+    expect(wrapper.emitted('close')).toHaveLength(1)
+  })
+
+  it('still says where a copy went that was stored as the dialog closed', async () => {
+    let finish
+    answerUpload = (folderId) =>
+      new Promise((resolve) => {
+        finish = () => resolve({ status: 201, body: { file: savedFile(folderId) } })
+      })
+    const dialog = await openDialog()
+    await saveButton(dialog).trigger('click')
+    await flushPromises()
+
+    // The Worker had the file before the close could stop it.
+    await dialog.find('.save-documents-cancel').trigger('click')
+    finish()
+    await flushPromises()
+
+    expect(documents.files['file-1']).toBeDefined()
+    expect(inbox.notify).toHaveBeenCalledWith(
+      'Saved to Documents',
+      'info',
+      expect.objectContaining({ label: 'Open' }),
+    )
+  })
+
+  it('says the connection failed in plain words when Cookie cannot be reached', async () => {
+    fetchMock.mockImplementationOnce(async () => {
+      throw new TypeError('Failed to fetch')
+    })
+    const dialog = await openDialog()
+
+    await saveButton(dialog).trigger('click')
+    await flushPromises()
+
+    expect(dialog.find('[role="alert"]').text()).toBe(
+      'Cookie could not be reached. Check your connection and try again.',
+    )
+  })
+
   it('drops a copy that lands after someone else signed in', async () => {
     let finish
     answerUpload = (folderId) =>
