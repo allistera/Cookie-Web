@@ -126,7 +126,7 @@ export function bundleBudgetPlugin() {
               // keeps its panel in a lazy chunk; its share of the store is
               // saving a tag's icon and colour without one save undoing
               // another, and keeping a saved style in the offline workspace.
-              // That put Vercel's build 286 bytes over the 1,000,000 the
+              // That put Vercel's build 485 bytes over the 1,000,000 the
               // editor had held since it was set, so it moved up by 1 KB.
               // Loading the tag-style save lazily instead cost more than it
               // saved (631 bytes over).

@@ -494,6 +494,9 @@ export const useDocumentsStore = defineStore('documents', {
       const cached = await readOfflineCache('documents:workspace')
       if (!cached) return false
       const workspace = cached.value
+      // Later changes, such as a tag style, are written back into this copy.
+      offlineWorkspace = workspace
+      offlineWorkspaceOwner = offlineOwner()
       this.folders = workspace.folders
       this.tagStyles = readTagStyles(workspace.tagStyles)
       this.workspaceVersion = null
@@ -1139,11 +1142,11 @@ export const useDocumentsStore = defineStore('documents', {
       }
     },
 
-    // Writes the current tag styles into the offline copy of the workspace,
+    // Writes the stored tag styles into the offline copy of the workspace,
     // so a style saved since the last workspace read is there offline too.
-    cacheTagStyles() {
+    cacheTagStyles(styles) {
       if (!offlineWorkspace) return
-      offlineWorkspace.tagStyles = Object.entries(this.tagStyles).map(([name, style]) => ({
+      offlineWorkspace.tagStyles = Object.entries(styles).map(([name, style]) => ({
         name,
         ...style,
       }))

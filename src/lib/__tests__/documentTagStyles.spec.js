@@ -175,6 +175,60 @@ describe('saveTagStyle', () => {
     expect(store.tagStyles).toEqual({ project: { icon: null, color: '#1a73e8' } })
   })
 
+  it("keeps a newer stored style when an older save's answer arrives late", async () => {
+    const store = fakeStore()
+    const first = heldRequest(store)
+    const second = heldRequest(store)
+    const third = heldRequest(store)
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const older = saveTagStyle(store, 'project', { color: '#e5484d' })
+    const newer = saveTagStyle(store, 'project', { color: '#1a73e8' })
+    second.resolve({ name: 'project', icon: null, color: '#1a73e8' })
+    await newer
+    // A third save starts while the oldest is still out, then the oldest
+    // answers and the third fails.
+    const failing = saveTagStyle(store, 'project', { color: '#2f9e44' })
+    first.resolve({ name: 'project', icon: null, color: '#e5484d' })
+    await older
+    third.reject()
+    await failing
+
+    expect(store.tagStyles).toEqual({ project: { icon: null, color: '#1a73e8' } })
+  })
+
+  it('shows what an earlier save stored when it answers after the latest one failed', async () => {
+    const store = fakeStore()
+    const first = heldRequest(store)
+    const second = heldRequest(store)
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const earlier = saveTagStyle(store, 'project', { color: '#e5484d' })
+    const latest = saveTagStyle(store, 'project', { color: '#1a73e8' })
+    second.reject()
+    await latest
+    first.resolve({ name: 'project', icon: null, color: '#e5484d' })
+    await earlier
+
+    expect(store.tagStyles).toEqual({ project: { icon: null, color: '#e5484d' } })
+  })
+
+  it('hands the offline copy only styles the Worker has stored', async () => {
+    const store = {
+      ...fakeStore({ home: { icon: '🏠', color: null } }),
+      cacheTagStyles: vi.fn(),
+    }
+    heldRequest(store)
+    const pendingHome = saveTagStyle(store, 'home', { color: '#e5484d' })
+    await saveTagStyle(store, 'project', { color: '#1a73e8' })
+
+    expect(store.cacheTagStyles).toHaveBeenLastCalledWith({
+      home: { icon: '🏠', color: null },
+      project: { icon: null, color: '#1a73e8' },
+    })
+    void pendingHome
+  })
+
   it('keeps the offline copy of the workspace in step with a stored style', async () => {
     const store = { ...fakeStore(), cacheTagStyles: vi.fn() }
     await saveTagStyle(store, 'home', { icon: '🏠' })

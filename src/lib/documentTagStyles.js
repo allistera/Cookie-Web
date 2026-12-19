@@ -17,7 +17,7 @@ const saveState = new WeakMap()
 function tagState(store, name) {
   const tags = saveState.get(store) ?? new Map()
   saveState.set(store, tags)
-  if (!tags.has(name)) tags.set(name, { seq: 0, pending: 0, stored: undefined })
+  if (!tags.has(name)) tags.set(name, { seq: 0, pending: 0, stored: undefined, storedSeq: 0 })
   return tags.get(name)
 }
 
@@ -60,25 +60,43 @@ export function withPendingTagStyles(store, styles) {
   return result
 }
 
+// The styles the Worker has stored: a tag with a save still out shows its
+// new look, but only its stored style goes into the offline copy.
+function storedTagStyles(store) {
+  const styles = { ...store.tagStyles }
+  for (const [name, state] of saveState.get(store) ?? []) {
+    if (state.pending === 0) continue
+    delete styles[name]
+    if (state.stored) styles[name] = state.stored
+  }
+  return styles
+}
+
 // Sets a tag's icon and/or colour. `patch` holds only what changes; null
-// clears. The new look shows at once and is put back if the save fails.
+// clears. The new look shows at once. The latest save to fail puts back
+// the style the Worker last stored, and once every save of the tag has
+// answered, the tag shows exactly that.
 export async function saveTagStyle(store, name, patch) {
   const seq = beginTagStyleSave(store, name, patch)
   const state = tagState(store, name)
-  const isLatest = () => state.seq === seq
-
   try {
     const { tag } = await store.request('PATCH', { body: { kind: 'tag', name, ...patch } })
-    state.stored = { icon: tag.icon ?? null, color: tag.color ?? null }
-    if (isLatest()) applyTagStyle(store, name, state.stored)
-    store.cacheTagStyles?.()
+    // An older save answering late does not replace a newer stored style.
+    if (seq > state.storedSeq) {
+      state.stored = { icon: tag.icon ?? null, color: tag.color ?? null }
+      state.storedSeq = seq
+    }
   } catch (error) {
     console.error('Failed to update the tag style:', error)
-    if (isLatest()) {
+    if (state.seq === seq) {
       applyTagStyle(store, name, state.stored)
       store.notify('Failed to update the tag.', 'error')
     }
   } finally {
     state.pending--
+    if (state.pending === 0 || state.storedSeq === state.seq) {
+      applyTagStyle(store, name, state.stored)
+    }
+    store.cacheTagStyles?.(storedTagStyles(store))
   }
 }
