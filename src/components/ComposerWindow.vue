@@ -19,6 +19,7 @@ import {
   unresolvedSnippetWarning,
 } from '../lib/snippetVariables'
 import { scheduleChoices } from '../utils/schedule'
+import AttachMenu from './AttachMenu.vue'
 import ComposerCopies from './ComposerCopies.vue'
 import ComposerEditor from './ComposerEditor.vue'
 import ScheduleMenu from './ScheduleMenu.vue'
@@ -68,15 +69,6 @@ const isSendDisabled = computed(
     !composerRecipientsValid.value ||
     !store.composerTextArea.trim(),
 )
-
-const attachInputRef = ref(null)
-
-function onAttachFiles(event) {
-  const input = event.target
-  store.attachComposerFiles(input.files)
-  // Clear the input so picking the same file twice in a row still fires.
-  input.value = ''
-}
 
 // The footer is one row: the send actions and their neighbours, or — once
 // the AI icon at its right edge is pressed — the Cookie AI prompt alone at
@@ -614,26 +606,14 @@ onUnmounted(() => {
               />
             </div>
           </div>
-          <input
-            ref="attachInputRef"
-            type="file"
-            class="composer-attach-input"
-            multiple
-            tabindex="-1"
-            aria-hidden="true"
-            @change="onAttachFiles"
-          />
-          <button
-            type="button"
-            class="btn btn-text composer-attach-btn"
+          <AttachMenu
+            button-class="composer-attach-btn"
             :disabled="store.pendingAttachmentUploads > 0"
-            :aria-busy="store.pendingAttachmentUploads > 0"
-            title="Attach files"
-            @click="attachInputRef?.click()"
-          >
-            <span class="material-symbols-outlined">attach_file</span>
-            <span>{{ store.pendingAttachmentUploads > 0 ? 'Uploading…' : 'Attach' }}</span>
-          </button>
+            :busy="store.pendingAttachmentUploads > 0"
+            :attached="store.composerAttachments"
+            @files="store.attachComposerFiles($event)"
+            @cookie="store.attachComposerFromCookie($event)"
+          />
           <div class="ni-schedule-wrap ni-schedule-wrap-upward">
             <button
               type="button"

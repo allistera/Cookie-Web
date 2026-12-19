@@ -5491,6 +5491,7 @@ describe('TraditionalInboxView list and reader action coverage', () => {
     const input = wrapper.get('.composer-attach-input')
     const click = vi.spyOn(input.element, 'click').mockImplementation(() => {})
     await wrapper.get('.ni-reply-attach-btn').trigger('click')
+    await button(wrapper.get('.ni-reply-footer [role="menu"]'), 'From this device').trigger('click')
     expect(click).toHaveBeenCalledTimes(1)
     await input.trigger('change')
     await flushPromises()
@@ -5539,6 +5540,106 @@ describe('TraditionalInboxView list and reader action coverage', () => {
       )
     },
   )
+
+  describe('attaching from Cookie to a reply', () => {
+    const linked = {
+      id: 'attachment-9',
+      filename: 'Quote.pdf',
+      size_bytes: 2048,
+      source: 'inbound',
+    }
+    const copied = { id: 'upload-9', filename: 'Lease.pdf', size_bytes: 4096, source: 'upload' }
+    const picked = [
+      { kind: 'email', item: { id: 'attachment-9' } },
+      { kind: 'file', item: { id: 'file-9' } },
+    ]
+    const chooseFromCookie = () =>
+      wrapper.findComponent({ name: 'AttachMenu' }).vm.$emit('cookie', picked)
+    const chipNames = () => wrapper.findAll('.composer-attachment-name').map((chip) => chip.text())
+
+    it('adds what was chosen, knowing what the reply already carries', async () => {
+      const first = { id: 'upload-1', filename: 'notes.txt', size_bytes: 12 }
+      vi.spyOn(store, 'uploadAttachmentFiles').mockResolvedValue([first])
+      const attach = vi.spyOn(store, 'attachFromCookie').mockResolvedValue([linked, copied])
+      await reply()
+      await wrapper.get('.composer-attach-input').trigger('change')
+      await flushPromises()
+
+      chooseFromCookie()
+      await flushPromises()
+
+      expect(attach).toHaveBeenCalledExactlyOnceWith(picked, [first])
+      expect(chipNames()).toEqual(['notes.txt', 'Quote.pdf', 'Lease.pdf'])
+      expect(wrapper.findComponent({ name: 'AttachMenu' }).props('attached')).toEqual([
+        first,
+        linked,
+        copied,
+      ])
+    })
+
+    it('removing a linked email attachment only drops it from the reply', async () => {
+      vi.spyOn(store, 'attachFromCookie').mockResolvedValue([linked, copied])
+      const discard = vi.spyOn(store, 'discardUploadedAttachment').mockResolvedValue()
+      await reply()
+      chooseFromCookie()
+      await flushPromises()
+
+      await wrapper.get('[aria-label="Remove Quote.pdf"]').trigger('click')
+
+      expect(chipNames()).toEqual(['Lease.pdf'])
+      expect(discard).not.toHaveBeenCalled()
+
+      await wrapper.get('[aria-label="Remove Lease.pdf"]').trigger('click')
+
+      expect(discard).toHaveBeenCalledExactlyOnceWith('upload-9')
+    })
+
+    it('discarding the reply reclaims its copies and leaves email attachments alone', async () => {
+      vi.spyOn(store, 'attachFromCookie').mockResolvedValue([linked, copied])
+      const discard = vi.spyOn(store, 'discardUploadedAttachment').mockResolvedValue()
+      await reply()
+      chooseFromCookie()
+      await flushPromises()
+
+      await button(wrapper.get('.ni-reply-footer'), 'Discard').trigger('click')
+      await flushPromises()
+
+      expect(discard.mock.calls).toEqual([['upload-9']])
+    })
+
+    it('attaches nothing to a reply that was left meanwhile, reclaiming only the copies', async () => {
+      let finish
+      vi.spyOn(store, 'attachFromCookie').mockImplementation(
+        () => new Promise((resolve) => (finish = resolve)),
+      )
+      const discard = vi.spyOn(store, 'discardUploads').mockImplementation(() => {})
+      await reply()
+      chooseFromCookie()
+      store.closeReader()
+      await nextTick()
+
+      finish([linked, copied])
+      await flushPromises()
+
+      expect(wrapper.find('.composer-attachment-chip').exists()).toBe(false)
+      expect(discard.mock.calls).toEqual([[[copied]]])
+    })
+
+    it('keeps the reader open for a click inside the picker, which sits outside it', async () => {
+      await reply()
+      const dialog = document.createElement('dialog')
+      dialog.className = 'attach-cookie-dialog'
+      dialog.innerHTML = '<button type="button">Files</button>'
+      document.body.append(dialog)
+
+      dialog.querySelector('button').click()
+      await nextTick()
+
+      expect(wrapper.find('.ni-reply-box').exists()).toBe(true)
+      expect(store.openEmailId).not.toBeNull()
+      dialog.remove()
+    })
+  })
 
   it('reclaims abandoned reply files even when cleanup fails', async () => {
     vi.spyOn(store, 'uploadAttachmentFiles').mockResolvedValue([

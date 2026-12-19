@@ -194,6 +194,22 @@ Cookie-Worker lives in the separate [Cookie-Worker repository](https://github.co
   themselves, and addresses that look mistyped or out of place. **Send anyway**
   sends it; **Keep editing** goes back. The checks run in the browser
   (`src/lib/sendChecks.js`) and stay quiet when unsure.
+- **Attach** in the composer and the reply box opens a menu. **From this
+  device** picks files as before; **From Cookie** opens a picker over what is
+  already in Cookie, so nothing has to be downloaded first. Its tabs are
+  **Files** (files uploaded to Documents, in the folder tree), **Email
+  attachments** (every file received or sent, as in the Email attachments
+  folder) and **Documents** (attached as a PDF of the document as it is at
+  that moment). The search box searches the whole of the open tab on the
+  server. An email attachment is attached where it is, so removing it from the
+  message leaves its email alone; a file and a PDF are copied in through the
+  ordinary upload. One email carries 20 files and 20 MB, and the picker greys
+  out what will not fit (`src/components/AttachMenu.vue`,
+  `src/components/AttachFromCookieDialog.vue`, `src/lib/cookieAttachments.js`).
+  Searching files and email attachments needs the `cookie-web-tasks` and
+  `cookie-web-messages` Workers from Cookie-Worker with `q` on `GET /files`
+  and `GET /messages/attachments`; until they are deployed the search box does
+  not narrow those two lists.
 - A draft that is not starred is deleted 30 days after its last edit, and the
   deletion is permanent. The star on a row in Drafts keeps a draft; removing it
   starts the 30 days again. Needs migration `0119_draft_retention.sql` and the

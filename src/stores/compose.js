@@ -306,36 +306,46 @@ export const compose = {
   // state. Each file is independent: one failure notifies and drops that
   // file alone rather than discarding a batch already waited for.
   async uploadAttachmentFiles(files, existingCount = 0) {
-    const picked = Array.from(files ?? [])
-    if (!picked.length) return []
+    return this.uploadAttachmentSources(
+      Array.from(files ?? [], (file) => ({ name: file.name, load: async () => file })),
+      existingCount,
+    )
+  },
+
+  // The same for anything that becomes a file: a source is { name, load },
+  // where load() resolves to the File to upload. A file from this device is
+  // already one; a file kept in Documents has to be read first and a
+  // document made into a PDF, and that work counts as part of the upload.
+  async uploadAttachmentSources(sources, existingCount = 0) {
+    if (!sources.length) return []
     const room = MAX_ATTACHMENTS - existingCount
     if (room <= 0) {
       this.notify(`You can attach up to ${MAX_ATTACHMENTS} files.`, 'error')
       return []
     }
-    if (picked.length > room) {
+    if (sources.length > room) {
       this.notify(`Only the first ${room} of those files were attached.`, 'info')
     }
 
     // A few uploads at once rather than one after another; results keep
     // the order the files were picked in.
     const generation = this.composeGeneration
-    const queue = picked.slice(0, room)
+    const queue = sources.slice(0, room)
     const results = Array.from({ length: queue.length }, () => null)
     let next = 0
     const worker = async () => {
       while (next < queue.length) {
         if (generation !== this.composeGeneration) return
         const index = next++
-        const file = queue[index]
+        const source = queue[index]
         this.pendingAttachmentUploads += 1
         try {
-          const attachment = await this.uploadAttachmentFile(file)
+          const attachment = await this.uploadAttachmentFile(await source.load())
           results[index] = { ...attachment, source: 'upload' }
         } catch (error) {
           if (generation !== this.composeGeneration) return
           console.error('Attachment upload failed:', error)
-          this.notify(`Could not attach ${file.name}.`, 'error')
+          this.notify(`Could not attach ${source.name}.`, 'error')
         } finally {
           if (generation === this.composeGeneration) {
             this.pendingAttachmentUploads = Math.max(0, this.pendingAttachmentUploads - 1)
@@ -375,6 +385,67 @@ export const compose = {
       return
     }
     this.composerAttachments.push(...uploaded)
+  },
+
+  // Attach from Cookie. `picked` is what the picker returns: { kind, item }
+  // with kind 'email' (an attachment of an earlier email), 'file' (uploaded
+  // to Documents) or 'document'. An email attachment is attached where it
+  // is; a file and a document's PDF are copied in through the ordinary
+  // upload. Returns the rows to add to a message that already carries
+  // `existing`; like uploadAttachmentFiles, it leaves adding them to the
+  // caller, which knows whether its message is still the one on screen.
+  // `renderPdf(blocks, title)` is how a document becomes a PDF; left out, it
+  // is drawn in the page, as Export PDF does.
+  async attachFromCookie(picked, existing = [], { renderPdf } = {}) {
+    const { cookieUploads, fetchDocumentForPdf, linkedAttachment } =
+      await import('../lib/cookieAttachments')
+    const attachedIds = new Set(existing.map((attachment) => attachment.id))
+    const links = picked
+      .filter(({ kind, item }) => kind === 'email' && !attachedIds.has(item.id))
+      .map(({ item }) => linkedAttachment(item))
+    const uploads = cookieUploads(picked, {
+      renderPdf,
+      // A document open in the editor saves a moment after each edit. The
+      // PDF is made from what is saved, so save first; if that fails the
+      // PDF would silently miss the latest edits, so it is not made.
+      fetchDocument: async (id) => {
+        const { useDocumentsStore } = await import('./documents')
+        const documents = useDocumentsStore()
+        if (documents.openDocId === id && !(await documents.flushPendingSave())) {
+          throw new Error('The open document could not be saved')
+        }
+        return fetchDocumentForPdf(id)
+      },
+    })
+
+    const room = MAX_ATTACHMENTS - existing.length
+    if (links.length + uploads.length === 0) return []
+    if (room <= 0) {
+      this.notify(`You can attach up to ${MAX_ATTACHMENTS} files.`, 'error')
+      return []
+    }
+    if (links.length + uploads.length > room) {
+      this.notify(`Only the first ${room} of those files were attached.`, 'info')
+    }
+    const linked = links.slice(0, room)
+    const copies = uploads.slice(0, room - linked.length)
+    const uploaded = await this.uploadAttachmentSources(copies, existing.length + linked.length)
+    return [...linked, ...uploaded]
+  },
+
+  async attachComposerFromCookie(picked) {
+    const session = this.composerSessionId
+    const rows = await this.attachFromCookie(picked, this.composerAttachments)
+    if (!rows.length) return
+    // As in attachComposerFiles: a copy that lands after the composer moved
+    // on to another message has no owner. A linked email attachment was
+    // never copied, so there is nothing of it to reclaim.
+    if (!this.isComposerActive || session !== this.composerSessionId) {
+      this.discardUploads(rows.filter((row) => row.source === 'upload'))
+      return
+    }
+    const attachedIds = new Set(this.composerAttachments.map((attachment) => attachment.id))
+    this.composerAttachments.push(...rows.filter((row) => !attachedIds.has(row.id)))
   },
 
   // Forwarded attachments belong to the original message and are only

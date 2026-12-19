@@ -489,25 +489,50 @@ export function convertBlocksToHTML(blocks, title = '') {
   return html + '</div></body></html>'
 }
 
+// One page layout for a PDF, whether it is downloaded or handed on.
+const PDF_LAYOUT = {
+  margin: [10, 10, 10, 10],
+  image: { type: 'jpeg', quality: 0.98 },
+  html2canvas: { scale: 2, useCORS: true },
+  jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+}
+
+// Lazy-loaded: exports are rare, so paying for html2pdf (+html2canvas +
+// jsPDF, several hundred KB) on every document open is pure waste.
+async function loadHtml2pdf() {
+  return (await import('html2pdf.js')).default
+}
+
 /**
  * Generates and downloads a PDF from document content
  * @param {string} html - HTML content to convert to PDF
  * @param {string} filename - Output filename (without .pdf extension)
+ * @param {() => Promise<Function>} loadEngine - Resolves to html2pdf
  */
-export async function downloadPDF(html, filename = 'document') {
-  const options = {
-    margin: [10, 10, 10, 10],
-    filename: `${filename}.pdf`,
-    image: { type: 'jpeg', quality: 0.98 },
-    html2canvas: { scale: 2, useCORS: true },
-    jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-  }
-
+export async function downloadPDF(html, filename = 'document', loadEngine = loadHtml2pdf) {
   try {
-    // Lazy-loaded: exports are rare, so paying for html2pdf (+html2canvas +
-    // jsPDF, several hundred KB) on every document open is pure waste.
-    const { default: html2pdf } = await import('html2pdf.js')
-    await html2pdf().set(options).from(html).save()
+    const html2pdf = await loadEngine()
+    await html2pdf()
+      .set({ ...PDF_LAYOUT, filename: `${filename}.pdf` })
+      .from(html)
+      .save()
+  } catch (error) {
+    console.error('PDF generation failed:', error)
+    throw new Error('Failed to generate PDF', { cause: error })
+  }
+}
+
+/**
+ * Generates the same PDF without downloading it, for a caller that sends it
+ * somewhere else (the composer attaches it).
+ * @param {string} html - HTML content to convert to PDF
+ * @param {() => Promise<Function>} loadEngine - Resolves to html2pdf
+ * @returns {Promise<Blob>}
+ */
+export async function renderPDF(html, loadEngine = loadHtml2pdf) {
+  try {
+    const html2pdf = await loadEngine()
+    return await html2pdf().set(PDF_LAYOUT).from(html).outputPdf('blob')
   } catch (error) {
     console.error('PDF generation failed:', error)
     throw new Error('Failed to generate PDF', { cause: error })

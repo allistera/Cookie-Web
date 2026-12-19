@@ -15,6 +15,7 @@ import { isDueNow } from '../stores/mailboxModel'
 import { pauseInbox, resumeInbox } from '../lib/inboxPause'
 import { useAuth } from '../composables/useAuth'
 import { isOnline } from '../lib/connectivity'
+import AttachMenu from '../components/AttachMenu.vue'
 import ComposerEditor from '../components/ComposerEditor.vue'
 import EmojiPicker from '../components/EmojiPicker.vue'
 import EmailBody from '../components/EmailBody.vue'
@@ -1313,7 +1314,6 @@ function setIncludeReplySignature(event) {
 const replySnippetPreviewOpen = ref(false)
 const replyAvailabilityPreviewOpen = ref(false)
 const replyAttachments = ref([])
-const replyAttachInputRef = ref(null)
 const replyFollowUpAt = ref(null)
 const isSendingReply = ref(false)
 const isGeneratingReply = ref(false)
@@ -1771,8 +1771,15 @@ function discardReply() {
   const abandoned = replyAttachments.value
   replyAttachments.value = []
   for (const attachment of abandoned) {
+    if (isLinkedAttachment(attachment)) continue
     store.discardUploadedAttachment(attachment.id).catch(() => {})
   }
+}
+
+// An attachment of an earlier email, attached from Cookie where it is. It
+// belongs to that email: dropping it from a reply must reclaim nothing.
+function isLinkedAttachment(attachment) {
+  return attachment?.source === 'inbound'
 }
 
 // The reply box keeps its own local state, so its draft payload is assembled
@@ -1795,27 +1802,39 @@ function replyDraftPayload() {
   }
 }
 
-function onReplyAttachFiles(event) {
-  const input = event.target
+// Adds the rows a pending attach resolves to, unless the reply it was for is
+// no longer the one on screen: switching emails mid-upload must not attach
+// the file to the reply that happens to be open when it finishes.
+function addReplyAttachments(pending) {
   const session = store.replySessionId
-  store
-    .uploadAttachmentFiles(input.files, replyAttachments.value.length)
-    .then((uploaded) => {
-      if (!uploaded.length) return
-      // Switching emails mid-upload must not attach the file to the reply
-      // that happens to be open when it finishes.
+  pending
+    .then((rows) => {
+      if (!rows.length) return
       if (!isReplyOpen.value || session !== store.replySessionId) {
-        store.discardUploads(uploaded)
+        store.discardUploads(rows.filter((row) => !isLinkedAttachment(row)))
         return
       }
-      replyAttachments.value = [...replyAttachments.value, ...uploaded]
+      const attachedIds = new Set(replyAttachments.value.map((attachment) => attachment.id))
+      replyAttachments.value = [
+        ...replyAttachments.value,
+        ...rows.filter((row) => !attachedIds.has(row.id)),
+      ]
     })
     .catch(() => {})
-  input.value = ''
+}
+
+function onReplyAttachFiles(files) {
+  addReplyAttachments(store.uploadAttachmentFiles(files, replyAttachments.value.length))
+}
+
+function onReplyAttachFromCookie(picked) {
+  addReplyAttachments(store.attachFromCookie(picked, replyAttachments.value))
 }
 
 function removeReplyAttachment(id) {
+  const removed = replyAttachments.value.find((attachment) => attachment.id === id)
   replyAttachments.value = replyAttachments.value.filter((attachment) => attachment.id !== id)
+  if (isLinkedAttachment(removed)) return
   store.discardUploadedAttachment(id).catch(() => {})
 }
 
@@ -2209,10 +2228,16 @@ function isListKey(e) {
   )
 }
 
+// The reply's dialogs (Share availability, Attach from Cookie) are teleported
+// to <body>, outside the reader they belong to.
+const REPLY_DIALOG_CLASSES = ['availability-dialog', 'attach-cookie-dialog']
+
 function isAvailabilityDialogEvent(event) {
-  // The reply's dialog is teleported to <body>. Keep its event ancestry even
-  // when an insert or cancel click removes the dialog before this listener runs.
-  return event.composedPath().some((node) => node?.classList?.contains('availability-dialog'))
+  // Keep the dialog's event ancestry even when an insert or cancel click
+  // removes the dialog before this listener runs.
+  return event
+    .composedPath()
+    .some((node) => REPLY_DIALOG_CLASSES.some((name) => node?.classList?.contains(name)))
 }
 
 function onKeydown(e) {
@@ -2373,7 +2398,7 @@ function onDocumentClick(e) {
   const path = e.composedPath()
   const within = (className) => path.some((node) => node?.classList?.contains(className))
   const clickedReader = within('ni-reader')
-  const clickedAvailabilityDialog = within('availability-dialog')
+  const clickedAvailabilityDialog = REPLY_DIALOG_CLASSES.some(within)
   const inScheduleWrap = within('ni-schedule-wrap')
   // The reader's follow-up, label and category menus open from the More
   // menu, so they sit inside its wrapper.
@@ -3331,26 +3356,14 @@ onUnmounted(() => {
                 <span class="material-symbols-outlined" aria-hidden="true">auto_awesome</span>
                 <span>{{ isGeneratingReply ? 'Generating…' : 'AI' }}</span>
               </button>
-              <input
-                ref="replyAttachInputRef"
-                type="file"
-                class="composer-attach-input"
-                multiple
-                tabindex="-1"
-                aria-hidden="true"
-                @change="onReplyAttachFiles"
-              />
-              <button
-                type="button"
-                class="btn btn-text ni-reply-attach-btn"
+              <AttachMenu
+                button-class="ni-reply-attach-btn"
                 :disabled="isSendingReply || isCheckingReply || store.pendingAttachmentUploads > 0"
-                :aria-busy="store.pendingAttachmentUploads > 0"
-                title="Attach files"
-                @click="replyAttachInputRef?.click()"
-              >
-                <span class="material-symbols-outlined">attach_file</span>
-                <span>{{ store.pendingAttachmentUploads > 0 ? 'Uploading…' : 'Attach' }}</span>
-              </button>
+                :busy="store.pendingAttachmentUploads > 0"
+                :attached="replyAttachments"
+                @files="onReplyAttachFiles"
+                @cookie="onReplyAttachFromCookie"
+              />
               <div class="ni-schedule-wrap ni-schedule-wrap-upward">
                 <button
                   type="button"

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
 
+import AttachMenu from '../AttachMenu.vue'
 import ComposerWindow from '../ComposerWindow.vue'
 import ComposerEditor from '../ComposerEditor.vue'
 import ShareAvailability from '../ShareAvailability.vue'
@@ -23,6 +24,60 @@ describe('ComposerWindow emoji conversion', () => {
 
     expect(store.composerSubject).toBe('Hello :) \\o/ 🛸')
     expect(subject.element.value).toBe('Hello :) \\o/ 🛸')
+    wrapper.unmount()
+  })
+})
+
+describe('ComposerWindow Attach menu', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+  })
+
+  it('attaches files picked from this device to the message', () => {
+    const store = useInboxStore()
+    store.isComposerActive = true
+    const attach = vi.spyOn(store, 'attachComposerFiles').mockResolvedValue()
+    const wrapper = mount(ComposerWindow, { attachTo: document.body })
+    const file = new File(['x'], 'notes.txt')
+
+    wrapper.findComponent(AttachMenu).vm.$emit('files', [file])
+
+    expect(attach).toHaveBeenCalledExactlyOnceWith([file])
+    wrapper.unmount()
+  })
+
+  it('attaches what is chosen from Cookie to the message', () => {
+    const store = useInboxStore()
+    store.isComposerActive = true
+    const attach = vi.spyOn(store, 'attachComposerFromCookie').mockResolvedValue()
+    const wrapper = mount(ComposerWindow, { attachTo: document.body })
+    const picked = [{ kind: 'email', item: { id: 'attachment-1' } }]
+
+    wrapper.findComponent(AttachMenu).vm.$emit('cookie', picked)
+
+    expect(attach).toHaveBeenCalledExactlyOnceWith(picked)
+    wrapper.unmount()
+  })
+
+  it('tells the menu what the message carries, and holds it while files upload', async () => {
+    const store = useInboxStore()
+    store.isComposerActive = true
+    store.composerAttachments = [{ id: 'old', filename: 'old.txt', size_bytes: 3 }]
+    const wrapper = mount(ComposerWindow, { attachTo: document.body })
+    const menu = wrapper.findComponent(AttachMenu)
+
+    expect(menu.props()).toMatchObject({
+      buttonClass: 'composer-attach-btn',
+      attached: [{ id: 'old', filename: 'old.txt', size_bytes: 3 }],
+      disabled: false,
+      busy: false,
+    })
+
+    store.pendingAttachmentUploads = 1
+    await nextTick()
+
+    expect(menu.props()).toMatchObject({ disabled: true, busy: true })
+    expect(wrapper.get('.composer-attach-btn').text()).toContain('Uploading…')
     wrapper.unmount()
   })
 })
