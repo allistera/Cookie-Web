@@ -304,6 +304,49 @@ describe('DocumentsBrowser', () => {
     expect(rename).toHaveBeenCalledWith('x-1', 'brief-v2.pdf')
   })
 
+  describe('a file saved from an email', () => {
+    const SOURCE = {
+      message_id: 'message-1',
+      subject: 'Signed lease',
+      from_name: 'Ada',
+      from_address: 'ada@example.com',
+      sent_to: [],
+      sent_at: '2026-12-01T09:00:00.000Z',
+      is_sent: false,
+    }
+    async function menuOf(source_email) {
+      const wrapper = mountBrowser(null)
+      await flushPromises()
+      store.files[FILE.id] = { ...FILE, source_email }
+      await wrapper.find('[aria-label="Actions for brief.pdf"]').trigger('click')
+      return wrapper.find('.browser-menu button[data-action="open-email"]')
+    }
+
+    it('opens its email from the kebab menu', async () => {
+      const openEmail = vi
+        .spyOn(useInboxStore(), 'openEmailFromSearch')
+        .mockImplementation(() => {})
+
+      const item = await menuOf(SOURCE)
+      expect(item.text()).toBe('Open email')
+      await item.trigger('click')
+
+      expect(openEmail).toHaveBeenCalledWith(expect.objectContaining({ id: 'message-1' }))
+      expect(push).toHaveBeenCalledWith('/inbox')
+    })
+
+    it('says the email is gone instead of offering to open it', async () => {
+      const item = await menuOf({ deleted: true })
+
+      expect(item.text()).toBe('Email deleted')
+      expect(item.attributes('disabled')).toBeDefined()
+    })
+
+    it('has no email to open when it came from none', async () => {
+      expect((await menuOf(null)).exists()).toBe(false)
+    })
+  })
+
   it('deletes a document only after confirmation', async () => {
     vi.stubGlobal(
       'confirm',

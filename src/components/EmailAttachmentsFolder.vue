@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
+import SaveToDocumentsButton from './SaveToDocumentsButton.vue'
 import { fileIcon, fileKind, formatBytes } from '../lib/documentFiles'
 import {
   attachmentDate,
@@ -250,6 +251,10 @@ function openEmail(attachment) {
               >
                 <span class="material-symbols-outlined" aria-hidden="true">mail</span>
               </button>
+              <SaveToDocumentsButton
+                v-if="attachment.downloadable && !attachment.embedded"
+                :attachment="attachment"
+              />
               <button
                 v-if="attachment.downloadable"
                 type="button"

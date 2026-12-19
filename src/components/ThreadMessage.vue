@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 
 import EmailBody from './EmailBody.vue'
 import ContactAddress from './ContactAddress.vue'
-import { attachmentIcon, formatFileSize } from '../lib/attachments'
+import MessageAttachments from './MessageAttachments.vue'
 import { lazyComponent } from '../router/chunkReload'
 import { formatEmailDate, useInboxStore } from '../stores/inbox'
 
@@ -88,33 +88,7 @@ watch(
     <template v-else>
       <ExpiryNotice :message-id="message.id" :starred="Boolean(message.is_starred)" />
 
-      <div
-        v-if="body.attachments?.length"
-        class="ni-attachments ni-attachments-top"
-        aria-label="Attachments"
-      >
-        <component
-          :is="attachment.downloadable ? 'button' : 'div'"
-          v-for="attachment in body.attachments"
-          :key="attachment.id"
-          class="ni-attachment"
-          :type="attachment.downloadable ? 'button' : undefined"
-          :title="
-            attachment.downloadable
-              ? `Download ${attachment.filename}`
-              : `${attachment.filename} (download not yet available)`
-          "
-          @click="attachment.downloadable && store.downloadAttachment(attachment)"
-        >
-          <span class="material-symbols-outlined ni-attachment-icon" aria-hidden="true">
-            {{ attachmentIcon(attachment.content_type) }}
-          </span>
-          <span class="ni-attachment-name">{{ attachment.filename || 'Attachment' }}</span>
-          <span v-if="attachment.size_bytes != null" class="ni-attachment-size">{{
-            formatFileSize(attachment.size_bytes)
-          }}</span>
-        </component>
-      </div>
+      <MessageAttachments :attachments="body.attachments ?? []" />
 
       <EmailBody
         :html="body.html"

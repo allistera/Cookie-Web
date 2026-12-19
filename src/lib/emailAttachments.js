@@ -113,3 +113,48 @@ export function attachmentEmailRow(attachment) {
     has_attachments: true,
   }
 }
+
+// Save to Documents: a file in Documents that is a copy of an email attachment
+// carries `source_email`, the email it came from (Cookie-Worker
+// cookie-web-tasks, files.js). These read it for the file's page.
+const SOURCE_DAY_FMT = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'UTC',
+})
+
+function sourcePerson(source) {
+  if (!source.is_sent) return source.from_name || source.from_address || ''
+  const [first, ...others] = Array.isArray(source.sent_to) ? source.sent_to : []
+  if (!first) return ''
+  return `To ${first.name || first.address}${others.length ? ` +${others.length}` : ''}`
+}
+
+// The email a saved file came from, in a line: its subject, who it was from
+// or to, and its day.
+export function sourceEmailSummary(source) {
+  const date = source.sent_at ? new Date(source.sent_at) : null
+  const day = date && !Number.isNaN(date.getTime()) ? SOURCE_DAY_FMT.format(date) : ''
+  return [source.subject || '(no subject)', sourcePerson(source), day].filter(Boolean).join(' · ')
+}
+
+// That email in the shape the inbox store opens (the raw row of GET /emails),
+// as attachmentEmailRow does for the Email attachments folder.
+export function sourceEmailRow(source) {
+  const sent = Boolean(source.is_sent)
+  return {
+    id: source.message_id,
+    from_name: sent ? null : (source.from_name ?? null),
+    from_address: sent ? null : (source.from_address ?? null),
+    recipients: { to: sent && Array.isArray(source.sent_to) ? source.sent_to : [] },
+    subject: source.subject,
+    sent_at: source.sent_at,
+    is_sent: sent,
+    is_unread: Boolean(source.is_unread),
+    is_starred: Boolean(source.is_starred),
+    is_archived: Boolean(source.is_archived),
+    has_html: true,
+    has_attachments: true,
+  }
+}

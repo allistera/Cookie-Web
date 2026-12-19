@@ -2,7 +2,9 @@
 import { onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useDocumentsStore } from '../stores/documents'
+import { useInboxStore } from '../stores/inbox'
 import { isPreviewable } from '../lib/documentFiles'
+import { sourceEmailRow, sourceEmailSummary } from '../lib/emailAttachments'
 
 // The content route needs the bearer header, so the bytes are fetched and
 // shown through an object URL rather than pointing the element at the API.
@@ -81,6 +83,14 @@ async function downloadCurrent() {
   }
 }
 
+// A file saved from an email attachment links back to its email. The reader
+// has no route of its own: the inbox store opens the email and the inbox view
+// shows it.
+function openSourceEmail() {
+  useInboxStore().openEmailFromSearch(sourceEmailRow(file.value.source_email))
+  return router.push('/inbox')
+}
+
 function close() {
   const folder = file.value?.folder_id
   router.push(folder ? { path: '/documents', query: { folder } } : '/documents')
@@ -115,6 +125,15 @@ onBeforeUnmount(() => {
         <span>Download</span>
       </button>
     </header>
+    <template v-if="file?.source_email">
+      <p v-if="file.source_email.deleted" class="file-preview-source">
+        The email this came from has been deleted.
+      </p>
+      <button v-else type="button" class="file-preview-source" @click="openSourceEmail">
+        <span class="material-symbols-outlined" aria-hidden="true">mail</span>
+        <span>From email: {{ sourceEmailSummary(file.source_email) }}</span>
+      </button>
+    </template>
     <p v-if="error" role="alert" class="file-preview-error">{{ error }}</p>
     <div v-else-if="loading" class="documents-loading loading-state">
       <div class="spinner"></div>
@@ -146,6 +165,33 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 12px;
   padding: 0 0 20px;
+}
+.file-preview-source {
+  display: flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  max-width: 100%;
+  margin: -8px 0 16px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+}
+button.file-preview-source {
+  cursor: pointer;
+}
+button.file-preview-source:hover,
+button.file-preview-source:focus-visible {
+  color: var(--text-primary);
+  text-decoration: underline;
+}
+.file-preview-source .material-symbols-outlined {
+  flex: none;
+  font-size: 18px;
 }
 .file-preview-header h1 {
   flex: 1;

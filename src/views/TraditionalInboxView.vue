@@ -16,6 +16,7 @@ import { pauseInbox, resumeInbox } from '../lib/inboxPause'
 import { useAuth } from '../composables/useAuth'
 import { isOnline } from '../lib/connectivity'
 import AttachMenu from '../components/AttachMenu.vue'
+import MessageAttachments from '../components/MessageAttachments.vue'
 import ComposerEditor from '../components/ComposerEditor.vue'
 import EmojiPicker from '../components/EmojiPicker.vue'
 import EmailBody from '../components/EmailBody.vue'
@@ -28,7 +29,7 @@ import ScheduleMenu from '../components/ScheduleMenu.vue'
 import ThreadMessage from '../components/ThreadMessage.vue'
 import { normalizeSender, useSendersStore } from '../stores/senders'
 import { useContactInsightsStore } from '../stores/contactInsights'
-import { attachmentIcon, formatFileSize } from '../lib/attachments'
+import { formatFileSize } from '../lib/attachments'
 import { buildChatGptPrompt, chatGptUrl } from '../lib/askChatGpt'
 import { buildForwardDraft, forwardSubject } from '../lib/forwardEmail'
 import { sanitizeEmailHtml } from '../lib/sanitizeEmailHtml'
@@ -2235,9 +2236,14 @@ function isListKey(e) {
   )
 }
 
-// The reply's dialogs (Share availability, Attach from Cookie) are teleported
-// to <body>, outside the reader they belong to.
-const REPLY_DIALOG_CLASSES = ['availability-dialog', 'attach-cookie-dialog']
+// The reader's dialogs (the reply's Share availability and Attach from Cookie,
+// and an attachment's Save to Documents) are teleported to <body>, outside the
+// reader they belong to.
+const REPLY_DIALOG_CLASSES = [
+  'availability-dialog',
+  'attach-cookie-dialog',
+  'save-documents-dialog',
+]
 
 function isAvailabilityDialogEvent(event) {
   // Keep the dialog's event ancestry even when an insert or cancel click
@@ -3224,33 +3230,7 @@ onUnmounted(() => {
 
         <!-- The open email's files sit above the conversation, under the
              invitation box, so they are found without scrolling its body. -->
-        <div
-          v-if="openEmailAttachments.length"
-          class="ni-attachments ni-attachments-top"
-          aria-label="Attachments"
-        >
-          <component
-            :is="attachment.downloadable ? 'button' : 'div'"
-            v-for="attachment in openEmailAttachments"
-            :key="attachment.id"
-            class="ni-attachment"
-            :type="attachment.downloadable ? 'button' : undefined"
-            :title="
-              attachment.downloadable
-                ? `Download ${attachment.filename}`
-                : `${attachment.filename} (download not yet available)`
-            "
-            @click="attachment.downloadable && store.downloadAttachment(attachment)"
-          >
-            <span class="material-symbols-outlined ni-attachment-icon" aria-hidden="true">
-              {{ attachmentIcon(attachment.content_type) }}
-            </span>
-            <span class="ni-attachment-name">{{ attachment.filename || 'Attachment' }}</span>
-            <span v-if="attachment.size_bytes != null" class="ni-attachment-size">{{
-              formatFileSize(attachment.size_bytes)
-            }}</span>
-          </component>
-        </div>
+        <MessageAttachments :attachments="openEmailAttachments" />
 
         <PrivateNotes :key="openEmail.id" :message-id="openEmail.id" :messages="conversation" />
 

@@ -8,6 +8,8 @@ import {
   correspondentLabel,
   fetchEmailAttachments,
   groupAttachmentsByMonth,
+  sourceEmailRow,
+  sourceEmailSummary,
 } from '../emailAttachments'
 
 const LIST_URL = `${MESSAGES_API_URL}/messages/attachments`
@@ -173,5 +175,79 @@ describe('attachmentEmailRow', () => {
     expect(row.is_sent).toBe(true)
     expect(row.from_address).toBeNull()
     expect(row.recipients).toEqual({ to: [{ name: 'Sam Carter', address: 'sam@example.com' }] })
+  })
+})
+
+function source(overrides = {}) {
+  return {
+    message_id: 'message-1',
+    subject: 'Signed lease',
+    from_name: 'Ada',
+    from_address: 'ada@example.com',
+    sent_to: [],
+    sent_at: '2026-12-01T09:00:00.000Z',
+    is_sent: false,
+    is_unread: false,
+    is_starred: true,
+    is_archived: false,
+    ...overrides,
+  }
+}
+
+describe('sourceEmailSummary', () => {
+  it('names a received email by its subject, sender and day', () => {
+    expect(sourceEmailSummary(source())).toBe('Signed lease · Ada · 1 Dec 2026')
+  })
+
+  it('falls back to the address, and to a stand-in subject', () => {
+    expect(sourceEmailSummary(source({ subject: '', from_name: null }))).toBe(
+      '(no subject) · ada@example.com · 1 Dec 2026',
+    )
+  })
+
+  it('names a sent email by who it went to', () => {
+    const sent = source({
+      is_sent: true,
+      sent_to: [
+        { name: 'Bo', address: 'bo@example.com' },
+        { name: null, address: 'cy@example.com' },
+      ],
+    })
+
+    expect(sourceEmailSummary(sent)).toBe('Signed lease · To Bo +1 · 1 Dec 2026')
+  })
+
+  it('leaves out a date it cannot read', () => {
+    expect(sourceEmailSummary(source({ sent_at: null }))).toBe('Signed lease · Ada')
+  })
+})
+
+describe('sourceEmailRow', () => {
+  it('is the email in the shape the reader opens', () => {
+    expect(sourceEmailRow(source())).toEqual({
+      id: 'message-1',
+      from_name: 'Ada',
+      from_address: 'ada@example.com',
+      recipients: { to: [] },
+      subject: 'Signed lease',
+      sent_at: '2026-12-01T09:00:00.000Z',
+      is_sent: false,
+      is_unread: false,
+      is_starred: true,
+      is_archived: false,
+      has_html: true,
+      has_attachments: true,
+    })
+  })
+
+  it('carries the recipients of a sent email, not its sender', () => {
+    const to = [{ name: 'Bo', address: 'bo@example.com' }]
+
+    expect(sourceEmailRow(source({ is_sent: true, sent_to: to }))).toMatchObject({
+      from_name: null,
+      from_address: null,
+      recipients: { to },
+      is_sent: true,
+    })
   })
 })

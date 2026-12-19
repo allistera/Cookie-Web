@@ -4412,6 +4412,21 @@ describe('Inbox Store', () => {
     expect(store.toasts.some((toast) => toast.message === 'Deleted.')).toBe(false)
   })
 
+  it('undoLatestAction passes over a toast whose action undoes nothing', async () => {
+    const store = useInboxStore()
+    const undo = vi.fn()
+    const open = vi.fn()
+    store.notify('Marked done.', 'info', { label: 'Undo', run: undo })
+    store.notify('Saved to Documents', 'info', { label: 'Open', run: open, undo: false })
+
+    await expect(store.undoLatestAction()).resolves.toBe(true)
+
+    expect(undo).toHaveBeenCalledTimes(1)
+    expect(open).not.toHaveBeenCalled()
+    expect(store.toasts.map((toast) => toast.message)).toEqual(['Saved to Documents'])
+    await expect(store.undoLatestAction()).resolves.toBe(false)
+  })
+
   it('sends mail through the API with the access token', async () => {
     vi.stubGlobal(
       'fetch',

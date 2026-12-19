@@ -15,7 +15,12 @@ import {
   isPreviewable,
 } from '../lib/documentFiles'
 import { getStoredLayout, saveLayout } from '../lib/documentsLayout'
-import { EMAIL_ATTACHMENTS_ROUTE, EMAIL_ATTACHMENTS_TITLE } from '../lib/emailAttachments'
+import {
+  EMAIL_ATTACHMENTS_ROUTE,
+  EMAIL_ATTACHMENTS_TITLE,
+  sourceEmailRow,
+} from '../lib/emailAttachments'
+import { useInboxStore } from '../stores/inbox'
 
 // One folder at a time: its subfolders, documents and uploaded files as
 // cards or rows. Documents come from the store's existing per-folder page;
@@ -237,6 +242,12 @@ function moveTo(entry, folderId) {
 function toggleStar(entry) {
   menuFor.value = null
   return store.toggleStar(entry.id)
+}
+// A file saved from an email attachment: its email, opened in the reader.
+function openSourceEmail(entry) {
+  menuFor.value = null
+  useInboxStore().openEmailFromSearch(sourceEmailRow(entry.item.source_email))
+  return router.push('/inbox')
 }
 function downloadFromMenu(entry) {
   menuFor.value = null
@@ -505,6 +516,16 @@ function detail(entry) {
               @click="toggleStar(entry)"
             >
               {{ entry.item.starred ? 'Unstar' : 'Star' }}
+            </button>
+            <button
+              v-if="entry.kind === 'file' && entry.item.source_email"
+              type="button"
+              role="menuitem"
+              data-action="open-email"
+              :disabled="Boolean(entry.item.source_email.deleted)"
+              @click="openSourceEmail(entry)"
+            >
+              {{ entry.item.source_email.deleted ? 'Email deleted' : 'Open email' }}
             </button>
             <button
               v-if="entry.kind === 'file'"
