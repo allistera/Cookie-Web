@@ -4095,6 +4095,107 @@ describe('TraditionalInboxView search results', () => {
   })
 })
 
+// A page that lists mail itself (the /search results) mounts the view for its
+// reading panel alone: the inbox is neither shown nor stepped through.
+describe('TraditionalInboxView as a reader without its list', () => {
+  let store
+  let wrapper
+
+  function press(key) {
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
+  }
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    store = useInboxStore()
+    store.traditionalEmails = [
+      makeEmail('inbox-1', Date.now() - HOUR),
+      makeEmail('inbox-2', Date.now() - 2 * HOUR),
+    ]
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({ ok: true, json: async () => ({ message: {} }) }),
+    )
+  })
+
+  afterEach(() => {
+    wrapper.unmount()
+    vi.restoreAllMocks()
+  })
+
+  it('shows only the reading panel and loads no list of its own', async () => {
+    store.traditionalEmails = []
+    const load = vi.spyOn(store, 'loadEmails').mockResolvedValue()
+    wrapper = mountView({ props: { readerOnly: true } })
+
+    expect(load).not.toHaveBeenCalled()
+    expect(wrapper.find('#traditionalInboxView').exists()).toBe(false)
+    expect(wrapper.find('.ni-tabs-row').exists()).toBe(false)
+    expect(wrapper.find('.ni-list').exists()).toBe(false)
+    expect(wrapper.find('.ni-inbox-zero').exists()).toBe(false)
+    expect(wrapper.find('.ni-reader').exists()).toBe(false)
+
+    store.openReader(makeEmail('found-1', Date.now() - 30 * DAY), { linked: true })
+    await nextTick()
+    expect(wrapper.get('.ni-reader').text()).toContain('Subject found-1')
+    expect(wrapper.find('.ni-row').exists()).toBe(false)
+  })
+
+  it('closes after Done rather than moving on to inbox mail', async () => {
+    wrapper = mountView({ props: { readerOnly: true } })
+    store.openReader(store.traditionalEmails[0], { linked: true })
+    await nextTick()
+
+    press('d')
+
+    expect(store.traditionalEmails.map((email) => email.id)).toEqual(['inbox-2'])
+    expect(store.openEmailId).toBe(null)
+  })
+
+  it('leaves the arrow and Enter keys to the page while nothing is open', () => {
+    // Views left mounted by earlier tests still listen on the document, so
+    // this one's own listener is called instead of dispatching the keys.
+    const listen = vi.spyOn(document, 'addEventListener')
+    wrapper = mountView({ props: { readerOnly: true } })
+    const onKeydown = listen.mock.calls.find(([type]) => type === 'keydown')[1]
+
+    for (const key of ['ArrowDown', 'Enter']) {
+      const event = new KeyboardEvent('keydown', { key, cancelable: true })
+      onKeydown(event)
+      expect(event.defaultPrevented).toBe(false)
+    }
+    expect(store.openEmailId).toBe(null)
+  })
+
+  it('does not step through inbox mail with the arrow keys, and Escape closes it', async () => {
+    wrapper = mountView({ props: { readerOnly: true } })
+    store.openReader(store.traditionalEmails[0], { linked: true })
+    await nextTick()
+
+    press('ArrowDown')
+    expect(store.openEmailId).toBe('inbox-1')
+
+    press('Escape')
+    expect(store.openEmailId).toBe(null)
+  })
+
+  it('keeps reading an email that moves to another inbox tab', async () => {
+    const [first] = store.traditionalEmails
+    store.inboxTab = 'other'
+    wrapper = mountView({ props: { readerOnly: true } })
+    store.openReader(first)
+    await nextTick()
+
+    // Reclassified while open, it leaves the Other tab for Important: with
+    // the list on show the reader would close along with its row.
+    first.isPriority = true
+    await nextTick()
+
+    expect(store.openEmailId).toBe('inbox-1')
+    expect(wrapper.find('.ni-reader').exists()).toBe(true)
+  })
+})
+
 // The AI Inbox's triage rows link to /inbox?open=<id>, so the view has to open
 // that specific email rather than just landing on the list.
 describe('opening an email from the route', () => {

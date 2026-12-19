@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { useSearchStore, DEFAULT_SEARCH_LIMIT } from '../stores/search'
@@ -15,6 +15,11 @@ import {
   savedViewPreviousPageQuery,
 } from '../lib/savedViews'
 import EmailRow from '../components/EmailRow.vue'
+import { lazyComponent } from '../router/chunkReload'
+
+// The reading panel belongs to the inbox view, so that view is mounted here
+// without its list (reader-only) once an email is first opened.
+const MailReader = lazyComponent(() => import('./TraditionalInboxView.vue'))
 
 const route = useRoute()
 const router = useRouter()
@@ -85,7 +90,23 @@ watch(
   { immediate: true },
 )
 
-onBeforeUnmount(() => store.clear())
+// A mail result opens in the reading panel over this page, which keeps its
+// results, scroll position and address. The reader is the inbox store's, so
+// one left open on another page is closed on arrival, and the one opened
+// here is closed on leaving: neither should cover a list it did not come from.
+const readerMounted = ref(false)
+inboxStore.closeReader()
+watch(
+  () => inboxStore.openEmailId,
+  (id) => {
+    if (id) readerMounted.value = true
+  },
+)
+
+onBeforeUnmount(() => {
+  store.clear()
+  inboxStore.closeReader()
+})
 
 function switchScope(scope) {
   if (scope === currentScope.value) return
@@ -135,21 +156,20 @@ function askAssistant() {
 
 // Mail rows arrive in the same raw shape mapEmailRow already normalizes for
 // the inbox list, so EmailRow (the inbox's own row component) renders them
-// unchanged.
+// unchanged. Reactive, so the row shows what the store changes on it: read
+// once opened, starred from the row or from the reader.
 function toEmailRow(row) {
-  return mapEmailRow(row)
+  return reactive(mapEmailRow(row))
 }
 
 function rowSender(email) {
   return email.isSent ? `To: ${email.to ?? email.address}` : email.sender
 }
 
-// There is no per-email route (the reader is keyed off traditionalEmails +
-// openEmailId in the inbox store), so opening a mail result reuses that same
-// store-selection mechanism and then navigates to the inbox to show it.
-function openEmailResult(row) {
-  inboxStore.openEmailFromSearch(row)
-  router.push('/inbox')
+// Opens the row's own email as a linked message: a result can be sent, done
+// or older than the loaded inbox, so it is not added to the inbox list.
+function openEmailResult(email) {
+  inboxStore.openReader(email, { linked: true })
 }
 
 function openDocumentResult(row) {
@@ -307,7 +327,8 @@ const errorMessage = computed(() => {
           :has-ai-summary="email.hasAiSummary"
           :show-done="false"
           :selectable="false"
-          @open="openEmailResult(row)"
+          :open="email.id === inboxStore.openEmailId"
+          @open="openEmailResult(email)"
           @toggle-star="toggleStarRow"
           @toggle-unread="toggleUnreadRow"
         />
@@ -386,6 +407,8 @@ const errorMessage = computed(() => {
       Search scan limit reached after 1,000 indexed hits. Later mail may exist; this is not a
       confirmed end of results.
     </p>
+
+    <MailReader v-if="readerMounted" reader-only />
   </div>
 </template>
 

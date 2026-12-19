@@ -374,6 +374,17 @@ describe('useCommands', () => {
     expect(store.readerActionRequest).toMatchObject({ action: 'reply' })
   })
 
+  it('reply over the search results stays there: the reader is open on that page', async () => {
+    const email = makeEmail()
+    store.linkedEmail = email
+    store.openEmailId = email.id
+
+    const { commands, push } = await setupCommands('search')
+    await commands.value.find((c) => c.id === 'reply').run()
+    expect(push).not.toHaveBeenCalled()
+    expect(store.readerActionRequest).toMatchObject({ action: 'reply' })
+  })
+
   it('offers one label toggle per palette label while an email is open', async () => {
     const home = { id: 'l1', name: 'Home', color: '#f00', kind: 'user' }
     store.labels = [home, { id: 'l2', name: 'Work', color: '#0f0', kind: 'user' }]

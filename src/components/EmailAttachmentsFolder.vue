@@ -133,7 +133,7 @@ function download(attachment) {
 }
 
 // The reader has no route of its own: the inbox store opens the email and
-// the inbox view shows it, as it does for a search result.
+// the inbox view shows it.
 function openEmail(attachment) {
   inbox.openEmailFromSearch(attachmentEmailRow(attachment))
   return router.push('/inbox')

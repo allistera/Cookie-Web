@@ -35,10 +35,24 @@ afterEach(() => {
   wrapper?.unmount()
   vi.restoreAllMocks()
 })
+// The reader is the inbox view's reading panel, loaded on demand; a stand-in
+// keeps that view (and its chunk) out of these tests.
+const MailReader = { props: { readerOnly: Boolean }, template: '<div class="mail-reader-stub" />' }
 async function render(query = { q: 'work' }) {
   await router.push({ name: 'search', query })
-  wrapper = mount(SearchResultsView, { global: { plugins: [router], stubs: { EmailRow: true } } })
+  wrapper = mount(SearchResultsView, {
+    global: { plugins: [router], stubs: { EmailRow: true, MailReader } },
+  })
 }
+const mailRow = (id, extra = {}) => ({
+  type: 'email',
+  id,
+  subject: `Subject ${id}`,
+  from_address: 'sender@example.com',
+  sent_at: '2026-10-21T12:00:00Z',
+  is_unread: true,
+  ...extra,
+})
 
 describe('search results page', () => {
   it('uses route query, scope and page for searches and clears on unmount', async () => {
@@ -141,21 +155,65 @@ describe('search results page', () => {
     )
   })
 
-  it('opens mail results through the inbox reader', async () => {
-    const row = {
-      type: 'email',
-      id: 'mail-1',
-      subject: 'Hello',
-      from_address: 'sender@example.com',
-      sent_at: '2026-10-21T12:00:00Z',
-    }
-    store.results = [row]
-    const open = vi.spyOn(useInboxStore(), 'openEmailFromSearch').mockImplementation(() => {})
+  it('opens a mail result in the reader and keeps the results behind it', async () => {
+    store.results = [mailRow('mail-1'), mailRow('mail-2')]
+    const inbox = useInboxStore()
+    const open = vi.spyOn(inbox, 'openReader').mockImplementation((email) => {
+      inbox.openEmailId = email.id
+    })
     await render()
+    expect(wrapper.find('.mail-reader-stub').exists()).toBe(false)
+
+    const rows = wrapper.findAllComponents(EmailRow)
+    rows[0].vm.$emit('open')
+    await flushPromises()
+
+    // The email is linked rather than spliced into the inbox list.
+    expect(open).toHaveBeenCalledWith(expect.objectContaining({ id: 'mail-1' }), { linked: true })
+    expect(inbox.traditionalEmails).toEqual([])
+    expect(router.currentRoute.value.name).toBe('search')
+    expect(router.currentRoute.value.query).toEqual({ q: 'work' })
+    expect(wrapper.findAllComponents(EmailRow)).toHaveLength(2)
+    expect(wrapper.findComponent(MailReader).props('readerOnly')).toBe(true)
+    expect(rows[0].props('open')).toBe(true)
+    expect(rows[1].props('open')).toBe(false)
+  })
+
+  it('shows what the reader changes on the row behind it', async () => {
+    store.results = [mailRow('mail-1')]
+    const inbox = useInboxStore()
+    vi.spyOn(inbox, 'updateMessage').mockResolvedValue({})
+    vi.spyOn(inbox, 'fetchMessageBody').mockResolvedValue(null)
+    await render()
+    const row = wrapper.findComponent(EmailRow)
+    expect(row.props('email').unread).toBe(true)
+
+    row.vm.$emit('open')
+    await flushPromises()
+    expect(row.props('email').unread).toBe(false)
+
+    inbox.toggleStar(inbox.openEmail)
+    await nextTick()
+    expect(wrapper.findComponent(EmailRow).props('email').starred).toBe(true)
+  })
+
+  it('starts without a reader left open elsewhere and closes its own on leaving', async () => {
+    const inbox = useInboxStore()
+    inbox.openEmailId = 'left-open-in-the-inbox'
+    store.results = [mailRow('mail-1')]
+    await render()
+    expect(inbox.openEmailId).toBeNull()
+    expect(wrapper.find('.mail-reader-stub').exists()).toBe(false)
+
+    vi.spyOn(inbox, 'openReader').mockImplementation((email) => {
+      inbox.openEmailId = email.id
+    })
     wrapper.findComponent(EmailRow).vm.$emit('open')
     await flushPromises()
-    expect(open).toHaveBeenCalledWith(row)
-    expect(router.currentRoute.value.path).toBe('/inbox')
+    expect(inbox.openEmailId).toBe('mail-1')
+    wrapper.unmount()
+    wrapper = null
+    expect(inbox.openEmailId).toBeNull()
   })
 
   it.each([null, 'project-1'])('opens a task in its project: %s', async (projectId) => {
