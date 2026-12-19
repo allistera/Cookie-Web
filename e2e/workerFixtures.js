@@ -22,8 +22,7 @@ import {
 // production Worker and 401s — which is what broke 28 of the 64 specs.
 //
 // ORIGINS below routes eleven of the thirteen; notifications and mcp are not
-// routed, and of the send Worker's routes, attachment uploads have no fixture
-// (the specs that need them stub them).
+// routed.
 // Each origin is routed back to the dev/preview server's own fixture handlers
 // (the /__e2e__/* mounts in scripts/localApi/plugin.js), preserving method, path, query and
 // body. Going through the server rather than answering in-process is

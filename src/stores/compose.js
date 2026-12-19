@@ -306,36 +306,46 @@ export const compose = {
   // state. Each file is independent: one failure notifies and drops that
   // file alone rather than discarding a batch already waited for.
   async uploadAttachmentFiles(files, existingCount = 0) {
-    const picked = Array.from(files ?? [])
-    if (!picked.length) return []
+    return this.uploadAttachmentSources(
+      Array.from(files ?? [], (file) => ({ name: file.name, load: async () => file })),
+      existingCount,
+    )
+  },
+
+  // The same for anything that becomes a file: a source is { name, load },
+  // where load() resolves to the File to upload. A file from this device is
+  // already one; a file kept in Documents has to be read first and a
+  // document made into a PDF, and that work counts as part of the upload.
+  async uploadAttachmentSources(sources, existingCount = 0) {
+    if (!sources.length) return []
     const room = MAX_ATTACHMENTS - existingCount
     if (room <= 0) {
       this.notify(`You can attach up to ${MAX_ATTACHMENTS} files.`, 'error')
       return []
     }
-    if (picked.length > room) {
+    if (sources.length > room) {
       this.notify(`Only the first ${room} of those files were attached.`, 'info')
     }
 
     // A few uploads at once rather than one after another; results keep
     // the order the files were picked in.
     const generation = this.composeGeneration
-    const queue = picked.slice(0, room)
+    const queue = sources.slice(0, room)
     const results = Array.from({ length: queue.length }, () => null)
     let next = 0
     const worker = async () => {
       while (next < queue.length) {
         if (generation !== this.composeGeneration) return
         const index = next++
-        const file = queue[index]
+        const source = queue[index]
         this.pendingAttachmentUploads += 1
         try {
-          const attachment = await this.uploadAttachmentFile(file)
+          const attachment = await this.uploadAttachmentFile(await source.load())
           results[index] = { ...attachment, source: 'upload' }
         } catch (error) {
           if (generation !== this.composeGeneration) return
           console.error('Attachment upload failed:', error)
-          this.notify(`Could not attach ${file.name}.`, 'error')
+          this.notify(`Could not attach ${source.name}.`, 'error')
         } finally {
           if (generation === this.composeGeneration) {
             this.pendingAttachmentUploads = Math.max(0, this.pendingAttachmentUploads - 1)

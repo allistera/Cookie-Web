@@ -70,6 +70,7 @@ export function localApiPlugin() {
         categories: null,
         rules: [],
         scheduledSends: [],
+        outboundUploads: new Map(),
         followUps: new Map(),
         invitationAnswers: new Map(),
         contactInsights: new Map(),
@@ -2013,6 +2014,19 @@ export function localApiPlugin() {
       const publicRow = ({ bytes: _bytes, ...row }) => row
       if (segments.length === 1 && req.method === 'GET') {
         const folder = url.searchParams.get('folder')
+        // ?q=<words>: files from every folder whose name contains the words,
+        // newest first. The fixture never has more than the Worker returns.
+        const words = (url.searchParams.get('q') ?? '').trim().toLowerCase()
+        if (words) {
+          if (folder) return json(res, { error: 'q cannot be combined with folder' }, 400)
+          return json(res, {
+            files: state.docFiles
+              .filter((row) => row.name.toLowerCase().includes(words))
+              .toReversed()
+              .map(publicRow),
+            truncated: false,
+          })
+        }
         const wanted = folder && folder !== 'root' ? folder : null
         return json(res, {
           files: state.docFiles.filter((row) => (row.folder_id ?? null) === wanted).map(publicRow),
@@ -3255,6 +3269,7 @@ export function localApiPlugin() {
         fixtureEmailAttachments({
           direction: url.searchParams.get('direction') ?? '',
           embedded: url.searchParams.get('embedded') === '1',
+          q: url.searchParams.get('q') ?? '',
         }),
       )
     }
@@ -3476,6 +3491,32 @@ export function localApiPlugin() {
       draft.isStarred = Boolean((await readBody(req)).starred)
       return json(res, { draft: { id, isStarred: draft.isStarred } })
     }
+    // A draft's attachment is an upload made for it or, as on the Worker, an
+    // attachment of an email already in the mailbox ('inbound').
+    const { fixtureEmailAttachments } = await import('./fixtures/emailAttachments.js')
+    const mailboxAttachments = fixtureEmailAttachments({ embedded: true }).attachments
+    const { outboundUploads } = fixtureMailboxState(req, res)
+    const draftAttachment = (attachmentId) => {
+      const upload = outboundUploads.get(attachmentId)
+      if (upload) return { ...upload, source: 'upload' }
+      const inbound = mailboxAttachments.find((file) => file.id === attachmentId)
+      if (inbound) {
+        return {
+          id: inbound.id,
+          filename: inbound.filename,
+          content_type: inbound.contentType,
+          size_bytes: inbound.sizeBytes,
+          source: 'inbound',
+        }
+      }
+      return {
+        id: attachmentId,
+        filename: 'attachment',
+        content_type: 'application/octet-stream',
+        size_bytes: 0,
+        source: 'upload',
+      }
+    }
     const fromBody = (body) => ({
       to: String(body.to ?? ''),
       cc: String(body.cc ?? ''),
@@ -3486,13 +3527,7 @@ export function localApiPlugin() {
       replyToMessageId: body.replyToMessageId ?? null,
       followUpAt: body.followUpAt ?? null,
       attachments: (Array.isArray(body.attachmentIds) ? body.attachmentIds : []).map(
-        (attachmentId) => ({
-          id: attachmentId,
-          filename: 'attachment',
-          content_type: 'application/octet-stream',
-          size_bytes: 0,
-          source: 'upload',
-        }),
+        draftAttachment,
       ),
     })
     const isEmpty = (draft) =>
@@ -3571,6 +3606,46 @@ export function localApiPlugin() {
       '/send/follow-up': 'follow-up',
     }[url.pathname]
     if (mailRoute) return handleSend(req, res, mailRoute)
+    // Composer uploads, mirroring cookie-web-send/src/attachments.js: POST
+    // /send/attachments stores one multipart `file` and answers with its row,
+    // DELETE /send/attachments/:id discards it. Only the row is kept; nothing
+    // here ever reads the bytes back.
+    if (url.pathname === '/send/attachments' || url.pathname.startsWith('/send/attachments/')) {
+      const { outboundUploads } = fixtureMailboxState(req, res)
+      const uploadId = url.pathname.split('/')[3] ?? null
+      if (!uploadId && req.method === 'POST') {
+        const { Readable } = await import('node:stream')
+        const upload = new Request('http://localhost/send/attachments', {
+          method: 'POST',
+          headers: { 'content-type': req.headers['content-type'] || '' },
+          body: Readable.toWeb(req),
+          duplex: 'half',
+        })
+        const file = (await upload.formData()).get('file')
+        if (!(file instanceof File)) return json(res, { error: 'file is required' }, 400)
+        if (file.size === 0) return json(res, { error: 'File is empty' }, 400)
+        if (file.size > 20 * 1024 * 1024) {
+          return json(res, { error: 'Attachments are limited to 20MB' }, 413)
+        }
+        const row = {
+          id: `stub-upload-${randomUUID()}`,
+          filename: file.name,
+          content_type: file.type || 'application/octet-stream',
+          size_bytes: file.size,
+        }
+        outboundUploads.set(row.id, row)
+        return json(res, { attachment: row }, 201)
+      }
+      if (uploadId && req.method === 'DELETE') {
+        if (!outboundUploads.delete(uploadId)) {
+          return json(res, { error: 'Attachment not found' }, 404)
+        }
+        res.statusCode = 204
+        res.end()
+        return
+      }
+      return json(res, { error: 'Method not allowed' }, 405)
+    }
     // One-use code an MCP agent passes with cookie_send_email (Automations ->
     // MCP Server -> Send confirmations). Valid for ten minutes on the Worker.
     if (url.pathname === '/send/confirmation') {

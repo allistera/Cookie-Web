@@ -17,11 +17,18 @@ export const EMAIL_ATTACHMENTS_ROUTE = {
 
 // One page, newest first. `direction` is 'received', 'sent' or anything else
 // for both; `embedded` also lists the pictures that belong to an email's
-// body; `before` is the previous page's nextCursor.
-export async function fetchEmailAttachments({ direction, embedded = false, before = '' } = {}) {
+// body; `q` keeps the files whose name, email subject or correspondent
+// contains the words; `before` is the previous page's nextCursor.
+export async function fetchEmailAttachments({
+  direction,
+  embedded = false,
+  q = '',
+  before = '',
+} = {}) {
   const query = new URLSearchParams()
   if (direction === 'received' || direction === 'sent') query.set('direction', direction)
   if (embedded) query.set('embedded', '1')
+  if (q.trim()) query.set('q', q.trim())
   if (before) query.set('before', before)
   const suffix = query.size ? `?${query}` : ''
   const data = await jsonRequest(`${MESSAGES_API_URL}/messages/attachments${suffix}`, {

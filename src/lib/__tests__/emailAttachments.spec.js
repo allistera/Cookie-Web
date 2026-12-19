@@ -65,6 +65,16 @@ describe('fetchEmailAttachments', () => {
     expect(fetchMock.mock.calls[0][0]).toBe(`${LIST_URL}?direction=sent&embedded=1&before=a%7Cb`)
   })
 
+  it('asks for the files that match a search, and for no search when it is blank', async () => {
+    const fetchMock = stubList({ attachments: [], nextCursor: null })
+
+    await fetchEmailAttachments({ direction: 'received', q: '  floor plan ' })
+    await fetchEmailAttachments({ q: '   ' })
+
+    expect(fetchMock.mock.calls[0][0]).toBe(`${LIST_URL}?direction=received&q=floor+plan`)
+    expect(fetchMock.mock.calls[1][0]).toBe(LIST_URL)
+  })
+
   it('reads a response without a list as an empty last page', async () => {
     stubList({})
 

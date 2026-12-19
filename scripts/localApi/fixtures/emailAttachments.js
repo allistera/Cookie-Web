@@ -96,13 +96,22 @@ const files = [
 ]
 
 // `direction` keeps one side ('received' or 'sent'); `embedded` also lists the
-// pictures that belong to an email's body. The fixture never fills a page.
-export function fixtureEmailAttachments({ direction = '', embedded = false } = {}) {
+// pictures that belong to an email's body; `q` keeps the files whose name,
+// email subject or correspondent contains the words, whatever their case.
+// The fixture never fills a page.
+export function fixtureEmailAttachments({ direction = '', embedded = false, q = '' } = {}) {
   const now = fixtureNow()
+  const words = q.trim().toLowerCase()
+  const searched = (file) =>
+    [file.filename, file.subject, file.correspondent?.name, file.correspondent?.address]
+      .filter(Boolean)
+      .join('\n')
+      .toLowerCase()
   return {
     attachments: files
       .filter((file) => !direction || file.direction === direction)
       .filter((file) => embedded || !file.embedded)
+      .filter((file) => !words || searched(file).includes(words))
       .map(({ ageMs, ...file }) => ({
         downloadable: true,
         embedded: false,

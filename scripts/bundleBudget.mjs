@@ -113,9 +113,15 @@ export function bundleBudgetPlugin() {
             // its client in the send checks' lazy chunk; marking the open
             // questions in the email body and holding the reply while Cookie
             // AI is asked are the view's share, which put Vercel's build
-            // about 2.5 KB over, so the view moved up by 4 KB.
+            // about 2.5 KB over, so the view moved up by 4 KB. Attach from
+            // Cookie keeps its picker and its rules in lazy chunks and adds
+            // 0.1 KB to the entry. The view's share is the Attach menu that
+            // replaced the reply box's Attach button, and adding an email
+            // attachment to a reply without copying it (2.8 KB together).
+            // That found Vercel's build about 0.7 KB under and took it
+            // 2.2 KB over, so the view moved up by 3 KB.
             id.endsWith('/views/TraditionalInboxView.vue')
-            ? 706_000
+            ? 709_000
             : id.endsWith('/components/DocumentEditor.vue') || chunk.name === 'DocumentEditor'
               ? 1_000_000
               : chunk.name === 'facade' &&

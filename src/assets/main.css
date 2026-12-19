@@ -4249,6 +4249,24 @@ body:has(.window-dock) .ni-reader {
   cursor: default;
 }
 
+/* The Attach button with its two sources. Both places it sits in are footers
+   at the bottom of their window, so the menu opens upward. */
+.attach-menu {
+  position: relative;
+  display: inline-flex;
+}
+
+.attach-menu .ni-schedule-menu {
+  top: auto;
+  right: auto;
+  bottom: calc(100% + 8px);
+  left: 0;
+}
+
+.attach-menu .ni-schedule-menu button .material-symbols-outlined {
+  font-size: 18px;
+}
+
 .composer-attachment-remove .material-symbols-outlined {
   font-size: 16px;
 }
