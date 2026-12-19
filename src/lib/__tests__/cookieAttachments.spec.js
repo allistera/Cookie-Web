@@ -13,7 +13,7 @@ import {
   pickKey,
   pickProblem,
   pickerTreeRows,
-  searchDocumentTitles,
+  searchDocumentsByKeyword,
   searchUploadedFiles,
   selectionSummary,
 } from '../cookieAttachments'
@@ -81,11 +81,11 @@ describe('searchUploadedFiles', () => {
   })
 })
 
-describe('searchDocumentTitles', () => {
+describe('searchDocumentsByKeyword', () => {
   it('searches documents by keyword, not by meaning', async () => {
     const fetchMock = stubFetch({ documents: [cookieDocument()] })
 
-    expect(await searchDocumentTitles(' kitchen ')).toEqual([cookieDocument()])
+    expect(await searchDocumentsByKeyword(' kitchen ')).toEqual([cookieDocument()])
     expect(fetchMock.mock.calls[0][0]).toBe(`${TASKS_API_URL}/documents?q=kitchen&mode=keyword`)
   })
 })

@@ -7,7 +7,7 @@ import {
   pickKey,
   pickProblem,
   pickerTreeRows,
-  searchDocumentTitles,
+  searchDocumentsByKeyword,
   searchUploadedFiles,
   selectionSummary,
 } from '../lib/cookieAttachments'
@@ -209,7 +209,7 @@ async function runSearch() {
       searchResults.value = found.files
       searchTruncated.value = found.truncated
     } else {
-      const found = await searchDocumentTitles(words)
+      const found = await searchDocumentsByKeyword(words)
       if (generation !== searchGeneration) return
       searchResults.value = found
     }

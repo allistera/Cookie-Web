@@ -25,9 +25,11 @@ export async function searchUploadedFiles(query) {
   }
 }
 
-// Keyword search: someone looking for a document to attach types part of its
-// title, and results by meaning would put unrelated documents beside it.
-export async function searchDocumentTitles(query) {
+// Documents whose title or text holds the words. Keyword search, not the
+// search by meaning the Documents sidebar uses: someone looking for a
+// document to attach types part of its name, and results by meaning would
+// put unrelated documents beside it.
+export async function searchDocumentsByKeyword(query) {
   const params = new URLSearchParams({ q: query.trim(), mode: 'keyword' })
   const data = await jsonRequest(`${TASKS_API_URL}/documents?${params}`, {
     headers: await authHeaders(),
