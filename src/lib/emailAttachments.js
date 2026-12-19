@@ -117,11 +117,11 @@ export function attachmentEmailRow(attachment) {
 // Save to Documents: a file in Documents that is a copy of an email attachment
 // carries `source_email`, the email it came from (Cookie-Worker
 // cookie-web-tasks, files.js). These read it for the file's page.
+// The day is the reader's own, as it is in the inbox and in this folder.
 const SOURCE_DAY_FMT = new Intl.DateTimeFormat('en-GB', {
   day: 'numeric',
   month: 'short',
   year: 'numeric',
-  timeZone: 'UTC',
 })
 
 function sourcePerson(source) {
@@ -139,8 +139,11 @@ export function sourceEmailSummary(source) {
   return [source.subject || '(no subject)', sourcePerson(source), day].filter(Boolean).join(' · ')
 }
 
-// That email in the shape the inbox store opens (the raw row of GET /emails),
-// as attachmentEmailRow does for the Email attachments folder.
+/**
+ * That email in the shape the inbox store opens (the raw row of GET /emails),
+ * as attachmentEmailRow does for the Email attachments folder.
+ * @internal
+ */
 export function sourceEmailRow(source) {
   const sent = Boolean(source.is_sent)
   return {
@@ -157,4 +160,31 @@ export function sourceEmailRow(source) {
     has_html: true,
     has_attachments: true,
   }
+}
+
+// What a page knows of a saved file's email is as old as its last load, and
+// the email may have gone to Trash since. This reads the file again and keeps
+// the answer. When it cannot be read, what is known stands.
+export async function refreshSavedFile(documents, file) {
+  try {
+    const { file: fresh } = await documents.filesRequest('GET', `/${encodeURIComponent(file.id)}`)
+    documents.files[fresh.id] = fresh
+    return fresh
+  } catch {
+    return file
+  }
+}
+
+// Opens the email a saved file came from, after checking it is still there,
+// and says so when it is not. Resolves to the file as it is now.
+export async function openSourceEmail({ documents, inbox, router }, file) {
+  const fresh = await refreshSavedFile(documents, file)
+  const source = fresh.source_email
+  if (!source || source.deleted) {
+    documents.notify('The email this came from has been deleted.')
+    return fresh
+  }
+  inbox.openEmailFromSearch(sourceEmailRow(source))
+  router.push('/inbox')
+  return fresh
 }

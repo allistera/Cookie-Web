@@ -328,11 +328,34 @@ describe('DocumentsBrowser', () => {
         .mockImplementation(() => {})
 
       const item = await menuOf(SOURCE)
+      vi.spyOn(store, 'filesRequest').mockResolvedValue({
+        file: { ...FILE, source_email: SOURCE },
+      })
       expect(item.text()).toBe('Open email')
       await item.trigger('click')
+      await flushPromises()
 
       expect(openEmail).toHaveBeenCalledWith(expect.objectContaining({ id: 'message-1' }))
       expect(push).toHaveBeenCalledWith('/inbox')
+    })
+
+    it('finds out the email was deleted when Open email is chosen', async () => {
+      const inbox = useInboxStore()
+      const openEmail = vi.spyOn(inbox, 'openEmailFromSearch').mockImplementation(() => {})
+      const notify = vi.spyOn(inbox, 'notify').mockImplementation(() => {})
+
+      const item = await menuOf(SOURCE)
+      vi.spyOn(store, 'filesRequest').mockResolvedValue({
+        file: { ...FILE, source_email: { deleted: true } },
+      })
+      await item.trigger('click')
+      await flushPromises()
+
+      expect(openEmail).not.toHaveBeenCalled()
+      expect(push).not.toHaveBeenCalledWith('/inbox')
+      expect(notify).toHaveBeenCalledWith('The email this came from has been deleted.', 'info')
+      // The folder knows now too, so the menu will say so next time.
+      expect(store.files[FILE.id].source_email).toEqual({ deleted: true })
     })
 
     it('says the email is gone instead of offering to open it', async () => {

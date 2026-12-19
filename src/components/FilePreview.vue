@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router'
 import { useDocumentsStore } from '../stores/documents'
 import { useInboxStore } from '../stores/inbox'
 import { isPreviewable } from '../lib/documentFiles'
-import { sourceEmailRow, sourceEmailSummary } from '../lib/emailAttachments'
+import { openSourceEmail, refreshSavedFile, sourceEmailSummary } from '../lib/emailAttachments'
 
 // The content route needs the bearer header, so the bytes are fetched and
 // shown through an object URL rather than pointing the element at the API.
@@ -53,9 +53,17 @@ async function load() {
   error.value = ''
   loading.value = true
   try {
+    const known = Boolean(store.files[fileId])
     const meta = await store.loadFile(fileId)
     if (token !== loadToken) return
     file.value = meta
+    // A file loaded earlier, with its folder, may name an email that has
+    // gone to Trash since: ask again, without holding up the preview.
+    if (known && meta.source_email && !meta.source_email.deleted) {
+      refreshSavedFile(store, meta).then((fresh) => {
+        if (token === loadToken) file.value = fresh
+      })
+    }
     const blob = await store.fetchFileBlob(fileId)
     if (token !== loadToken) return
     loadedBlob = blob
@@ -86,9 +94,13 @@ async function downloadCurrent() {
 // A file saved from an email attachment links back to its email. The reader
 // has no route of its own: the inbox store opens the email and the inbox view
 // shows it.
-function openSourceEmail() {
-  useInboxStore().openEmailFromSearch(sourceEmailRow(file.value.source_email))
-  return router.push('/inbox')
+async function openEmail() {
+  const token = loadToken
+  const fresh = await openSourceEmail(
+    { documents: store, inbox: useInboxStore(), router },
+    file.value,
+  )
+  if (token === loadToken) file.value = fresh
 }
 
 function close() {
@@ -129,7 +141,7 @@ onBeforeUnmount(() => {
       <p v-if="file.source_email.deleted" class="file-preview-source">
         The email this came from has been deleted.
       </p>
-      <button v-else type="button" class="file-preview-source" @click="openSourceEmail">
+      <button v-else type="button" class="file-preview-source" @click="openEmail">
         <span class="material-symbols-outlined" aria-hidden="true">mail</span>
         <span>From email: {{ sourceEmailSummary(file.source_email) }}</span>
       </button>

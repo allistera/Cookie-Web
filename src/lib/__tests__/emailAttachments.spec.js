@@ -8,6 +8,7 @@ import {
   correspondentLabel,
   fetchEmailAttachments,
   groupAttachmentsByMonth,
+  openSourceEmail,
   sourceEmailRow,
   sourceEmailSummary,
 } from '../emailAttachments'
@@ -220,6 +221,21 @@ describe('sourceEmailSummary', () => {
   it('leaves out a date it cannot read', () => {
     expect(sourceEmailSummary(source({ sent_at: null }))).toBe('Signed lease · Ada')
   })
+
+  it('gives the day where the reader is, as the inbox does', async () => {
+    // Half past eleven at night in UTC is already the next day in Auckland.
+    vi.stubEnv('TZ', 'Pacific/Auckland')
+    vi.resetModules()
+    try {
+      const there = await import('../emailAttachments')
+      expect(there.sourceEmailSummary(source({ sent_at: '2026-12-01T23:30:00.000Z' }))).toBe(
+        'Signed lease · Ada · 2 Dec 2026',
+      )
+    } finally {
+      vi.unstubAllEnvs()
+      vi.resetModules()
+    }
+  })
 })
 
 describe('sourceEmailRow', () => {
@@ -249,5 +265,59 @@ describe('sourceEmailRow', () => {
       recipients: { to },
       is_sent: true,
     })
+  })
+})
+
+describe('openSourceEmail', () => {
+  const FILE = { id: 'file-1', name: 'lease.pdf', source_email: source() }
+
+  function context(answer) {
+    return {
+      documents: {
+        files: { [FILE.id]: FILE },
+        filesRequest: vi.fn(answer),
+        notify: vi.fn(),
+      },
+      inbox: { openEmailFromSearch: vi.fn() },
+      router: { push: vi.fn() },
+    }
+  }
+
+  it('reads the file again, then opens its email in the reader', async () => {
+    const fresh = { ...FILE, source_email: source({ is_starred: false }) }
+    const ctx = context(async () => ({ file: fresh }))
+
+    expect(await openSourceEmail(ctx, FILE)).toBe(fresh)
+
+    expect(ctx.documents.filesRequest).toHaveBeenCalledWith('GET', '/file-1')
+    expect(ctx.documents.files['file-1']).toBe(fresh)
+    expect(ctx.inbox.openEmailFromSearch).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'message-1', is_starred: false }),
+    )
+    expect(ctx.router.push).toHaveBeenCalledWith('/inbox')
+  })
+
+  it('says the email is gone when it was deleted after the page loaded', async () => {
+    const fresh = { ...FILE, source_email: { deleted: true } }
+    const ctx = context(async () => ({ file: fresh }))
+
+    expect(await openSourceEmail(ctx, FILE)).toBe(fresh)
+
+    expect(ctx.documents.files['file-1']).toBe(fresh)
+    expect(ctx.documents.notify).toHaveBeenCalledWith('The email this came from has been deleted.')
+    expect(ctx.inbox.openEmailFromSearch).not.toHaveBeenCalled()
+    expect(ctx.router.push).not.toHaveBeenCalled()
+  })
+
+  it('opens the email it knows of when the file cannot be read again', async () => {
+    const ctx = context(async () => {
+      throw new Error('offline')
+    })
+
+    expect(await openSourceEmail(ctx, FILE)).toBe(FILE)
+
+    expect(ctx.inbox.openEmailFromSearch).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'message-1' }),
+    )
   })
 })

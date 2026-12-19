@@ -18,7 +18,7 @@ import { getStoredLayout, saveLayout } from '../lib/documentsLayout'
 import {
   EMAIL_ATTACHMENTS_ROUTE,
   EMAIL_ATTACHMENTS_TITLE,
-  sourceEmailRow,
+  openSourceEmail,
 } from '../lib/emailAttachments'
 import { useInboxStore } from '../stores/inbox'
 
@@ -244,10 +244,9 @@ function toggleStar(entry) {
   return store.toggleStar(entry.id)
 }
 // A file saved from an email attachment: its email, opened in the reader.
-function openSourceEmail(entry) {
+function openEmail(entry) {
   menuFor.value = null
-  useInboxStore().openEmailFromSearch(sourceEmailRow(entry.item.source_email))
-  return router.push('/inbox')
+  return openSourceEmail({ documents: store, inbox: useInboxStore(), router }, entry.item)
 }
 function downloadFromMenu(entry) {
   menuFor.value = null
@@ -523,7 +522,7 @@ function detail(entry) {
               role="menuitem"
               data-action="open-email"
               :disabled="Boolean(entry.item.source_email.deleted)"
-              @click="openSourceEmail(entry)"
+              @click="openEmail(entry)"
             >
               {{ entry.item.source_email.deleted ? 'Email deleted' : 'Open email' }}
             </button>
