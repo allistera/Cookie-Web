@@ -38,6 +38,7 @@ export async function searchDocumentsByKeyword(query) {
 }
 
 // The document with its blocks; the rows of a list never carry them.
+/** @internal */
 export async function fetchDocumentForPdf(id) {
   const data = await jsonRequest(`${TASKS_API_URL}/documents?id=${encodeURIComponent(id)}`, {
     headers: await authHeaders(),
@@ -122,6 +123,7 @@ export function pickerTreeRows(folders, items, expandedIds, pageFor = () => null
 // The row a draft keeps for a file that stays with its email ('inbound' is
 // what the drafts Worker calls it), so removing it from a message only drops
 // it from that message.
+/** @internal */
 export function linkedAttachment(attachment) {
   return {
     id: attachment.id,
@@ -164,6 +166,7 @@ function queuePdf(render) {
 // resolves to the File to send. Nothing is read until load() is called, so
 // the caller decides how many to read at once. Email attachments are left
 // out; see linkedAttachment.
+/** @internal */
 export function cookieUploads(
   picked,
   {
@@ -201,4 +204,68 @@ export function cookieUploads(
     }
     return []
   })
+}
+
+// Attach from Cookie. `picked` is what the picker returns: { kind, item }
+// with kind 'email' (an attachment of an earlier email), 'file' (uploaded to
+// Documents) or 'document'. An email attachment is attached where it is; a
+// file and a document's PDF are copied in through the ordinary upload.
+// Returns the rows to add to a message that already carries `existing`, and
+// leaves adding them to the caller, which knows whether its message is still
+// the one on screen. `mail` is the mail store: it says when the message is
+// full (notify) and does the copying (uploadAttachmentSources).
+// `renderPdf(blocks, title)` is how a document becomes a PDF; left out, it is
+// drawn in the page, as Export PDF does.
+//
+// This lives here and not in the store so that it loads with the picker: the
+// store is part of what every page loads first.
+export async function attachPicked(mail, picked, existing, { renderPdf } = {}) {
+  const attachedIds = new Set(existing.map((attachment) => attachment.id))
+  const links = picked
+    .filter(({ kind, item }) => kind === 'email' && !attachedIds.has(item.id))
+    .map(({ item }) => linkedAttachment(item))
+  const uploads = cookieUploads(picked, {
+    renderPdf,
+    // A document open in the editor saves a moment after each edit. The PDF
+    // is made from what is saved, so save first; if that fails the PDF would
+    // silently miss the latest edits, so it is not made.
+    fetchDocument: async (id) => {
+      const { useDocumentsStore } = await import('../stores/documents')
+      const documents = useDocumentsStore()
+      if (documents.openDocId === id && !(await documents.flushPendingSave())) {
+        throw new Error('The open document could not be saved')
+      }
+      return fetchDocumentForPdf(id)
+    },
+  })
+
+  const room = MAX_ATTACHMENTS - existing.length
+  if (links.length + uploads.length === 0) return []
+  if (room <= 0) {
+    mail.notify(`You can attach up to ${MAX_ATTACHMENTS} files.`, 'error')
+    return []
+  }
+  if (links.length + uploads.length > room) {
+    mail.notify(`Only the first ${room} of those files were attached.`, 'info')
+  }
+  const linked = links.slice(0, room)
+  const copies = uploads.slice(0, room - linked.length)
+  const uploaded = await mail.uploadAttachmentSources(copies, existing.length + linked.length)
+  return [...linked, ...uploaded]
+}
+
+// The same for the message in the composer, which is added to here. As in the
+// store's attachComposerFiles, a copy that lands after the composer moved on
+// to another message has no owner and is reclaimed. A linked email attachment
+// was never copied, so there is nothing of it to reclaim.
+export async function attachPickedToComposer(mail, picked, options) {
+  const session = mail.composerSessionId
+  const rows = await attachPicked(mail, picked, mail.composerAttachments, options)
+  if (!rows.length) return
+  if (!mail.isComposerActive || session !== mail.composerSessionId) {
+    mail.discardUploads(rows.filter((row) => row.source === 'upload'))
+    return
+  }
+  const attachedIds = new Set(mail.composerAttachments.map((attachment) => attachment.id))
+  mail.composerAttachments.push(...rows.filter((row) => !attachedIds.has(row.id)))
 }

@@ -202,6 +202,13 @@ function clearFollowUp() {
   store.composerFollowUpAt = null
 }
 
+// What was ticked in the Attach from Cookie picker. Its rules are loaded
+// with the picker, so they are already here by the time something is chosen.
+async function onAttachFromCookie(picked) {
+  const { attachPickedToComposer } = await import('../lib/cookieAttachments')
+  await attachPickedToComposer(store, picked)
+}
+
 function formatAttachmentSize(bytes) {
   return formatFileSize(bytes)
 }
@@ -612,7 +619,7 @@ onUnmounted(() => {
             :busy="store.pendingAttachmentUploads > 0"
             :attached="store.composerAttachments"
             @files="store.attachComposerFiles($event)"
-            @cookie="store.attachComposerFromCookie($event)"
+            @cookie="onAttachFromCookie"
           />
           <div class="ni-schedule-wrap ni-schedule-wrap-upward">
             <button

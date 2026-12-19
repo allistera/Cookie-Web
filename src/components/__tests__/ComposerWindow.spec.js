@@ -46,16 +46,22 @@ describe('ComposerWindow Attach menu', () => {
     wrapper.unmount()
   })
 
-  it('attaches what is chosen from Cookie to the message', () => {
+  it('attaches what is chosen from Cookie to the message', async () => {
     const store = useInboxStore()
     store.isComposerActive = true
-    const attach = vi.spyOn(store, 'attachComposerFromCookie').mockResolvedValue()
+    store.composerAttachments = [{ id: 'old', filename: 'old.txt', size_bytes: 3 }]
     const wrapper = mount(ComposerWindow, { attachTo: document.body })
-    const picked = [{ kind: 'email', item: { id: 'attachment-1' } }]
+    const quote = { id: 'attachment-1', filename: 'Quote.pdf', sizeBytes: 2048 }
 
-    wrapper.findComponent(AttachMenu).vm.$emit('cookie', picked)
+    wrapper.findComponent(AttachMenu).vm.$emit('cookie', [{ kind: 'email', item: quote }])
 
-    expect(attach).toHaveBeenCalledExactlyOnceWith(picked)
+    await vi.waitFor(() =>
+      expect(wrapper.findAll('.composer-attachment-name').map((chip) => chip.text())).toEqual([
+        'old.txt',
+        'Quote.pdf',
+      ]),
+    )
+    expect(store.composerAttachments[1]).toMatchObject({ id: 'attachment-1', source: 'inbound' })
     wrapper.unmount()
   })
 

@@ -1827,8 +1827,15 @@ function onReplyAttachFiles(files) {
   addReplyAttachments(store.uploadAttachmentFiles(files, replyAttachments.value.length))
 }
 
+// What was ticked in the Attach from Cookie picker. Its rules are loaded with
+// the picker, so they are already here by the time something is chosen.
 function onReplyAttachFromCookie(picked) {
-  addReplyAttachments(store.attachFromCookie(picked, replyAttachments.value))
+  const existing = replyAttachments.value
+  addReplyAttachments(
+    import('../lib/cookieAttachments').then(({ attachPicked }) =>
+      attachPicked(store, picked, existing),
+    ),
+  )
 }
 
 function removeReplyAttachment(id) {

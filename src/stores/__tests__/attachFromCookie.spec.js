@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setAuth0Client } from '../../auth0-client'
 import { TASKS_API_URL } from '../../lib/apiWorkers'
 import { MAX_ATTACHMENTS } from '../../lib/attachmentLimits'
+import { attachPicked, attachPickedToComposer } from '../../lib/cookieAttachments'
 import { useDocumentsStore } from '../documents'
 import { useInboxStore } from '../inbox'
 
@@ -131,9 +132,9 @@ describe('uploadAttachmentSources', () => {
   })
 })
 
-describe('attachFromCookie', () => {
+describe('attachPicked', () => {
   it('attaches an email attachment where it is, without reading or uploading anything', async () => {
-    const rows = await store.attachFromCookie([pick('email', emailAttachment())], [])
+    const rows = await attachPicked(store, [pick('email', emailAttachment())], [])
 
     expect(rows).toEqual([
       {
@@ -149,7 +150,7 @@ describe('attachFromCookie', () => {
   })
 
   it('copies an uploaded file in under its own name and type', async () => {
-    const rows = await store.attachFromCookie([pick('file', uploadedFile())], [])
+    const rows = await attachPicked(store, [pick('file', uploadedFile())], [])
 
     const sent = upload.mock.calls[0][0]
     expect(sent.name).toBe('Lease-2026.pdf')
@@ -167,7 +168,7 @@ describe('attachFromCookie', () => {
   })
 
   it('attaches a document as a PDF of what is saved', async () => {
-    const rows = await store.attachFromCookie([pick('document', cookieDocument())], [], {
+    const rows = await attachPicked(store, [pick('document', cookieDocument())], [], {
       renderPdf,
     })
 
@@ -196,7 +197,7 @@ describe('attachFromCookie', () => {
       return { ok: true, status: 200, json: async () => ({ document: documents['doc-1'] }) }
     })
 
-    await store.attachFromCookie([pick('document', cookieDocument())], [], { renderPdf })
+    await attachPicked(store, [pick('document', cookieDocument())], [], { renderPdf })
 
     expect(order).toEqual(['saved', 'read'])
     expect(renderPdf.mock.calls[0][0]).toEqual([
@@ -209,7 +210,7 @@ describe('attachFromCookie', () => {
     documentsStore.openDocId = 'doc-1'
     vi.spyOn(documentsStore, 'flushPendingSave').mockResolvedValue(false)
 
-    const rows = await store.attachFromCookie([pick('document', cookieDocument())], [], {
+    const rows = await attachPicked(store, [pick('document', cookieDocument())], [], {
       renderPdf,
     })
 
@@ -223,13 +224,14 @@ describe('attachFromCookie', () => {
     documentsStore.openDocId = 'another-doc'
     const flush = vi.spyOn(documentsStore, 'flushPendingSave')
 
-    await store.attachFromCookie([pick('document', cookieDocument())], [], { renderPdf })
+    await attachPicked(store, [pick('document', cookieDocument())], [], { renderPdf })
 
     expect(flush).not.toHaveBeenCalled()
   })
 
   it('puts email attachments first, then the copies in the order they were picked', async () => {
-    const rows = await store.attachFromCookie(
+    const rows = await attachPicked(
+      store,
       [
         pick('document', cookieDocument()),
         pick('email', emailAttachment()),
@@ -247,7 +249,8 @@ describe('attachFromCookie', () => {
   })
 
   it('does not attach an email attachment the message already has', async () => {
-    const rows = await store.attachFromCookie(
+    const rows = await attachPicked(
+      store,
       [pick('email', emailAttachment())],
       [{ id: 'attachment-1', filename: 'invoice.pdf' }],
     )
@@ -260,7 +263,8 @@ describe('attachFromCookie', () => {
       id: `old-${index}`,
     }))
 
-    const rows = await store.attachFromCookie(
+    const rows = await attachPicked(
+      store,
       [pick('file', uploadedFile()), pick('email', emailAttachment())],
       existing,
     )
@@ -274,12 +278,13 @@ describe('attachFromCookie', () => {
   it('says a full message can take no more', async () => {
     const existing = Array.from({ length: MAX_ATTACHMENTS }, (_, index) => ({ id: `old-${index}` }))
 
-    expect(await store.attachFromCookie([pick('email', emailAttachment())], existing)).toEqual([])
+    expect(await attachPicked(store, [pick('email', emailAttachment())], existing)).toEqual([])
     expect(notify).toHaveBeenCalledWith(`You can attach up to ${MAX_ATTACHMENTS} files.`, 'error')
   })
 
   it('names a file that could not be read and attaches the rest', async () => {
-    const rows = await store.attachFromCookie(
+    const rows = await attachPicked(
+      store,
       [
         pick('file', uploadedFile({ id: 'missing', name: 'Gone.pdf' })),
         pick('file', uploadedFile()),
@@ -292,12 +297,12 @@ describe('attachFromCookie', () => {
   })
 })
 
-describe('attachComposerFromCookie', () => {
+describe('attachPickedToComposer', () => {
   it('adds what was picked to the message being written', async () => {
     store.isComposerActive = true
     store.composerAttachments = [{ id: 'old', filename: 'old.txt', source: 'upload' }]
 
-    await store.attachComposerFromCookie([
+    await attachPickedToComposer(store, [
       pick('email', emailAttachment()),
       pick('file', uploadedFile()),
     ])
@@ -319,7 +324,7 @@ describe('attachComposerFromCookie', () => {
       return { id: `att-${file.name}`, filename: file.name }
     })
 
-    await store.attachComposerFromCookie([
+    await attachPickedToComposer(store, [
       pick('email', emailAttachment()),
       pick('file', uploadedFile()),
     ])

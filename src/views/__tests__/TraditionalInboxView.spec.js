@@ -5542,34 +5542,52 @@ describe('TraditionalInboxView list and reader action coverage', () => {
   )
 
   describe('attaching from Cookie to a reply', () => {
+    // An email attachment is attached where it is; the file from Documents
+    // is copied in by the store's upload, which stands in here.
     const linked = {
       id: 'attachment-9',
       filename: 'Quote.pdf',
+      content_type: 'application/pdf',
       size_bytes: 2048,
       source: 'inbound',
     }
     const copied = { id: 'upload-9', filename: 'Lease.pdf', size_bytes: 4096, source: 'upload' }
     const picked = [
-      { kind: 'email', item: { id: 'attachment-9' } },
-      { kind: 'file', item: { id: 'file-9' } },
+      {
+        kind: 'email',
+        item: {
+          id: 'attachment-9',
+          filename: 'Quote.pdf',
+          contentType: 'application/pdf',
+          sizeBytes: 2048,
+        },
+      },
+      { kind: 'file', item: { id: 'file-9', name: 'Lease.pdf', size_bytes: 4096 } },
     ]
-    const chooseFromCookie = () =>
-      wrapper.findComponent({ name: 'AttachMenu' }).vm.$emit('cookie', picked)
+    const copyIn = () => vi.spyOn(store, 'uploadAttachmentSources').mockResolvedValue([copied])
     const chipNames = () => wrapper.findAll('.composer-attachment-name').map((chip) => chip.text())
+    // The picker's rules arrive in their own chunk, so the chips follow a
+    // moment after the choice.
+    const chooseFromCookie = async (expected) => {
+      wrapper.findComponent({ name: 'AttachMenu' }).vm.$emit('cookie', picked)
+      await vi.waitFor(() => expect(chipNames()).toEqual(expected))
+    }
 
     it('adds what was chosen, knowing what the reply already carries', async () => {
       const first = { id: 'upload-1', filename: 'notes.txt', size_bytes: 12 }
       vi.spyOn(store, 'uploadAttachmentFiles').mockResolvedValue([first])
-      const attach = vi.spyOn(store, 'attachFromCookie').mockResolvedValue([linked, copied])
+      const copy = copyIn()
       await reply()
       await wrapper.get('.composer-attach-input').trigger('change')
       await flushPromises()
 
-      chooseFromCookie()
-      await flushPromises()
+      await chooseFromCookie(['notes.txt', 'Quote.pdf', 'Lease.pdf'])
 
-      expect(attach).toHaveBeenCalledExactlyOnceWith(picked, [first])
-      expect(chipNames()).toEqual(['notes.txt', 'Quote.pdf', 'Lease.pdf'])
+      // One file to copy, onto a reply that by then carries two.
+      expect(copy).toHaveBeenCalledExactlyOnceWith(
+        [expect.objectContaining({ name: 'Lease.pdf' })],
+        2,
+      )
       expect(wrapper.findComponent({ name: 'AttachMenu' }).props('attached')).toEqual([
         first,
         linked,
@@ -5578,11 +5596,10 @@ describe('TraditionalInboxView list and reader action coverage', () => {
     })
 
     it('removing a linked email attachment only drops it from the reply', async () => {
-      vi.spyOn(store, 'attachFromCookie').mockResolvedValue([linked, copied])
+      copyIn()
       const discard = vi.spyOn(store, 'discardUploadedAttachment').mockResolvedValue()
       await reply()
-      chooseFromCookie()
-      await flushPromises()
+      await chooseFromCookie(['Quote.pdf', 'Lease.pdf'])
 
       await wrapper.get('[aria-label="Remove Quote.pdf"]').trigger('click')
 
@@ -5595,11 +5612,10 @@ describe('TraditionalInboxView list and reader action coverage', () => {
     })
 
     it('discarding the reply reclaims its copies and leaves email attachments alone', async () => {
-      vi.spyOn(store, 'attachFromCookie').mockResolvedValue([linked, copied])
+      copyIn()
       const discard = vi.spyOn(store, 'discardUploadedAttachment').mockResolvedValue()
       await reply()
-      chooseFromCookie()
-      await flushPromises()
+      await chooseFromCookie(['Quote.pdf', 'Lease.pdf'])
 
       await button(wrapper.get('.ni-reply-footer'), 'Discard').trigger('click')
       await flushPromises()
@@ -5609,16 +5625,17 @@ describe('TraditionalInboxView list and reader action coverage', () => {
 
     it('attaches nothing to a reply that was left meanwhile, reclaiming only the copies', async () => {
       let finish
-      vi.spyOn(store, 'attachFromCookie').mockImplementation(
-        () => new Promise((resolve) => (finish = resolve)),
-      )
+      const copy = vi
+        .spyOn(store, 'uploadAttachmentSources')
+        .mockImplementation(() => new Promise((resolve) => (finish = resolve)))
       const discard = vi.spyOn(store, 'discardUploads').mockImplementation(() => {})
       await reply()
-      chooseFromCookie()
+      wrapper.findComponent({ name: 'AttachMenu' }).vm.$emit('cookie', picked)
+      await vi.waitFor(() => expect(copy).toHaveBeenCalled())
       store.closeReader()
       await nextTick()
 
-      finish([linked, copied])
+      finish([copied])
       await flushPromises()
 
       expect(wrapper.find('.composer-attachment-chip').exists()).toBe(false)
