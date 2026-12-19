@@ -1689,6 +1689,18 @@ export function localApiPlugin() {
       state.docTemplates = fixtureDocumentTemplates()
     }
     const stripBlocks = ({ blocks: _blocks, ...doc }) => doc
+    // As in the Worker: every row carries its colour, but the properties
+    // only come with the document itself and with what a save returns.
+    const listRow = ({ blocks: _blocks, properties: _properties, ...doc }) => ({
+      ...doc,
+      color: doc.color ?? null,
+    })
+    const withProperties = (doc) => ({
+      ...doc,
+      color: doc.color ?? null,
+      properties: doc.properties ?? [],
+    })
+    state.docTagStyles ??= new Map()
     if (req.method === 'GET') {
       const rawQuery = url.searchParams.get('q')
       if (rawQuery && rawQuery.trim()) {
@@ -1713,7 +1725,7 @@ export function localApiPlugin() {
             if (filters.starred && !doc.starred) return false
             return true
           })
-          .map(stripBlocks)
+          .map(listRow)
         json(res, { documents })
         return
       }
@@ -1730,11 +1742,12 @@ export function localApiPlugin() {
       if (id) {
         const document = state.documents.find((doc) => doc.id === id)
         if (!document) return json(res, { error: 'Document not found' }, 404)
-        return json(res, { document })
+        return json(res, { document: withProperties(document) })
       }
       return json(res, {
         folders: state.docFolders,
-        documents: state.documents.map(stripBlocks),
+        documents: state.documents.map(listRow),
+        tagStyles: [...state.docTagStyles].map(([name, style]) => ({ name, ...style })),
       })
     }
     const body = await readBody(req)
@@ -1774,6 +1787,8 @@ export function localApiPlugin() {
         emoji: template?.emoji ?? '🔹',
         starred: false,
         tags: [],
+        color: null,
+        properties: [],
         blocks: structuredClone(template?.blocks ?? []),
         created_at: now(),
         updated_at: now(),
@@ -1796,6 +1811,16 @@ export function localApiPlugin() {
         template.updated_at = now()
         return json(res, { template })
       }
+      if (body.kind === 'tag') {
+        // A tag's icon and colour: a key left out is kept, null clears it,
+        // and a style holding neither is removed.
+        const style = { icon: null, color: null, ...state.docTagStyles.get(body.name) }
+        if (Object.hasOwn(body, 'icon')) style.icon = body.icon
+        if (Object.hasOwn(body, 'color')) style.color = body.color
+        if (style.icon || style.color) state.docTagStyles.set(body.name, style)
+        else state.docTagStyles.delete(body.name)
+        return json(res, { tag: { name: body.name, ...style } })
+      }
       const document = state.documents.find((item) => item.id === body.id)
       if (!document) return json(res, { error: 'Document not found' }, 404)
       // The Worker's optimistic-concurrency check: a save carrying the
@@ -1810,8 +1835,10 @@ export function localApiPlugin() {
       if (Object.hasOwn(body, 'folderId')) document.folder_id = body.folderId
       if (Object.hasOwn(body, 'blocks')) document.blocks = body.blocks
       if (Object.hasOwn(body, 'tags')) document.tags = [...new Set(body.tags)]
+      if (Object.hasOwn(body, 'properties')) document.properties = structuredClone(body.properties)
+      if (Object.hasOwn(body, 'color')) document.color = body.color
       document.updated_at = now()
-      return json(res, { document: stripBlocks(document) })
+      return json(res, { document: withProperties(stripBlocks(document)) })
     }
     if (req.method === 'DELETE') {
       if (body.kind === 'folder') {

@@ -1131,6 +1131,52 @@ describe('documents store offline', () => {
     })
   })
 
+  it('queues properties and a colour changed offline, shows them on reopen and caches them', async () => {
+    vi.stubGlobal('fetch', documentRoutes())
+    const store = prepare(useDocumentsStore())
+    await store.loadWorkspace()
+    await store.openDocument('d-1')
+    await vi.waitFor(async () => expect(await db.getAll('cache')).toHaveLength(3))
+
+    vi.stubGlobal('fetch', vi.fn(offline))
+    const properties = [{ id: 'p1', name: 'Owner', type: 'text', value: 'Sam' }]
+    store.scheduleContentSave('d-1', { properties })
+    store.scheduleContentSave('d-1', { color: '#1a73e8' })
+    expect(await store.flushPendingSave()).toBe(true)
+    expect(store.saveState).toBe('offline')
+    expect(await outboxPayloads()).toEqual([
+      { id: 'd-1', properties, color: '#1a73e8', updatedAt: 't0' },
+    ])
+
+    freshPinia()
+    vi.stubGlobal('fetch', vi.fn(offline))
+    const reopened = prepare(useDocumentsStore())
+    await reopened.openDocument('d-1')
+    expect(reopened.openDoc.properties).toEqual(properties)
+    expect(reopened.openDoc.color).toBe('#1a73e8')
+
+    // The Worker answers a save with the document's colour and properties.
+    vi.stubGlobal(
+      'fetch',
+      documentRoutes({
+        PATCH: (url, body) => {
+          const { blocks: _blocks, ...row } = DOC
+          return ok({ document: { ...row, ...body, updated_at: 't1' } })
+        },
+      }),
+    )
+    expect(await flushOutbox()).toEqual({ replayed: 1, dropped: 0, remaining: 0 })
+
+    // Offline again with nothing queued: the cache alone has to hold them.
+    freshPinia()
+    vi.stubGlobal('fetch', vi.fn(offline))
+    const later = prepare(useDocumentsStore())
+    await later.openDocument('d-1')
+    expect(later.openDoc.properties).toEqual(properties)
+    expect(later.openDoc.color).toBe('#1a73e8')
+    expect(later.openDoc.updated_at).toBe('t1')
+  })
+
   it('updates the existing document when queued edits conflict with a newer version', async () => {
     const { blocks: _originalBlocks, ...row } = DOC
     vi.stubGlobal(
