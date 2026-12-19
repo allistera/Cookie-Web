@@ -62,9 +62,3 @@ export function moveProperty(list, id, delta) {
   ;[moved[from], moved[to]] = [moved[to], moved[from]]
   return moved
 }
-
-// A document's properties as the panel's own copy. A document saved before
-// properties existed, or served by an older Worker, has none.
-export function readDocumentProperties(doc) {
-  return Array.isArray(doc?.properties) ? JSON.parse(JSON.stringify(doc.properties)) : []
-}

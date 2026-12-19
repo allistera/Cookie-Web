@@ -194,7 +194,9 @@ function removeTag(tag) {
       :aria-controls="rowsId"
       @click="toggleCollapsed"
     >
-      <span class="material-symbols-outlined doc-props-chevron" aria-hidden="true">expand_more</span>
+      <span class="material-symbols-outlined doc-props-chevron" aria-hidden="true"
+        >expand_more</span
+      >
       <span>Properties</span>
     </button>
     <div v-show="!collapsed" :id="rowsId" class="doc-props-rows">
@@ -359,7 +361,12 @@ function removeTag(tag) {
             <span class="material-symbols-outlined" aria-hidden="true">more_vert</span>
           </button>
           <div v-if="openMenu === property.id" class="doc-prop-menu doc-prop-menu-end" role="menu">
-            <button type="button" role="menuitem" :disabled="index === 0" @click="move(property, -1)">
+            <button
+              type="button"
+              role="menuitem"
+              :disabled="index === 0"
+              @click="move(property, -1)"
+            >
               Move up
             </button>
             <button
@@ -452,11 +459,12 @@ function removeTag(tag) {
   margin-top: 4px;
 }
 
-/* A row: the name on the left at a fixed width, the value taking the rest,
-   and the row's menu at the end. */
+/* A row: the name on the left, the value taking the rest, and the row's
+   menu at the end. The name column narrows with the pane, so a phone keeps
+   the same two columns. */
 .doc-prop {
   display: grid;
-  grid-template-columns: 150px minmax(0, 1fr) 24px;
+  grid-template-columns: clamp(96px, 32%, 150px) minmax(0, 1fr) 24px;
   align-items: start;
   gap: 8px;
   min-height: 32px;
@@ -779,21 +787,5 @@ function removeTag(tag) {
 .doc-prop-item-remove:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
-}
-
-/* Narrow panes: the name goes above its value. */
-@media (max-width: 520px) {
-  .doc-prop {
-    grid-template-columns: minmax(0, 1fr) 24px;
-  }
-
-  .doc-prop-name {
-    grid-column: 1 / -1;
-    min-height: 22px;
-  }
-
-  .doc-prop[data-property-id] .doc-prop-name {
-    grid-column: 1;
-  }
 }
 </style>

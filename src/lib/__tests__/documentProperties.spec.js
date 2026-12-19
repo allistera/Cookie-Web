@@ -10,7 +10,6 @@ import {
   createProperty,
   moveProperty,
   propertyValueFromInput,
-  readDocumentProperties,
 } from '../documentProperties'
 
 describe('document property types', () => {
@@ -103,23 +102,5 @@ describe('moveProperty', () => {
     const moved = moveProperty(list, 'b', -1)
     expect(moved).not.toBe(list)
     expect(ids(list)).toEqual(['a', 'b', 'c'])
-  })
-})
-
-describe('readDocumentProperties', () => {
-  it('reads a document with no properties as an empty list', () => {
-    expect(readDocumentProperties(null)).toEqual([])
-    expect(readDocumentProperties({})).toEqual([])
-    expect(readDocumentProperties({ properties: null })).toEqual([])
-    expect(readDocumentProperties({ properties: 'x' })).toEqual([])
-  })
-
-  it('copies the list, so editing it never changes the document it came from', () => {
-    const doc = { properties: [{ id: 'a', name: 'People', type: 'list', value: ['Sam'] }] }
-    const properties = readDocumentProperties(doc)
-    expect(properties).toEqual(doc.properties)
-    properties[0].value.push('Alex')
-    properties[0].name = 'Team'
-    expect(doc.properties).toEqual([{ id: 'a', name: 'People', type: 'list', value: ['Sam'] }])
   })
 })

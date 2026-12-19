@@ -314,8 +314,7 @@ describe('documents store', () => {
     const properties = [{ id: 'p1', name: 'Owner', type: 'text', value: 'Sam' }]
     let refuse = true
     const fetchMock = stubFetch({
-      PATCH: (url, body) =>
-        refuse ? fail() : ok({ document: { id: body.id, updated_at: 't1' } }),
+      PATCH: (url, body) => (refuse ? fail() : ok({ document: { id: body.id, updated_at: 't1' } })),
     })
 
     store.scheduleContentSave('d-1', { properties })

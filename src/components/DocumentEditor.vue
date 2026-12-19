@@ -1,7 +1,6 @@
 <script setup>
 import { defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
-import DocumentProperties from './DocumentProperties.vue'
 import EmojiPicker from './EmojiPicker.vue'
 import EditorJS from '@editorjs/editorjs'
 import Header from '@editorjs/header'
@@ -25,7 +24,6 @@ import { attachCodePaste } from '../lib/codePaste'
 import { attachTablePaste } from '../lib/tablePaste'
 import { withPrivateDocumentImages } from '../lib/documentImages'
 import { highlightScheduleLines } from '../lib/documentScheduleHighlight'
-import { readDocumentProperties } from '../lib/documentProperties'
 import { UniverSheetTool } from '../lib/univerSheetTool'
 import { createImageUploader } from '../lib/documentImageUploader'
 import {
@@ -39,6 +37,9 @@ import {
 } from '../lib/documentExport'
 
 const DocumentMarkdownForm = defineAsyncComponent(() => import('./DocumentMarkdownForm.vue'))
+// The Properties panel is its own chunk, fetched as the editor first renders,
+// so the editor's bundle stays inside its budget.
+const DocumentProperties = defineAsyncComponent(() => import('./DocumentProperties.vue'))
 
 // "/" menu entry that stamps today's date ("Monday - 4th September") into the
 // document. It is not a real block type: on selection it swaps itself for a
@@ -293,7 +294,9 @@ function mountEditor() {
   // caret back to the start mid-typing.
   if (titleEl.value) titleEl.value.textContent = props.doc.title ?? ''
   tags.value = [...(props.doc.tags ?? [])]
-  properties.value = readDocumentProperties(props.doc)
+  // A document saved before properties existed has none. The panel never
+  // edits the list in place, so the document's own array is safe to show.
+  properties.value = props.doc.properties ?? []
   color.value = props.doc.color ?? null
   headingCollapse?.destroy()
   headingCollapse = null
@@ -566,9 +569,7 @@ async function exportToPDF() {
   /* Centred like the body's column; in a pane narrower than the column plus
      its padding, the tint runs into the gutter instead of pushing the text
      in. */
-  margin: 0
-    max(calc(-1 * var(--header-pad)), calc((100% - 720px - 2 * var(--header-pad)) / 2))
-    12px;
+  margin: 0 max(calc(-1 * var(--header-pad)), calc((100% - 720px - 2 * var(--header-pad)) / 2)) 12px;
   padding: 12px var(--header-pad);
   border-radius: 14px;
   transition: background var(--transition-fast);

@@ -273,9 +273,7 @@ describe('DocumentEditor', () => {
       const { wrapper, onSave } = await mountEditor({ id: 'doc-1', tags: ['home'] })
 
       expect(wrapper.get('.doc-tag .document-icon').text()).toBe('star')
-      await wrapper
-        .get('button[aria-label="Change the icon or colour of #home"]')
-        .trigger('click')
+      await wrapper.get('button[aria-label="Change the icon or colour of #home"]').trigger('click')
       await wrapper.get('.doc-tag-menu button[aria-label="Green"]').trigger('click')
 
       expect(setTagStyle).toHaveBeenCalledWith('home', { color: '#2f9e44' })
