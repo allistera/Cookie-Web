@@ -5,6 +5,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 
 import FilePreview from '../FilePreview.vue'
 import { useDocumentsStore } from '../../stores/documents'
+import { useInboxStore } from '../../stores/inbox'
 
 let router
 let store
@@ -59,6 +60,124 @@ describe('FilePreview', () => {
     const wrapper = mount(FilePreview, { props: { fileId: 'x-2' }, global: { plugins: [router] } })
     await flushPromises()
     expect(wrapper.find('img').attributes('src')).toBe('blob:preview')
+  })
+
+  const SOURCE = {
+    message_id: 'message-1',
+    subject: 'Signed lease',
+    from_name: 'Ada',
+    from_address: 'ada@example.com',
+    sent_to: [],
+    sent_at: '2026-12-01T09:00:00.000Z',
+    is_sent: false,
+    is_unread: false,
+    is_starred: false,
+    is_archived: true,
+  }
+  async function previewOf(source_email) {
+    vi.spyOn(store, 'loadFile').mockResolvedValue({
+      id: 'x-1',
+      name: 'lease.pdf',
+      mime_type: 'application/pdf',
+      source_email,
+    })
+    vi.spyOn(store, 'fetchFileBlob').mockResolvedValue(new Blob(['x'], { type: 'application/pdf' }))
+    const wrapper = mount(FilePreview, { props: { fileId: 'x-1' }, global: { plugins: [router] } })
+    await flushPromises()
+    return wrapper
+  }
+
+  it('links a file saved from an email back to that email', async () => {
+    const inbox = useInboxStore()
+    const openEmail = vi.spyOn(inbox, 'openEmailFromSearch').mockImplementation(() => {})
+    const push = vi.spyOn(router, 'push').mockResolvedValue()
+    const wrapper = await previewOf(SOURCE)
+    vi.spyOn(store, 'filesRequest').mockResolvedValue({
+      file: { id: 'x-1', name: 'lease.pdf', mime_type: 'application/pdf', source_email: SOURCE },
+    })
+
+    const link = wrapper.get('button.file-preview-source')
+    // The label, without the icon beside it.
+    expect(link.get('span:last-child').text()).toBe('From email: Signed lease · Ada · 1 Dec 2026')
+    await link.trigger('click')
+    await flushPromises()
+
+    expect(openEmail).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'message-1', subject: 'Signed lease', is_archived: true }),
+    )
+    expect(push).toHaveBeenCalledWith('/inbox')
+  })
+
+  it('finds out the email was deleted when its link is pressed', async () => {
+    const openEmail = vi.spyOn(useInboxStore(), 'openEmailFromSearch').mockImplementation(() => {})
+    const wrapper = await previewOf(SOURCE)
+    vi.spyOn(store, 'filesRequest').mockResolvedValue({
+      file: {
+        id: 'x-1',
+        name: 'lease.pdf',
+        mime_type: 'application/pdf',
+        source_email: { deleted: true },
+      },
+    })
+
+    await wrapper.get('button.file-preview-source').trigger('click')
+    await flushPromises()
+
+    expect(openEmail).not.toHaveBeenCalled()
+    expect(wrapper.find('button.file-preview-source').exists()).toBe(false)
+    expect(wrapper.get('.file-preview-source').text()).toBe(
+      'The email this came from has been deleted.',
+    )
+  })
+
+  it('checks the email of a file it already knew when the page opens', async () => {
+    const known = {
+      id: 'x-1',
+      name: 'lease.pdf',
+      mime_type: 'application/pdf',
+      source_email: SOURCE,
+    }
+    // Loaded with its folder earlier; the email went to Trash since.
+    store.files['x-1'] = known
+    const filesRequest = vi
+      .spyOn(store, 'filesRequest')
+      .mockResolvedValue({ file: { ...known, source_email: { deleted: true } } })
+    vi.spyOn(store, 'fetchFileBlob').mockResolvedValue(new Blob(['x'], { type: 'application/pdf' }))
+
+    const wrapper = mount(FilePreview, { props: { fileId: 'x-1' }, global: { plugins: [router] } })
+    await flushPromises()
+
+    expect(filesRequest).toHaveBeenCalledWith('GET', '/x-1')
+    expect(wrapper.get('.file-preview-source').text()).toBe(
+      'The email this came from has been deleted.',
+    )
+  })
+
+  it('does not read a file twice when it has only just been loaded', async () => {
+    const filesRequest = vi.spyOn(store, 'filesRequest').mockResolvedValue({
+      file: { id: 'x-1', name: 'lease.pdf', mime_type: 'application/pdf', source_email: SOURCE },
+    })
+    vi.spyOn(store, 'fetchFileBlob').mockResolvedValue(new Blob(['x'], { type: 'application/pdf' }))
+
+    mount(FilePreview, { props: { fileId: 'x-1' }, global: { plugins: [router] } })
+    await flushPromises()
+
+    expect(filesRequest).toHaveBeenCalledTimes(1)
+  })
+
+  it('says so when the email a file came from has been deleted', async () => {
+    const wrapper = await previewOf({ deleted: true })
+
+    expect(wrapper.find('button.file-preview-source').exists()).toBe(false)
+    expect(wrapper.get('.file-preview-source').text()).toBe(
+      'The email this came from has been deleted.',
+    )
+  })
+
+  it('says nothing about an email for a file that came from none', async () => {
+    const wrapper = await previewOf(null)
+
+    expect(wrapper.find('.file-preview-source').exists()).toBe(false)
   })
 
   it('shows an error when the file cannot be loaded', async () => {

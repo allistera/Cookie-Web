@@ -119,9 +119,15 @@ export function bundleBudgetPlugin() {
             // replaced the reply box's Attach button, and adding an email
             // attachment to a reply without copying it (2.8 KB together).
             // That found Vercel's build about 0.7 KB under and took it
-            // 2.2 KB over, so the view moved up by 3 KB.
+            // 2.2 KB over, so the view moved up by 3 KB. Save to Documents
+            // keeps its folder picker and the copying in a lazy chunk. The
+            // view's share is the button beside each attachment of an open
+            // email, with the list of chunks its picker loads (1 KB, after
+            // the reader's two copies of the attachment row became one
+            // component). That found Vercel's build about 0.8 KB under and
+            // took it 0.1 KB over, so the view moved up by 1 KB.
             id.endsWith('/views/TraditionalInboxView.vue')
-            ? 709_000
+            ? 710_000
             : // The editor carries the documents store. Document Properties
               // keeps its panel in a lazy chunk; its share of the store is
               // saving a tag's icon and colour without one save undoing

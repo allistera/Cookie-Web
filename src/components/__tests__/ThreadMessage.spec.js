@@ -100,6 +100,26 @@ describe('ThreadMessage', () => {
     expect(wrapper.text()).toContain('Cached text')
   })
 
+  it('offers Save to Documents beside a stored attachment only', async () => {
+    store.messageBodies.set('msg-1', {
+      html: null,
+      text: 'Cached text',
+      attachments: [
+        { id: 'att-1', filename: 'plan.pdf', size_bytes: 2048, downloadable: true },
+        { id: 'att-2', filename: 'lost.pdf', downloadable: false },
+      ],
+    })
+    const wrapper = mount(ThreadMessage, { props: { message: MESSAGE, expanded: true } })
+    await flushPromises()
+
+    const groups = wrapper.findAll('.ni-attachment-group')
+    expect(groups).toHaveLength(2)
+    expect(groups[0].get('.save-documents-button').attributes('aria-label')).toBe(
+      'Save plan.pdf to Documents',
+    )
+    expect(groups[1].find('.save-documents-button').exists()).toBe(false)
+  })
+
   it('shows a failure line when the message cannot be loaded', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 500 }))
     vi.spyOn(console, 'error').mockImplementation(() => {})

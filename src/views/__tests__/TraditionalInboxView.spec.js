@@ -5483,6 +5483,42 @@ describe('TraditionalInboxView list and reader action coverage', () => {
     expect(store.downloadAttachment).toHaveBeenCalledExactlyOnceWith(available)
   })
 
+  it('keeps the reader open for a click inside the Save to Documents picker, which sits outside it', async () => {
+    await reader()
+    const dialog = document.createElement('dialog')
+    dialog.className = 'save-documents-dialog'
+    dialog.innerHTML = '<button type="button">Projects</button>'
+    document.body.append(dialog)
+
+    dialog.querySelector('button').click()
+    await nextTick()
+
+    expect(store.openEmailId).not.toBeNull()
+    dialog.remove()
+  })
+
+  it('offers Save to Documents beside a stored attachment of the open email only', async () => {
+    store.messageBodies.set('one', {
+      text: 'Body',
+      attachments: [
+        { id: 'a1', filename: 'invoice.pdf', size_bytes: 2048, downloadable: true },
+        { id: 'a2', filename: 'lost.pdf', downloadable: false },
+      ],
+      thread: [],
+    })
+    vi.spyOn(store, 'downloadAttachment').mockResolvedValue()
+    await reader()
+
+    const groups = wrapper.findAll('.ni-attachments-top .ni-attachment-group')
+    expect(groups).toHaveLength(2)
+    const save = groups[0].get('.save-documents-button')
+    expect(save.attributes('aria-label')).toBe('Save invoice.pdf to Documents')
+    expect(groups[1].find('.save-documents-button').exists()).toBe(false)
+    // Saving is its own button: pressing it does not download the file.
+    await save.trigger('click')
+    expect(store.downloadAttachment).not.toHaveBeenCalled()
+  })
+
   it('removes reply uploads and clears a selected reminder', async () => {
     const uploaded = { id: 'upload-1', filename: 'notes.txt', size_bytes: 12 }
     vi.spyOn(store, 'uploadAttachmentFiles').mockResolvedValue([uploaded])

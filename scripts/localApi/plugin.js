@@ -2038,7 +2038,12 @@ export function localApiPlugin() {
       // Uploaded files: metadata rows plus in-memory bytes, mirroring
       // cookie-web-tasks/src/files.js's wire shapes.
       state.docFiles ??= []
-      const publicRow = ({ bytes: _bytes, ...row }) => row
+      // A file saved from an email attachment (Save to Documents) answers
+      // with the email it came from; every other file with null.
+      const publicRow = ({ bytes: _bytes, source_attachment_id: _source, ...row }) => ({
+        ...row,
+        source_email: row.source_email ?? null,
+      })
       if (segments.length === 1 && req.method === 'GET') {
         const folder = url.searchParams.get('folder')
         // ?q=<words>: files from every folder whose name contains the words,
@@ -2073,9 +2078,42 @@ export function localApiPlugin() {
         if (file.size > 25 * 1024 * 1024) {
           return json(res, { error: 'File is larger than 25 MB' }, 413)
         }
+        // source_attachment: the email attachment this file is a copy of.
+        // It must be one the mailbox holds, and is kept once per folder.
+        const sourceId = form.get('source_attachment') || null
+        let sourceEmail = null
+        if (sourceId) {
+          const { fixtureEmailAttachments } = await import('./fixtures/emailAttachments.js')
+          const source = fixtureEmailAttachments({ embedded: true }).attachments.find(
+            (attachment) => attachment.id === sourceId,
+          )
+          if (!source) return json(res, { error: 'Attachment not found' }, 404)
+          const saved = state.docFiles.find(
+            (candidate) =>
+              candidate.source_attachment_id === sourceId &&
+              (candidate.folder_id ?? null) === (form.get('folder') || null),
+          )
+          if (saved) return json(res, { error: 'Already saved there', file: publicRow(saved) }, 409)
+          const sent = source.direction === 'sent'
+          const person = source.correspondent
+          sourceEmail = {
+            message_id: source.messageId,
+            subject: source.subject,
+            from_name: sent ? null : (person?.name ?? null),
+            from_address: sent ? null : (person?.address ?? null),
+            sent_to: sent && person ? [{ name: person.name ?? null, address: person.address }] : [],
+            sent_at: source.date,
+            is_sent: sent,
+            is_unread: Boolean(source.unread),
+            is_starred: Boolean(source.starred),
+            is_archived: Boolean(source.archived),
+          }
+        }
         const now = new Date().toISOString()
         const row = {
           id: `stub-file-${randomUUID()}`,
+          source_attachment_id: sourceId,
+          source_email: sourceEmail,
           folder_id: form.get('folder') || null,
           name: file.name,
           mime_type: file.type || 'application/octet-stream',

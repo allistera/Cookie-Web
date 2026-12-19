@@ -113,3 +113,99 @@ export function attachmentEmailRow(attachment) {
     has_attachments: true,
   }
 }
+
+// Save to Documents: a file in Documents that is a copy of an email attachment
+// carries `source_email`, the email it came from (Cookie-Worker
+// cookie-web-tasks, files.js). These read it for the file's page.
+// The day is the reader's own, as it is in the inbox and in this folder.
+const SOURCE_DAY_FMT = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+})
+
+function sourcePerson(source) {
+  if (!source.is_sent) return source.from_name || source.from_address || ''
+  const [first, ...others] = Array.isArray(source.sent_to) ? source.sent_to : []
+  if (!first) return ''
+  return `To ${first.name || first.address}${others.length ? ` +${others.length}` : ''}`
+}
+
+// The email a saved file came from, in a line: its subject, who it was from
+// or to, and its day.
+export function sourceEmailSummary(source) {
+  const date = source.sent_at ? new Date(source.sent_at) : null
+  const day = date && !Number.isNaN(date.getTime()) ? SOURCE_DAY_FMT.format(date) : ''
+  return [source.subject || '(no subject)', sourcePerson(source), day].filter(Boolean).join(' · ')
+}
+
+/**
+ * That email in the shape the inbox store opens (the raw row of GET /emails),
+ * as attachmentEmailRow does for the Email attachments folder.
+ * @internal
+ */
+export function sourceEmailRow(source) {
+  const sent = Boolean(source.is_sent)
+  return {
+    id: source.message_id,
+    from_name: sent ? null : (source.from_name ?? null),
+    from_address: sent ? null : (source.from_address ?? null),
+    recipients: { to: sent && Array.isArray(source.sent_to) ? source.sent_to : [] },
+    subject: source.subject,
+    sent_at: source.sent_at,
+    is_sent: sent,
+    is_unread: Boolean(source.is_unread),
+    is_starred: Boolean(source.is_starred),
+    is_archived: Boolean(source.is_archived),
+    has_html: true,
+    has_attachments: true,
+  }
+}
+
+// The read most recently begun for each file. One that answers after a later
+// one began has older news, and is passed over.
+const latestRead = new Map()
+
+// What a page knows of a saved file's email is as old as its last load, and
+// the email may have gone to Trash since. This reads the file again and keeps
+// what it says of the email. Only that is kept: a rename or a move that
+// finished meanwhile stays, and a file deleted meanwhile is not brought back.
+// When the file cannot be read, what is known stands. Resolves to the file as
+// it is now.
+export async function refreshSavedFile(documents, file) {
+  const read = Symbol('read')
+  latestRead.set(file.id, read)
+  let answer = null
+  try {
+    answer = await documents.filesRequest('GET', `/${encodeURIComponent(file.id)}`)
+  } catch {
+    // Offline, or the request failed.
+  }
+  if (latestRead.get(file.id) === read) {
+    latestRead.delete(file.id)
+    if (answer) {
+      const current = documents.files[file.id]
+      const fresh = { ...(current ?? file), source_email: answer.file.source_email ?? null }
+      if (current) documents.files[file.id] = fresh
+      return fresh
+    }
+  }
+  return documents.files[file.id] ?? file
+}
+
+// Opens the email a saved file came from, after checking it is still there,
+// and says so when it is not. Reading takes a moment: someone who has gone
+// elsewhere by then is left where they are. Resolves to the file as it is now.
+export async function openSourceEmail({ documents, inbox, router }, file) {
+  const from = router.currentRoute.value.fullPath
+  const fresh = await refreshSavedFile(documents, file)
+  if (router.currentRoute.value.fullPath !== from) return fresh
+  const source = fresh.source_email
+  if (!source || source.deleted) {
+    documents.notify('The email this came from has been deleted.')
+    return fresh
+  }
+  inbox.openEmailFromSearch(sourceEmailRow(source))
+  router.push('/inbox')
+  return fresh
+}

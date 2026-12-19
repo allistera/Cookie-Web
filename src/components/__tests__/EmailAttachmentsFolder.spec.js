@@ -207,6 +207,24 @@ describe('EmailAttachmentsFolder', () => {
     expect(download).not.toHaveBeenCalled()
   })
 
+  it('offers Save to Documents for a stored file, not for a lost one or a picture in an email', async () => {
+    stubList(() =>
+      page([
+        attachment(),
+        attachment({ id: 'attachment-lost', filename: 'lost.pdf', downloadable: false }),
+        attachment({ id: 'attachment-logo', filename: 'logo.png', embedded: true }),
+      ]),
+    )
+    const wrapper = await mountFolder()
+
+    const rows = wrapper.findAll('.attachment-row')
+    expect(rows[0].get('.save-documents-button').attributes('aria-label')).toBe(
+      'Save invoice.pdf to Documents',
+    )
+    expect(rows[1].find('.save-documents-button').exists()).toBe(false)
+    expect(rows[2].find('.save-documents-button').exists()).toBe(false)
+  })
+
   it('opens the email a file came with in the reader', async () => {
     stubList(() => page([attachment({ unread: true })]))
     const open = vi.spyOn(inbox, 'openEmailFromSearch').mockImplementation(() => {})

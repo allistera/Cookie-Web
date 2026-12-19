@@ -566,7 +566,8 @@ export const useInboxStore = defineStore('inbox', {
       }
       for (let index = this.toasts.length - 1; index >= 0; index--) {
         const toast = this.toasts[index]
-        if (!toast.action) continue
+        // `undo: false` marks an action that undoes nothing (Open, say).
+        if (!toast.action || toast.action.undo === false) continue
         await this.runToastAction(toast.id)
         return true
       }
