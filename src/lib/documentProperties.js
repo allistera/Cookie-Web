@@ -27,7 +27,9 @@ const EMPTY_VALUES = {
   list: () => [],
 }
 
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
+// A four-digit year from 1000. A date field reports years such as 0002 and
+// 0020 while 2026 is being typed, and the Worker refuses a year below 100.
+const DATE_RE = /^[1-9]\d{3}-\d{2}-\d{2}$/
 // What a finished number looks like. Number('') is 0 and Number('1e') is NaN,
 // so a field that is empty or still being typed is checked here first.
 const NUMBER_RE = /^-?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i

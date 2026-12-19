@@ -66,6 +66,16 @@ describe('propertyValueFromInput', () => {
     }
   })
 
+  it('reads nothing from a year still being typed, or typed with two digits', () => {
+    // A date field reports 0002, 0020 and 0202 on the way to 2026, and 0026
+    // when someone types 24/12/26. The Worker refuses a year below 100, and
+    // a refused property stops every later save of the document.
+    for (const typed of ['0002-12-24', '0020-12-24', '0202-12-24', '0026-12-24', '0000-01-01']) {
+      expect(propertyValueFromInput('date', typed)).toBeNull()
+    }
+    expect(propertyValueFromInput('date', '1000-01-01')).toBe('1000-01-01')
+  })
+
   it('reads a date, and nothing from a cleared or partial field', () => {
     expect(propertyValueFromInput('date', '2026-12-24')).toBe('2026-12-24')
     expect(propertyValueFromInput('date', '')).toBeNull()

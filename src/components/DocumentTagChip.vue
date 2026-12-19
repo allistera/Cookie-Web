@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, onUnmounted, ref } from 'vue'
+import { nextTick, onMounted, onUnmounted, ref } from 'vue'
 
 import ColorSwatches from './ColorSwatches.vue'
 import DocumentIcon from './DocumentIcon.vue'
@@ -26,6 +26,22 @@ function onDocumentClick(event) {
   open.value = false
 }
 
+async function toggle() {
+  open.value = !open.value
+  if (!open.value) return
+  await nextTick()
+  rootRef.value?.querySelector('.doc-tag-menu button')?.focus()
+}
+
+// Escape closes the menu and goes back to the tag. It is kept from reaching
+// the page, where Escape closes other things.
+function onEscape(event) {
+  if (!open.value) return
+  event.stopPropagation()
+  open.value = false
+  rootRef.value?.querySelector('.doc-tag-main')?.focus()
+}
+
 function remove() {
   open.value = false
   emit('remove')
@@ -41,7 +57,7 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
     class="doc-tag"
     :class="{ colored: tagStyle?.color }"
     :style="tagStyle?.color ? { '--tag-color': tagStyle.color } : undefined"
-    @keydown.esc="open = false"
+    @keydown.esc="onEscape"
   >
     <button
       type="button"
@@ -50,7 +66,7 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
       :aria-expanded="open"
       :aria-label="`Change the icon or colour of #${tag}`"
       :title="`Change the icon or colour of #${tag}`"
-      @click="open = !open"
+      @click="toggle"
     >
       <DocumentIcon v-if="tagStyle?.icon" class="doc-tag-icon" :value="tagStyle.icon" />
       <span v-else class="doc-tag-hash" aria-hidden="true">#</span>

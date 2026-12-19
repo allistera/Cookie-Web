@@ -123,6 +123,36 @@ describe('DocumentProperties', () => {
     expect(emitted('update:properties')).toEqual([{ ...date, value: '2027-01-02' }])
   })
 
+  it('keeps a year on screen while it is typed, storing nothing until it is whole', async () => {
+    const date = { id: 'd1', name: 'Due', type: 'date', value: null }
+    mountPanel({ properties: [date] })
+    const input = row('d1').get('input[type="date"]')
+
+    // A date field reports 0020 on the way to 2026.
+    await input.setValue('0020-12-24')
+    expect(emitted('update:properties')).toEqual([{ ...date, value: null }])
+    await wrapper.setProps({ properties: emitted('update:properties') })
+    expect(input.element.value).toBe('0020-12-24')
+
+    await input.setValue('2026-12-24')
+    expect(emitted('update:properties')).toEqual([{ ...date, value: '2026-12-24' }])
+    await wrapper.setProps({ properties: emitted('update:properties') })
+    expect(input.element.value).toBe('2026-12-24')
+  })
+
+  it('empties a date field left on a year it could not store', async () => {
+    const date = { id: 'd1', name: 'Due', type: 'date', value: null }
+    mountPanel({ properties: [date] })
+    const input = row('d1').get('input[type="date"]')
+
+    // 24/12/26 typed with a two-digit year.
+    await input.setValue('0026-12-24')
+    await wrapper.setProps({ properties: emitted('update:properties') })
+    await input.trigger('blur')
+
+    expect(input.element.value).toBe('')
+  })
+
   it('renames a property and edits its text', async () => {
     mountPanel({ properties: [text()] })
     await row('p1').get('.doc-prop-name-input').setValue('Lead')
@@ -192,6 +222,86 @@ describe('DocumentProperties', () => {
     document.body.click()
     await wrapper.vm.$nextTick()
     expect(wrapper.find('[role="menu"]').exists()).toBe(false)
+  })
+
+  describe('with the keyboard', () => {
+    const properties = [text(), text({ id: 'p2', name: 'Stage' }), text({ id: 'p3', name: 'Area' })]
+    const optionsButton = (id) => row(id).get('button[aria-haspopup="menu"]')
+    const focused = () => document.activeElement
+
+    it('opens a menu on its first usable item and walks it with the arrow keys', async () => {
+      mountPanel({ properties })
+      await optionsButton('p1').trigger('click')
+      // The first row cannot move up.
+      expect(label({ element: focused() })).toBe('Move down')
+
+      const menu = row('p1').get('[role="menu"]')
+      await menu.trigger('keydown', { key: 'ArrowDown' })
+      expect(label({ element: focused() })).toBe('Delete')
+      await menu.trigger('keydown', { key: 'ArrowDown' })
+      expect(label({ element: focused() })).toBe('Move down')
+      await menu.trigger('keydown', { key: 'ArrowUp' })
+      expect(label({ element: focused() })).toBe('Delete')
+
+      await wrapper.get('.doc-props-add').trigger('click')
+      expect(label({ element: focused() })).toBe('Text')
+    })
+
+    it('returns to the button that opened a menu when Escape closes it', async () => {
+      mountPanel({ properties })
+      await optionsButton('p2').trigger('click')
+      await row('p2').get('[role="menu"]').trigger('keydown', { key: 'Escape' })
+      expect(wrapper.find('[role="menu"]').exists()).toBe(false)
+      expect(focused()).toBe(optionsButton('p2').element)
+    })
+
+    it('stays on a row it has moved, so it can be moved again', async () => {
+      mountPanel({ properties })
+      await chooseFromRowMenu('p3', 'Move up')
+      await wrapper.setProps({ properties: emitted('update:properties') })
+      expect(focused()).toBe(optionsButton('p3').element)
+
+      await chooseFromRowMenu('p3', 'Move up')
+      await wrapper.setProps({ properties: emitted('update:properties') })
+      expect(focused()).toBe(optionsButton('p3').element)
+      expect(emitted('update:properties').map((property) => property.id)).toEqual([
+        'p3',
+        'p1',
+        'p2',
+      ])
+    })
+
+    it('moves to Add property when a row is deleted', async () => {
+      mountPanel({ properties })
+      await chooseFromRowMenu('p2', 'Delete')
+      await wrapper.setProps({ properties: emitted('update:properties') })
+      expect(focused()).toBe(wrapper.get('.doc-props-add').element)
+    })
+
+    it('opens a tag menu on its first control and returns to the tag on Escape', async () => {
+      mountPanel({ tags: ['home', 'work'] })
+      const chip = wrapper.get('button[aria-label="Change the icon or colour of #work"]')
+      await chip.trigger('click')
+      const menu = wrapper.get('.doc-tag-menu')
+      expect(menu.element.contains(focused())).toBe(true)
+
+      await menu.trigger('keydown', { key: 'Escape' })
+      expect(wrapper.find('.doc-tag-menu').exists()).toBe(false)
+      expect(focused()).toBe(chip.element)
+    })
+
+    it('moves to a neighbouring tag when one is removed, or to the tag field', async () => {
+      mountPanel({ tags: ['home', 'work'] })
+      await wrapper.get('button[aria-label="Remove #home"]').trigger('click')
+      await wrapper.setProps({ tags: emitted('update:tags') })
+      expect(focused()).toBe(
+        wrapper.get('button[aria-label="Change the icon or colour of #work"]').element,
+      )
+
+      await wrapper.get('button[aria-label="Remove #work"]').trigger('click')
+      await wrapper.setProps({ tags: emitted('update:tags') })
+      expect(focused()).toBe(wrapper.get('input[aria-label="Add document tag"]').element)
+    })
   })
 
   it('stops at 30 properties and says why', () => {

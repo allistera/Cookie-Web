@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, onUnmounted, reactive, ref, useId, watch } from 'vue'
+import { nextTick, onMounted, onUnmounted, reactive, ref, useId, watch } from 'vue'
 
 import ColorSwatches from './ColorSwatches.vue'
 import DocumentTagChip from './DocumentTagChip.vue'
@@ -47,8 +47,14 @@ const tagDraft = ref('')
 // A number field shows this rather than the stored value while it has
 // focus: "1." stores 1, and echoing that back would eat the point.
 const numberDrafts = reactive({})
+// The same for a date field: it reports years such as 0020 on the way to
+// 2026, which store nothing, and putting that nothing back would empty the
+// field under the person typing.
+const dateDrafts = reactive({})
 const listDrafts = reactive({})
-// A property just added: its name is focused once its row exists.
+// Where focus goes once the rows have been drawn again: the name of a
+// property just added, or the Options button of one just moved. Without it,
+// focus would fall out of the panel with the menu item that was used.
 let focusWhenRendered = null
 
 function readCollapsed() {
@@ -70,8 +76,32 @@ function toggleCollapsed() {
   }
 }
 
-function toggleMenu(name) {
+// The element that wraps a menu and the button that opens it.
+function menuHost(name) {
+  return [...(rootRef.value?.querySelectorAll('[data-menu]') ?? [])].find(
+    (candidate) => candidate.dataset.menu === name,
+  )
+}
+
+const usableItems = (host) => [
+  ...(host?.querySelectorAll('[role="menuitem"]:not(:disabled)') ?? []),
+]
+
+async function toggleMenu(name) {
   openMenu.value = openMenu.value === name ? null : name
+  if (openMenu.value === null) return
+  await nextTick()
+  usableItems(menuHost(name))[0]?.focus()
+}
+
+// Up and Down walk the open menu, wrapping at either end.
+function onMenuKeydown(event) {
+  const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]
+  if (!step) return
+  event.preventDefault()
+  const items = usableItems(event.currentTarget)
+  const next = (items.indexOf(document.activeElement) + step + items.length) % items.length
+  items[next]?.focus()
 }
 
 function onDocumentClick(event) {
@@ -81,17 +111,23 @@ function onDocumentClick(event) {
   openMenu.value = null
 }
 
+// Escape closes the open menu and goes back to the button that opened it.
 function onEscape(event) {
-  if (openMenu.value === null) return
+  const name = openMenu.value
+  if (name === null) return
   event.stopPropagation()
   openMenu.value = null
+  menuHost(name)?.querySelector('[aria-haspopup="menu"]')?.focus()
 }
 
 onMounted(() => document.addEventListener('click', onDocumentClick))
 onUnmounted(() => document.removeEventListener('click', onDocumentClick))
 
+// The list handed back is plain data. Built from the props it would carry
+// Vue's reactive wrappers for every property left untouched, and the offline
+// outbox (IndexedDB) cannot store those.
 function update(list) {
-  emit('update:properties', list)
+  emit('update:properties', JSON.parse(JSON.stringify(list)))
 }
 
 function patch(property, changes) {
@@ -106,7 +142,7 @@ function addProperty(type) {
   openMenu.value = null
   if (props.properties.length >= MAX_DOCUMENT_PROPERTIES) return
   const property = createProperty(type)
-  focusWhenRendered = property.id
+  focusWhenRendered = { id: property.id, selector: '.doc-prop-name-input' }
   update([...props.properties, property])
 }
 
@@ -114,11 +150,12 @@ watch(
   () => props.properties.map((property) => property.id).join(' '),
   () => {
     if (!focusWhenRendered) return
-    const row = [...(rootRef.value?.querySelectorAll('[data-property-id]') ?? [])].find(
-      (candidate) => candidate.dataset.propertyId === focusWhenRendered,
-    )
+    const { id, selector } = focusWhenRendered
     focusWhenRendered = null
-    row?.querySelector('.doc-prop-name-input')?.focus()
+    const row = [...(rootRef.value?.querySelectorAll('[data-property-id]') ?? [])].find(
+      (candidate) => candidate.dataset.propertyId === id,
+    )
+    row?.querySelector(selector)?.focus()
   },
   { flush: 'post' },
 )
@@ -129,6 +166,11 @@ function setValue(property, raw) {
 
 function onNumberInput(property, raw) {
   numberDrafts[property.id] = raw
+  setValue(property, raw)
+}
+
+function onDateInput(property, raw) {
+  dateDrafts[property.id] = raw
   setValue(property, raw)
 }
 
@@ -149,14 +191,17 @@ function removeListItem(property, index) {
 
 function move(property, delta) {
   openMenu.value = null
+  focusWhenRendered = { id: property.id, selector: '[aria-haspopup="menu"]' }
   update(moveProperty(props.properties, property.id, delta))
 }
 
 function remove(property) {
   openMenu.value = null
   delete numberDrafts[property.id]
+  delete dateDrafts[property.id]
   delete listDrafts[property.id]
   update(props.properties.filter((candidate) => candidate.id !== property.id))
+  rootRef.value?.querySelector('.doc-props-add')?.focus()
 }
 
 function addTag() {
@@ -177,12 +222,29 @@ function addTag() {
   emit('update:tags', [...props.tags, tag])
 }
 
+// Once a tag is gone, focus moves to the tag that took its place, else the
+// one before it, else the field for adding a tag.
+let focusTagAt = null
+
 function removeTag(tag) {
+  focusTagAt = props.tags.indexOf(tag)
   emit(
     'update:tags',
     props.tags.filter((candidate) => candidate !== tag),
   )
 }
+
+watch(
+  () => props.tags.join(' '),
+  () => {
+    if (focusTagAt === null) return
+    const chips = rootRef.value?.querySelectorAll('.doc-tag-main') ?? []
+    const next = chips[Math.min(focusTagAt, chips.length - 1)]
+    focusTagAt = null
+    ;(next ?? rootRef.value?.querySelector('.doc-prop-tag-input'))?.focus()
+  },
+  { flush: 'post' },
+)
 </script>
 
 <template>
@@ -305,9 +367,10 @@ function removeTag(tag) {
             type="date"
             class="doc-prop-field doc-prop-input doc-prop-date"
             :class="{ empty: !property.value }"
-            :value="property.value ?? ''"
+            :value="dateDrafts[property.id] ?? property.value ?? ''"
             :aria-label="property.name || 'Date value'"
-            @input="setValue(property, $event.target.value)"
+            @input="onDateInput(property, $event.target.value)"
+            @blur="delete dateDrafts[property.id]"
           />
           <label v-else-if="property.type === 'checkbox'" class="doc-prop-check">
             <input
@@ -360,7 +423,12 @@ function removeTag(tag) {
           >
             <span class="material-symbols-outlined" aria-hidden="true">more_vert</span>
           </button>
-          <div v-if="openMenu === property.id" class="doc-prop-menu doc-prop-menu-end" role="menu">
+          <div
+            v-if="openMenu === property.id"
+            class="doc-prop-menu doc-prop-menu-end"
+            role="menu"
+            @keydown="onMenuKeydown"
+          >
             <button
               type="button"
               role="menuitem"
@@ -399,7 +467,7 @@ function removeTag(tag) {
         <span v-if="properties.length >= MAX_DOCUMENT_PROPERTIES" class="doc-prop-limit">
           Documents can have up to {{ MAX_DOCUMENT_PROPERTIES }} properties.
         </span>
-        <div v-if="openMenu === 'add'" class="doc-prop-menu" role="menu">
+        <div v-if="openMenu === 'add'" class="doc-prop-menu" role="menu" @keydown="onMenuKeydown">
           <button
             v-for="entry in PROPERTY_TYPES"
             :key="entry.type"
