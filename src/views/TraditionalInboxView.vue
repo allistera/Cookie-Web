@@ -69,6 +69,14 @@ const ShareAvailability = lazyComponent(() => import('../components/ShareAvailab
 const TheFeed = lazyComponent(() => import('../components/TheFeed.vue'))
 const InvitationCard = lazyComponent(() => import('../components/InvitationCard.vue'))
 
+// A page that lists mail itself (the search results) mounts this view for its
+// reading panel alone, so an email opens over that page's own list. With
+// readerOnly the inbox is neither loaded nor shown, and the reader has no
+// list of its own to step through or to follow.
+const props = defineProps({
+  readerOnly: { type: Boolean, default: false },
+})
+
 const store = useInboxStore()
 const { isOpen: calendarRailOpen } = useCalendarRail()
 const contactInsights = useContactInsightsStore()
@@ -104,6 +112,7 @@ const isFeed = computed(() => isFeedQuery(route.query))
 watch(
   [activeFilter, () => route.query.label, isFeed],
   ([filter, label, feed]) => {
+    if (props.readerOnly) return
     if (filter === 'sent') store.loadSentEmails()
     if (filter === 'spam') store.loadSpamEmails()
     if (filter === 'snoozed') store.loadSnoozedEmails()
@@ -229,7 +238,10 @@ const activeTab = computed(() => {
   return tabs[0]?.id ?? null
 })
 
+// Empty for a reader mounted without its list (readerOnly): everything that
+// steps through the list or closes the reader with its row derives from this.
 const filteredEmails = computed(() => {
+  if (props.readerOnly) return []
   switch (activeFilter.value) {
     case 'screening':
       return store.screeningEmails
@@ -2206,6 +2218,9 @@ function isAvailabilityDialogEvent(event) {
 function onKeydown(e) {
   // The teleported reply dialog owns its keys, including Escape and shortcuts.
   if (isAvailabilityDialogEvent(e)) return
+  // Without its list this view is only the reading panel: while that is
+  // closed, every key belongs to the page it sits on.
+  if (props.readerOnly && !openEmail.value) return
   // The command palette, composer, and modal dialogs own Escape while open,
   // and a field being typed in (a reply) keeps the reader it belongs to.
   // Otherwise Escape unchecks the multi-select first; a second press closes the reader.
@@ -2439,9 +2454,14 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="view-panel active" id="traditionalInboxView">
+  <!-- With readerOnly only the reading panel below is rendered, laid over
+       the page that mounted it. -->
+  <div
+    :class="readerOnly ? 'ni-reader-host' : 'view-panel active'"
+    :id="readerOnly ? undefined : 'traditionalInboxView'"
+  >
     <!-- Category tabs: partition the inbox by its single-value category -->
-    <div v-if="showInboxTabs" class="ni-tabs-row">
+    <div v-if="showInboxTabs && !readerOnly" class="ni-tabs-row">
       <div class="ni-tabs" role="tablist" aria-label="Inbox tabs">
         <button
           v-for="tab in inboxTabs"
@@ -2485,7 +2505,7 @@ onUnmounted(() => {
     </div>
 
     <!-- Header -->
-    <div v-if="activeFilter" class="ni-header">
+    <div v-if="activeFilter && !readerOnly" class="ni-header">
       <div class="ni-title">
         <span class="material-symbols-outlined ni-title-icon" :style="headerIconStyle">{{
           headerIcon
@@ -2496,7 +2516,7 @@ onUnmounted(() => {
 
     <!-- The Feed reads like a blog: the day's newsletters, each one open. -->
     <TheFeed
-      v-if="isFeed"
+      v-if="isFeed && !readerOnly"
       :emails="filteredEmails"
       :shows-images="showsRemoteImages"
       @open="openReader"
@@ -2519,7 +2539,7 @@ onUnmounted(() => {
 
     <!-- Email list -->
     <VirtualList
-      v-else
+      v-else-if="!readerOnly"
       ref="mailList"
       class="ni-list"
       :class="{ 'ni-list-swipeable': showInboxTabs }"
@@ -2787,8 +2807,9 @@ onUnmounted(() => {
       </div>
     </Transition>
 
-    <!-- Reading panel -->
-    <Transition name="ni-slide">
+    <!-- Reading panel. Reader-only, the view is first mounted by the email
+         being opened, so the panel slides in on that mount as well. -->
+    <Transition name="ni-slide" :appear="readerOnly">
       <div class="ni-reader" v-if="openEmail">
         <div class="ni-reader-topbar">
           <div class="ni-reader-nav">

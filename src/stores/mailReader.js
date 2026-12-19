@@ -69,16 +69,19 @@ export const mailReader = {
     this.fetchMessageBody(email.id).then(() => this.ensureThreadSummary(email))
   },
 
-  // Opens an email row surfaced by the combined /search results page (see
-  // views/SearchResultsView.vue). There is no per-email route — the reader
-  // is keyed off traditionalEmails + openEmailId — so this mirrors clicking
-  // a row in the loaded inbox: splice the row into traditionalEmails if it
-  // isn't already there (TraditionalInboxView's filteredEmails-presence
-  // watch would otherwise close the reader the moment the list next
-  // recomputes), then open it exactly like any other row. A search result
-  // that is starred, sent, or otherwise excluded from the default inbox
-  // view will still open once but can be closed by an unrelated list
-  // refresh — a known gap in the absence of a real per-email route.
+  // Opens a raw message row from outside the loaded inbox in the inbox
+  // view's reader: a contact's history, or an email attachment in Documents.
+  // (The /search results page no longer comes through here: it opens its
+  // mail in place as a linked message, see views/SearchResultsView.vue.)
+  // There is no per-email route — the reader is keyed off traditionalEmails
+  // + openEmailId — so this mirrors clicking a row in the loaded inbox:
+  // splice the row into traditionalEmails if it isn't already there
+  // (TraditionalInboxView's filteredEmails-presence watch would otherwise
+  // close the reader the moment the list next recomputes), then open it
+  // exactly like any other row. A message that is starred, sent, or
+  // otherwise excluded from the default inbox view will still open once but
+  // can be closed by an unrelated list refresh — a known gap in the absence
+  // of a real per-email route.
   openEmailFromSearch(row) {
     const existing = this.traditionalEmails.find((e) => e.id === row.id)
     if (existing) {

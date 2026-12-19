@@ -104,7 +104,9 @@ export function useCommands() {
 
   const commands = computed(() => {
     const email = store.openEmail
-    const onInbox = route.name === 'traditional-inbox'
+    // The reading panel is on the inbox, and on the search results once one
+    // of them is opened: its commands run there without leaving the page.
+    const readerHere = ['traditional-inbox', 'search'].includes(route.name)
     const isDark = resolvedTheme.value === 'dark'
     const onCalendar = route.name === 'calendar'
     const onTasks = route.name === 'tasks'
@@ -126,21 +128,21 @@ export function useCommands() {
         title: 'Reply',
         icon: 'reply',
         visible: !!email,
-        run: () => goThen('/inbox', onInbox, () => store.requestReaderAction('reply')),
+        run: () => goThen('/inbox', readerHere, () => store.requestReaderAction('reply')),
       },
       {
         id: 'reply-all',
         title: 'Reply All',
         icon: 'reply_all',
         visible: !!email,
-        run: () => goThen('/inbox', onInbox, () => store.requestReaderAction('reply-all')),
+        run: () => goThen('/inbox', readerHere, () => store.requestReaderAction('reply-all')),
       },
       {
         id: 'forward',
         title: 'Forward',
         icon: 'forward',
         visible: !!email,
-        run: () => goThen('/inbox', onInbox, () => store.requestReaderAction('forward')),
+        run: () => goThen('/inbox', readerHere, () => store.requestReaderAction('forward')),
       },
       ...snoozes.map((choice) => ({
         id: `snooze-${choice.id}`,
@@ -152,7 +154,7 @@ export function useCommands() {
         // the list can be built long before the command is picked.
         run: () => {
           const fresh = scheduleChoices().find((item) => item.id === choice.id) ?? choice
-          return goThen('/inbox', onInbox, () => store.requestReaderAction('snooze', fresh))
+          return goThen('/inbox', readerHere, () => store.requestReaderAction('snooze', fresh))
         },
       })),
       {

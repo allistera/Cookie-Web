@@ -11,6 +11,8 @@ Mail search includes archived messages by default; use `in:inbox`, `in:sent`,
 or `in:done` to restrict folders. Deleted messages remain excluded. Quote a
 term or phrase for exact keyword matching, using `mode=keyword` in a search
 URL when you want keyword-only results.
+A mail result opens in the reading panel over the results, which stay in place
+behind it; document and task results open on their own pages.
 
 ## Repository map
 

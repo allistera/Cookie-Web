@@ -2225,15 +2225,47 @@ test('saved mail view pages follow verified cursors despite misleading estimates
   expect(new URL(page.url()).searchParams.has('cursor')).toBe(false)
 })
 
-test('Clicking a mail result in search results opens it in the reader', async ({ page }) => {
+test('Clicking a mail result in search results opens it in the reader over the results', async ({
+  page,
+}) => {
   await page.goto('/search?q=floor+plan')
 
-  await page.locator('.ni-row', { hasText: 'Revised Floor Plan' }).click()
+  const row = page.locator('.ni-row', { hasText: 'Revised Floor Plan' })
+  const document = page.locator('.search-result-doc', { hasText: 'Floor plan notes' })
+  await expect(row).toHaveClass(/unread/)
+  await row.click()
 
-  await expect(page).toHaveURL(/\/inbox$/)
-  await expect(page.locator('.ni-reader-subject-text')).toHaveText(
+  // The reader is laid over the search page: same address, same query in the
+  // box, the other results still listed, and no inbox behind it.
+  const reader = page.locator('.ni-reader')
+  await expect(reader.locator('.ni-reader-subject-text')).toHaveText(
     'Revised Floor Plan - Natural Light adjustments',
   )
+  await expect(page).toHaveURL(/\/search\?q=floor\+plan$/)
+  await expect(page.locator('.search-input')).toHaveValue('floor plan')
+  await expect(document).toBeVisible()
+  await expect(page.locator('#traditionalInboxView')).toHaveCount(0)
+  await expect(row).toHaveClass(/selected/)
+  await expect(row).not.toHaveClass(/unread/)
+
+  await page.keyboard.press('Escape')
+  await expect(reader).toBeHidden()
+  await expect(row).toBeVisible()
+  await expect(document).toBeVisible()
+
+  // Reply from the command palette opens in that reader rather than the inbox.
+  await row.click()
+  await expect(reader).toBeVisible()
+  await runPaletteCommand(page, 'reply')
+  await expect(reader.locator('.ni-reply-box')).toBeVisible()
+  await expect(page).toHaveURL(/\/search\?q=floor\+plan$/)
+
+  // Done closes the reader on the results instead of moving on to inbox mail.
+  await reader.locator('.ni-reader-topbar').click()
+  await page.keyboard.press('d')
+  await expect(reader).toBeHidden()
+  await expect(page).toHaveURL(/\/search\?q=floor\+plan$/)
+  await expect(row).toBeVisible()
 })
 
 test('Clicking a document result in search results opens the document', async ({ page }) => {
