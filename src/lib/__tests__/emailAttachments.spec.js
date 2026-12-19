@@ -9,6 +9,7 @@ import {
   fetchEmailAttachments,
   groupAttachmentsByMonth,
   openSourceEmail,
+  refreshSavedFile,
   sourceEmailRow,
   sourceEmailSummary,
 } from '../emailAttachments'
@@ -279,18 +280,24 @@ describe('openSourceEmail', () => {
         notify: vi.fn(),
       },
       inbox: { openEmailFromSearch: vi.fn() },
-      router: { push: vi.fn() },
+      router: { push: vi.fn(), currentRoute: { value: { fullPath: '/documents/file/file-1' } } },
     }
+  }
+  // A read of the file that answers when the test says so.
+  function held() {
+    const reads = []
+    const answer = () => new Promise((resolve, reject) => reads.push({ resolve, reject }))
+    return { reads, answer }
   }
 
   it('reads the file again, then opens its email in the reader', async () => {
     const fresh = { ...FILE, source_email: source({ is_starred: false }) }
     const ctx = context(async () => ({ file: fresh }))
 
-    expect(await openSourceEmail(ctx, FILE)).toBe(fresh)
+    expect(await openSourceEmail(ctx, FILE)).toEqual(fresh)
 
     expect(ctx.documents.filesRequest).toHaveBeenCalledWith('GET', '/file-1')
-    expect(ctx.documents.files['file-1']).toBe(fresh)
+    expect(ctx.documents.files['file-1']).toEqual(fresh)
     expect(ctx.inbox.openEmailFromSearch).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'message-1', is_starred: false }),
     )
@@ -301,9 +308,9 @@ describe('openSourceEmail', () => {
     const fresh = { ...FILE, source_email: { deleted: true } }
     const ctx = context(async () => ({ file: fresh }))
 
-    expect(await openSourceEmail(ctx, FILE)).toBe(fresh)
+    expect(await openSourceEmail(ctx, FILE)).toEqual(fresh)
 
-    expect(ctx.documents.files['file-1']).toBe(fresh)
+    expect(ctx.documents.files['file-1']).toEqual(fresh)
     expect(ctx.documents.notify).toHaveBeenCalledWith('The email this came from has been deleted.')
     expect(ctx.inbox.openEmailFromSearch).not.toHaveBeenCalled()
     expect(ctx.router.push).not.toHaveBeenCalled()
@@ -319,5 +326,90 @@ describe('openSourceEmail', () => {
     expect(ctx.inbox.openEmailFromSearch).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'message-1' }),
     )
+  })
+
+  it('leaves the reader alone when the user has gone elsewhere by the time the file is read', async () => {
+    const { reads, answer } = held()
+    const ctx = context(answer)
+
+    const opening = openSourceEmail(ctx, FILE)
+    ctx.router.currentRoute.value = { fullPath: '/documents' }
+    reads[0].resolve({ file: { ...FILE, source_email: { deleted: true } } })
+    await opening
+
+    expect(ctx.inbox.openEmailFromSearch).not.toHaveBeenCalled()
+    expect(ctx.router.push).not.toHaveBeenCalled()
+    expect(ctx.documents.notify).not.toHaveBeenCalled()
+    // What was learned is still kept.
+    expect(ctx.documents.files['file-1'].source_email).toEqual({ deleted: true })
+  })
+})
+
+describe('refreshSavedFile', () => {
+  const FILE = { id: 'file-1', name: 'lease.pdf', folder_id: null, source_email: source() }
+
+  function documentsWith(answer) {
+    return { files: { [FILE.id]: FILE }, filesRequest: vi.fn(answer) }
+  }
+  function held() {
+    const reads = []
+    const answer = () => new Promise((resolve, reject) => reads.push({ resolve, reject }))
+    return { reads, answer }
+  }
+
+  it('keeps a rename that finished while the file was being read again', async () => {
+    const { reads, answer } = held()
+    const documents = documentsWith(answer)
+
+    const reading = refreshSavedFile(documents, FILE)
+    documents.files['file-1'] = { ...FILE, name: 'signed-lease.pdf', folder_id: 'folder-1' }
+    reads[0].resolve({ file: { ...FILE, source_email: { deleted: true } } })
+
+    expect(await reading).toEqual({
+      ...FILE,
+      name: 'signed-lease.pdf',
+      folder_id: 'folder-1',
+      source_email: { deleted: true },
+    })
+    expect(documents.files['file-1'].name).toBe('signed-lease.pdf')
+  })
+
+  it('does not let an earlier read that answers late undo a later one', async () => {
+    const { reads, answer } = held()
+    const documents = documentsWith(answer)
+
+    const first = refreshSavedFile(documents, FILE)
+    const second = refreshSavedFile(documents, FILE)
+    reads[1].resolve({ file: { ...FILE, source_email: { deleted: true } } })
+    await second
+    reads[0].resolve({ file: FILE })
+
+    expect((await first).source_email).toEqual({ deleted: true })
+    expect(documents.files['file-1'].source_email).toEqual({ deleted: true })
+  })
+
+  it('does not let a read that fails late undo what a later one learned', async () => {
+    const { reads, answer } = held()
+    const documents = documentsWith(answer)
+
+    const first = refreshSavedFile(documents, FILE)
+    const second = refreshSavedFile(documents, FILE)
+    reads[1].resolve({ file: { ...FILE, source_email: { deleted: true } } })
+    await second
+    reads[0].reject(new Error('offline'))
+
+    expect((await first).source_email).toEqual({ deleted: true })
+  })
+
+  it('does not bring back a file deleted while it was being read', async () => {
+    const { reads, answer } = held()
+    const documents = documentsWith(answer)
+
+    const reading = refreshSavedFile(documents, FILE)
+    delete documents.files['file-1']
+    reads[0].resolve({ file: FILE })
+    await reading
+
+    expect(documents.files['file-1']).toBeUndefined()
   })
 })

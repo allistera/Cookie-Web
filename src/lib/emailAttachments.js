@@ -162,23 +162,44 @@ export function sourceEmailRow(source) {
   }
 }
 
+// The read most recently begun for each file. One that answers after a later
+// one began has older news, and is passed over.
+const latestRead = new Map()
+
 // What a page knows of a saved file's email is as old as its last load, and
 // the email may have gone to Trash since. This reads the file again and keeps
-// the answer. When it cannot be read, what is known stands.
+// what it says of the email. Only that is kept: a rename or a move that
+// finished meanwhile stays, and a file deleted meanwhile is not brought back.
+// When the file cannot be read, what is known stands. Resolves to the file as
+// it is now.
 export async function refreshSavedFile(documents, file) {
+  const read = Symbol('read')
+  latestRead.set(file.id, read)
+  let answer = null
   try {
-    const { file: fresh } = await documents.filesRequest('GET', `/${encodeURIComponent(file.id)}`)
-    documents.files[fresh.id] = fresh
-    return fresh
+    answer = await documents.filesRequest('GET', `/${encodeURIComponent(file.id)}`)
   } catch {
-    return file
+    // Offline, or the request failed.
   }
+  if (latestRead.get(file.id) === read) {
+    latestRead.delete(file.id)
+    if (answer) {
+      const current = documents.files[file.id]
+      const fresh = { ...(current ?? file), source_email: answer.file.source_email ?? null }
+      if (current) documents.files[file.id] = fresh
+      return fresh
+    }
+  }
+  return documents.files[file.id] ?? file
 }
 
 // Opens the email a saved file came from, after checking it is still there,
-// and says so when it is not. Resolves to the file as it is now.
+// and says so when it is not. Reading takes a moment: someone who has gone
+// elsewhere by then is left where they are. Resolves to the file as it is now.
 export async function openSourceEmail({ documents, inbox, router }, file) {
+  const from = router.currentRoute.value.fullPath
   const fresh = await refreshSavedFile(documents, file)
+  if (router.currentRoute.value.fullPath !== from) return fresh
   const source = fresh.source_email
   if (!source || source.deleted) {
     documents.notify('The email this came from has been deleted.')
