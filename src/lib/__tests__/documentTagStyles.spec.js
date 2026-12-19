@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { readTagStyles, saveTagStyle } from '../documentTagStyles'
+import { readTagStyles, saveTagStyle, withPendingTagStyles } from '../documentTagStyles'
 
 function fakeStore(tagStyles = {}) {
   return {
@@ -32,6 +32,19 @@ describe('readTagStyles', () => {
     expect(readTagStyles([null, { icon: 'ms:star' }])).toEqual({})
   })
 })
+
+// A request held open until the test settles it.
+function heldRequest(store) {
+  const held = {}
+  store.request.mockImplementationOnce(
+    () =>
+      new Promise((resolve, reject) => {
+        held.resolve = (tag) => resolve({ tag })
+        held.reject = () => reject(new Error('boom'))
+      }),
+  )
+  return held
+}
 
 describe('saveTagStyle', () => {
   it('shows the new style before the Worker answers, and sends only what changed', async () => {
@@ -111,5 +124,94 @@ describe('saveTagStyle', () => {
     await first
 
     expect(store.tagStyles).toEqual({ project: { icon: null, color: '#1a73e8' } })
+  })
+
+  it('goes back to the stored style when two overlapping saves both fail', async () => {
+    const store = fakeStore({ project: { icon: 'ms:star', color: null } })
+    const first = heldRequest(store)
+    const second = heldRequest(store)
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const saves = [
+      saveTagStyle(store, 'project', { color: '#e5484d' }),
+      saveTagStyle(store, 'project', { color: '#1a73e8' }),
+    ]
+    second.reject()
+    first.reject()
+    await Promise.all(saves)
+
+    expect(store.tagStyles).toEqual({ project: { icon: 'ms:star', color: null } })
+  })
+
+  it('goes back to what an earlier save stored when only the later one fails', async () => {
+    const store = fakeStore()
+    const first = heldRequest(store)
+    const second = heldRequest(store)
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const saves = [
+      saveTagStyle(store, 'project', { color: '#e5484d' }),
+      saveTagStyle(store, 'project', { color: '#1a73e8' }),
+    ]
+    first.resolve({ name: 'project', icon: null, color: '#e5484d' })
+    await saves[0]
+    second.reject()
+    await saves[1]
+
+    expect(store.tagStyles).toEqual({ project: { icon: null, color: '#e5484d' } })
+  })
+
+  it('says nothing about an older save that failed once a newer one has been stored', async () => {
+    const store = fakeStore()
+    const first = heldRequest(store)
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const older = saveTagStyle(store, 'project', { color: '#e5484d' })
+    await saveTagStyle(store, 'project', { color: '#1a73e8' })
+    first.reject()
+    await older
+
+    expect(store.notify).not.toHaveBeenCalled()
+    expect(store.tagStyles).toEqual({ project: { icon: null, color: '#1a73e8' } })
+  })
+
+  it('keeps the offline copy of the workspace in step with a stored style', async () => {
+    const store = { ...fakeStore(), cacheTagStyles: vi.fn() }
+    await saveTagStyle(store, 'home', { icon: '🏠' })
+    expect(store.cacheTagStyles).toHaveBeenCalled()
+  })
+})
+
+describe('withPendingTagStyles', () => {
+  it("keeps a tag's new look through a workspace read that started before it was saved", async () => {
+    const store = fakeStore({ project: { icon: null, color: '#e5484d' } })
+    let finish
+    store.request.mockImplementationOnce(
+      () =>
+        new Promise(
+          (resolve) =>
+            (finish = () => resolve({ tag: { name: 'project', icon: null, color: '#1a73e8' } })),
+        ),
+    )
+    const save = saveTagStyle(store, 'project', { color: '#1a73e8' })
+
+    // The read answers with what the Worker held before the save.
+    const served = { project: { icon: null, color: '#e5484d' }, home: { icon: '🏠', color: null } }
+    expect(withPendingTagStyles(store, served)).toEqual({
+      project: { icon: null, color: '#1a73e8' },
+      home: { icon: '🏠', color: null },
+    })
+
+    finish()
+    await save
+    // Nothing is pending now: a read is taken as it is.
+    expect(withPendingTagStyles(store, served)).toEqual(served)
+  })
+
+  it('keeps a style being cleared cleared', async () => {
+    const store = fakeStore({ project: { icon: null, color: '#e5484d' } })
+    heldRequest(store)
+    saveTagStyle(store, 'project', { color: null })
+    expect(withPendingTagStyles(store, { project: { icon: null, color: '#e5484d' } })).toEqual({})
   })
 })

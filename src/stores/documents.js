@@ -16,7 +16,7 @@ import { authHeaders as buildAuthHeaders } from '../lib/authHeaders'
 import { AI_API_URL, TASKS_API_URL } from '../lib/apiWorkers'
 import { isNetworkError } from '../lib/connectivity'
 import { MAX_UPLOAD_BYTES, droppedFiles, fileFolderKey } from '../lib/documentFiles'
-import { readTagStyles, saveTagStyle } from '../lib/documentTagStyles'
+import { readTagStyles, saveTagStyle, withPendingTagStyles } from '../lib/documentTagStyles'
 import {
   cacheDocumentUpdate,
   offlineOwner,
@@ -430,7 +430,7 @@ export const useDocumentsStore = defineStore('documents', {
           return true
         }
         this.folders = metadata.folders
-        this.tagStyles = readTagStyles(metadata.tagStyles)
+        this.tagStyles = withPendingTagStyles(this, readTagStyles(metadata.tagStyles))
         const tagStyles = metadata.tagStyles ?? []
         if (Array.isArray(metadata.documents)) {
           // Older Workers and local fixtures still return the full workspace.
@@ -1139,6 +1139,16 @@ export const useDocumentsStore = defineStore('documents', {
       }
     },
 
+    // Writes the current tag styles into the offline copy of the workspace,
+    // so a style saved since the last workspace read is there offline too.
+    cacheTagStyles() {
+      if (!offlineWorkspace) return
+      offlineWorkspace.tagStyles = Object.entries(this.tagStyles).map(([name, style]) => ({
+        name,
+        ...style,
+      }))
+      persistOfflineWorkspace()
+    },
     setTagStyle(name, patch) {
       return saveTagStyle(this, name, patch)
     },

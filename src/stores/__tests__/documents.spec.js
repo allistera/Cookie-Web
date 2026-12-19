@@ -1130,6 +1130,35 @@ describe('paged document workspace', () => {
     expect(store.tagStyles).toEqual({ project: { icon: null, color: '#1a73e8' } })
   })
 
+  it('keeps a tag style being saved through a workspace read that answers with the old one', async () => {
+    let finishSave
+    vi.spyOn(store, 'request').mockImplementation(async (method, { params }) => {
+      if (method === 'PATCH') {
+        return new Promise(
+          (resolve) =>
+            (finishSave = () =>
+              resolve({ tag: { name: 'project', icon: null, color: '#1a73e8' } })),
+        )
+      }
+      return params.includes('view=meta')
+        ? {
+            folders: FOLDERS,
+            tags: [],
+            tagStyles: [{ name: 'project', icon: null, color: '#e5484d' }],
+            version: '1',
+          }
+        : { documents: DOCS, nextCursor: null }
+    })
+    const save = store.setTagStyle('project', { color: '#1a73e8' })
+    await store.loadWorkspace({ force: true })
+    expect(store.tagStyles).toEqual({ project: { icon: null, color: '#1a73e8' } })
+    // The code that sends the save loads on first use.
+    await vi.waitFor(() => expect(finishSave).toBeInstanceOf(Function))
+    finishSave()
+    await save
+    expect(store.tagStyles).toEqual({ project: { icon: null, color: '#1a73e8' } })
+  })
+
   // The folder browser mounts beside the sidebar and asks for its folder's
   // page at once, while the sidebar's loadWorkspace is still in flight and
   // workspacePaged is still false. That request must not be lost.

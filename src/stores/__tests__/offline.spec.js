@@ -1179,6 +1179,27 @@ describe('documents store offline', () => {
     expect(later.openDoc.updated_at).toBe('t1')
   })
 
+  it("shows a tag's new style offline after it was saved online", async () => {
+    vi.stubGlobal(
+      'fetch',
+      documentRoutes({
+        PATCH: (url, body) => ok({ tag: { name: body.name, icon: null, color: body.color } }),
+      }),
+    )
+    const store = prepare(useDocumentsStore())
+    await store.loadWorkspace()
+    await store.setTagStyle('project', { color: '#1a73e8' })
+    await vi.waitFor(async () =>
+      expect(JSON.stringify(await db.getAll('cache'))).toContain('#1a73e8'),
+    )
+
+    freshPinia()
+    vi.stubGlobal('fetch', vi.fn(offline))
+    const reopened = prepare(useDocumentsStore())
+    await reopened.loadWorkspace()
+    expect(reopened.tagStyles).toEqual({ project: { icon: null, color: '#1a73e8' } })
+  })
+
   it('queues an edit typed into the Properties panel offline, beside untouched properties', async () => {
     // Through the editor, as the app saves it: the panel hands back a list
     // built from the open document's own (reactive) properties, and the

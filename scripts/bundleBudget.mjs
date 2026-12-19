@@ -122,8 +122,16 @@ export function bundleBudgetPlugin() {
             // 2.2 KB over, so the view moved up by 3 KB.
             id.endsWith('/views/TraditionalInboxView.vue')
             ? 709_000
-            : id.endsWith('/components/DocumentEditor.vue') || chunk.name === 'DocumentEditor'
-              ? 1_000_000
+            : // The editor carries the documents store. Document Properties
+              // keeps its panel in a lazy chunk; its share of the store is
+              // saving a tag's icon and colour without one save undoing
+              // another, and keeping a saved style in the offline workspace.
+              // That put Vercel's build 286 bytes over the 1,000,000 the
+              // editor had held since it was set, so it moved up by 1 KB.
+              // Loading the tag-style save lazily instead cost more than it
+              // saved (631 bytes over).
+              id.endsWith('/components/DocumentEditor.vue') || chunk.name === 'DocumentEditor'
+              ? 1_001_000
               : chunk.name === 'facade' &&
                   chunk.moduleIds?.some((module) => module.includes('/@univerjs/'))
                 ? 6_000_000

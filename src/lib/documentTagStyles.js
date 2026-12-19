@@ -8,9 +8,33 @@
 
 import { normalizeDocumentTag } from './documentTags'
 
-// Latest save per tag, per store: an older answer or failure must not undo a
-// newer choice for the same tag.
-const latestSaves = new WeakMap()
+// Per store, per tag: the number of the latest save, how many saves are
+// still waiting for the Worker, and the style the Worker last confirmed.
+// An older answer or failure must not undo a newer choice, and a failure
+// goes back to what is stored rather than to another unsaved guess.
+const saveState = new WeakMap()
+
+function tagState(store, name) {
+  const tags = saveState.get(store) ?? new Map()
+  saveState.set(store, tags)
+  if (!tags.has(name)) tags.set(name, { seq: 0, pending: 0, stored: undefined })
+  return tags.get(name)
+}
+
+function applyTagStyle(store, name, style) {
+  const { [name]: _replaced, ...rest } = store.tagStyles
+  store.tagStyles = style?.icon || style?.color ? { ...rest, [name]: style } : rest
+}
+
+// Starts a save of a tag's style: the new look shows at once, and a
+// workspace read answered meanwhile keeps it. Returns the save's number.
+function beginTagStyleSave(store, name, patch) {
+  const state = tagState(store, name)
+  if (state.pending === 0) state.stored = store.tagStyles[name]
+  state.pending++
+  applyTagStyle(store, name, { icon: null, color: null, ...store.tagStyles[name], ...patch })
+  return ++state.seq
+}
 
 // The Worker's [{ name, icon, color }] as { [name]: { icon, color } }. An
 // older Worker sends no list at all.
@@ -24,28 +48,37 @@ export function readTagStyles(list) {
   return styles
 }
 
-function applyStyle(store, name, style) {
-  const { [name]: _replaced, ...rest } = store.tagStyles
-  store.tagStyles = style?.icon || style?.color ? { ...rest, [name]: style } : rest
+// A workspace read's styles, keeping the look of each tag whose save has
+// not been answered yet: the read may have left before the save did.
+export function withPendingTagStyles(store, styles) {
+  const result = { ...styles }
+  for (const [name, state] of saveState.get(store) ?? []) {
+    if (state.pending === 0) continue
+    delete result[name]
+    if (store.tagStyles[name]) result[name] = store.tagStyles[name]
+  }
+  return result
 }
 
 // Sets a tag's icon and/or colour. `patch` holds only what changes; null
 // clears. The new look shows at once and is put back if the save fails.
 export async function saveTagStyle(store, name, patch) {
-  const saves = latestSaves.get(store) ?? new Map()
-  latestSaves.set(store, saves)
-  const seq = (saves.get(name) ?? 0) + 1
-  saves.set(name, seq)
-  const isLatest = () => saves.get(name) === seq
+  const seq = beginTagStyleSave(store, name, patch)
+  const state = tagState(store, name)
+  const isLatest = () => state.seq === seq
 
-  const previous = store.tagStyles[name]
-  applyStyle(store, name, { icon: null, color: null, ...previous, ...patch })
   try {
     const { tag } = await store.request('PATCH', { body: { kind: 'tag', name, ...patch } })
-    if (isLatest()) applyStyle(store, name, { icon: tag.icon ?? null, color: tag.color ?? null })
+    state.stored = { icon: tag.icon ?? null, color: tag.color ?? null }
+    if (isLatest()) applyTagStyle(store, name, state.stored)
+    store.cacheTagStyles?.()
   } catch (error) {
     console.error('Failed to update the tag style:', error)
-    if (isLatest()) applyStyle(store, name, previous)
-    store.notify('Failed to update the tag.', 'error')
+    if (isLatest()) {
+      applyTagStyle(store, name, state.stored)
+      store.notify('Failed to update the tag.', 'error')
+    }
+  } finally {
+    state.pending--
   }
 }
