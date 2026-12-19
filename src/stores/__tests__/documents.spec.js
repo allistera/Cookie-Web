@@ -260,6 +260,80 @@ describe('documents store', () => {
     expect(store.documents.find((doc) => doc.id === 'd-1').tags).toEqual(['project', 'urgent'])
   })
 
+  it('saves properties and a background colour in the same PATCH as the title', async () => {
+    vi.useFakeTimers()
+    store.documents = structuredClone(DOCS)
+    store.openDoc = { ...structuredClone(DOCS[0]), blocks: [] }
+    const fetchMock = stubFetch({
+      PATCH: (url, body) => ok({ document: { id: body.id, updated_at: 't1' } }),
+    })
+    const properties = [{ id: 'p1', name: 'Owner', type: 'text', value: 'Sam' }]
+
+    store.scheduleContentSave('d-1', { title: 'Plan v2' })
+    store.scheduleContentSave('d-1', { properties })
+    store.scheduleContentSave('d-1', { color: '#1a73e8' })
+    // The browser tints the note's entry from its list row, at once.
+    expect(store.documents.find((doc) => doc.id === 'd-1').color).toBe('#1a73e8')
+    expect(store.openDoc.properties).toEqual(properties)
+    expect(fetchMock).not.toHaveBeenCalled()
+
+    await vi.runAllTimersAsync()
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+      id: 'd-1',
+      title: 'Plan v2',
+      properties,
+      color: '#1a73e8',
+      updatedAt: 't0',
+    })
+    expect(store.saveState).toBe('saved')
+  })
+
+  it('sends null to clear a background colour', async () => {
+    vi.useFakeTimers()
+    store.documents = [{ ...structuredClone(DOCS[0]), color: '#1a73e8' }]
+    const fetchMock = stubFetch({
+      PATCH: (url, body) => ok({ document: { id: body.id, color: null, updated_at: 't1' } }),
+    })
+
+    store.scheduleContentSave('d-1', { color: null })
+    expect(store.documents[0].color).toBeNull()
+    await vi.runAllTimersAsync()
+
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+      id: 'd-1',
+      color: null,
+      updatedAt: 't0',
+    })
+  })
+
+  it('keeps refused properties queued and sends them with the next edit', async () => {
+    vi.useFakeTimers()
+    store.documents = structuredClone(DOCS)
+    const properties = [{ id: 'p1', name: 'Owner', type: 'text', value: 'Sam' }]
+    let refuse = true
+    const fetchMock = stubFetch({
+      PATCH: (url, body) => (refuse ? fail() : ok({ document: { id: body.id, updated_at: 't1' } })),
+    })
+
+    store.scheduleContentSave('d-1', { properties })
+    await vi.runAllTimersAsync()
+    expect(store.saveState).toBe('error')
+
+    refuse = false
+    store.scheduleContentSave('d-1', { title: 'Plan v2' })
+    await vi.runAllTimersAsync()
+
+    expect(JSON.parse(fetchMock.mock.calls.at(-1)[1].body)).toEqual({
+      id: 'd-1',
+      title: 'Plan v2',
+      properties,
+      updatedAt: 't0',
+    })
+    expect(store.saveState).toBe('saved')
+  })
+
   it('leaves the saved state as soon as the editor reports an edit', async () => {
     vi.useFakeTimers()
     store.documents = structuredClone(DOCS)
@@ -937,6 +1011,39 @@ describe('draft recovery', () => {
     expect(await store.flushPendingSave()).toBe(true)
     expect(store.saveConflict).toBe(false)
   })
+  it('carries the properties and the colour of a conflicted draft into its copy', async () => {
+    vi.useFakeTimers()
+    store.documents = structuredClone(DOCS)
+    store.openDoc = { ...structuredClone(DOCS[0]), blocks: [] }
+    const properties = [{ id: 'p1', name: 'Owner', type: 'text', value: 'Sam' }]
+    store.scheduleContentSave('d-1', { properties, color: '#1a73e8' })
+    const requests = []
+    vi.spyOn(store, 'request').mockImplementation(async (method, { body } = {}) => {
+      requests.push({ method, body })
+      if (body.id === 'd-1') throw Object.assign(new Error('Conflict'), { status: 409 })
+      return { document: { id: 'copy-1', title: body.title, updated_at: 't2' } }
+    })
+    await store.flushPendingSave()
+    const copy = await store.saveConflictAsCopy()
+    expect(copy.id).toBe('copy-1')
+    expect(requests.at(-1).body).toMatchObject({ id: 'copy-1', properties, color: '#1a73e8' })
+  })
+
+  it('copies a conflicted draft that has no properties or colour', async () => {
+    vi.useFakeTimers()
+    store.documents = structuredClone(DOCS)
+    store.openDoc = { ...structuredClone(DOCS[0]), blocks: [] }
+    store.scheduleContentSave('d-1', { title: 'Local title' })
+    const requests = []
+    vi.spyOn(store, 'request').mockImplementation(async (method, { body } = {}) => {
+      requests.push({ method, body })
+      if (body.id === 'd-1') throw Object.assign(new Error('Conflict'), { status: 409 })
+      return { document: { id: 'copy-1', title: body.title, updated_at: 't2' } }
+    })
+    await store.flushPendingSave()
+    await store.saveConflictAsCopy()
+    expect(requests.at(-1).body).toMatchObject({ properties: [], color: null })
+  })
 })
 
 describe('paged document workspace', () => {
@@ -959,6 +1066,97 @@ describe('paged document workspace', () => {
     await store.loadWorkspace({ force: true })
     expect(request.mock.calls.length).toBe(calls + 1)
     expect(store.documents).toHaveLength(2)
+  })
+
+  it('keeps the tag styles the metadata read returns, by tag name', async () => {
+    vi.spyOn(store, 'request').mockImplementation(async (_, { params }) =>
+      params.includes('view=meta')
+        ? {
+            folders: FOLDERS,
+            tags: [{ name: 'project', count: 1 }],
+            tagStyles: [
+              { name: 'project', icon: 'ms:star', color: '#1a73e8' },
+              { name: 'unused', icon: null, color: '#e5484d' },
+            ],
+            version: '1',
+          }
+        : { documents: DOCS, nextCursor: null },
+    )
+    await store.loadWorkspace()
+    expect(store.tagStyles).toEqual({
+      project: { icon: 'ms:star', color: '#1a73e8' },
+      unused: { icon: null, color: '#e5484d' },
+    })
+  })
+
+  it('has no tag styles when the Worker sends none', async () => {
+    vi.spyOn(store, 'request').mockImplementation(async (_, { params }) =>
+      params.includes('view=meta')
+        ? { folders: FOLDERS, tags: [], version: '1' }
+        : { documents: DOCS, nextCursor: null },
+    )
+    await store.loadWorkspace()
+    expect(store.tagStyles).toEqual({})
+  })
+
+  it('reads tag styles from an answer that carries the whole workspace too', async () => {
+    vi.spyOn(store, 'request').mockResolvedValue({
+      folders: FOLDERS,
+      documents: DOCS,
+      tagStyles: [{ name: 'home', icon: '🏠', color: null }],
+    })
+    await store.loadWorkspace()
+    expect(store.tagStyles).toEqual({ home: { icon: '🏠', color: null } })
+  })
+
+  it('drops the previous tag styles when a refreshed workspace has none', async () => {
+    store.tagStyles = { stale: { icon: null, color: '#e5484d' } }
+    vi.spyOn(store, 'request').mockResolvedValue({ folders: FOLDERS, documents: DOCS })
+    await store.loadWorkspace({ force: true })
+    expect(store.tagStyles).toEqual({})
+  })
+
+  it('saves a tag style through the tasks Worker', async () => {
+    const fetchMock = stubFetch({
+      PATCH: (url, body) => ok({ tag: { name: body.name, icon: null, color: body.color } }),
+    })
+    await store.setTagStyle('project', { color: '#1a73e8' })
+    expect(fetchMock.mock.calls[0][0]).toBe(`${TASKS_API_URL}/documents`)
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+      kind: 'tag',
+      name: 'project',
+      color: '#1a73e8',
+    })
+    expect(store.tagStyles).toEqual({ project: { icon: null, color: '#1a73e8' } })
+  })
+
+  it('keeps a tag style being saved through a workspace read that answers with the old one', async () => {
+    let finishSave
+    vi.spyOn(store, 'request').mockImplementation(async (method, { params }) => {
+      if (method === 'PATCH') {
+        return new Promise(
+          (resolve) =>
+            (finishSave = () =>
+              resolve({ tag: { name: 'project', icon: null, color: '#1a73e8' } })),
+        )
+      }
+      return params.includes('view=meta')
+        ? {
+            folders: FOLDERS,
+            tags: [],
+            tagStyles: [{ name: 'project', icon: null, color: '#e5484d' }],
+            version: '1',
+          }
+        : { documents: DOCS, nextCursor: null }
+    })
+    const save = store.setTagStyle('project', { color: '#1a73e8' })
+    await store.loadWorkspace({ force: true })
+    expect(store.tagStyles).toEqual({ project: { icon: null, color: '#1a73e8' } })
+    // The code that sends the save loads on first use.
+    await vi.waitFor(() => expect(finishSave).toBeInstanceOf(Function))
+    finishSave()
+    await save
+    expect(store.tagStyles).toEqual({ project: { icon: null, color: '#1a73e8' } })
   })
 
   // The folder browser mounts beside the sidebar and asks for its folder's

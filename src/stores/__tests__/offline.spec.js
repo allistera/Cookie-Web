@@ -1,7 +1,9 @@
+import { mount } from '@vue/test-utils'
 import { IDBFactory } from 'fake-indexeddb'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import DocumentEditor from '../../components/DocumentEditor.vue'
 import { isOnline, resetConnectivityForTests } from '../../lib/connectivity'
 import { setOfflineOwner } from '../../lib/offlineCache'
 import { OUTBOX_STORE, createOfflineDb, setOfflineDb } from '../../lib/offlineDb'
@@ -1129,6 +1131,134 @@ describe('documents store offline', () => {
       blocks,
       updatedAt: 't0',
     })
+  })
+
+  it('queues properties and a colour changed offline, shows them on reopen and caches them', async () => {
+    vi.stubGlobal('fetch', documentRoutes())
+    const store = prepare(useDocumentsStore())
+    await store.loadWorkspace()
+    await store.openDocument('d-1')
+    await vi.waitFor(async () => expect(await db.getAll('cache')).toHaveLength(3))
+
+    vi.stubGlobal('fetch', vi.fn(offline))
+    const properties = [{ id: 'p1', name: 'Owner', type: 'text', value: 'Sam' }]
+    store.scheduleContentSave('d-1', { properties })
+    store.scheduleContentSave('d-1', { color: '#1a73e8' })
+    expect(await store.flushPendingSave()).toBe(true)
+    expect(store.saveState).toBe('offline')
+    expect(await outboxPayloads()).toEqual([
+      { id: 'd-1', properties, color: '#1a73e8', updatedAt: 't0' },
+    ])
+
+    freshPinia()
+    vi.stubGlobal('fetch', vi.fn(offline))
+    const reopened = prepare(useDocumentsStore())
+    await reopened.openDocument('d-1')
+    expect(reopened.openDoc.properties).toEqual(properties)
+    expect(reopened.openDoc.color).toBe('#1a73e8')
+
+    // The Worker answers a save with the document's colour and properties.
+    vi.stubGlobal(
+      'fetch',
+      documentRoutes({
+        PATCH: (url, body) => {
+          const { blocks: _blocks, ...row } = DOC
+          return ok({ document: { ...row, ...body, updated_at: 't1' } })
+        },
+      }),
+    )
+    expect(await flushOutbox()).toEqual({ replayed: 1, dropped: 0, remaining: 0 })
+
+    // Offline again with nothing queued: the cache alone has to hold them.
+    freshPinia()
+    vi.stubGlobal('fetch', vi.fn(offline))
+    const later = prepare(useDocumentsStore())
+    await later.openDocument('d-1')
+    expect(later.openDoc.properties).toEqual(properties)
+    expect(later.openDoc.color).toBe('#1a73e8')
+    expect(later.openDoc.updated_at).toBe('t1')
+  })
+
+  it("shows a tag's new style offline after it was saved online", async () => {
+    vi.stubGlobal(
+      'fetch',
+      documentRoutes({
+        PATCH: (url, body) => ok({ tag: { name: body.name, icon: null, color: body.color } }),
+      }),
+    )
+    const store = prepare(useDocumentsStore())
+    await store.loadWorkspace()
+    await store.setTagStyle('project', { color: '#1a73e8' })
+    await vi.waitFor(async () =>
+      expect(JSON.stringify(await db.getAll('cache'))).toContain('#1a73e8'),
+    )
+
+    freshPinia()
+    vi.stubGlobal('fetch', vi.fn(offline))
+    const reopened = prepare(useDocumentsStore())
+    await reopened.loadWorkspace()
+    expect(reopened.tagStyles).toEqual({ project: { icon: null, color: '#1a73e8' } })
+  })
+
+  it('queues an edit typed into the Properties panel offline, beside untouched properties', async () => {
+    // Through the editor, as the app saves it: the panel hands back a list
+    // built from the open document's own (reactive) properties, and the
+    // outbox can only store plain data.
+    const properties = [
+      { id: 'p1', name: 'Owner', type: 'text', value: 'Sam' },
+      { id: 'p2', name: 'People', type: 'list', value: ['Alex'] },
+    ]
+    vi.stubGlobal(
+      'fetch',
+      documentRoutes({
+        GET: (url) =>
+          String(url).includes('view=meta')
+            ? ok({ folders: FOLDERS, documents: [structuredClone(DOC)] })
+            : ok({ document: { ...structuredClone(DOC), properties } }),
+      }),
+    )
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn((query) => ({
+        matches: false,
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    )
+    const store = prepare(useDocumentsStore())
+    await store.loadWorkspace()
+    await store.openDocument('d-1')
+    const wrapper = mount(DocumentEditor, {
+      attachTo: document.body,
+      props: {
+        doc: store.openDoc,
+        onSave: (patch) => store.scheduleContentSave(patch.id, patch),
+      },
+    })
+    await vi.waitFor(() =>
+      expect(wrapper.get('.document-blocks').attributes('aria-busy')).toBe('false'),
+    )
+    await vi.waitFor(() => expect(wrapper.find('[data-property-id="p1"]').exists()).toBe(true))
+
+    vi.stubGlobal('fetch', vi.fn(offline))
+    await wrapper.get('[data-property-id="p1"] .doc-prop-input').setValue('Alex')
+    // A second edit is built from the list the first one handed back.
+    await wrapper.get('[data-property-id="p2"] .doc-prop-name-input').setValue('Team')
+    expect(await store.flushPendingSave()).toBe(true)
+
+    expect(store.saveState).toBe('offline')
+    expect(await outboxPayloads()).toEqual([
+      {
+        id: 'd-1',
+        properties: [
+          { id: 'p1', name: 'Owner', type: 'text', value: 'Alex' },
+          { id: 'p2', name: 'Team', type: 'list', value: ['Alex'] },
+        ],
+        updatedAt: 't0',
+      },
+    ])
+    wrapper.unmount()
   })
 
   it('updates the existing document when queued edits conflict with a newer version', async () => {

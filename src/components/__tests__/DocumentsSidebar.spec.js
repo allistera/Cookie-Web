@@ -126,6 +126,36 @@ describe('DocumentsSidebar', () => {
     expect(treeText).not.toContain('Plan')
   })
 
+  it("shows a styled tag's icon in its colour, and # for a tag without a style", async () => {
+    const wrapper = mountSidebar()
+    await flushPromises()
+    useDocumentsStore().tagStyles = {
+      project: { icon: 'ms:star', color: '#1a73e8' },
+    }
+    await flushPromises()
+
+    const [home, project] = wrapper.findAll('.document-tag-item')
+    expect(home.get('.document-tag-symbol').text()).toBe('#')
+    expect(home.get('.document-tag-symbol').attributes('style') ?? '').not.toContain('color')
+
+    const symbol = project.get('.document-tag-symbol')
+    expect(symbol.find('.document-icon').text()).toBe('star')
+    expect(symbol.attributes('style')).toContain('color: rgb(26, 115, 232)')
+    // The row is still named by the tag, not by its icon.
+    expect(project.attributes('aria-label')).toBe('#project, 1 document')
+  })
+
+  it('colours the # of a tag that has a colour but no icon', async () => {
+    const wrapper = mountSidebar()
+    await flushPromises()
+    useDocumentsStore().tagStyles = { home: { icon: null, color: '#2f9e44' } }
+    await flushPromises()
+
+    const symbol = wrapper.findAll('.document-tag-item')[0].get('.document-tag-symbol')
+    expect(symbol.text()).toBe('#')
+    expect(symbol.attributes('style')).toContain('color: rgb(47, 158, 68)')
+  })
+
   it('links to the Email attachments folder and marks it while it is open', async () => {
     push.mockRestore()
     const wrapper = mountSidebar()

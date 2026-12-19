@@ -24,7 +24,6 @@ import { attachCodePaste } from '../lib/codePaste'
 import { attachTablePaste } from '../lib/tablePaste'
 import { withPrivateDocumentImages } from '../lib/documentImages'
 import { highlightScheduleLines } from '../lib/documentScheduleHighlight'
-import { MAX_DOCUMENT_TAGS, normalizeDocumentTag } from '../lib/documentTags'
 import { UniverSheetTool } from '../lib/univerSheetTool'
 import { createImageUploader } from '../lib/documentImageUploader'
 import {
@@ -38,6 +37,9 @@ import {
 } from '../lib/documentExport'
 
 const DocumentMarkdownForm = defineAsyncComponent(() => import('./DocumentMarkdownForm.vue'))
+// The Properties panel is its own chunk, fetched as the editor first renders,
+// so the editor's bundle stays inside its budget.
+const DocumentProperties = defineAsyncComponent(() => import('./DocumentProperties.vue'))
 
 // "/" menu entry that stamps today's date ("Monday - 4th September") into the
 // document. It is not a real block type: on selection it swaps itself for a
@@ -96,7 +98,8 @@ const props = defineProps({
   isDailyNote: { type: Boolean, default: false },
   // `@save` arrives as a prop rather than a declared emit: the unmount flush
   // reads Editor.js asynchronously, and Vue drops emits from an unmounted
-  // component, so every save (blocks, title, tags, emoji) calls the handler
+  // component, so every save (blocks, title, tags, emoji, properties,
+  // colour) calls the handler
   // directly.
   onSave: { type: Function, default: null },
 })
@@ -107,8 +110,12 @@ const documents = useDocumentsStore()
 const holder = ref(null)
 const editorReady = ref(false)
 const titleEl = ref(null)
+// The Properties panel's values. Like the title, they are this component's
+// own copy, filled when a document is mounted: the store echoes each save
+// back, and re-reading that mid-typing would undo what is being typed.
 const tags = ref([])
-const tagDraft = ref('')
+const properties = ref([])
+const color = ref(null)
 const markdownOpen = ref(false)
 let history = null
 let editor = null
@@ -287,7 +294,10 @@ function mountEditor() {
   // caret back to the start mid-typing.
   if (titleEl.value) titleEl.value.textContent = props.doc.title ?? ''
   tags.value = [...(props.doc.tags ?? [])]
-  tagDraft.value = ''
+  // A document saved before properties existed has none. The panel never
+  // edits the list in place, so the document's own array is safe to show.
+  properties.value = props.doc.properties ?? []
+  color.value = props.doc.color ?? null
   headingCollapse?.destroy()
   headingCollapse = null
   detachEditorListeners?.()
@@ -397,28 +407,25 @@ function onTitleInput(event) {
   props.onSave?.({ id: props.doc.id, title: event.target.textContent ?? '' })
 }
 
-function addTag() {
-  const tag = normalizeDocumentTag(tagDraft.value)
-  if (!tag) {
-    inbox.notify('Use letters, numbers, hyphens, or underscores for document tags.', 'error')
-    return
-  }
-  if (tags.value.includes(tag)) {
-    tagDraft.value = ''
-    return
-  }
-  if (tags.value.length >= MAX_DOCUMENT_TAGS) {
-    inbox.notify(`Documents can have up to ${MAX_DOCUMENT_TAGS} tags.`, 'error')
-    return
-  }
-  tagDraft.value = ''
-  tags.value = [...tags.value, tag]
-  props.onSave?.({ id: props.doc.id, tags: tags.value })
+function onTagsChange(list) {
+  tags.value = list
+  props.onSave?.({ id: props.doc.id, tags: list })
 }
 
-function removeTag(tag) {
-  tags.value = tags.value.filter((candidate) => candidate !== tag)
-  props.onSave?.({ id: props.doc.id, tags: tags.value })
+function onPropertiesChange(list) {
+  properties.value = list
+  props.onSave?.({ id: props.doc.id, properties: list })
+}
+
+function onColorChange(value) {
+  color.value = value
+  props.onSave?.({ id: props.doc.id, color: value })
+}
+
+// A tag's icon and colour belong to the tag, not to this document, so they
+// are saved on their own rather than with the document.
+function onTagStyle({ name, ...style }) {
+  documents.setTagStyle(name, style)
 }
 
 // Enter in the title moves into the body, like paper.
@@ -499,51 +506,42 @@ async function exportToPDF() {
 
 <template>
   <div class="document-editor" :class="{ compact }">
-    <div class="document-title-row">
-      <EmojiPicker
-        v-if="!compact"
-        class="document-icon-picker"
-        label="Change document icon"
-        :emoji="doc.emoji || '🔹'"
-        icons
-        @select="props.onSave?.({ id: doc.id, emoji: $event })"
-      />
-      <h1
-        ref="titleEl"
-        class="document-title"
-        contenteditable="true"
-        spellcheck="false"
-        data-placeholder="Untitled"
-        aria-label="Document title"
-        @input="onTitleInput"
-        @keydown.enter.prevent="onTitleEnter"
-      ></h1>
-    </div>
-    <div v-if="!compact" class="document-tags" aria-label="Document tags">
-      <button
-        v-for="tag in tags"
-        :key="tag"
-        type="button"
-        class="document-tag"
-        :aria-label="`Remove #${tag}`"
-        @click="removeTag(tag)"
-      >
-        <span>#{{ tag }}</span>
-        <span class="material-symbols-outlined" aria-hidden="true">close</span>
-      </button>
-      <form class="document-tag-form" @submit.prevent="addTag">
-        <input
-          v-model="tagDraft"
-          type="text"
-          maxlength="41"
-          autocomplete="off"
-          aria-label="Add document tag"
-          placeholder="#tag"
+    <div
+      class="document-header"
+      :class="{ tinted: color }"
+      :style="color ? { '--doc-tint': color } : undefined"
+    >
+      <div class="document-title-row">
+        <EmojiPicker
+          v-if="!compact"
+          class="document-icon-picker"
+          label="Change document icon"
+          :emoji="doc.emoji || '🔹'"
+          icons
+          @select="props.onSave?.({ id: doc.id, emoji: $event })"
         />
-        <button type="submit" :disabled="!tagDraft.trim()" aria-label="Add tag">
-          <span class="material-symbols-outlined" aria-hidden="true">add</span>
-        </button>
-      </form>
+        <h1
+          ref="titleEl"
+          class="document-title"
+          contenteditable="true"
+          spellcheck="false"
+          data-placeholder="Untitled"
+          aria-label="Document title"
+          @input="onTitleInput"
+          @keydown.enter.prevent="onTitleEnter"
+        ></h1>
+      </div>
+      <DocumentProperties
+        v-if="!compact"
+        :tags="tags"
+        :color="color"
+        :properties="properties"
+        :tag-styles="documents.tagStyles"
+        @update:tags="onTagsChange"
+        @update:color="onColorChange"
+        @update:properties="onPropertiesChange"
+        @tag-style="onTagStyle"
+      />
     </div>
     <DocumentMarkdownForm v-if="markdownOpen" @insert="insertMarkdown" @cancel="cancelMarkdown" />
     <div ref="holder" class="document-blocks" :inert="!editorReady" :aria-busy="!editorReady"></div>
@@ -559,12 +557,32 @@ async function exportToPDF() {
   padding: 40px 24px 120px;
 }
 
+/* The title and the Properties panel, in the body's 720px column. A
+   document with a background colour is tinted here: the colour is mixed
+   into whatever is behind it, so it reads in light and dark. The tint
+   reaches 16px past the column on each side, so the text inside stays in
+   line with the body below. */
+.document-header {
+  --header-pad: 16px;
+  box-sizing: content-box;
+  max-width: 720px;
+  /* Centred like the body's column; in a pane narrower than the column plus
+     its padding, the tint runs into the gutter instead of pushing the text
+     in. */
+  margin: 0 max(calc(-1 * var(--header-pad)), calc((100% - 720px - 2 * var(--header-pad)) / 2)) 12px;
+  padding: 12px var(--header-pad);
+  border-radius: 14px;
+  transition: background var(--transition-fast);
+}
+
+.document-header.tinted {
+  background: color-mix(in srgb, var(--doc-tint) 12%, transparent);
+}
+
 .document-title-row {
   display: flex;
   align-items: flex-start;
   gap: 12px;
-  max-width: 720px;
-  margin: 0 auto 12px;
 }
 
 .document-icon-picker {
@@ -603,89 +621,6 @@ async function exportToPDF() {
   opacity: 0.5;
 }
 
-.document-tags {
-  max-width: 720px;
-  margin-right: auto;
-  margin-left: auto;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  min-height: 30px;
-  margin-bottom: 8px;
-}
-
-.document-tag,
-.document-tag-form {
-  display: inline-flex;
-  align-items: center;
-  height: 26px;
-  border: 1px solid var(--border-color);
-  border-radius: 6px;
-  background: var(--bg-input);
-  color: var(--text-secondary);
-  font: inherit;
-  font-size: 12px;
-}
-
-.document-tag {
-  gap: 3px;
-  padding: 0 6px 0 8px;
-  cursor: pointer;
-}
-
-.document-tag:hover,
-.document-tag:focus-visible {
-  border-color: var(--accent);
-  color: var(--text-primary);
-}
-
-.document-tag .material-symbols-outlined {
-  font-size: 13px;
-}
-
-.document-tag-form {
-  overflow: hidden;
-  background: transparent;
-}
-
-.document-tag-form input {
-  width: 74px;
-  height: 100%;
-  padding: 0 0 0 8px;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  color: var(--text-primary);
-  font: inherit;
-}
-
-.document-tag-form button {
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 100%;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--text-secondary);
-  cursor: pointer;
-}
-
-.document-tag-form button:hover:not(:disabled) {
-  background: var(--bg-hover);
-  color: var(--text-primary);
-}
-
-.document-tag-form button:disabled {
-  cursor: default;
-  opacity: 0.4;
-}
-
-.document-tag-form .material-symbols-outlined {
-  font-size: 16px;
-}
-
 :deep(.markdown-import button) {
   display: inline-flex;
   align-items: center;
@@ -709,6 +644,12 @@ async function exportToPDF() {
 .document-editor.compact {
   max-width: none;
   padding: 8px 18px 28px;
+}
+
+.document-editor.compact .document-header {
+  --header-pad: 10px;
+  margin-bottom: 6px;
+  padding-block: 6px;
 }
 
 .document-editor.compact .document-title {

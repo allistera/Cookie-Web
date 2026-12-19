@@ -11,7 +11,10 @@ import { enqueueOutbox } from './outbox'
 // reconnect through the store's replayDocumentPatch.
 const DOCUMENT_PATCH = 'document-patch'
 const queues = new WeakMap()
-const CONTENT_FIELDS = ['title', 'blocks', 'tags', 'emoji']
+// What the editor saves through this queue. `properties` and `color` are the
+// Properties panel's; they ride with the title and body so one debounce, one
+// conflict check and one offline queue cover them all.
+export const CONTENT_FIELDS = ['title', 'blocks', 'tags', 'emoji', 'properties', 'color']
 function queueFor(store) {
   store = toRaw(store)
   const owner = offlineOwner()
@@ -40,6 +43,8 @@ export function scheduleContentSave(id, patch) {
     if (content.title !== undefined) row.title = content.title
     if (content.tags !== undefined) row.tags = content.tags
     if (content.emoji !== undefined) row.emoji = content.emoji
+    // The browser tints a note's entry from its list row.
+    if (content.color !== undefined) row.color = content.color
   }
   if (row) this.syncDocumentPages(row, previous)
   if (this.openDoc?.id === id) Object.assign(this.openDoc, content)
