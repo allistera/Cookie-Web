@@ -139,7 +139,9 @@ Cookie-Web treats a missing `color`, `properties` or `tagStyles` as none.
 ## Testing
 
 - Worker: unit tests for the property and colour validation, the tag style
-  route, the metadata shape and the migration.
+  route and the metadata shape. The migration is applied to a scratch Postgres
+  by hand; a database-backed test would need its own CI service for three
+  statements (builder's call).
 - Web: unit tests for the helpers, the panel, the save queue and the store; a
   browser test that adds a property, picks a background and styles a tag, then
   reloads and finds them.
