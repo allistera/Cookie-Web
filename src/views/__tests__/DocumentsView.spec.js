@@ -34,10 +34,11 @@ beforeEach(() => {
   })
 })
 
-async function mountAt(path, editor = true) {
+async function mountAt(path, editor = true, { attach = false } = {}) {
   await router.push(path)
   await router.isReady()
   const wrapper = mount(RouterView, {
+    attachTo: attach ? document.body : undefined,
     global: {
       plugins: [router],
       stubs: {
@@ -95,6 +96,12 @@ describe('DocumentsView', () => {
       await wrapper.get('.message-assistant button').trigger('click')
       await flushPromises()
       expect(schedule).toHaveBeenCalledTimes(['saved', 'save-failed'].includes(outcome) ? 1 : 0)
+      // Applying an AI proposal saves with source ai.
+      expect(schedule.mock.calls).toEqual(
+        ['saved', 'save-failed'].includes(outcome)
+          ? [['doc-a', { title: 'Revised', blocks: [], source: 'ai' }]]
+          : [],
+      )
       const expectedErrors = {
         saved: '',
         changed: 'The document changed since this suggestion. Ask AI again using the latest draft.',
@@ -115,6 +122,47 @@ describe('DocumentsView', () => {
       wrapper.unmount()
     },
   )
+
+  it('adding follow-through decisions to the notes saves with source ai', async () => {
+    const editor = {
+      props: ['doc'],
+      emits: ['save', 'dirty'],
+      data: () => ({ editorReady: true }),
+      methods: {
+        snapshot: () => Promise.resolve({ title: 'Notes', blocks: [] }),
+        flushPendingBlocks: () => Promise.resolve(),
+      },
+      template: '<div class="test-document-editor" />',
+    }
+    store.openDoc = { id: 'doc-a', title: 'Notes', blocks: [] }
+    const schedule = vi.spyOn(store, 'scheduleContentSave').mockImplementation(() => {})
+    await router.push('/documents/doc-a')
+    await router.isReady()
+    const wrapper = mount(RouterView, {
+      global: {
+        plugins: [router],
+        stubs: {
+          DocumentsBrowser: true,
+          DocumentCalendarSidebar: true,
+          NewDocumentDialog: true,
+          DocumentEditor: editor,
+          MeetingFollowThrough: {
+            props: ['addDecisions', 'readDocument'],
+            template: `<button class="add-decisions" @click="addDecisions(['Ship it'])" />`,
+          },
+        },
+      },
+    })
+    await flushPromises()
+    await wrapper.get('[aria-label="Follow through on these notes"]').trigger('click')
+    await wrapper.get('.add-decisions').trigger('click')
+    await flushPromises()
+    expect(schedule).toHaveBeenCalledWith(
+      'doc-a',
+      expect.objectContaining({ title: 'Notes', source: 'ai' }),
+    )
+    wrapper.unmount()
+  })
 
   it('retains conversation history for a follow-up question', async () => {
     vi.spyOn(store, 'authHeaders').mockResolvedValue({})
@@ -212,7 +260,7 @@ describe('DocumentsView', () => {
     await wrapper.get('.message-assistant button').trigger('click')
     await flushPromises()
     expect(create).toHaveBeenCalledWith({ title: 'Plan' })
-    expect(save).toHaveBeenCalledWith('created', { title: 'Plan', blocks: [] })
+    expect(save).toHaveBeenCalledWith('created', { title: 'Plan', blocks: [], source: 'ai' })
     expect(router.currentRoute.value.path).toBe('/documents/created')
     wrapper.unmount()
   })
@@ -316,5 +364,315 @@ describe('DocumentsView', () => {
 
     await router.push('/elsewhere')
     expect(store.flushPendingSave).not.toHaveBeenCalled()
+  })
+
+  describe('Version history', () => {
+    const DOC = 'doc-a'
+    const V1 = '22222222-2222-4222-8222-222222222222'
+    const VERSION = {
+      id: V1,
+      document_id: DOC,
+      title: 'Plan',
+      emoji: '',
+      color: null,
+      source: 'you',
+      name: 'Before rewrite',
+      edited_at: '2026-12-19T09:00:00.000Z',
+    }
+    const RESTORED = {
+      id: DOC,
+      title: 'Plan',
+      emoji: '',
+      color: null,
+      blocks: [{ id: 'b1', type: 'paragraph', data: { text: 'the quick fox' } }],
+      updated_at: '2026-12-20T12:00:00.000Z',
+    }
+    let order
+    let fetchMock
+
+    const editor = {
+      props: ['doc'],
+      emits: ['save', 'dirty'],
+      data: () => ({ editorReady: true }),
+      methods: {
+        snapshot: () => Promise.resolve({ title: 'Plan', blocks: store.openDoc.blocks }),
+        flushPendingBlocks: () => Promise.resolve(),
+      },
+      template: '<div class="test-document-editor" />',
+    }
+
+    beforeEach(() => {
+      order = []
+      store.openDoc = {
+        id: DOC,
+        title: 'Plan',
+        emoji: '',
+        color: null,
+        blocks: [{ id: 'b1', type: 'paragraph', data: { text: 'the slow fox' } }],
+        updated_at: '2026-12-20T11:00:00.000Z',
+      }
+      vi.spyOn(store, 'authHeaders').mockResolvedValue({})
+      store.flushPendingSave.mockImplementation(async () => {
+        order.push('flush')
+        return true
+      })
+      fetchMock = vi.fn(async (url, options = {}) => {
+        const { pathname, searchParams } = new URL(url)
+        if (pathname.endsWith('/documents/versions/restore')) {
+          order.push('restore')
+          return Response.json({ document: RESTORED })
+        }
+        if (searchParams.get('document')) {
+          order.push('list')
+          return Response.json({ versions: [VERSION] })
+        }
+        if (searchParams.get('id'))
+          return Response.json({ version: { ...VERSION, blocks: RESTORED.blocks } })
+        if (options.method === 'POST') {
+          order.push('name')
+          return Response.json({ version: { ...VERSION, name: 'Named' } }, { status: 201 })
+        }
+        throw new Error(`Unexpected ${options.method} ${url}`)
+      })
+      vi.stubGlobal('fetch', fetchMock)
+    })
+
+    const panel = (wrapper) => wrapper.find('.document-versions-panel')
+    const button = (wrapper, name) =>
+      wrapper.findAll('button').find((candidate) => candidate.text().trim() === name)
+
+    async function openPanel(wrapper) {
+      await wrapper.get('[aria-label="Version history"]').trigger('click')
+      await vi.waitFor(() => expect(wrapper.find(`[data-version-id="${V1}"]`).exists()).toBe(true))
+    }
+
+    async function viewVersion(wrapper) {
+      await wrapper.get(`[data-version-id="${V1}"]`).trigger('click')
+      await vi.waitFor(() => expect(wrapper.find('.document-version-view').exists()).toBe(true))
+    }
+
+    it('Version history flushes a pending save before the panel opens', async () => {
+      const wrapper = await mountAt(`/documents/${DOC}`, editor, { attach: true })
+      order.length = 0
+      const toggle = wrapper.get('[aria-label="Version history"]')
+      expect(toggle.attributes('aria-controls')).toBe('document-versions-panel')
+      expect(toggle.attributes('aria-expanded')).toBe('false')
+      await openPanel(wrapper)
+      expect(order.slice(0, 2)).toEqual(['flush', 'list'])
+      expect(toggle.attributes('aria-expanded')).toBe('true')
+      expect(document.activeElement?.textContent).toBe('Version history')
+      wrapper.unmount()
+    })
+
+    it('an edit the editor has not reported yet is saved before the panel opens', async () => {
+      const typed = [{ id: 'b1', type: 'paragraph', data: { text: 'the slow fox typed' } }]
+      const unreported = {
+        ...editor,
+        methods: { ...editor.methods, snapshot: async () => ({ title: 'Plan', blocks: typed }) },
+      }
+      const schedule = vi.spyOn(store, 'scheduleContentSave').mockImplementation(() => {
+        order.push('schedule')
+      })
+      const wrapper = await mountAt(`/documents/${DOC}`, unreported)
+      order.length = 0
+      await openPanel(wrapper)
+      expect(schedule).toHaveBeenCalledWith(DOC, { blocks: typed })
+      expect(order.slice(0, 3)).toEqual(['schedule', 'flush', 'list'])
+      wrapper.unmount()
+    })
+
+    it('viewing a version hides the editor without unmounting it', async () => {
+      const wrapper = await mountAt(`/documents/${DOC}`, editor, { attach: true })
+      await openPanel(wrapper)
+      await viewVersion(wrapper)
+      const shown = wrapper.get('.test-document-editor')
+      expect(shown.exists()).toBe(true)
+      expect(shown.isVisible()).toBe(false)
+      expect(wrapper.get('.version-block-changed del').text()).toBe('quick')
+      expect(wrapper.get('.version-block-changed ins').text()).toBe('slow')
+      // Current version takes the editor back.
+      await wrapper.get('.version-row-current').trigger('click')
+      await flushPromises()
+      expect(wrapper.find('.document-version-view').exists()).toBe(false)
+      expect(wrapper.get('.test-document-editor').isVisible()).toBe(true)
+      wrapper.unmount()
+    })
+
+    it('a shown version hides the toolbar actions that act on the editor', async () => {
+      const wrapper = await mountAt(`/documents/${DOC}`, editor)
+      const hidden = [
+        'Follow through on these notes',
+        'Paste Markdown',
+        'Collapse all sections',
+        'Expand all sections',
+      ]
+      for (const label of hidden)
+        expect(wrapper.find(`[aria-label="${label}"]`).exists()).toBe(true)
+      await openPanel(wrapper)
+      await viewVersion(wrapper)
+      expect(wrapper.find('[aria-label="Version history"]').exists()).toBe(true)
+      for (const label of hidden)
+        expect(wrapper.find(`[aria-label="${label}"]`).exists()).toBe(false)
+      expect(wrapper.find('.section-actions .export-dropdown').exists()).toBe(false)
+      await wrapper.get('.version-row-current').trigger('click')
+      await flushPromises()
+      expect(wrapper.find('[aria-label="Paste Markdown"]').exists()).toBe(true)
+      wrapper.unmount()
+    })
+
+    it('restore refuses while edits are only saved on this device', async () => {
+      vi.stubGlobal(
+        'confirm',
+        vi.fn(() => true),
+      )
+      const wrapper = await mountAt(`/documents/${DOC}`, editor)
+      await openPanel(wrapper)
+      await viewVersion(wrapper)
+      store.saveState = 'offline'
+      await button(wrapper, 'Restore this version').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('.document-versions-panel [role="alert"]').text()).toBe(
+        'Your latest edits are saved on this device only. Restore once you are back online and they have synced.',
+      )
+      expect(order).not.toContain('restore')
+      wrapper.unmount()
+    })
+
+    it('restore asks for confirmation, then reloads the editor with the restored content', async () => {
+      vi.stubGlobal(
+        'confirm',
+        vi.fn(() => true),
+      )
+      const wrapper = await mountAt(`/documents/${DOC}`, editor)
+      await openPanel(wrapper)
+      await viewVersion(wrapper)
+      const before = store.editorRevision
+      order.length = 0
+      await button(wrapper, 'Restore this version').trigger('click')
+      await flushPromises()
+      expect(window.confirm).toHaveBeenCalledWith(
+        'Restore this version?\n\nThe current document is kept in Version history, so you can go back to it.',
+      )
+      expect(order).toEqual(['flush', 'restore', 'list'])
+      expect(store.editorRevision).toBe(before + 1)
+      expect(store.openDoc.blocks).toEqual(RESTORED.blocks)
+      expect(wrapper.find('.document-version-view').exists()).toBe(false)
+      expect(wrapper.get('.test-document-editor').isVisible()).toBe(true)
+      expect(panel(wrapper).exists()).toBe(true)
+      wrapper.unmount()
+    })
+
+    it('a cancelled confirm changes nothing', async () => {
+      vi.stubGlobal(
+        'confirm',
+        vi.fn(() => false),
+      )
+      const wrapper = await mountAt(`/documents/${DOC}`, editor)
+      await openPanel(wrapper)
+      await viewVersion(wrapper)
+      const before = store.editorRevision
+      order.length = 0
+      await button(wrapper, 'Restore this version').trigger('click')
+      await flushPromises()
+      expect(order).toEqual([])
+      expect(store.editorRevision).toBe(before)
+      expect(wrapper.find('.document-version-view').exists()).toBe(true)
+      wrapper.unmount()
+    })
+
+    it('restore refuses when the pending save fails, and calls no restore endpoint', async () => {
+      vi.stubGlobal(
+        'confirm',
+        vi.fn(() => true),
+      )
+      const wrapper = await mountAt(`/documents/${DOC}`, editor)
+      await openPanel(wrapper)
+      await viewVersion(wrapper)
+      store.flushPendingSave = vi.fn().mockResolvedValue(false)
+      await button(wrapper, 'Restore this version').trigger('click')
+      await flushPromises()
+      expect(wrapper.text()).toContain('Save your current changes before restoring.')
+      expect(order).not.toContain('restore')
+      wrapper.unmount()
+    })
+
+    it('a failed restore says so and keeps the version on screen', async () => {
+      vi.stubGlobal(
+        'confirm',
+        vi.fn(() => true),
+      )
+      const wrapper = await mountAt(`/documents/${DOC}`, editor)
+      await openPanel(wrapper)
+      await viewVersion(wrapper)
+      fetchMock.mockImplementationOnce(async () => Response.json({}, { status: 500 }))
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      await button(wrapper, 'Restore this version').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('.document-versions-panel [role="alert"]').text()).toBe(
+        'Could not restore this version.',
+      )
+      expect(wrapper.find('.document-version-view').exists()).toBe(true)
+      wrapper.unmount()
+    })
+
+    it('names the current version after flushing the editor', async () => {
+      const wrapper = await mountAt(`/documents/${DOC}`, editor)
+      await openPanel(wrapper)
+      order.length = 0
+      await button(wrapper, 'Name current version').trigger('click')
+      await wrapper.get('input[aria-label="Version name"]').setValue('Named')
+      await wrapper.get('input[aria-label="Version name"]').trigger('keydown', { key: 'Enter' })
+      await flushPromises()
+      expect(order).toEqual(['flush', 'name', 'list'])
+      const post = fetchMock.mock.calls.find(([, options]) => options.method === 'POST')
+      expect(JSON.parse(post[1].body)).toEqual({ document: DOC, name: 'Named' })
+      wrapper.unmount()
+    })
+
+    it('?history=1 opens the panel and drops the query', async () => {
+      const wrapper = await mountAt(`/documents/${DOC}?history=1`, editor)
+      await vi.waitFor(() => expect(panel(wrapper).exists()).toBe(true))
+      expect(router.currentRoute.value.fullPath).toBe(`/documents/${DOC}`)
+      wrapper.unmount()
+    })
+
+    it('opening Version history closes Document AI, and the other way round', async () => {
+      const wrapper = await mountAt(`/documents/${DOC}`, editor)
+      await wrapper.get('[aria-label="Open document AI"]').trigger('click')
+      expect(wrapper.find('#document-ai-panel').exists()).toBe(true)
+      await openPanel(wrapper)
+      expect(wrapper.find('#document-ai-panel').exists()).toBe(false)
+      await viewVersion(wrapper)
+      await wrapper.get('[aria-label="Open document AI"]').trigger('click')
+      await flushPromises()
+      expect(panel(wrapper).exists()).toBe(false)
+      expect(wrapper.find('.document-version-view').exists()).toBe(false)
+      wrapper.unmount()
+    })
+
+    it('Escape and Close return to the editor and focus the button', async () => {
+      const wrapper = await mountAt(`/documents/${DOC}`, editor, { attach: true })
+      await openPanel(wrapper)
+      await viewVersion(wrapper)
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }))
+      await flushPromises()
+      expect(panel(wrapper).exists()).toBe(false)
+      expect(wrapper.find('.document-version-view').exists()).toBe(false)
+      expect(document.activeElement?.getAttribute('aria-label')).toBe('Version history')
+      await openPanel(wrapper)
+      await wrapper.get('[aria-label="Close version history"]').trigger('click')
+      await flushPromises()
+      expect(panel(wrapper).exists()).toBe(false)
+      wrapper.unmount()
+    })
+
+    it('changing document closes the panel', async () => {
+      const wrapper = await mountAt(`/documents/${DOC}`, editor)
+      await openPanel(wrapper)
+      await router.push('/documents/doc-b')
+      await flushPromises()
+      expect(panel(wrapper).exists()).toBe(false)
+      wrapper.unmount()
+    })
   })
 })

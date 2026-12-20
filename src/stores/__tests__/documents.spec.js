@@ -178,7 +178,12 @@ describe('documents store', () => {
       folderId: 'f-1',
       title: 'Kitchen plan',
     })
-    expect(JSON.parse(fetchMock.mock.calls[2][1].body)).toEqual({ id: 'd-ai', blocks })
+    // Version history labels the generated content as the AI's.
+    expect(JSON.parse(fetchMock.mock.calls[2][1].body)).toEqual({
+      id: 'd-ai',
+      blocks,
+      source: 'ai',
+    })
   })
 
   it('reports a failed AI generation without creating a document', async () => {
@@ -258,6 +263,40 @@ describe('documents store', () => {
     expect(store.saveState).toBe('saved')
     expect(store.documents.find((doc) => doc.id === 'd-1').updated_at).toBe('t1')
     expect(store.documents.find((doc) => doc.id === 'd-1').tags).toEqual(['project', 'urgent'])
+  })
+
+  it('an AI proposal save sends source ai once', async () => {
+    store.documents = structuredClone(DOCS)
+    const fetchMock = stubFetch({
+      PATCH: (url, body) => ok({ document: { id: body.id, updated_at: 't1' } }),
+    })
+
+    store.scheduleContentSave('d-1', { title: 'Revised', blocks: [], source: 'ai' })
+    await store.flushPendingSave()
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(JSON.parse(fetchMock.mock.calls.at(-1)[1].body)).toMatchObject({
+      id: 'd-1',
+      title: 'Revised',
+      source: 'ai',
+    })
+
+    // The next ordinary save is the user's again.
+    store.scheduleContentSave('d-1', { title: 'Typed' })
+    await store.flushPendingSave()
+    expect(JSON.parse(fetchMock.mock.calls.at(-1)[1].body)).not.toHaveProperty('source')
+  })
+
+  it('an ordinary save sends no source', async () => {
+    store.documents = structuredClone(DOCS)
+    const fetchMock = stubFetch({
+      PATCH: (url, body) => ok({ document: { id: body.id, updated_at: 't1' } }),
+    })
+
+    store.scheduleContentSave('d-1', { title: 'Plan v2', source: 'you' })
+    await store.flushPendingSave()
+
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).not.toHaveProperty('source')
   })
 
   it('saves properties and a background colour in the same PATCH as the title', async () => {

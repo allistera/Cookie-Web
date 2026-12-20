@@ -1700,7 +1700,7 @@ export function localApiPlugin() {
   // GET/POST/PATCH/DELETE /documents — mirrors the wire shape of
   // cookie-web-tasks's documents.js (folders + documents lists without blocks;
   // a single fetch by id carries blocks).
-  const handleWorkerDocuments = async (req, res, state, url) => {
+  const ensureStubDocuments = async (state) => {
     if (!state.documents) {
       const { fixtureDocumentFolders, fixtureDocuments, fixtureDocumentTemplates } =
         await import('./fixtures/documents.js')
@@ -1708,6 +1708,10 @@ export function localApiPlugin() {
       state.documents = fixtureDocuments()
       state.docTemplates = fixtureDocumentTemplates()
     }
+  }
+
+  const handleWorkerDocuments = async (req, res, state, url) => {
+    await ensureStubDocuments(state)
     const stripBlocks = ({ blocks: _blocks, ...doc }) => doc
     // As in the Worker: every row carries its colour, but the properties
     // only come with the document itself and with what a save returns.
@@ -1857,6 +1861,11 @@ export function localApiPlugin() {
       if (Object.hasOwn(body, 'tags')) document.tags = [...new Set(body.tags)]
       if (Object.hasOwn(body, 'properties')) document.properties = structuredClone(body.properties)
       if (Object.hasOwn(body, 'color')) document.color = body.color
+      // Version history labels a version by who wrote it. Unlike the Worker,
+      // a save here never snapshots: e2e seeds versions through
+      // POST /documents/versions.
+      if (['title', 'blocks', 'emoji', 'color'].some((key) => Object.hasOwn(body, key)))
+        document.content_source = body.source ?? 'you'
       document.updated_at = now()
       return json(res, { document: withProperties(stripBlocks(document)) })
     }
@@ -1897,6 +1906,97 @@ export function localApiPlugin() {
       if (state.documents.length === before) return json(res, { error: 'Document not found' }, 404)
       return json(res, { ok: true })
     }
+    return json(res, { error: 'Method not allowed' }, 405)
+  }
+
+  // /documents/versions and /documents/versions/restore — Version history,
+  // in cookie-web-tasks's wire shapes. Versions live in state.docVersions with
+  // their blocks; lists leave the blocks out.
+  const handleWorkerDocumentVersions = async (req, res, state, url, segments) => {
+    await ensureStubDocuments(state)
+    state.docVersions ??= []
+    const versionRow = ({ blocks: _blocks, ...version }) => version
+    const snapshot = (document, name = null) => {
+      const version = {
+        id: randomUUID(),
+        document_id: document.id,
+        title: document.title,
+        emoji: document.emoji,
+        color: document.color ?? null,
+        source: document.content_source ?? 'you',
+        name,
+        edited_at: document.updated_at,
+        blocks: structuredClone(document.blocks ?? []),
+      }
+      state.docVersions.unshift(version)
+      return version
+    }
+    if (segments[2] === 'restore') {
+      if (segments.length !== 3) return json(res, { error: 'Not Found' }, 404)
+      if (req.method !== 'POST') {
+        res.setHeader('Allow', 'POST')
+        return json(res, { error: 'Method not allowed' }, 405)
+      }
+      const { id } = await readBody(req)
+      const version = state.docVersions.find((item) => item.id === id)
+      const document = version && state.documents.find((item) => item.id === version.document_id)
+      if (!document) return json(res, { error: 'Version not found' }, 404)
+      // The current state is kept first, so a restore can be undone.
+      snapshot(document)
+      document.title = version.title
+      document.emoji = version.emoji
+      document.color = version.color
+      document.blocks = structuredClone(version.blocks)
+      document.content_source = 'restore'
+      document.updated_at = new Date().toISOString()
+      return json(res, {
+        document: {
+          ...document,
+          color: document.color ?? null,
+          properties: document.properties ?? [],
+        },
+      })
+    }
+    if (segments.length !== 2) return json(res, { error: 'Not Found' }, 404)
+    if (req.method === 'GET') {
+      const documentId = url.searchParams.get('document')
+      const id = url.searchParams.get('id')
+      if (Boolean(documentId) === Boolean(id))
+        return json(res, { error: 'Pass document or id' }, 400)
+      if (id) {
+        const version = state.docVersions.find((item) => item.id === id)
+        if (!version) return json(res, { error: 'Version not found' }, 404)
+        return json(res, { version })
+      }
+      if (!state.documents.some((item) => item.id === documentId))
+        return json(res, { error: 'Document not found' }, 404)
+      const versions = state.docVersions
+        .filter((item) => item.document_id === documentId)
+        .sort((a, b) => b.edited_at.localeCompare(a.edited_at))
+        .map(versionRow)
+      return json(res, { versions })
+    }
+    const cleanName = (value) => String(value ?? '').trim()
+    if (req.method === 'POST') {
+      const body = await readBody(req)
+      const name = cleanName(body.name)
+      if (!name || name.length > 100)
+        return json(res, { error: 'A name of 1 to 100 characters is required' }, 400)
+      const document = state.documents.find((item) => item.id === body.document)
+      if (!document) return json(res, { error: 'Document not found' }, 404)
+      return json(res, { version: versionRow(snapshot(document, name)) }, 201)
+    }
+    if (req.method === 'PATCH') {
+      const body = await readBody(req)
+      const version = state.docVersions.find((item) => item.id === body.id)
+      if (!version) return json(res, { error: 'Version not found' }, 404)
+      const name = cleanName(body.name)
+      if (name.length > 100)
+        return json(res, { error: 'A name of 1 to 100 characters is required' }, 400)
+      version.name = name || null
+      return json(res, { version: versionRow(version) })
+    }
+    res.setHeader('Allow', 'GET, POST, PATCH')
     return json(res, { error: 'Method not allowed' }, 405)
   }
 
@@ -2050,6 +2150,10 @@ export function localApiPlugin() {
     const url = new URL(req.url, 'http://localhost')
     const segments = url.pathname.split('/').filter(Boolean)
     const state = fixtureMailboxState(req, res)
+    if (segments[0] === 'documents' && segments[1] === 'versions') {
+      await handleWorkerDocumentVersions(req, res, state, url, segments)
+      return
+    }
     if (segments[0] === 'documents') {
       await handleWorkerDocuments(req, res, state, url)
       return

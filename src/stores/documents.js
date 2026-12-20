@@ -815,7 +815,9 @@ export const useDocumentsStore = defineStore('documents', {
       const document = await this.createDocument({ folderId, title: generated.title })
       if (!document) return null
       try {
-        await this.request('PATCH', { body: { id: document.id, blocks: generated.blocks } })
+        await this.request('PATCH', {
+          body: { id: document.id, blocks: generated.blocks, source: 'ai' },
+        })
       } catch (error) {
         console.error('Failed to fill the AI document:', error)
         this.notify('The document was created but its content could not be saved.', 'error')

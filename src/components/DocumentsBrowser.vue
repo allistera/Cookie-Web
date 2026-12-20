@@ -244,6 +244,13 @@ function moveTo(entry, folderId) {
   if (entry.kind === 'document') return store.moveDocument(entry.id, folderId)
   return store.moveFile(entry.id, folderId)
 }
+// The document opens with its Version history panel (DocumentsView reads
+// and drops ?history=1).
+function openHistory(entry) {
+  menuFor.value = null
+  return router.push(`/documents/${entry.id}?history=1`)
+}
+
 function toggleStar(entry) {
   menuFor.value = null
   return store.toggleStar(entry.id)
@@ -517,6 +524,15 @@ function detail(entry) {
                 {{ target.path }}
               </button>
             </div>
+            <button
+              v-if="entry.kind === 'document'"
+              type="button"
+              role="menuitem"
+              data-action="history"
+              @click="openHistory(entry)"
+            >
+              Version history
+            </button>
             <button
               v-if="entry.kind === 'document'"
               type="button"

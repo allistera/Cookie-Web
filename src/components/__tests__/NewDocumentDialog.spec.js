@@ -130,7 +130,11 @@ describe('NewDocumentDialog AI document', () => {
       title: 'Kitchen plan',
     })
     const patch = fetchMock.mock.calls.find(([, options]) => options?.method === 'PATCH')
-    expect(JSON.parse(patch[1].body)).toEqual({ id: 'd-ai', blocks: GENERATED.blocks })
+    expect(JSON.parse(patch[1].body)).toEqual({
+      id: 'd-ai',
+      blocks: GENERATED.blocks,
+      source: 'ai',
+    })
     expect(store.documents[0].id).toBe('d-ai')
     expect(store.newDocumentDialogOpen).toBe(false)
     expect(push).toHaveBeenCalledWith('/documents/d-ai')
