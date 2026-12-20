@@ -280,6 +280,10 @@ const versionView = ref(null)
 const historyError = ref('')
 const historyBusy = ref(false)
 const SAVE_FIRST = 'Save your current changes before restoring.'
+// Edits queued offline are not on the server yet, so the restore's snapshot
+// of the current state would miss them and they would land on top of it.
+const SYNC_FIRST =
+  'Your latest edits are saved on this device only. Restore once you are back online and they have synced.'
 
 // flushEditor, plus an edit Editor.js has not reported yet: its onChange is
 // debounced, so typing followed at once by Restore would otherwise miss the
@@ -333,8 +337,16 @@ async function restoreFromHistory(version) {
   historyBusy.value = true
   historyError.value = ''
   try {
+    if (store.saveState === 'offline') {
+      historyError.value = SYNC_FIRST
+      return
+    }
     if (!(await saveEditorNow())) {
       historyError.value = SAVE_FIRST
+      return
+    }
+    if (store.saveState === 'offline') {
+      historyError.value = SYNC_FIRST
       return
     }
     const { applyRestoredDocument, restoreVersion } = await import('../lib/documentVersions')
@@ -650,78 +662,81 @@ function onEditorSave(payload) {
               <path d="M3 3v5h5M12 7v5l3 2" />
             </svg>
           </button>
-          <button
-            ref="followThroughButton"
-            type="button"
-            class="follow-through-toggle"
-            aria-label="Follow through on these notes"
-            title="Follow through: suggest tasks, decisions and emails from these notes"
-            :aria-expanded="followThroughOpen"
-            aria-controls="follow-through-panel"
-            @click="toggleFollowThrough"
-          >
-            <svg
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
+          <!-- A version shown read-only hides the editor; these act on it. -->
+          <template v-if="!versionView">
+            <button
+              ref="followThroughButton"
+              type="button"
+              class="follow-through-toggle"
+              aria-label="Follow through on these notes"
+              title="Follow through: suggest tasks, decisions and emails from these notes"
+              :aria-expanded="followThroughOpen"
+              aria-controls="follow-through-panel"
+              @click="toggleFollowThrough"
             >
-              <path d="m3 6 2 2 3-3M3 13l2 2 3-3M12 7h9M12 14h9M5 20h16" />
-            </svg>
-          </button>
-          <button
-            ref="pasteButton"
-            type="button"
-            aria-label="Paste Markdown"
-            title="Paste Markdown"
-            :aria-expanded="editorComponent.markdownOpen"
-            @click="editorComponent.toggleMarkdown()"
-          >
-            <svg
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linejoin="round"
-              aria-hidden="true"
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="m3 6 2 2 3-3M3 13l2 2 3-3M12 7h9M12 14h9M5 20h16" />
+              </svg>
+            </button>
+            <button
+              ref="pasteButton"
+              type="button"
+              aria-label="Paste Markdown"
+              title="Paste Markdown"
+              :aria-expanded="editorComponent.markdownOpen"
+              @click="editorComponent.toggleMarkdown()"
             >
-              <path d="M8 5H5v16h14V5h-3" />
-              <rect x="8" y="3" width="8" height="4" rx="1" />
-            </svg>
-          </button>
-          <DocumentExportDropdown
-            @pdf="editorComponent.exportToPDF()"
-            @markdown="editorComponent.exportToMarkdown()"
-          />
-          <button
-            v-for="action in sectionActions"
-            :key="action.label"
-            type="button"
-            :aria-label="action.label"
-            :title="action.label"
-            @click="editorComponent.setAllCollapsed(action.collapse)"
-          >
-            <svg
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M8 5H5v16h14V5h-3" />
+                <rect x="8" y="3" width="8" height="4" rx="1" />
+              </svg>
+            </button>
+            <DocumentExportDropdown
+              @pdf="editorComponent.exportToPDF()"
+              @markdown="editorComponent.exportToMarkdown()"
+            />
+            <button
+              v-for="action in sectionActions"
+              :key="action.label"
+              type="button"
+              :aria-label="action.label"
+              :title="action.label"
+              @click="editorComponent.setAllCollapsed(action.collapse)"
             >
-              <path :d="action.path" />
-            </svg>
-          </button>
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path :d="action.path" />
+              </svg>
+            </button>
+          </template>
         </div>
         <div v-if="store.saveState === 'error'" class="save-actions">
           <button

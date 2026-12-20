@@ -38,7 +38,10 @@ export function scheduleContentSave(id, patch) {
   )
   // An applied AI suggestion says so, for Version history's labels. It rides
   // with the queued entry (and an offline outbox payload) until that is sent;
-  // edits merged into the same entry before then go out under it too.
+  // edits merged into the same entry before then go out under it too, so
+  // typing within the debounce after an apply (or kept from a failed AI save)
+  // is labelled "AI suggestion". Accepted: the AI callers flush right after
+  // scheduling, so the window is one request long.
   const source = patch.source === 'ai' ? { source: 'ai' } : {}
   queue.pending.set(id, { ...queue.pending.get(id), ...content, ...source })
   const row = this.documents.find((doc) => doc.id === id)

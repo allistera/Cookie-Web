@@ -498,6 +498,46 @@ describe('DocumentsView', () => {
       wrapper.unmount()
     })
 
+    it('a shown version hides the toolbar actions that act on the editor', async () => {
+      const wrapper = await mountAt(`/documents/${DOC}`, editor)
+      const hidden = [
+        'Follow through on these notes',
+        'Paste Markdown',
+        'Collapse all sections',
+        'Expand all sections',
+      ]
+      for (const label of hidden)
+        expect(wrapper.find(`[aria-label="${label}"]`).exists()).toBe(true)
+      await openPanel(wrapper)
+      await viewVersion(wrapper)
+      expect(wrapper.find('[aria-label="Version history"]').exists()).toBe(true)
+      for (const label of hidden)
+        expect(wrapper.find(`[aria-label="${label}"]`).exists()).toBe(false)
+      expect(wrapper.find('.section-actions .export-dropdown').exists()).toBe(false)
+      await wrapper.get('.version-row-current').trigger('click')
+      await flushPromises()
+      expect(wrapper.find('[aria-label="Paste Markdown"]').exists()).toBe(true)
+      wrapper.unmount()
+    })
+
+    it('restore refuses while edits are only saved on this device', async () => {
+      vi.stubGlobal(
+        'confirm',
+        vi.fn(() => true),
+      )
+      const wrapper = await mountAt(`/documents/${DOC}`, editor)
+      await openPanel(wrapper)
+      await viewVersion(wrapper)
+      store.saveState = 'offline'
+      await button(wrapper, 'Restore this version').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('.document-versions-panel [role="alert"]').text()).toBe(
+        'Your latest edits are saved on this device only. Restore once you are back online and they have synced.',
+      )
+      expect(order).not.toContain('restore')
+      wrapper.unmount()
+    })
+
     it('restore asks for confirmation, then reloads the editor with the restored content', async () => {
       vi.stubGlobal(
         'confirm',
