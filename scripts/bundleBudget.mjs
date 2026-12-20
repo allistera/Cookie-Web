@@ -135,9 +135,13 @@ export function bundleBudgetPlugin() {
               // That put Vercel's build 485 bytes over the 1,000,000 the
               // editor had held since it was set, so it moved up by 1 KB.
               // Loading the tag-style save lazily instead cost more than it
-              // saved (631 bytes over).
+              // saved (631 bytes over). Document links then put Vercel's build
+              // 2.0 KB over: the Cookie link parser the sanitiser keeps links
+              // with (765 bytes) and the `[[` autocomplete's hand-off to its
+              // lazy chunk (1.2 KB; popup, suggester and insertion load on the
+              // first `[[`), so it moved up by 3 KB.
               id.endsWith('/components/DocumentEditor.vue') || chunk.name === 'DocumentEditor'
-              ? 1_001_000
+              ? 1_004_000
               : chunk.name === 'facade' &&
                   chunk.moduleIds?.some((module) => module.includes('/@univerjs/'))
                 ? 6_000_000

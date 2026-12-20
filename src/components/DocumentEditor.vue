@@ -40,6 +40,8 @@ const DocumentMarkdownForm = defineAsyncComponent(() => import('./DocumentMarkdo
 // The Properties panel is its own chunk, fetched as the editor first renders,
 // so the editor's bundle stays inside its budget.
 const DocumentProperties = defineAsyncComponent(() => import('./DocumentProperties.vue'))
+// The `[[` link popup and its logic load on the first `[[` typed.
+const LinkAutocomplete = defineAsyncComponent(() => import('./LinkAutocomplete.vue'))
 
 // "/" menu entry that stamps today's date ("Monday - 4th September") into the
 // document. It is not a real block type: on selection it swaps itself for a
@@ -285,6 +287,32 @@ function onBlocksChanged() {
   if (props.isDailyNote) highlightScheduleLines(holder.value)
 }
 
+// `[[` link autocomplete: lib/linkAutocompleteSession.js, loaded on the first
+// `[[` typed, handles the holder's events. linkPopup is the popup's
+// { items, loading, anchorRect }, or null while it is closed.
+const linkPopup = ref(null)
+const linkPopupEl = ref(null)
+let linkSession = null
+async function onLinkEvent(event) {
+  if (!linkSession) {
+    if (event.type !== 'input' || !document.getSelection()?.focusNode?.textContent?.includes('[['))
+      return
+    const { createLinkAutocompleteSession } = await import('../lib/linkAutocompleteSession')
+    if (!editor) return
+    linkSession ??= createLinkAutocompleteSession({
+      excludeDocumentId: props.doc.id,
+      popup: linkPopup,
+      popupEl: linkPopupEl,
+      onInsert: onBlocksChanged,
+    })
+  }
+  linkSession.handleEvent(event)
+}
+function closeLinkSession() {
+  linkSession?.dispose()
+  linkSession = null
+}
+
 function mountEditor() {
   if (!holder.value) return
   editorReady.value = false
@@ -300,6 +328,7 @@ function mountEditor() {
   color.value = props.doc.color ?? null
   headingCollapse?.destroy()
   headingCollapse = null
+  closeLinkSession()
   detachEditorListeners?.()
   detachEditorListeners = null
   editor?.destroy?.()
@@ -387,6 +416,7 @@ onBeforeUnmount(() => {
   const activeEditor = editor
   headingCollapse?.destroy()
   headingCollapse = null
+  closeLinkSession()
   detachEditorListeners?.()
   detachEditorListeners = null
   Promise.resolve(flushPendingBlocks()).finally(() => {
@@ -544,7 +574,24 @@ async function exportToPDF() {
       />
     </div>
     <DocumentMarkdownForm v-if="markdownOpen" @insert="insertMarkdown" @cancel="cancelMarkdown" />
-    <div ref="holder" class="document-blocks" :inert="!editorReady" :aria-busy="!editorReady"></div>
+    <div
+      ref="holder"
+      class="document-blocks"
+      :inert="!editorReady"
+      :aria-busy="!editorReady"
+      @input="onLinkEvent"
+      @keydown.capture="onLinkEvent"
+      @keyup="onLinkEvent"
+      @click="onLinkEvent"
+      @focusout="onLinkEvent"
+    ></div>
+    <LinkAutocomplete
+      v-if="linkPopup"
+      ref="linkPopupEl"
+      v-bind="linkPopup"
+      @pick="linkSession.pick($event)"
+      @close="linkSession.dismiss()"
+    />
   </div>
 </template>
 
