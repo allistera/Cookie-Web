@@ -1,6 +1,7 @@
 import { reactive } from 'vue'
 
 import { MESSAGES_API_URL } from './apiWorkers'
+import { matchingEmailCopies } from '../stores/mailboxModel'
 
 // The types of short-lived mail the ingest classifier recognises
 // (message_ai.expiry_type), as Settings lists them and the notice names them.
@@ -79,6 +80,10 @@ export async function keepMessage(store, id) {
     if (!response.ok) throw new Error(`PATCH /messages responded ${response.status}`)
     kept(store).add(id)
     store.replaceMessageBody(id, { expiresAt: null })
+    // The list marker reads the date off the rows, wherever the email is
+    // listed or opened from (a search result is the linked email).
+    const linked = store.linkedEmail?.id === id ? store.linkedEmail : null
+    for (const row of matchingEmailCopies(store, linked ?? { id })) row.expiresAt = null
     store.notify('This email will be kept.')
   } catch (error) {
     console.error('Failed to keep message:', error)
@@ -89,14 +94,14 @@ export async function keepMessage(store, id) {
 const DAY_MS = 86_400_000
 
 /**
- * What the notice says about a message's delete date, or '' without one. The
- * sweep runs every 15 minutes, so a date just passed still reads "today".
+ * Whole days until a message's delete date: 0 for today, null without one.
+ * The sweep runs every 15 minutes, so a date just passed still counts as
+ * today.
  * @param {string | null | undefined} expiresAt
  * @param {number} now
  */
-export function expiryLabel(expiresAt, now) {
+export function daysUntilExpiry(expiresAt, now) {
   const left = Date.parse(expiresAt ?? '') - now
-  if (Number.isNaN(left)) return ''
-  if (left <= DAY_MS) return 'Will be deleted today'
-  return `Will be deleted in ${Math.ceil(left / DAY_MS)} days`
+  if (Number.isNaN(left)) return null
+  return left <= DAY_MS ? 0 : Math.ceil(left / DAY_MS)
 }

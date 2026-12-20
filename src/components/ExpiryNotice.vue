@@ -1,7 +1,13 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 
-import { EXPIRY_TYPES, expiryLabel, isKept, keepMessage, refreshExpiry } from '../lib/emailExpiry'
+import {
+  EXPIRY_TYPES,
+  daysUntilExpiry,
+  isKept,
+  keepMessage,
+  refreshExpiry,
+} from '../lib/emailExpiry'
 import { useInboxStore } from '../stores/inbox'
 
 // Says when Email Expiry will delete a message, and offers to keep it. The
@@ -21,10 +27,11 @@ const timer = setInterval(() => {
 onBeforeUnmount(() => clearInterval(timer))
 
 const body = computed(() => store.messageBodyById(props.messageId))
-const label = computed(() =>
+// Null when the email will not be deleted; 0 when it goes today.
+const days = computed(() =>
   props.starred || isKept(store, props.messageId)
-    ? ''
-    : expiryLabel(body.value?.expiresAt, now.value),
+    ? null
+    : daysUntilExpiry(body.value?.expiresAt, now.value),
 )
 watch(
   () => props.messageId,
@@ -45,11 +52,23 @@ async function keep() {
 </script>
 
 <template>
-  <div v-if="label" class="ni-expiry-notice">
+  <div
+    v-if="days !== null"
+    class="ni-expiry-notice"
+    :class="{ 'ni-expiry-notice--today': days === 0 }"
+  >
     <span class="material-symbols-outlined" aria-hidden="true">schedule</span>
-    <span class="ni-expiry-text"
-      >{{ label }}<template v-if="typeName"> · {{ typeName }}</template></span
-    >
+    <div class="ni-expiry-copy">
+      <strong class="ni-expiry-title">{{
+        days
+          ? `This email will be deleted automatically in ${days} days.`
+          : 'This email will be deleted automatically today.'
+      }}</strong>
+      <span class="ni-expiry-detail"
+        ><template v-if="typeName">{{ typeName }} · </template
+        ><router-link to="/settings/email-expiry">Change in Settings</router-link></span
+      >
+    </div>
     <button
       type="button"
       class="ni-expiry-keep"

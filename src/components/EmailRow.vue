@@ -28,6 +28,17 @@ const FOLLOW_UP_FMT = new Intl.DateTimeFormat('en-GB', {
   minute: '2-digit',
 })
 
+// Email Expiry's marker. A day count inline: emailExpiry.js would bring its
+// API calls into the inbox chunk for one line of arithmetic. Keep clears the
+// date on the row, and starred mail is never deleted.
+function expiryTitle({ expiresAt, starred }) {
+  const left = Date.parse(expiresAt) - Date.now()
+  if (starred || Number.isNaN(left)) return ''
+  return left > 864e5
+    ? `Will be deleted in ${Math.ceil(left / 864e5)} days`
+    : 'Will be deleted today'
+}
+
 function followUpTitle(followUpAt) {
   const date = new Date(followUpAt)
   return Number.isNaN(date.getTime()) ? 'Follow up' : `Follow up ${FOLLOW_UP_FMT.format(date)}`
@@ -109,6 +120,13 @@ function followUpTitle(followUpAt) {
         }}</span>
         {{ email.readAt ? 'Opened' : 'Sent' }}
       </span>
+      <span
+        v-if="expiryTitle(email)"
+        class="material-symbols-outlined ni-row-expiry-icon"
+        :title="expiryTitle(email)"
+        :aria-label="expiryTitle(email)"
+        >schedule</span
+      >
       <span
         v-if="email.hasAttachments"
         class="material-symbols-outlined ni-row-attachment-icon"

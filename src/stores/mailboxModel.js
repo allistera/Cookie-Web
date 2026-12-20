@@ -122,6 +122,9 @@ export function mapEmailRow(message) {
     starred: message.is_starred,
     scheduledFor: message.scheduled_for ?? null,
     followUpAt: message.follow_up_at ?? null,
+    // When Email Expiry will delete it, for the list's marker (see
+    // keepMessage, which clears it).
+    expiresAt: message.expires_at ?? null,
     readAt: null,
     readCount: 0,
     // Whether the message has an HTML body (cheap boolean from the list

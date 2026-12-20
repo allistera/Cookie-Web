@@ -41,6 +41,9 @@
   /* Errors and destructive actions. */
   --danger: #e5484d;
   --danger-soft: rgba(229, 72, 77, 0.12);
+  /* Warnings short of an error, such as mail Email Expiry will delete. */
+  --warning: #b45309;
+  --warning-soft: rgba(217, 119, 6, 0.12);
 
   /* Page frame: every page starts its title at the same gutter and height,
      in the same size (see .page, .page-title and .section-title below). */
@@ -106,6 +109,8 @@
   --text-green: #5ecb93;
   --danger: #eb6e6e;
   --danger-soft: rgba(235, 110, 110, 0.16);
+  --warning: #e0a458;
+  --warning-soft: rgba(224, 164, 88, 0.14);
   --schedule-line: #e0a458;
   --code-keyword: #c4b5fd;
   --code-string: #86efac;
@@ -2595,23 +2600,62 @@ body {
 }
 
 .ni-expiry-notice {
+  --expiry-tint: var(--warning);
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
   margin-bottom: 18px;
-  color: var(--text-secondary);
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--expiry-tint) 35%, var(--border-color));
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--expiry-tint) 10%, var(--bg-card));
+  color: var(--text-primary);
   font-size: 13px;
 }
 
-.ni-expiry-notice .material-symbols-outlined {
-  font-size: 17px;
+/* Due today: the stronger tint. */
+.ni-expiry-notice--today {
+  --expiry-tint: var(--danger);
+}
+
+.ni-expiry-notice > .material-symbols-outlined {
+  flex-shrink: 0;
+  color: var(--expiry-tint);
+  font-size: 21px;
+}
+
+.ni-expiry-copy {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ni-expiry-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.ni-expiry-detail {
+  color: var(--text-secondary);
+}
+
+.ni-expiry-detail a {
+  color: inherit;
+  text-decoration: underline;
+}
+
+.ni-expiry-detail a:hover {
+  color: var(--text-primary);
 }
 
 .ni-expiry-keep {
-  padding: 3px 10px;
-  border: 1px solid var(--border-color);
-  border-radius: 8px;
-  background: none;
+  flex-shrink: 0;
+  padding: 5px 14px;
+  border: 1px solid color-mix(in srgb, var(--expiry-tint) 45%, var(--border-color));
+  border-radius: var(--radius-control);
+  background: var(--bg-card);
   color: var(--text-primary);
   cursor: pointer;
   font: inherit;
@@ -2619,7 +2663,7 @@ body {
 }
 
 .ni-expiry-keep:hover {
-  background: var(--bg-hover);
+  background: color-mix(in srgb, var(--expiry-tint) 8%, var(--bg-card));
 }
 
 .ni-expiry-keep:disabled {
@@ -2913,6 +2957,11 @@ button.ni-attachment:hover {
 .ni-row-attachment-icon {
   font-size: 17px;
   color: var(--text-secondary);
+}
+
+.ni-row-expiry-icon {
+  font-size: 17px;
+  color: var(--warning);
 }
 
 .ni-reader-topbar,
