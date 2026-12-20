@@ -546,12 +546,12 @@ async function exportToPDF() {
 </script>
 
 <template>
-  <div class="document-editor" :class="{ compact }">
-    <div
-      class="document-header"
-      :class="{ tinted: color }"
-      :style="color ? { '--doc-tint': color } : undefined"
-    >
+  <div
+    class="document-editor"
+    :class="{ compact, tinted: color }"
+    :style="color ? { '--doc-tint': color } : undefined"
+  >
+    <div class="document-header">
       <div class="document-title-row">
         <EmojiPicker
           v-if="!compact"
@@ -604,28 +604,27 @@ async function exportToPDF() {
   box-sizing: border-box;
   margin: 0 auto;
   padding: 40px 24px 120px;
+  transition: background var(--transition-fast);
 }
 
-/* The title and the Properties panel, in the body's 720px column. A
-   document with a background colour is tinted here: the colour is mixed
-   into whatever is behind it, so it reads in light and dark. The tint
-   reaches 16px past the column on each side, so the text inside stays in
-   line with the body below. */
+/* A document with a background colour tints its whole page: the colour is
+   mixed into whatever is behind it, so it reads in light and dark. */
+.document-editor.tinted {
+  background: color-mix(in srgb, var(--doc-tint) 12%, transparent);
+}
+
+/* The title and the Properties panel, in the body's 720px column. The
+   padding reaches 16px past the column on each side, so the text inside
+   stays in line with the body below. */
 .document-header {
   --header-pad: 16px;
   box-sizing: content-box;
   max-width: 720px;
   /* Centred like the body's column; in a pane narrower than the column plus
-     its padding, the tint runs into the gutter instead of pushing the text
-     in. */
+     its padding, the padding runs into the gutter instead of pushing the
+     text in. */
   margin: 0 max(calc(-1 * var(--header-pad)), calc((100% - 720px - 2 * var(--header-pad)) / 2)) 12px;
   padding: 12px var(--header-pad);
-  border-radius: 14px;
-  transition: background var(--transition-fast);
-}
-
-.document-header.tinted {
-  background: color-mix(in srgb, var(--doc-tint) 12%, transparent);
 }
 
 .document-title-row {
