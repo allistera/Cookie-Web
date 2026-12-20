@@ -4,7 +4,16 @@
 // New senders decisions (useSenderScreening) and the reading panel
 // (ReaderPane.vue, with the inline reply). What lives here is what joins
 // them: the list's keyboard, opening an email and moving on from it.
-import { computed, nextTick, onMounted, onUnmounted, onWatcherCleanup, ref, watch } from 'vue'
+import {
+  computed,
+  nextTick,
+  onMounted,
+  onUnmounted,
+  onWatcherCleanup,
+  ref,
+  shallowRef,
+  watch,
+} from 'vue'
 import { useRoute } from 'vue-router'
 import { useInboxStore, mapEmailRow } from '../stores/inbox'
 import { useAppBusStore } from '../stores/appBus'
@@ -25,9 +34,22 @@ import NextCalendarEvent from '../components/NextCalendarEvent.vue'
 import ReaderPane from '../components/ReaderPane.vue'
 import VirtualList from '../components/VirtualList.vue'
 import { lazyComponent } from '../router/chunkReload'
+import { scheduleIdleTask } from '../lib/scheduleIdleTask'
 
 const TheFeed = lazyComponent(() => import('../components/TheFeed.vue'))
-const InboxBulkBar = lazyComponent(() => import('../components/InboxBulkBar.vue'))
+// The bulk bar is its own chunk, kept off the inbox's startup graph. It is
+// fetched once the inbox is idle and then rendered directly, so the first
+// tick shows it at once, offline too (the service worker caches it), and a
+// deploy since the page loaded cannot reload the page and drop the selection.
+// Until then (or if that fetch failed) the lazy wrapper loads it on first use.
+const loadInboxBulkBar = () => import('../components/InboxBulkBar.vue')
+const InboxBulkBar = shallowRef(lazyComponent(loadInboxBulkBar))
+function prefetchInboxBulkBar() {
+  loadInboxBulkBar().then(
+    (module) => (InboxBulkBar.value = module.default),
+    () => {},
+  )
+}
 
 // A page that lists mail itself (the search results) mounts this view for its
 // reading panel alone, so an email opens over that page's own list. With
@@ -594,6 +616,7 @@ function onDocumentClick(e) {
 onMounted(() => {
   document.addEventListener('keydown', onKeydown)
   document.addEventListener('click', onDocumentClick)
+  if (!props.readerOnly) scheduleIdleTask(prefetchInboxBulkBar)
 })
 onUnmounted(() => {
   document.removeEventListener('keydown', onKeydown)
@@ -791,7 +814,8 @@ onUnmounted(() => {
     <!-- Bulk action bar: floats over the list while any row is checked. It
          loads the first time one is. -->
     <Transition name="ni-bulk">
-      <InboxBulkBar
+      <component
+        :is="InboxBulkBar"
         v-if="selectedEmails.length"
         :selection="selection"
         :screening="screening"

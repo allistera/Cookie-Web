@@ -47,7 +47,7 @@ export function mountView(options = {}) {
   })
 }
 
-// The bulk bar loads the first time a row is ticked; waits until it is on
+// The bulk bar is a lazy chunk (prefetched on idle); waits until it is on
 // screen.
 export async function bulkBar(wrapper) {
   await vi.waitFor(() => wrapper.get('.ni-bulk-bar'))
