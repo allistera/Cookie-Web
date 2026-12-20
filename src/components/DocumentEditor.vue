@@ -42,6 +42,9 @@ const DocumentMarkdownForm = defineAsyncComponent(() => import('./DocumentMarkdo
 const DocumentProperties = defineAsyncComponent(() => import('./DocumentProperties.vue'))
 // The `[[` link popup and its logic load on the first `[[` typed.
 const LinkAutocomplete = defineAsyncComponent(() => import('./LinkAutocomplete.vue'))
+// Link chips (deleted marks, clicks) and the Linked from list: one chunk,
+// loaded as the editor first renders.
+const DocumentLinks = defineAsyncComponent(() => import('./DocumentLinks.vue'))
 
 // "/" menu entry that stamps today's date ("Monday - 4th September") into the
 // document. It is not a real block type: on selection it swaps itself for a
@@ -582,12 +585,8 @@ async function exportToPDF() {
       />
     </div>
     <DocumentMarkdownForm v-if="markdownOpen" @insert="insertMarkdown" @cancel="cancelMarkdown" />
-    <div
-      ref="holder"
-      class="document-blocks"
-      :inert="!editorReady"
-      :aria-busy="!editorReady"
-    ></div>
+    <div ref="holder" class="document-blocks" :inert="!editorReady" :aria-busy="!editorReady"></div>
+    <DocumentLinks v-if="!compact" :id="doc.id" :holder="editorReady && holder" />
     <LinkAutocomplete
       v-if="linkPopup"
       ref="linkPopupEl"
@@ -1285,5 +1284,40 @@ async function exportToPDF() {
 .document-blocks :deep(.kanban-board__add-lane:hover) {
   border-color: var(--accent);
   color: var(--text-primary);
+}
+/* Cookie link chips (the hrefs lib/documentLinks.js parses), each with its
+   type's icon. A deleted target is marked at runtime only. */
+.document-blocks
+  :deep(
+    :is(
+      a[href^='/documents/'],
+      a[href^='/inbox?open='],
+      a[href^='/tasks?task='],
+      a[href^='/calendar?date=']
+    )
+  ) {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--bg-hover);
+  color: var(--text-primary);
+  text-decoration: none;
+  cursor: pointer;
+}
+.document-blocks :deep(a[href^='/documents/'])::before {
+  content: '📄 ';
+}
+.document-blocks :deep(a[href^='/inbox?open='])::before {
+  content: '✉️ ';
+}
+.document-blocks :deep(a[href^='/tasks?task='])::before {
+  content: '☑️ ';
+}
+.document-blocks :deep(a[href^='/calendar?date='])::before {
+  content: '📅 ';
+}
+.document-blocks :deep(a.cookie-link-missing) {
+  color: var(--text-secondary);
+  text-decoration: line-through;
+  opacity: 0.6;
 }
 </style>

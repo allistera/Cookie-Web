@@ -1,9 +1,12 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import { routerKey } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import DocumentEditor from '../DocumentEditor.vue'
+import { setAuth0Client } from '../../auth0-client'
 import { useDocumentsStore } from '../../stores/documents'
+import { useInboxStore } from '../../stores/inbox'
 
 beforeEach(() => {
   setActivePinia(createPinia())
@@ -278,6 +281,131 @@ describe('DocumentEditor', () => {
 
       expect(setTagStyle).toHaveBeenCalledWith('home', { color: '#2f9e44' })
       expect(onSave).not.toHaveBeenCalled()
+      wrapper.unmount()
+    })
+  })
+
+  describe('Cookie link chips and Linked from', () => {
+    const DOC = '11111111-2222-4333-8444-555555555555'
+    const GONE = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
+    const LIVE = 'cccccccc-bbbb-4ccc-8ddd-eeeeeeeeeeee'
+    const BLOCKS = [
+      {
+        type: 'paragraph',
+        data: {
+          text: `See <a href="/documents/${GONE}">Old plan</a> and <a href="/tasks?task=t1">Fix it</a>`,
+        },
+      },
+    ]
+
+    function stubApi() {
+      setAuth0Client({ getAccessTokenSilently: async () => 't' })
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (url) => {
+          if (String(url).includes('?document=')) {
+            return {
+              ok: true,
+              json: async () => ({
+                links: [
+                  { type: 'document', id: GONE, date: null, exists: false, projectId: null },
+                  { type: 'task', id: 't1', date: null, exists: true, projectId: 'p3' },
+                ],
+              }),
+            }
+          }
+          return {
+            ok: true,
+            json: async () => ({
+              mentions: [{ documentId: LIVE, title: 'Linker', emoji: '📄', updatedAt: '' }],
+            }),
+          }
+        }),
+      )
+    }
+
+    async function mountWithChips(extra = {}) {
+      stubApi()
+      const router = { push: vi.fn() }
+      const onSave = vi.fn()
+      const wrapper = mount(DocumentEditor, {
+        attachTo: document.body,
+        props: { doc: { id: DOC, title: 'Doc', blocks: BLOCKS }, onSave, ...extra },
+        global: { provide: { [routerKey]: router } },
+      })
+      await vi.waitFor(() => expect(wrapper.vm.editorReady).toBe(true))
+      const chip = (text) => wrapper.findAll('.document-blocks a').find((a) => a.text() === text)
+      return { wrapper, router, onSave, chip }
+    }
+
+    it('greys a deleted chip and shows a toast instead of opening it', async () => {
+      const notify = vi.spyOn(useInboxStore(), 'notify')
+      const { wrapper, router, chip } = await mountWithChips()
+      await vi.waitFor(() => expect(chip('Old plan').classes()).toContain('cookie-link-missing'))
+      expect(chip('Fix it').classes()).not.toContain('cookie-link-missing')
+
+      await chip('Old plan').trigger('click')
+      expect(notify).toHaveBeenCalledWith('This item no longer exists')
+      expect(router.push).not.toHaveBeenCalled()
+
+      await chip('Fix it').trigger('click')
+      expect(router.push).toHaveBeenCalledWith({
+        path: '/tasks',
+        query: { project: 'p3', task: 't1' },
+      })
+      wrapper.unmount()
+    })
+
+    it('never saves the deleted mark into the blocks', async () => {
+      const { wrapper, onSave, chip } = await mountWithChips()
+      await vi.waitFor(() => expect(chip('Old plan').classes()).toContain('cookie-link-missing'))
+      const paragraph = wrapper.get('.ce-paragraph').element
+      paragraph.append(' more')
+      paragraph.dispatchEvent(new InputEvent('input', { bubbles: true }))
+      await vi.waitFor(() => expect(onSave).toHaveBeenCalled(), { timeout: 2000 })
+      const { blocks } = await wrapper.vm.snapshot()
+      for (const saved of [onSave.mock.calls.at(-1)[0].blocks, blocks]) {
+        expect(JSON.stringify(saved)).not.toContain('cookie-link-missing')
+        expect(JSON.stringify(saved)).toContain(`/documents/${GONE}`)
+      }
+      wrapper.unmount()
+    })
+
+    it('lists the documents that link here under Linked from', async () => {
+      const { wrapper } = await mountWithChips()
+      await vi.waitFor(() => expect(wrapper.find('.document-mentions').exists()).toBe(true))
+      expect(wrapper.get('.document-mentions-heading').text()).toBe('Linked from')
+      expect(wrapper.text()).toContain('Linker')
+      expect(fetch).toHaveBeenCalledWith(
+        expect.stringMatching(new RegExp(`/documents/links\\?type=document&id=${DOC}$`)),
+        expect.anything(),
+      )
+      wrapper.unmount()
+    })
+
+    it('checks the links again when another document opens, not on every edit', async () => {
+      const { wrapper, onSave } = await mountWithChips()
+      const statusCalls = () => fetch.mock.calls.filter(([url]) => url.includes('?document='))
+      await vi.waitFor(() => expect(statusCalls()).toHaveLength(1))
+
+      const paragraph = wrapper.get('.ce-paragraph').element
+      paragraph.append(' more')
+      paragraph.dispatchEvent(new InputEvent('input', { bubbles: true }))
+      await vi.waitFor(() => expect(onSave).toHaveBeenCalled(), { timeout: 2000 })
+      expect(statusCalls()).toHaveLength(1)
+
+      await wrapper.setProps({ doc: { id: LIVE, title: 'Other', blocks: BLOCKS } })
+      await vi.waitFor(() => expect(statusCalls()).toHaveLength(2))
+      expect(statusCalls()[1][0]).toMatch(new RegExp(`\\?document=${LIVE}$`))
+      wrapper.unmount()
+    })
+
+    it('neither checks links nor lists Linked from in the compact editor', async () => {
+      const { wrapper } = await mountWithChips({ compact: true })
+      await flushPromises()
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(wrapper.find('.document-mentions').exists()).toBe(false)
+      expect(fetch).not.toHaveBeenCalled()
       wrapper.unmount()
     })
   })
