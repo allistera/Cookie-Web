@@ -19,26 +19,26 @@ function escapeHtml(value) {
     .replaceAll("'", '&#39;')
 }
 
-// Cookie in-app links mean nothing outside the app, so exports keep only
-// their text; every other link stays.
-function unwrapCookieLinks(fragment) {
-  for (const anchor of fragment.querySelectorAll('a')) {
-    if (parseCookieLink(anchor.getAttribute('href')) === null) continue
-    anchor.replaceWith(...anchor.childNodes)
-  }
-}
-
 const INLINE_OPTIONS = {
   ALLOWED_TAGS: ['b', 'strong', 'i', 'em', 'u', 's', 'del', 'code', 'a', 'br'],
   ALLOWED_ATTR: ['href'],
 }
 
 function inline(value) {
+  return DOMPurify.sanitize(String(value ?? ''), INLINE_OPTIONS)
+}
+
+// Cookie in-app links mean nothing outside the app, so exports keep only
+// their text; every other link stays. Export-only: the editor keeps the links.
+function exportInline(value) {
   const text = String(value ?? '')
   // Sheets export one call per cell; only text with an anchor needs a DOM.
-  if (!/<a[\s>]/i.test(text)) return DOMPurify.sanitize(text, INLINE_OPTIONS)
+  if (!/<a[\s>]/i.test(text)) return inline(text)
   const fragment = DOMPurify.sanitize(text, { ...INLINE_OPTIONS, RETURN_DOM_FRAGMENT: true })
-  unwrapCookieLinks(fragment)
+  for (const anchor of fragment.querySelectorAll('a')) {
+    if (parseCookieLink(anchor.getAttribute('href')) === null) continue
+    anchor.replaceWith(...anchor.childNodes)
+  }
   const holder = document.createElement('div')
   holder.append(fragment)
   return holder.innerHTML
@@ -98,7 +98,7 @@ function listMarkdown(items, style, depth = 0, start = 1) {
             ? `- [${checked(item) ? 'x' : ' '}]`
             : '-'
       return (
-        `${'    '.repeat(depth)}${prefix} ${inline(itemText(item))}\n` +
+        `${'    '.repeat(depth)}${prefix} ${exportInline(itemText(item))}\n` +
         listMarkdown(item?.items ?? [], style, depth + 1)
       )
     })
@@ -123,7 +123,7 @@ function listHTML(items, style, start = 1) {
     items
       .map(
         (item) =>
-          `<li>${style === 'checklist' ? (checked(item) ? '☑ ' : '☐ ') : ''}${inline(itemText(item))}${item?.items?.length ? listHTML(item.items, style) : ''}</li>`,
+          `<li>${style === 'checklist' ? (checked(item) ? '☑ ' : '☐ ') : ''}${exportInline(itemText(item))}${item?.items?.length ? listHTML(item.items, style) : ''}</li>`,
       )
       .join('') +
     `</${tag}>`
@@ -181,7 +181,7 @@ function tablesMarkdown(data) {
         0,
       )
       const line = (row) =>
-        `| ${Array.from({ length: width }, (_, i) => inline(row[i]).replaceAll('|', '&#124;').replaceAll('\n', '<br>')).join(' | ')} |\n`
+        `| ${Array.from({ length: width }, (_, i) => exportInline(row[i]).replaceAll('|', '&#124;').replaceAll('\n', '<br>')).join(' | ')} |\n`
       return (
         (name ? `### ${escapeHtml(name)}\n\n` : '') +
         line(rows[0]) +
@@ -200,7 +200,7 @@ function tablesHTML(data) {
         (name ? `<h3>${escapeHtml(name)}</h3>` : '') +
         '<table>' +
         rows
-          .map((row) => '<tr>' + row.map((cell) => `<td>${inline(cell)}</td>`).join('') + '</tr>')
+          .map((row) => '<tr>' + row.map((cell) => `<td>${exportInline(cell)}</td>`).join('') + '</tr>')
           .join('') +
         '</table>',
     )
@@ -327,10 +327,10 @@ export function convertBlocksToMarkdown(blocks, title = '') {
         markdown += tocMarkdown(outline)
         break
       case 'header':
-        markdown += `${'#'.repeat(normalizeHeadingLevel(data.level))} ${inline(data.text)}\n\n`
+        markdown += `${'#'.repeat(normalizeHeadingLevel(data.level))} ${exportInline(data.text)}\n\n`
         break
       case 'paragraph':
-        markdown += `${inline(data.text)}\n\n`
+        markdown += `${exportInline(data.text)}\n\n`
         break
       case 'list':
         markdown += listMarkdown(data.items ?? [], data.style, 0, data.meta?.start ?? 1) + '\n'
@@ -461,11 +461,11 @@ export function convertBlocksToHTML(blocks, title = '') {
         const level = normalizeHeadingLevel(data.level)
         const slug = outline.get(index)?.slug
         const id = slug ? ` id="${slug}"` : ''
-        html += `<h${level}${id}>${inline(data.text)}</h${level}>`
+        html += `<h${level}${id}>${exportInline(data.text)}</h${level}>`
         break
       }
       case 'paragraph':
-        html += `<p>${inline(data.text)}</p>`
+        html += `<p>${exportInline(data.text)}</p>`
         break
       case 'list':
         html += listHTML(data.items ?? [], data.style, data.meta?.start ?? 1)

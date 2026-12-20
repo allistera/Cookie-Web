@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { LINK_TYPES, cookieLinkHref, cookieLinkType, parseCookieLink } from '../documentLinks'
-import { convertBlocksToHTML, convertBlocksToMarkdown } from '../documentExport'
+import { convertBlocksToHTML, convertBlocksToMarkdown, sanitizeEditorBlocks } from '../documentExport'
 
 const UUID = '3f2b8c1e-9a4d-4e6f-8b7a-1c2d3e4f5a6b'
 
@@ -30,10 +30,57 @@ describe('parseCookieLink', () => {
     `/tasks?task=${'a'.repeat(513)}`,
     '/tasks?task=a%20b',
     '/tasks?task=a%00b',
+    '/tasks?task=a%C2%85b',
+    '/tasks?task=a%C2%9Fb',
+    '/tasks?task=a=b',
+    '/tasks?task=a+b',
+    '/tasks?task=a:b',
+    '/tasks?task=a@b',
+    '/tasks?task=a,b',
+    '/tasks?task=caf\u00e9',
+    '/tasks?task=%FF',
+    '/tasks?task=a%5Cb',
+    '/tasks?task=a%3Cb',
+    '/tasks?task=a%22b',
+    '/tasks?task=a%60b',
+    '/tasks?next=x&task=a',
+    '/calendar?event=x&date=2026-12-18',
+    '/calendar?date=2026-12-18&event=',
+    '/calendar?date=2026-02-30&event=x',
+    '/calendar?date=0050-01-01&event=\u0000',
+    `/DOCUMENTS/${UUID}`,
+    `/Inbox?OPEN=${UUID}`,
+    '/tasks?TASK=a',
+    `/\\evil.com/documents/${UUID}`,
+    '/documents/x/../../',
+    `/documents/${UUID}\n`,
+    `/projects/${UUID}`,
+    'javascript:alert(1)',
+    '',
     undefined,
     null,
   ])('rejects %s', (href) => {
     expect(parseCookieLink(href)).toBeNull()
+  })
+})
+
+describe('parseCookieLink details', () => {
+  it('lowercases UUIDs', () => {
+    expect(parseCookieLink(`/documents/${UUID.toUpperCase()}`)).toEqual({
+      type: 'document',
+      id: UUID,
+      date: null,
+    })
+    expect(parseCookieLink(`/inbox?open=${UUID.toUpperCase()}`)?.id).toBe(UUID)
+  })
+
+  it('accepts year 0050 as written and a 512 character id', () => {
+    expect(parseCookieLink('/calendar?date=0050-01-01&event=x')).toEqual({
+      type: 'event',
+      id: 'x',
+      date: '0050-01-01',
+    })
+    expect(parseCookieLink(`/tasks?task=${'a'.repeat(512)}`)?.id).toHaveLength(512)
   })
 })
 
@@ -70,6 +117,16 @@ describe('cookieLinkType', () => {
 
   it('lists the types', () => {
     expect(LINK_TYPES).toEqual(['document', 'email', 'task', 'event'])
+  })
+})
+
+describe('editor load path', () => {
+  it('keeps Cookie links when sanitising blocks for the editor', () => {
+    const text = 'Met <a href="/tasks?task=1">Ship it</a>'
+    const [block] = sanitizeEditorBlocks([{ type: 'paragraph', data: { text } }])
+    expect(block.data.text).toBe(text)
+    const [list] = sanitizeEditorBlocks([{ type: 'list', data: { items: [{ content: text }] } }])
+    expect(list.data.items[0].content).toBe(text)
   })
 })
 
