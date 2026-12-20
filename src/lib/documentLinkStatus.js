@@ -48,7 +48,10 @@ export async function fetchOutgoingLinks(documentId, { signal } = {}) {
 export function cookieLinkRoute(parsed, status) {
   if (status?.exists === false) return null
   if (parsed.type === 'task') {
-    return { path: '/tasks', query: { project: status?.projectId ?? 'inbox', task: parsed.id } }
+    // With no status (a chip inserted after the document opened) the task's
+    // project is unknown: leave `project` off and let the tasks view resolve it.
+    const query = status ? { project: status.projectId ?? 'inbox', task: parsed.id } : { task: parsed.id }
+    return { path: '/tasks', query }
   }
   return cookieLinkHref(parsed)
 }
@@ -93,13 +96,26 @@ export function createLinkChips({ documentId, holder, ready, router, notify }) {
     } else router.push(route)
   }
 
+  // On Linux a middle press pastes the primary selection into the editor
+  // before the auxclick fires; stop it on Cookie chips.
+  function mousedown(event) {
+    if (event.button !== 1) return
+    const target =
+      event.target?.nodeType === Node.TEXT_NODE ? event.target.parentElement : event.target
+    const anchor = target?.closest?.('a[href]')
+    if (anchor && parseCookieLink(anchor.getAttribute('href'))) event.preventDefault()
+  }
+
   const events = ['click', 'auxclick']
   for (const type of events) holder.addEventListener(type, click, true)
+  holder.addEventListener('mousedown', mousedown, true)
   return {
     click,
+    mousedown,
     dispose() {
       controller.abort()
       for (const type of events) holder.removeEventListener(type, click, true)
+      holder.removeEventListener('mousedown', mousedown, true)
     },
   }
 }

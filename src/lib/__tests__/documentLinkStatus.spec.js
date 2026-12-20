@@ -82,9 +82,10 @@ describe('cookieLinkRoute', () => {
     expect(cookieLinkRoute({ type: 'document', id: OTHER, date: null }, undefined)).toBe(
       `/documents/${OTHER}`,
     )
+    // No status: the project is unknown, so none is sent.
     expect(cookieLinkRoute({ type: 'task', id: 't', date: null })).toEqual({
       path: '/tasks',
-      query: { project: 'inbox', task: 't' },
+      query: { task: 't' },
     })
   })
 
@@ -188,6 +189,25 @@ describe('createLinkChips', () => {
     expect(router.push).not.toHaveBeenCalled()
     // A right click (auxclick button 2) keeps the browser's own menu.
     expect(click(chips, anchor('Mail'), { button: 2 }, 'auxclick').defaultPrevented).toBe(false)
+  })
+
+  it('blocks the middle-press paste on Cookie chips only', async () => {
+    const { chips, anchor, holder } = setup(LINKS)
+    const press = (target, button) => {
+      const event = new MouseEvent('mousedown', { bubbles: true, cancelable: true, button })
+      Object.defineProperty(event, 'target', { value: target })
+      chips.mousedown(event)
+      return event
+    }
+    expect(press(anchor('Task').firstChild, 1).defaultPrevented).toBe(true)
+    expect(press(anchor('Mail'), 1).defaultPrevented).toBe(true)
+    expect(press(anchor('Mail'), 0).defaultPrevented).toBe(false)
+    expect(press(anchor('External'), 1).defaultPrevented).toBe(false)
+    expect(press(holder.querySelector('p'), 1).defaultPrevented).toBe(false)
+    // The listener is really attached on the holder, in the capture phase.
+    const real = new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 1 })
+    anchor('Mail').dispatchEvent(real)
+    expect(real.defaultPrevented).toBe(true)
   })
 
   it('leaves external links and plain text alone', async () => {
