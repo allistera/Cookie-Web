@@ -1,6 +1,7 @@
 import DOMPurify from 'dompurify'
 
 import { PLAIN_LANGUAGE, normalizeCodeLanguage } from './codeHighlight'
+import { parseCookieLink } from './documentLinks'
 import { isPrivateDocumentImage, resolveDocumentImageUrl } from './documentImages'
 
 // The fence/class language tag for a code block; plain text carries none.
@@ -18,11 +19,29 @@ function escapeHtml(value) {
     .replaceAll("'", '&#39;')
 }
 
+// Cookie in-app links mean nothing outside the app, so exports keep only
+// their text; every other link stays.
+function unwrapCookieLinks(fragment) {
+  for (const anchor of fragment.querySelectorAll('a')) {
+    if (parseCookieLink(anchor.getAttribute('href')) === null) continue
+    anchor.replaceWith(...anchor.childNodes)
+  }
+}
+
+const INLINE_OPTIONS = {
+  ALLOWED_TAGS: ['b', 'strong', 'i', 'em', 'u', 's', 'del', 'code', 'a', 'br'],
+  ALLOWED_ATTR: ['href'],
+}
+
 function inline(value) {
-  return DOMPurify.sanitize(String(value ?? ''), {
-    ALLOWED_TAGS: ['b', 'strong', 'i', 'em', 'u', 's', 'del', 'code', 'a', 'br'],
-    ALLOWED_ATTR: ['href'],
-  })
+  const text = String(value ?? '')
+  // Sheets export one call per cell; only text with an anchor needs a DOM.
+  if (!/<a[\s>]/i.test(text)) return DOMPurify.sanitize(text, INLINE_OPTIONS)
+  const fragment = DOMPurify.sanitize(text, { ...INLINE_OPTIONS, RETURN_DOM_FRAGMENT: true })
+  unwrapCookieLinks(fragment)
+  const holder = document.createElement('div')
+  holder.append(fragment)
+  return holder.innerHTML
 }
 
 // Editor.js renders stored block HTML as is, and the Worker (and the MCP
