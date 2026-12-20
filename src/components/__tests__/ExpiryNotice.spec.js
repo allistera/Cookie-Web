@@ -1,4 +1,4 @@
-import { flushPromises, mount } from '@vue/test-utils'
+import { RouterLinkStub, flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -43,9 +43,14 @@ describe('ExpiryNotice', () => {
     vi.restoreAllMocks()
   })
 
+  const mountNotice = (props = {}) =>
+    mount(ExpiryNotice, {
+      props: { messageId: 'm1', ...props },
+      global: { stubs: { RouterLink: RouterLinkStub } },
+    })
   async function open(props = {}) {
     await store.fetchMessageBody('m1')
-    wrapper = mount(ExpiryNotice, { props: { messageId: 'm1', ...props } })
+    wrapper = mountNotice(props)
     await flushPromises()
   }
   const keep = async () => {
@@ -54,16 +59,58 @@ describe('ExpiryNotice', () => {
   }
 
   it.each([
-    [60, 'Will be deleted in 3 days'],
-    [48, 'Will be deleted in 2 days'],
-    [25, 'Will be deleted in 2 days'],
-    [24, 'Will be deleted today'],
-    [-5, 'Will be deleted today'],
+    [60, 'This email will be deleted automatically in 3 days.'],
+    [48, 'This email will be deleted automatically in 2 days.'],
+    [25, 'This email will be deleted automatically in 2 days.'],
+    [24, 'This email will be deleted automatically today.'],
+    [-5, 'This email will be deleted automatically today.'],
   ])('with %s hours left says "%s"', async (hours, text) => {
     payload.expires_at = at(hours)
     await open()
-    expect(wrapper.text()).toContain(text)
-    expect(wrapper.text()).toContain('Promotion')
+    expect(wrapper.get('.ni-expiry-title').text()).toBe(text)
+    expect(wrapper.get('.ni-expiry-detail').text()).toContain('Promotion')
+  })
+
+  it('is a banner with the type, a link to the settings and Keep', async () => {
+    await open()
+    const banner = wrapper.get('.ni-expiry-notice')
+    expect(banner.attributes('role')).toBeUndefined()
+    expect(banner.get('.material-symbols-outlined').attributes('aria-hidden')).toBe('true')
+    expect(wrapper.get('.ni-expiry-detail').text()).toBe('Promotion · Change in Settings')
+    const link = wrapper.getComponent(RouterLinkStub)
+    expect(link.props('to')).toBe('/settings/email-expiry')
+    expect(link.text()).toBe('Change in Settings')
+    expect(wrapper.get('button').text()).toBe('Keep')
+  })
+
+  it('links to the settings without a type it knows', async () => {
+    payload.expiry_type = 'unknown'
+    await open()
+    expect(wrapper.get('.ni-expiry-detail').text()).toBe('Change in Settings')
+  })
+
+  it.each([
+    [60, false],
+    [25, false],
+    [24, true],
+    [-5, true],
+  ])('with %s hours left is urgent: %s', async (hours, urgent) => {
+    payload.expires_at = at(hours)
+    await open()
+    expect(wrapper.get('.ni-expiry-notice').classes('ni-expiry-notice--today')).toBe(urgent)
+  })
+
+  // The list marker reads the date off the row, so keeping clears it there.
+  it('clears the date on every listed copy of the email when kept', async () => {
+    const row = { id: 'm1', expiresAt: at(60) }
+    store.traditionalEmails = [row]
+    store.starredEmails = [{ ...row }]
+    store.linkedEmail = { ...row }
+    await open()
+    await keep()
+    expect(store.traditionalEmails[0].expiresAt).toBeNull()
+    expect(store.starredEmails[0].expiresAt).toBeNull()
+    expect(store.linkedEmail.expiresAt).toBeNull()
   })
 
   it('counts down while the email stays open', async () => {
@@ -103,7 +150,7 @@ describe('ExpiryNotice', () => {
     patch = () => new Response(null, { status: 500 })
     await open()
     await keep()
-    expect(wrapper.text()).toContain('Will be deleted in 3 days')
+    expect(wrapper.text()).toContain('deleted automatically in 3 days.')
     expect(store.toasts.at(-1)).toMatchObject({ kind: 'error' })
     expect(wrapper.get('button').attributes('disabled')).toBeUndefined()
 
@@ -125,7 +172,7 @@ describe('ExpiryNotice', () => {
     await store.fetchMessageBody('m1')
     lookup = () => Response.json({ expiry_type: 'code', expires_at: at(30) })
     await open()
-    expect(wrapper.text()).toContain('Will be deleted in 2 days')
+    expect(wrapper.text()).toContain('deleted automatically in 2 days.')
     expect(wrapper.text()).toContain('Verification code')
   })
 
@@ -135,16 +182,16 @@ describe('ExpiryNotice', () => {
   ])('keeps what came with the email after %s', async (_name, answer) => {
     lookup = answer
     await open()
-    expect(wrapper.text()).toContain('Will be deleted in 3 days')
+    expect(wrapper.text()).toContain('deleted automatically in 3 days.')
   })
 
   it('asks nothing while the email itself is still loading', async () => {
-    wrapper = mount(ExpiryNotice, { props: { messageId: 'm1' } })
+    wrapper = mountNotice()
     await flushPromises()
     expect(fetch).not.toHaveBeenCalled()
     await store.fetchMessageBody('m1')
     await flushPromises()
-    expect(wrapper.text()).toContain('Will be deleted in 3 days')
+    expect(wrapper.text()).toContain('deleted automatically in 3 days.')
   })
 
   it('lets only the latest answer for an email count', async () => {
@@ -176,7 +223,7 @@ describe('ExpiryNotice', () => {
         answer = () => resolve(Response.json({ expiry_type: 'promotion', expires_at: at(60) }))
       })
     wrapper.unmount()
-    wrapper = mount(ExpiryNotice, { props: { messageId: 'm1' } })
+    wrapper = mountNotice()
     await flushPromises()
     await wrapper.get('button').trigger('click')
     await flushPromises()

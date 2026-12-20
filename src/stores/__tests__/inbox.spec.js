@@ -851,6 +851,7 @@ describe('Inbox Store', () => {
         starred: false,
         scheduledFor: null,
         followUpAt: '2026-08-20T09:00:00.000Z',
+        expiresAt: null,
         readAt: null,
         readCount: 0,
         hasHtml: false,
@@ -2472,6 +2473,18 @@ describe('Inbox Store', () => {
 
     expect(store.summaryRejectedVersions.size).toBe(0)
     expect(store.toasts).toHaveLength(0)
+  })
+
+  // Cleared in place: each EmailRow holds this Set from its setup.
+  it('forgets emails kept this session when the signed-in account changes', () => {
+    const store = useInboxStore()
+    const kept = store.keptMessageIds
+    kept.add('message-1')
+
+    store.setComposeOwner('another-account')
+
+    expect(store.keptMessageIds.size).toBe(0)
+    expect(store.keptMessageIds).toBe(kept)
   })
 
   it('clears rejected thread versions when the signed-in account changes', () => {
@@ -5442,6 +5455,18 @@ describe('Inbox Store', () => {
     )
     expect(mapEmailRow({ ...base, ai_preview: null }).preview).toBe('Hi, following up on our call.')
     expect(mapEmailRow({ id: 'a', sent_at: sentAt }).preview).toBe('')
+  })
+
+  // Email Expiry's delete date for the list marker. A Worker from before
+  // the marker sends none.
+  it('mapEmailRow carries the delete date as expiresAt', () => {
+    const sentAt = '2026-07-13T12:00:00.000Z'
+    const expiresAt = '2026-07-16T12:00:00.000Z'
+    expect(mapEmailRow({ id: 'a', sent_at: sentAt, expires_at: expiresAt }).expiresAt).toBe(
+      expiresAt,
+    )
+    expect(mapEmailRow({ id: 'b', sent_at: sentAt, expires_at: null }).expiresAt).toBeNull()
+    expect(mapEmailRow({ id: 'c', sent_at: sentAt }).expiresAt).toBeNull()
   })
 
   it('mapEmailRow exposes the spam verdict as isSpam', () => {

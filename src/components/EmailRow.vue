@@ -1,3 +1,24 @@
+<script>
+import { onBeforeUnmount, onMounted, ref } from 'vue'
+
+// One clock for every row, so the Email Expiry marker's day count moves on
+// while the list stays open. It runs only while a row is mounted.
+const now = ref(Date.now())
+let rows = 0
+let timer
+function useExpiryClock() {
+  onMounted(() => {
+    if (rows++) return
+    now.value = Date.now()
+    timer = setInterval(() => (now.value = Date.now()), 3_600_000)
+  })
+  onBeforeUnmount(() => {
+    rows -= 1
+    if (!rows) clearInterval(timer)
+  })
+}
+</script>
+
 <script setup>
 // One inbox list row, extracted from TraditionalInboxView so Vue can skip
 // re-rendering untouched rows: rendered inline, any one email changing
@@ -7,6 +28,8 @@
 // mutates. The parent must bind stable handler references (not inline
 // arrows, which get a new identity per parent render and would defeat the
 // props-equality skip); the row emits its email as the payload instead.
+import { useInboxStore } from '../stores/inbox'
+
 defineProps({
   email: { type: Object, required: true },
   sender: { type: String, required: true },
@@ -27,6 +50,19 @@ const FOLLOW_UP_FMT = new Intl.DateTimeFormat('en-GB', {
   hour: '2-digit',
   minute: '2-digit',
 })
+
+// Email Expiry's marker. A day count inline: emailExpiry.js would bring its
+// API calls into the inbox chunk for one line of arithmetic. Starred and kept
+// mail is never deleted (Keep also clears the date on the row).
+const kept = useInboxStore().keptMessageIds
+useExpiryClock()
+function expiryTitle({ id, expiresAt, starred }) {
+  const left = Date.parse(expiresAt) - now.value
+  if (starred || kept.has(id) || Number.isNaN(left)) return ''
+  return left > 864e5
+    ? `Will be deleted in ${Math.ceil(left / 864e5)} days`
+    : 'Will be deleted today'
+}
 
 function followUpTitle(followUpAt) {
   const date = new Date(followUpAt)
@@ -110,8 +146,17 @@ function followUpTitle(followUpAt) {
         {{ email.readAt ? 'Opened' : 'Sent' }}
       </span>
       <span
+        v-if="expiryTitle(email)"
+        class="material-symbols-outlined ni-row-expiry-icon"
+        role="img"
+        :title="expiryTitle(email)"
+        :aria-label="expiryTitle(email)"
+        >schedule</span
+      >
+      <span
         v-if="email.hasAttachments"
         class="material-symbols-outlined ni-row-attachment-icon"
+        role="img"
         title="Has attachments"
         aria-label="Has attachments"
         >attach_file</span

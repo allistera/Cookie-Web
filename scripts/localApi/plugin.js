@@ -44,6 +44,19 @@ export function localApiPlugin() {
       ? 'fixture-thread-1'
       : `fixture-thread-${messageId}`
 
+  // The patio furniture sale expires whenever promotions are set to. The
+  // messages Worker sends this with the body and from /messages/expiry, the
+  // emails Worker sends the date on each /emails row.
+  const fixtureExpiry = (state, id) =>
+    id === 'fixture-11' && state.emailExpiry.promotion.enabled
+      ? {
+          expiry_type: 'promotion',
+          expires_at: state.keptMessages.has(id)
+            ? null
+            : new Date(Date.now() + 2.5 * 86_400_000).toISOString(),
+        }
+      : { expiry_type: null, expires_at: null }
+
   // Fixture mutations are scoped by a same-origin cookie so separate browser
   // contexts (including parallel Playwright projects) never leak state.
   const stubMailboxState = new Map()
@@ -348,6 +361,11 @@ export function localApiPlugin() {
         : (email.category ?? null),
       has_ai_summary: email.has_ai_summary || summaries.has(fixtureThreadId(email.id)),
       follow_up_at: followUps.get(email.id) ?? email.follow_up_at ?? null,
+      // message_expires_at() is null for starred mail.
+      expires_at:
+        (stars.get(email.id) ?? email.is_starred)
+          ? null
+          : fixtureExpiry(state, email.id).expires_at,
     })
     const allInbox = fixtureEmails().map((email) => ({
       ...withState(email),
@@ -703,6 +721,8 @@ export function localApiPlugin() {
         ...email,
         has_ai_summary: email.has_ai_summary || summaries.has(fixtureThreadId(email.id)),
         follow_up_at: followUps.get(email.id) ?? email.follow_up_at ?? null,
+        // As on /emails rows: message_expires_at() is null for starred mail.
+        expires_at: email.is_starred ? null : fixtureExpiry(state, email.id).expires_at,
       }))
     }
 
@@ -3425,16 +3445,6 @@ export function localApiPlugin() {
       res.end(Buffer.from('JVBERi0xLjQKJSBDb29raWUgZml4dHVyZQo=', 'base64'))
       return
     }
-    // The patio furniture sale expires whenever promotions are set to.
-    const fixtureExpiry = (state, id) =>
-      id === 'fixture-11' && state.emailExpiry.promotion.enabled
-        ? {
-            expiry_type: 'promotion',
-            expires_at: state.keptMessages.has(id)
-              ? null
-              : new Date(Date.now() + 2.5 * 86_400_000).toISOString(),
-          }
-        : { expiry_type: null, expires_at: null }
     if (sub === 'expiry' && req.method === 'GET') {
       return json(res, fixtureExpiry(fixtureMailboxState(req, res), url.searchParams.get('id')))
     }
