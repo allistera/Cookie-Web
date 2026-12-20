@@ -95,6 +95,12 @@ describe('DocumentsView', () => {
       await wrapper.get('.message-assistant button').trigger('click')
       await flushPromises()
       expect(schedule).toHaveBeenCalledTimes(['saved', 'save-failed'].includes(outcome) ? 1 : 0)
+      // Applying an AI proposal saves with source ai.
+      expect(schedule.mock.calls).toEqual(
+        ['saved', 'save-failed'].includes(outcome)
+          ? [['doc-a', { title: 'Revised', blocks: [], source: 'ai' }]]
+          : [],
+      )
       const expectedErrors = {
         saved: '',
         changed: 'The document changed since this suggestion. Ask AI again using the latest draft.',
@@ -115,6 +121,47 @@ describe('DocumentsView', () => {
       wrapper.unmount()
     },
   )
+
+  it('adding follow-through decisions to the notes saves with source ai', async () => {
+    const editor = {
+      props: ['doc'],
+      emits: ['save', 'dirty'],
+      data: () => ({ editorReady: true }),
+      methods: {
+        snapshot: () => Promise.resolve({ title: 'Notes', blocks: [] }),
+        flushPendingBlocks: () => Promise.resolve(),
+      },
+      template: '<div class="test-document-editor" />',
+    }
+    store.openDoc = { id: 'doc-a', title: 'Notes', blocks: [] }
+    const schedule = vi.spyOn(store, 'scheduleContentSave').mockImplementation(() => {})
+    await router.push('/documents/doc-a')
+    await router.isReady()
+    const wrapper = mount(RouterView, {
+      global: {
+        plugins: [router],
+        stubs: {
+          DocumentsBrowser: true,
+          DocumentCalendarSidebar: true,
+          NewDocumentDialog: true,
+          DocumentEditor: editor,
+          MeetingFollowThrough: {
+            props: ['addDecisions', 'readDocument'],
+            template: `<button class="add-decisions" @click="addDecisions(['Ship it'])" />`,
+          },
+        },
+      },
+    })
+    await flushPromises()
+    await wrapper.get('[aria-label="Follow through on these notes"]').trigger('click')
+    await wrapper.get('.add-decisions').trigger('click')
+    await flushPromises()
+    expect(schedule).toHaveBeenCalledWith(
+      'doc-a',
+      expect.objectContaining({ title: 'Notes', source: 'ai' }),
+    )
+    wrapper.unmount()
+  })
 
   it('retains conversation history for a follow-up question', async () => {
     vi.spyOn(store, 'authHeaders').mockResolvedValue({})
@@ -212,7 +259,7 @@ describe('DocumentsView', () => {
     await wrapper.get('.message-assistant button').trigger('click')
     await flushPromises()
     expect(create).toHaveBeenCalledWith({ title: 'Plan' })
-    expect(save).toHaveBeenCalledWith('created', { title: 'Plan', blocks: [] })
+    expect(save).toHaveBeenCalledWith('created', { title: 'Plan', blocks: [], source: 'ai' })
     expect(router.currentRoute.value.path).toBe('/documents/created')
     wrapper.unmount()
   })

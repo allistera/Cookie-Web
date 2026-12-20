@@ -36,7 +36,11 @@ export function scheduleContentSave(id, patch) {
   const content = Object.fromEntries(
     CONTENT_FIELDS.filter((key) => patch[key] !== undefined).map((key) => [key, patch[key]]),
   )
-  queue.pending.set(id, { ...queue.pending.get(id), ...content })
+  // An applied AI suggestion says so, for Version history's labels. It rides
+  // with the queued entry (and an offline outbox payload) until that is sent;
+  // edits merged into the same entry before then go out under it too.
+  const source = patch.source === 'ai' ? { source: 'ai' } : {}
+  queue.pending.set(id, { ...queue.pending.get(id), ...content, ...source })
   const row = this.documents.find((doc) => doc.id === id)
   const previous = row && { ...row }
   if (row) {
@@ -91,7 +95,8 @@ export async function flushPendingSave() {
         this.saveConflict = false
         // The Worker returns metadata only. Cache the acknowledged content,
         // never a newer optimistic edit that arrived during the PATCH.
-        await cacheDocumentUpdate(id, { ...content, ...document }, queue.owner)
+        const { source: _source, ...saved } = content
+        await cacheDocumentUpdate(id, { ...saved, ...document }, queue.owner)
       } catch (error) {
         // A PATCH that was in flight when its document was deleted: the edit
         // has nowhere to go, and re-queuing it would fail every later flush.

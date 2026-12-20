@@ -174,6 +174,7 @@ async function applyAiProposal(message) {
     store.scheduleContentSave(id, {
       title: message.proposal.title,
       blocks: message.proposal.blocks,
+      source: 'ai',
     })
     if (current && serial === aiRequestSerial) store.editorRevision++
     message.applied = true
@@ -232,7 +233,8 @@ async function addDecisionsToNotes(decisions) {
   const latest = await currentAiDocument()
   const blocks = withDecisions(latest.blocks, decisions)
   if (blocks === latest.blocks) return
-  store.scheduleContentSave(latest.id, { title: latest.title, blocks })
+  // Suggested decisions count as an AI change in Version history.
+  store.scheduleContentSave(latest.id, { title: latest.title, blocks, source: 'ai' })
   store.editorRevision++
   if (!(await store.flushPendingSave()))
     throw new Error(
