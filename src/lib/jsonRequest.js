@@ -12,6 +12,11 @@ export function isRawBody(body) {
   )
 }
 
+// For calls that were never timed and never moved the online state: an
+// optional or AI call failing must not mark the app offline (that disables
+// Send), and new calls must not shift the existing timing percentiles.
+export const UNTRACKED = Object.freeze({ timing: false, trackConnectivity: false })
+
 // HTTP mechanics shared by every Worker call; domain state and rollback stay
 // with callers. A failure at the network layer (as opposed to an HTTP error)
 // marks the app offline for send availability and outbox replay; any response
@@ -26,9 +31,20 @@ export function isRawBody(body) {
 // passed to fetch as it is. `responseType` is 'json' (204 resolves to null),
 // 'blob', 'text', 'none' for a caller that does not read the body, or
 // 'response' for one that reads it itself (a stream, or after other work).
+// `timing` is false for none or a name for the measurement; with
+// `trackConnectivity` false the call leaves the online state alone.
 export async function jsonRequest(
   url,
-  { method = 'GET', body, headers = {}, params, responseType = 'json', ...init } = {},
+  {
+    method = 'GET',
+    body,
+    headers = {},
+    params,
+    responseType = 'json',
+    timing = true,
+    trackConnectivity = true,
+    ...init
+  } = {},
 ) {
   if (params) {
     const query = new URLSearchParams()
@@ -40,9 +56,14 @@ export async function jsonRequest(
   }
   const { pathname } = new URL(url, 'http://localhost')
   const resource = pathname.split('/')[1]
-  const completeTiming = startTiming(
-    `${['documents', 'task-items'].includes(resource) ? resource : 'request'}:${method.toLowerCase()}`,
-  )
+  const completeTiming =
+    timing === false
+      ? () => {}
+      : startTiming(
+          timing === true
+            ? `${['documents', 'task-items'].includes(resource) ? resource : 'request'}:${method.toLowerCase()}`
+            : timing,
+        )
   try {
     // GET is fetch's default, so it is left implicit.
     const options = method === 'GET' ? { ...init, headers } : { ...init, method, headers }
@@ -51,10 +72,10 @@ export async function jsonRequest(
     try {
       response = await fetch(url, options)
     } catch (error) {
-      if (isNetworkError(error)) noteNetworkFailure()
+      if (trackConnectivity && isNetworkError(error)) noteNetworkFailure()
       throw error
     }
-    noteNetworkSuccess()
+    if (trackConnectivity) noteNetworkSuccess()
     if (!response.ok) {
       const error = new Error(`${method} ${pathname} responded ${response.status}`)
       error.status = response.status

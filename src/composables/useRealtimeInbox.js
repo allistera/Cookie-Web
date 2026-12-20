@@ -5,7 +5,7 @@ import {
   showNewEmailNotification,
 } from '../lib/browserNotifications'
 import { NOTIFICATIONS_API_URL } from '../lib/apiWorkers'
-import { jsonRequest } from '../lib/jsonRequest'
+import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import { mapEmailRow } from '../stores/mailboxModel'
 import { realtimeAccessToken } from '../lib/supabase'
 
@@ -112,6 +112,7 @@ export function useRealtimeInbox(
   async function postNotificationEvent(body, responseType) {
     const headers = await store.authHeaders({ 'Content-Type': 'application/json' })
     return jsonRequest(`${NOTIFICATIONS_API_URL}/notification-event`, {
+      ...UNTRACKED,
       method: 'POST',
       headers,
       body,

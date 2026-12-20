@@ -1,5 +1,5 @@
 import { MESSAGES_API_URL, AI_API_URL } from '../lib/apiWorkers'
-import { jsonRequest } from '../lib/jsonRequest'
+import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import { mapEmailRow } from './mailboxModel'
 import { markRaw } from 'vue'
 import { startTiming } from '../lib/performance'
@@ -36,6 +36,7 @@ export const mailReader = {
       const headers = await this.authHeaders({ 'Content-Type': 'application/json' })
       if (generation !== this.composeGeneration) return
       const { thread } = await jsonRequest(`${MESSAGES_API_URL}/messages`, {
+        ...UNTRACKED,
         method: 'POST',
         headers,
         body: { id, action: muted ? 'mute_thread' : 'unmute_thread' },
@@ -152,6 +153,7 @@ export const mailReader = {
       if (generation !== this.composeGeneration || queueGeneration !== this.senderQueueGeneration)
         return null
       const payload = await jsonRequest(`${MESSAGES_API_URL}/messages`, {
+        ...UNTRACKED,
         headers,
         params: { id, calendar: 'deferred' },
       })
@@ -241,7 +243,7 @@ export const mailReader = {
         // Best effort: any failure lands in the catch below.
         const { calendar_invite, calendar_invitation } = await jsonRequest(
           `${MESSAGES_API_URL}/messages/calendar-invite`,
-          { headers, params: { id } },
+          { ...UNTRACKED, headers, params: { id } },
         )
         if (generation !== this.composeGeneration) return
         // Bodies are replaced, not mutated, so identity with `cached` can
@@ -301,6 +303,7 @@ export const mailReader = {
         let failure
         try {
           result = await jsonRequest(`${AI_API_URL}/summarize`, {
+            ...UNTRACKED,
             method: 'POST',
             headers,
             body: { id },
@@ -404,6 +407,7 @@ export const mailReader = {
       const headers = await this.authHeaders({ 'Content-Type': 'application/json' })
       if (generation !== this.composeGeneration) return
       const result = await jsonRequest(`${MESSAGES_API_URL}/messages`, {
+        ...UNTRACKED,
         method: 'POST',
         headers,
         body: { id: email.id, action: 'unsubscribe', allow_ai: true },

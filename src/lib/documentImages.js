@@ -1,6 +1,7 @@
 import { TASKS_API_URL } from './apiWorkers'
 import { api } from './api'
 import { authHeaders } from './authHeaders'
+import { UNTRACKED } from './jsonRequest'
 
 // Document images live in Cookie's private Blob store. A document keeps the
 // permanent private URL; to show one, the tasks Worker issues a short-lived
@@ -24,7 +25,7 @@ export function isPrivateDocumentImage(url) {
 async function requestSignedUrl(url, getHeaders) {
   const { url: signedUrl, expiresAt } = await api(TASKS_API_URL, getHeaders).get(
     '/tasks/document-image',
-    { params: { url }, cache: 'no-store' },
+    { ...UNTRACKED, params: { url }, cache: 'no-store' },
   )
   return { url: signedUrl, expiresAt: Date.parse(expiresAt) }
 }

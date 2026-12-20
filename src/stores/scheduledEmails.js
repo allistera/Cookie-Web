@@ -2,7 +2,7 @@ import { messageRecipientsValid } from '../lib/recipients'
 import { unresolvedSnippetFields, unresolvedSnippetWarning } from '../lib/snippetVariables'
 import { normalizeOutgoingDraft } from './compose'
 import { SEND_API_URL } from '../lib/apiWorkers'
-import { jsonRequest } from '../lib/jsonRequest'
+import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import { htmlToText, plainTextToHtml } from '../lib/composeHtml'
 
 let scheduledSendsLoadSeq = 0
@@ -118,7 +118,10 @@ export const scheduledEmails = {
     try {
       const headers = await this.authHeaders()
       if (generation !== this.composeGeneration || seq !== scheduledSendsLoadSeq) return
-      const { scheduledSends } = await jsonRequest(`${SEND_API_URL}/send/scheduled`, { headers })
+      const { scheduledSends } = await jsonRequest(`${SEND_API_URL}/send/scheduled`, {
+        ...UNTRACKED,
+        headers,
+      })
       if (generation !== this.composeGeneration || seq !== scheduledSendsLoadSeq) return
       this.scheduledSends = scheduledSends
       this.isScheduledSendsLoaded = true
@@ -146,6 +149,7 @@ export const scheduledEmails = {
     const headers = await this.authHeaders({ 'Content-Type': 'application/json' })
     if (!isCurrent()) return false
     const data = await jsonRequest(`${SEND_API_URL}/send/scheduled`, {
+      ...UNTRACKED,
       method: 'DELETE',
       headers,
       body: { id: scheduledSend.id },

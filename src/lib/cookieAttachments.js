@@ -8,7 +8,7 @@ import { MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS } from './attachmentLimits'
 import { authHeaders } from './authHeaders'
 import { folderBreadcrumb } from './documentFiles'
 import { flattenDocumentsTree } from './documentsTree'
-import { jsonRequest } from './jsonRequest'
+import { jsonRequest, UNTRACKED } from './jsonRequest'
 
 const MAX_MB = MAX_ATTACHMENT_BYTES / 1024 / 1024
 
@@ -49,6 +49,7 @@ export async function fetchDocumentForPdf(id) {
 /** @internal */
 export async function fetchUploadedFileBlob(id) {
   return jsonRequest(`${TASKS_API_URL}/files/${encodeURIComponent(id)}/content`, {
+    ...UNTRACKED,
     headers: await authHeaders(),
     responseType: 'blob',
   })

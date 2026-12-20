@@ -4,7 +4,7 @@ import { useInboxStore } from '../stores/inbox'
 import { useToastStore } from '../stores/toasts'
 import { useCalendars } from '../composables/useCalendars'
 import { CALENDAR_API_URL } from '../lib/apiWorkers'
-import { jsonRequest } from '../lib/jsonRequest'
+import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import {
   availabilityDate,
   availabilityProposal,
@@ -161,6 +161,7 @@ async function check() {
     let body
     try {
       body = await jsonRequest(`${CALENDAR_API_URL}/calendar-availability`, {
+        ...UNTRACKED,
         method: 'POST',
         headers,
         signal: abortController.signal,

@@ -1,7 +1,7 @@
 // Fetches for the `[[` link autocomplete: keyword search for documents, emails
 // and tasks, plus one window of calendar events matched in the browser.
 import { authHeaders } from './authHeaders'
-import { jsonRequest } from './jsonRequest'
+import { jsonRequest, UNTRACKED } from './jsonRequest'
 import { SEARCH_API_URL } from './apiWorkers'
 import { addDays, toIso } from './taskSchedule'
 import { CALENDARS_ENDPOINT, calendarEventsUrl } from '../composables/useCalendars'
@@ -37,8 +37,8 @@ export function createLinkSuggester({ excludeDocumentId = null, projectName } = 
       )
       const headers = await authHeaders()
       const [{ events }, { calendars }] = await Promise.all([
-        jsonRequest(url, { headers }),
-        jsonRequest(CALENDARS_ENDPOINT, { headers }),
+        jsonRequest(url, { ...UNTRACKED, headers }),
+        jsonRequest(CALENDARS_ENDPOINT, { ...UNTRACKED, headers }),
       ])
       const subscribed = new Set(
         (Array.isArray(calendars) ? calendars : [])
@@ -65,6 +65,7 @@ export function createLinkSuggester({ excludeDocumentId = null, projectName } = 
     })
     try {
       const { results } = await jsonRequest(`${SEARCH_API_URL}/search?${params}`, {
+        ...UNTRACKED,
         headers: await authHeaders(),
         signal,
       })

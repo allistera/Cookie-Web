@@ -11,7 +11,7 @@ import {
   useCalendars,
 } from '../composables/useCalendars'
 import { NAVIGATE_TO, navigateTo as leaveTo } from '../lib/externalNavigation'
-import { jsonRequest } from '../lib/jsonRequest'
+import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import {
   clearGoogleAuthorization,
   pendingGoogleAuthorization,
@@ -163,6 +163,7 @@ async function createCalendar() {
     let created
     try {
       created = await jsonRequest(CALENDARS_ENDPOINT, {
+        ...UNTRACKED,
         method: 'POST',
         headers,
         body: {
@@ -240,6 +241,7 @@ async function saveCalendar() {
     let saved
     try {
       saved = await jsonRequest(CALENDARS_ENDPOINT, {
+        ...UNTRACKED,
         method: 'PATCH',
         headers,
         body: { id, name, color },
@@ -303,6 +305,7 @@ async function confirmDeleteCalendar() {
     if (!isCalendarSessionCurrent(session)) return
     try {
       await jsonRequest(CALENDARS_ENDPOINT, {
+        ...UNTRACKED,
         method: 'DELETE',
         headers,
         body: { id },
@@ -365,7 +368,7 @@ async function loadGoogle() {
   try {
     const headers = await store.authHeaders()
     if (!isCalendarSessionCurrent(session)) return
-    const body = await jsonRequest(GOOGLE_CALENDAR_ENDPOINT, { headers })
+    const body = await jsonRequest(GOOGLE_CALENDAR_ENDPOINT, { ...UNTRACKED, headers })
     if (!isCalendarSessionCurrent(session)) return
     google.value = normalizeGoogle(body)
   } catch (error) {
@@ -386,6 +389,7 @@ async function connectGoogle() {
     const headers = await store.authHeaders({ 'Content-Type': 'application/json' })
     if (!isCalendarSessionCurrent(session)) return
     const { url, verifier } = await jsonRequest(GOOGLE_CALENDAR_ENDPOINT, {
+      ...UNTRACKED,
       method: 'POST',
       headers,
       body: { action: 'authorize', returnTo: `${window.location.origin}/settings/calendar` },
@@ -418,6 +422,7 @@ async function toggleGoogleCalendar(calendar, selected) {
     const headers = await store.authHeaders({ 'Content-Type': 'application/json' })
     if (!isCalendarSessionCurrent(session)) return
     const body = await jsonRequest(GOOGLE_CALENDAR_ENDPOINT, {
+      ...UNTRACKED,
       method: 'PATCH',
       headers,
       body: { calendarIds },
@@ -452,6 +457,7 @@ async function saveGoogleColor(calendar, color) {
     const headers = await store.authHeaders({ 'Content-Type': 'application/json' })
     if (!isCalendarSessionCurrent(session)) return
     const body = await jsonRequest(GOOGLE_CALENDAR_ENDPOINT, {
+      ...UNTRACKED,
       method: 'PATCH',
       headers,
       body: { calendarId: calendar.id, color: next },
@@ -494,6 +500,7 @@ async function disconnectGoogle() {
     const headers = await store.authHeaders({ 'Content-Type': 'application/json' })
     if (!isCalendarSessionCurrent(session)) return
     await jsonRequest(GOOGLE_CALENDAR_ENDPOINT, {
+      ...UNTRACKED,
       method: 'DELETE',
       headers,
       responseType: 'none',
@@ -559,6 +566,7 @@ async function consumeGoogleReturn() {
       // A terminal response consumes or rejects this flow. A network/auth
       // failure keeps it available for a reload until the transaction expires.
       const response = await jsonRequest(GOOGLE_CALENDAR_ENDPOINT, {
+        ...UNTRACKED,
         method: 'POST',
         headers,
         body: { action: 'complete', completion: pending.completion, verifier: pending.verifier },

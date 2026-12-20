@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setAuth0Client } from '../../auth0-client'
 import { api } from '../api'
 import { isOnline, noteNetworkSuccess } from '../connectivity'
-import { jsonRequest } from '../jsonRequest'
+import { jsonRequest, UNTRACKED } from '../jsonRequest'
 
 function respond(status, body, headers = {}) {
   return {
@@ -121,6 +121,34 @@ describe('jsonRequest', () => {
     expect(isOnline.value).toBe(false)
     await expect(jsonRequest('https://w.test/a')).rejects.toMatchObject({ status: 503 })
     expect(isOnline.value).toBe(true)
+  })
+
+  it('leaves the online state alone for an untracked call', async () => {
+    stubFetch(new TypeError('Failed to fetch'), new TypeError('Failed to fetch'), respond(200, {}))
+
+    await expect(jsonRequest('https://w.test/a', UNTRACKED)).rejects.toThrow('Failed to fetch')
+    expect(isOnline.value).toBe(true)
+    await expect(jsonRequest('https://w.test/a')).rejects.toThrow('Failed to fetch')
+    expect(isOnline.value).toBe(false)
+    await jsonRequest('https://w.test/a', UNTRACKED)
+    expect(isOnline.value).toBe(false)
+  })
+
+  it('times a call under its resource unless told otherwise', async () => {
+    const measure = vi.fn()
+    vi.stubGlobal('performance', { now: () => 0, clearMeasures: () => {}, measure })
+    stubFetch(respond(200, {}), respond(200, {}), respond(200, {}), respond(200, {}))
+
+    await jsonRequest('https://w.test/documents?id=1')
+    await jsonRequest('https://w.test/things', { method: 'POST', body: {} })
+    await jsonRequest('https://w.test/documents', { timing: 'document-search' })
+    await jsonRequest('https://w.test/documents', UNTRACKED)
+
+    expect(measure.mock.calls.map(([key]) => key)).toEqual([
+      'cookie:documents:get',
+      'cookie:request:post',
+      'cookie:document-search',
+    ])
   })
 
   it('does not mark the app offline for an abort', async () => {

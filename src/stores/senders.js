@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { EMAILS_API_URL } from '../lib/apiWorkers'
 import { authHeaders } from '../lib/authHeaders'
-import { jsonRequest } from '../lib/jsonRequest'
+import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 
 export const normalizeSender = (value) =>
   String(value || '')
@@ -53,6 +53,7 @@ export const useSendersStore = defineStore('senders', {
         const headers = await authHeaders()
         if (!current()) return false
         const data = await jsonRequest(`${EMAILS_API_URL}/emails/senders`, {
+          ...UNTRACKED,
           headers,
           cache: 'no-store',
           params: { after: paginate ? this.nextCursor : undefined, q: text || undefined },
@@ -87,6 +88,7 @@ export const useSendersStore = defineStore('senders', {
         const headers = await authHeaders()
         if (generation !== this.generation) return false
         const data = await jsonRequest(`${EMAILS_API_URL}/emails/senders`, {
+          ...UNTRACKED,
           headers,
           cache: 'no-store',
           params: { address: normalized },
@@ -111,6 +113,7 @@ export const useSendersStore = defineStore('senders', {
         let data
         try {
           data = await jsonRequest(`${EMAILS_API_URL}/emails/senders`, {
+            ...UNTRACKED,
             method: 'PUT',
             headers,
             body,

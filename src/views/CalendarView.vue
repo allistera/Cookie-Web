@@ -23,7 +23,7 @@ import { useBucketCandidate, useBucketPin } from '../composables/useBucketCandid
 import { eventBucketItem } from '../lib/bucketItems'
 import { useBucketsStore } from '../stores/buckets'
 import { CALENDAR_API_URL, TASKS_API_URL } from '../lib/apiWorkers'
-import { jsonRequest } from '../lib/jsonRequest'
+import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import { relinkEmailCalendarEvent, rememberEmailCalendarEvent } from '../lib/emailCalendarEvents'
 import {
   conflictKey,
@@ -254,7 +254,7 @@ async function loadCalendarTasks(from, to) {
           // Done tasks stay on their day, struck through, so the window asks
           // for them too.
           `${TASKS_API_URL}/task-items?view=calendar&from=${window.from}&to=${window.to}&completed=1`,
-          { headers },
+          { ...UNTRACKED, headers },
         )
         return Array.isArray(items) ? items : []
       }),
@@ -295,7 +295,7 @@ async function loadSomedayTasks() {
     if (unmounted || seq !== somedayRequestSeq || !isCalendarSessionCurrent(session)) return
     const { items } = await jsonRequest(
       `${TASKS_API_URL}/task-items?view=calendar&from=${SOMEDAY}&to=${SOMEDAY}`,
-      { headers },
+      { ...UNTRACKED, headers },
     )
     if (unmounted || seq !== somedayRequestSeq || !isCalendarSessionCurrent(session)) return
     // A reload after an edit in the task panel keeps the rows ticked here.
@@ -315,7 +315,12 @@ async function loadSomedayTasks() {
 
 async function patchTask(body) {
   const headers = await store.authHeaders({ 'Content-Type': 'application/json' })
-  return jsonRequest(`${TASKS_API_URL}/task-items`, { method: 'PATCH', headers, body })
+  return jsonRequest(`${TASKS_API_URL}/task-items`, {
+    ...UNTRACKED,
+    method: 'PATCH',
+    headers,
+    body,
+  })
 }
 
 async function toggleSomedayTask(task) {
@@ -556,7 +561,7 @@ async function loadEvents() {
       events: rows,
       googleError,
       truncated,
-    } = await jsonRequest(calendarEventsUrl(from, to), { headers })
+    } = await jsonRequest(calendarEventsUrl(from, to), { ...UNTRACKED, headers })
     // A rapid navigation may have started a newer load for a different
     // window; dropping the stale response keeps events/loadedEventRange
     // describing the same fetch.
@@ -1306,6 +1311,7 @@ async function createEventFromText() {
     if (unmounted || !isCalendarSessionCurrent(session)) return
     const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
     const { draft } = await jsonRequest(`${CALENDAR_API_URL}/calendar-events`, {
+      ...UNTRACKED,
       method: 'POST',
       headers,
       body: { action: 'interpret', text, timeZone },
@@ -1320,10 +1326,16 @@ async function createEventFromText() {
       fields.repeatDays = null
     }
     await jsonRequest(`${CALENDAR_API_URL}/calendar-events`, {
+      ...UNTRACKED,
       method: 'POST',
       headers,
       body: fields,
       responseType: 'none',
+    }).catch((error) => {
+      // Only the interpret step's 429 means too many AI requests; a refused
+      // create gets the generic message.
+      if (!error.status) throw error
+      throw new Error(`POST /calendar-events responded ${error.status}`, { cause: error })
     })
     if (unmounted || !isCalendarSessionCurrent(session)) return
     await loadEvents()
@@ -1398,6 +1410,7 @@ async function saveEvent() {
     if (editingId) {
       const existing = events.value.find((event) => (event.seriesId ?? event.id) === editingId)
       const response = await jsonRequest(`${CALENDAR_API_URL}/calendar-events`, {
+        ...UNTRACKED,
         method: 'PATCH',
         headers,
         body: { id: editingId, ...fields, tone: existing?.tone ?? null },
@@ -1424,6 +1437,7 @@ async function saveEvent() {
     } else {
       // The body is read below only when an email needs linking.
       const response = await jsonRequest(`${CALENDAR_API_URL}/calendar-events`, {
+        ...UNTRACKED,
         method: 'POST',
         headers,
         body: { ...fields, tone: 'accepted' },
@@ -1468,6 +1482,7 @@ async function deleteEvent() {
     const headers = await store.authHeaders({ 'Content-Type': 'application/json' })
     if (unmounted || !isCalendarSessionCurrent(session)) return
     await jsonRequest(`${CALENDAR_API_URL}/calendar-events`, {
+      ...UNTRACKED,
       method: 'DELETE',
       headers,
       body: { id },
@@ -1739,6 +1754,7 @@ async function saveEventStart(event, start, session) {
   const headers = await store.authHeaders({ 'Content-Type': 'application/json' })
   if (unmounted || !isCalendarSessionCurrent(session)) return
   const { event: saved } = await jsonRequest(`${CALENDAR_API_URL}/calendar-events`, {
+    ...UNTRACKED,
     method: 'PATCH',
     headers,
     body: {

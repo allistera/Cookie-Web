@@ -1,7 +1,7 @@
 import { toRaw } from 'vue'
 
 import { SEND_API_URL } from './apiWorkers'
-import { jsonRequest } from './jsonRequest'
+import { jsonRequest, UNTRACKED } from './jsonRequest'
 import { buildReplyQuote } from './forwardEmail'
 import { parseRecipients } from './recipients'
 
@@ -153,6 +153,7 @@ export async function sendMail(draft) {
   let response
   try {
     response = await jsonRequest(`${SEND_API_URL}/send`, {
+      ...UNTRACKED,
       method: 'POST',
       headers,
       body: { ...identity.outgoing, requestId: identity.requestId },

@@ -1,7 +1,7 @@
 import { computed, ref, shallowRef, watch } from 'vue'
 
 import { MESSAGES_API_URL } from '../lib/apiWorkers'
-import { jsonRequest } from '../lib/jsonRequest'
+import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import { useInboxStore } from '../stores/inbox'
 import { isWithheld } from '../stores/messageUpdates'
 
@@ -62,6 +62,7 @@ export function useThreadChanges({ onOpen }) {
       const headers = await store.authHeaders({ 'Content-Type': 'application/json' })
       if (generation !== store.composeGeneration) return
       await jsonRequest(`${MESSAGES_API_URL}/messages`, {
+        ...UNTRACKED,
         method: 'POST',
         headers,
         body: { id, action: 'read_thread', read_through: through },

@@ -4,7 +4,7 @@ import { defineAsyncComponent, inject, onBeforeUnmount, onMounted, ref, watch } 
 import { useDocumentsStore } from '../stores/documents'
 import { useToastStore } from '../stores/toasts'
 import { TASKS_API_URL } from '../lib/apiWorkers'
-import { jsonRequest } from '../lib/jsonRequest'
+import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import { formatInsertedDate } from '../lib/documentDates'
 import { createDocumentSaveScheduler } from '../lib/documentSaveScheduler'
 import { CodeBlockTool } from '../lib/codeBlockTool'
@@ -201,6 +201,7 @@ async function uploadFileToBlob(file) {
   const headers = await documents.authHeaders()
 
   const data = await jsonRequest(`${TASKS_API_URL}/tasks/image-upload`, {
+    ...UNTRACKED,
     method: 'POST',
     headers,
     body: formData,

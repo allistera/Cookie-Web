@@ -1,5 +1,5 @@
 import { SEARCH_API_URL } from './apiWorkers'
-import { jsonRequest } from './jsonRequest'
+import { jsonRequest, UNTRACKED } from './jsonRequest'
 
 // Helpers for the assistant drawer's conversation with the search
 // Worker's POST /chat (Meilisearch conversational search). The Worker owns
@@ -124,7 +124,7 @@ export async function loadListedEmails(ids, headers, signal) {
   const wanted = ids.slice(0, MAX_LISTED_EMAILS).join(',')
   const { emails } = await jsonRequest(
     `${SEARCH_API_URL}/search?ids=${encodeURIComponent(wanted)}`,
-    { headers, signal },
+    { ...UNTRACKED, headers, signal },
   )
   return emails
 }
@@ -152,6 +152,7 @@ export async function runAssistantTurn(store, query, { signal, isCurrent, push }
     if (!isCurrent()) return false
     // The answer is a stream of events, read below.
     const response = await jsonRequest(`${SEARCH_API_URL}/chat`, {
+      ...UNTRACKED,
       method: 'POST',
       headers,
       body: { messages },

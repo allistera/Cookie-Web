@@ -1,7 +1,7 @@
 <script setup>
 import { ref } from 'vue'
 import { SEND_API_URL } from '../lib/apiWorkers'
-import { jsonRequest } from '../lib/jsonRequest'
+import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import { useInboxStore } from '../stores/inbox'
 import { useToastStore } from '../stores/toasts'
 
@@ -22,17 +22,19 @@ async function createConfirmation() {
   expiresAt.value = ''
   try {
     const headers = await store.authHeaders()
-    const body = await jsonRequest(CONFIRMATION_URL, { method: 'POST', headers }).catch(
-      (failure) => {
-        if (!failure.status) throw failure
-        throw new Error(
-          failure.body?.error ||
-            (failure.status === 429
-              ? 'Too many confirmations. Wait a minute, then try again.'
-              : 'Could not create a send confirmation'),
-        )
-      },
-    )
+    const body = await jsonRequest(CONFIRMATION_URL, {
+      ...UNTRACKED,
+      method: 'POST',
+      headers,
+    }).catch((failure) => {
+      if (!failure.status) throw failure
+      throw new Error(
+        failure.body?.error ||
+          (failure.status === 429
+            ? 'Too many confirmations. Wait a minute, then try again.'
+            : 'Could not create a send confirmation'),
+      )
+    })
     confirmation.value = String(body.confirmation || '')
     expiresAt.value = String(body.expiresAt || '')
   } catch (cause) {

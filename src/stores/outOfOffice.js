@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { EMAILS_API_URL } from '../lib/apiWorkers'
 import { authHeaders } from '../lib/authHeaders'
-import { jsonRequest } from '../lib/jsonRequest'
+import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import { outOfOfficeDefaults } from '../lib/outOfOffice'
 
 const conflictMessage =
@@ -38,6 +38,7 @@ export const useOutOfOfficeStore = defineStore('outOfOffice', {
         const headers = await authHeaders()
         if (generation !== this.generation) return
         const document = await jsonRequest(`${EMAILS_API_URL}/emails/out-of-office`, {
+          ...UNTRACKED,
           headers,
           cache: 'no-store',
         })
@@ -68,6 +69,7 @@ export const useOutOfOfficeStore = defineStore('outOfOffice', {
         let document
         try {
           document = await jsonRequest(`${EMAILS_API_URL}/emails/out-of-office`, {
+            ...UNTRACKED,
             method: 'PUT',
             headers,
             body,

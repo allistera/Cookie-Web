@@ -1,6 +1,6 @@
 import { AI_API_URL } from './apiWorkers'
 import { authHeaders } from './authHeaders'
-import { jsonRequest } from './jsonRequest'
+import { jsonRequest, UNTRACKED } from './jsonRequest'
 
 // Reply Coverage: before a reply is sent, Cookie AI is asked which questions
 // in the email being answered it leaves open (Cookie-Worker cookie-web-ai,
@@ -67,6 +67,7 @@ async function ask(reply, signal) {
   try {
     // Best effort: any failure (catch below) means no hint.
     const { unanswered } = await jsonRequest(`${AI_API_URL}/reply-coverage`, {
+      ...UNTRACKED,
       method: 'POST',
       headers: await authHeaders({ 'Content-Type': 'application/json' }),
       body: reply,

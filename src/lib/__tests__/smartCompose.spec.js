@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { setAuth0Client } from '../../auth0-client'
 import { AI_API_URL } from '../apiWorkers'
+import { isOnline, noteNetworkSuccess } from '../connectivity'
 import {
   SMART_COMPOSE_STORAGE_KEY,
   SUGGEST_DELAY_MS,
@@ -474,5 +475,15 @@ describe('requestSuggestion', () => {
     )
 
     await expect(requestSuggestion({ text: 'Thanks for' })).rejects.toMatchObject({ status: 429 })
+  })
+
+  // A suggestion is optional: an unreachable AI Worker must not mark the
+  // app offline, which would disable Send on every typing pause.
+  it('leaves the app online when the AI Worker cannot be reached', async () => {
+    noteNetworkSuccess()
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+
+    await expect(requestSuggestion({ text: 'Thanks for' })).rejects.toThrow('Failed to fetch')
+    expect(isOnline.value).toBe(true)
   })
 })

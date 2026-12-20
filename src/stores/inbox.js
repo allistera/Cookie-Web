@@ -22,7 +22,7 @@ import { parseEnrichmentSettings, defaultEnrichmentSettings } from '../lib/enric
 import { htmlToText } from '../lib/composeHtml'
 import { authHeaders as buildAuthHeaders } from '../lib/authHeaders'
 import { TASKS_API_URL } from '../lib/apiWorkers'
-import { jsonRequest } from '../lib/jsonRequest'
+import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import { localToday } from '../lib/localDate'
 import { invokeMailSettings } from '../lib/lazyMailSettings'
 import { inboxPauseOf } from '../lib/inboxPause'
@@ -699,6 +699,7 @@ export const useInboxStore = defineStore('inbox', {
         const headers = await this.authHeaders()
         if (generation !== this.composeGeneration || seq !== tasksLoadSeq) return
         const { tasks, digest, news } = await jsonRequest(`${TASKS_API_URL}/tasks`, {
+          ...UNTRACKED,
           headers,
           params: { date: localToday() },
         })
@@ -827,6 +828,7 @@ export const useInboxStore = defineStore('inbox', {
       const headers = await this.authHeaders({ 'Content-Type': 'application/json' })
       if (generation !== this.composeGeneration) return null
       const data = await jsonRequest(`${TASKS_API_URL}/tasks`, {
+        ...UNTRACKED,
         method: 'POST',
         headers,
         // The person's own date: completing a recurring task schedules its
@@ -851,6 +853,7 @@ export const useInboxStore = defineStore('inbox', {
       const headers = await this.authHeaders({ 'Content-Type': 'application/json' })
       if (generation !== this.composeGeneration) return null
       const data = await jsonRequest(`${TASKS_API_URL}/tasks`, {
+        ...UNTRACKED,
         method: 'POST',
         headers,
         body: { id, action: 'reschedule', due_date: dueDate },

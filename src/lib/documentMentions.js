@@ -1,5 +1,6 @@
 import { TASKS_API_URL } from './apiWorkers'
 import { api } from './api'
+import { UNTRACKED } from './jsonRequest'
 
 /**
  * The owner's documents that link to an email, task or calendar event
@@ -14,7 +15,11 @@ import { api } from './api'
  */
 export async function fetchMentions(type, id, { signal } = {}) {
   try {
-    const data = await api(TASKS_API_URL).get('/documents/links', { params: { type, id }, signal })
+    const data = await api(TASKS_API_URL).get('/documents/links', {
+      ...UNTRACKED,
+      params: { type, id },
+      signal,
+    })
     return Array.isArray(data?.mentions) ? data.mentions : []
   } catch {
     // Best effort: mentions are a side panel, so any failure shows none.

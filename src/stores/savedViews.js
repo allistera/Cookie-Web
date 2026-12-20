@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 
 import { SEARCH_API_URL } from '../lib/apiWorkers'
 import { authHeaders } from '../lib/authHeaders'
-import { jsonRequest } from '../lib/jsonRequest'
+import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 
 const FIELDS = ['name', 'query', 'folder']
 
@@ -84,6 +84,7 @@ export const useSavedViewsStore = defineStore('savedViews', {
         const headers = await authHeaders()
         if (owner !== this.ownerSub || generation !== this.generation) return
         const document = await jsonRequest(`${SEARCH_API_URL}/saved-views`, {
+          ...UNTRACKED,
           headers,
           cache: 'no-store',
         })
@@ -114,6 +115,7 @@ export const useSavedViewsStore = defineStore('savedViews', {
         let document
         try {
           document = await jsonRequest(`${SEARCH_API_URL}/saved-views`, {
+            ...UNTRACKED,
             method: 'PUT',
             headers,
             body: { revision: this.revision, views: nextViews },

@@ -1,8 +1,8 @@
 import { createSharedLoad } from '../lib/sharedLoad'
 import { offlineOwner, writeOfflineCache, readOfflineCache } from '../lib/offlineCache'
 import { LABELS_API_URL, MESSAGES_API_URL } from '../lib/apiWorkers'
-import { isNetworkError, noteNetworkFailure } from '../lib/connectivity'
-import { jsonRequest } from '../lib/jsonRequest'
+import { noteNetworkSuccess, isNetworkError, noteNetworkFailure } from '../lib/connectivity'
+import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import { invokeMailSettings } from '../lib/lazyMailSettings'
 import { setImportanceFields, isImportantCategory, matchingEmailCopies } from './mailboxModel'
 import {
@@ -34,9 +34,11 @@ export const mailboxLabels = {
       const headers = await this.authHeaders()
       if (generation !== this.composeGeneration) return
       const { labels } = await jsonRequest(`${LABELS_API_URL}/labels?include_counts=false`, {
+        ...UNTRACKED,
         headers,
       })
       if (generation !== this.composeGeneration) return
+      noteNetworkSuccess()
       this.labels = labels
       this.isLabelsLoaded = true
       writeOfflineCache('labels', labels, owner)
@@ -71,9 +73,10 @@ export const mailboxLabels = {
       if (generation !== this.composeGeneration) return
       const { categories } = await jsonRequest(
         `${LABELS_API_URL}/categories?include_counts=false`,
-        { headers },
+        { ...UNTRACKED, headers },
       )
       if (generation !== this.composeGeneration) return
+      noteNetworkSuccess()
       this.categories = categories
       this.isCategoriesLoaded = true
       writeOfflineCache('categories', categories, owner)
@@ -198,6 +201,7 @@ export const mailboxLabels = {
         const headers = await this.authHeaders({ 'Content-Type': 'application/json' })
         if (generation !== this.composeGeneration) return
         const { labels } = await jsonRequest(`${MESSAGES_API_URL}/messages`, {
+          ...UNTRACKED,
           method: 'POST',
           headers,
           body: { id: email.id, action, label_id: label.id },

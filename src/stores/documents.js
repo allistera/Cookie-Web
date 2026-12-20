@@ -1,7 +1,7 @@
 import { toRaw } from 'vue'
 import { defineStore } from 'pinia'
 import { deepEqual } from '../lib/deepEqual'
-import { jsonRequest } from '../lib/jsonRequest'
+import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import {
   CONTENT_FIELDS,
   scheduleContentSave,
@@ -308,6 +308,7 @@ export const useDocumentsStore = defineStore('documents', {
           return null
         }
         const { file: stored } = await jsonRequest(`${TASKS_API_URL}/files`, {
+          ...UNTRACKED,
           method: 'POST',
           headers,
           body: form,
@@ -394,6 +395,7 @@ export const useDocumentsStore = defineStore('documents', {
     async fetchFileBlob(id) {
       const headers = await this.authHeaders()
       return jsonRequest(`${TASKS_API_URL}/files/${encodeURIComponent(id)}/content`, {
+        ...UNTRACKED,
         headers,
         responseType: 'blob',
       })
@@ -913,6 +915,7 @@ export const useDocumentsStore = defineStore('documents', {
             const headers = await this.authHeaders()
             if (owner !== offlineOwner()) return false
             const { blocks } = await jsonRequest(`${TASKS_API_URL}/tasks/daily-note-seed`, {
+              ...UNTRACKED,
               headers,
             })
             if (owner !== offlineOwner()) return false
@@ -935,6 +938,7 @@ export const useDocumentsStore = defineStore('documents', {
       try {
         const headers = await this.authHeaders({ 'Content-Type': 'application/json' })
         const { blocks: saved } = await jsonRequest(`${TASKS_API_URL}/tasks/daily-note-seed`, {
+          ...UNTRACKED,
           method: 'PUT',
           headers,
           body: { blocks },
@@ -1252,7 +1256,7 @@ export const useDocumentsStore = defineStore('documents', {
         const mode = semantic ? '' : '&mode=keyword'
         const { documents } = await jsonRequest(
           `${TASKS_API_URL}/documents?q=${encodeURIComponent(q)}${mode}`,
-          { headers, signal: controller.signal },
+          { ...UNTRACKED, headers, signal: controller.signal },
         )
         if (seq !== this.searchSeq) return
         this.activeSearchQuery = q

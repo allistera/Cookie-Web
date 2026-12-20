@@ -2,7 +2,7 @@ import { htmlToText, plainTextToHtml } from '../lib/composeHtml'
 import { convertEmojiToEmoticons, convertEmojiInHtml } from '../lib/emoticons'
 import { sanitizeEmailHtml } from '../lib/sanitizeEmailHtml'
 import { SEND_API_URL, EMAILS_API_URL, AI_API_URL } from '../lib/apiWorkers'
-import { jsonRequest } from '../lib/jsonRequest'
+import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import { matchingEmailCopies } from './mailboxModel'
 import { parseComposePreferences } from '../lib/composePreferences'
 import { createSharedLoad } from '../lib/sharedLoad'
@@ -71,6 +71,7 @@ export const compose = {
     const headers = await this.authHeaders({ 'Content-Type': 'application/json' })
     if (generation !== this.composeGeneration) return null
     const data = await jsonRequest(`${SEND_API_URL}/send/follow-up`, {
+      ...UNTRACKED,
       method: 'PATCH',
       headers,
       body: { messageId: email.id, followUpAt },
@@ -120,6 +121,7 @@ export const compose = {
       if (owner !== this.composeOwnerSub || generation !== this.composeGeneration) return
       const saved = parseComposePreferences(
         await jsonRequest(`${EMAILS_API_URL}/emails/compose-preferences`, {
+          ...UNTRACKED,
           headers,
           cache: 'no-store',
         }),
@@ -399,6 +401,7 @@ export const compose = {
   async discardUploadedAttachment(id) {
     const headers = await this.authHeaders()
     await jsonRequest(`${SEND_API_URL}/send/attachments/${encodeURIComponent(id)}`, {
+      ...UNTRACKED,
       method: 'DELETE',
       headers,
       responseType: 'none',
@@ -440,6 +443,7 @@ export const compose = {
       }
       if (replyToMessageId) body.replyToMessageId = replyToMessageId
       const { draft } = await jsonRequest(`${AI_API_URL}/compose`, {
+        ...UNTRACKED,
         method: 'POST',
         headers,
         body,

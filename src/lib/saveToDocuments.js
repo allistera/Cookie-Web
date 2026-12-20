@@ -9,7 +9,7 @@
 import { MESSAGES_API_URL, TASKS_API_URL } from './apiWorkers'
 import { authHeaders } from './authHeaders'
 import { MAX_UPLOAD_BYTES, fileFolderKey, folderBreadcrumb } from './documentFiles'
-import { jsonRequest } from './jsonRequest'
+import { jsonRequest, UNTRACKED } from './jsonRequest'
 
 const MAX_MB = MAX_UPLOAD_BYTES / 1024 / 1024
 
@@ -25,7 +25,7 @@ const UNREACHABLE = 'Cookie could not be reached. Check your connection and try 
 // failure (it has a status) and an abort are passed on as they are.
 async function reach(url, options) {
   try {
-    return await jsonRequest(url, options)
+    return await jsonRequest(url, { ...UNTRACKED, ...options })
   } catch (error) {
     if (error.status || error?.name === 'AbortError') throw error
     throw new Error(UNREACHABLE, { cause: error })

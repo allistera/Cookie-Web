@@ -3,14 +3,15 @@ import { isRawBody, jsonRequest } from './jsonRequest'
 
 /**
  * One Worker's API, signed with a bearer token and sent through jsonRequest,
- * so every call gets request timing, offline detection and the same error
- * shape (`status`, `body`, `userMessage`).
+ * so every call gets the same error shape (`status`, `body`, `userMessage`)
+ * and, unless it passes UNTRACKED, request timing and offline detection.
  *
  *   const labels = api(LABELS_API_URL)
  *   const { rules } = await labels.get('/labels/rules')
  *   await labels.delete('/labels/rules', { body: { id } })
  *
- * Each method takes (path, { body, params, signal, headers, responseType }).
+ * Each method takes (path, { body, params, signal, headers, responseType,
+ * timing, trackConnectivity }).
  * A plain-object body goes as JSON; FormData, Blob and other raw bodies go as
  * they are. `headersFor` builds the signed headers: a store passes its own
  * authHeaders so tests and dead-session handling see one place.

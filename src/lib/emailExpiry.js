@@ -1,5 +1,5 @@
 import { MESSAGES_API_URL } from './apiWorkers'
-import { jsonRequest } from './jsonRequest'
+import { jsonRequest, UNTRACKED } from './jsonRequest'
 import { matchingEmailCopies } from '../stores/mailboxModel'
 
 // The types of short-lived mail the ingest classifier recognises
@@ -38,6 +38,7 @@ const request = async (store, path, options = {}) => {
   )
   if (!current()) return STALE
   const data = await jsonRequest(`${MESSAGES_API_URL}/messages${path}`, {
+    ...UNTRACKED,
     ...options,
     headers,
   }).catch((error) => {

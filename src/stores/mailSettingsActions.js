@@ -13,7 +13,7 @@ import {
   SEND_API_URL,
 } from '../lib/apiWorkers'
 import { parseEnrichmentSettings } from '../lib/enrichmentSettings'
-import { jsonRequest } from '../lib/jsonRequest'
+import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 
 const STALE = Symbol('stale')
 
@@ -27,7 +27,7 @@ async function accountRequest(store, generation, url, { body, ...options } = {})
   )
   if (generation !== store.composeGeneration) return STALE
   try {
-    const data = await jsonRequest(url, { ...options, body, headers })
+    const data = await jsonRequest(url, { ...UNTRACKED, ...options, body, headers })
     return generation === store.composeGeneration ? data : STALE
   } catch (error) {
     if (generation !== store.composeGeneration) return STALE

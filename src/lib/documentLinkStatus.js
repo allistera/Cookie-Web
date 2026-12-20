@@ -1,5 +1,6 @@
 import { TASKS_API_URL } from './apiWorkers'
 import { api } from './api'
+import { UNTRACKED } from './jsonRequest'
 import { cookieLinkHref, parseCookieLink } from './documentLinks'
 
 // Cookie link chips in an open document: which targets still exist, where a
@@ -23,6 +24,7 @@ export async function fetchOutgoingLinks(documentId, { signal } = {}) {
   const links = new Map()
   try {
     const data = await api(TASKS_API_URL).get('/documents/links', {
+      ...UNTRACKED,
       params: { document: documentId },
       signal,
     })

@@ -2,7 +2,7 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useInboxStore } from '../stores/inbox'
 import { CALENDAR_API_URL } from '../lib/apiWorkers'
-import { jsonRequest } from '../lib/jsonRequest'
+import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import { calendarSession, isCalendarSessionCurrent } from '../composables/useCalendars'
 
 const props = defineProps({ calendars: { type: Array, required: true } })
@@ -56,7 +56,7 @@ async function loadFeeds() {
   try {
     const headers = await store.authHeaders()
     if (!current(session)) return
-    const body = await jsonRequest(endpoint, { headers, cache: 'no-store' })
+    const body = await jsonRequest(endpoint, { ...UNTRACKED, headers, cache: 'no-store' })
     if (!current(session)) return
     enabled.value = new Set(body.feeds.map((feed) => feed.calendarId))
     loaded.value = true
@@ -83,6 +83,7 @@ async function changeFeed(calendarId, action) {
     const headers = await store.authHeaders({ 'Content-Type': 'application/json' })
     if (!current(session)) return
     const body = await jsonRequest(endpoint, {
+      ...UNTRACKED,
       method: action === 'revoke' ? 'DELETE' : 'POST',
       headers,
       body: { calendarId },

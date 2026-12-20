@@ -6,7 +6,7 @@ import {
   removeDraftRecovery,
 } from '../lib/draftRecovery'
 import { DRAFTS_API_URL } from '../lib/apiWorkers'
-import { jsonRequest } from '../lib/jsonRequest'
+import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import { serializePerMessage } from './messageUpdates'
 
 // Autosave cadence. Short enough that a crashed tab loses at most a phrase,
@@ -292,6 +292,7 @@ export const drafts = {
       const headers = await this.authHeaders()
       if (seq !== draftsLoadSeq) return
       const { drafts } = await jsonRequest(`${DRAFTS_API_URL}/drafts`, {
+        ...UNTRACKED,
         headers,
         params: { view: 'summary' },
       })
@@ -394,7 +395,7 @@ export const drafts = {
         draftId
           ? `${DRAFTS_API_URL}/drafts/${encodeURIComponent(draftId)}`
           : `${DRAFTS_API_URL}/drafts`,
-        { method: draftId ? 'PATCH' : 'POST', headers, body: payload },
+        { ...UNTRACKED, method: draftId ? 'PATCH' : 'POST', headers, body: payload },
       )
     } catch (error) {
       const { status, body } = error
@@ -776,6 +777,7 @@ export const drafts = {
       const headers = await this.authHeaders()
       if (!isCurrent()) return
       await jsonRequest(`${DRAFTS_API_URL}/drafts/${encodeURIComponent(draftId)}`, {
+        ...UNTRACKED,
         method: 'DELETE',
         headers,
         responseType: 'none',
@@ -802,7 +804,7 @@ export const drafts = {
       if (generation !== this.composeGeneration) return null
       const { draft: loaded } = await jsonRequest(
         `${DRAFTS_API_URL}/drafts/${encodeURIComponent(draft.id)}`,
-        { headers },
+        { ...UNTRACKED, headers },
       )
       if (generation !== this.composeGeneration) return null
       this.noteDraftVersion(loaded)

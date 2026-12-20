@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 
 import { TASKS_API_URL } from '../lib/apiWorkers'
 import { authHeaders as buildAuthHeaders } from '../lib/authHeaders'
-import { jsonRequest } from '../lib/jsonRequest'
+import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import { useToastStore } from './toasts'
 
 // The discussion thread under each task: text comments and file attachments
@@ -129,6 +129,7 @@ export const useTaskCommentsStore = defineStore('taskComments', {
         if (file) form.append('file', file)
         const headers = await this.authHeaders()
         const { comment } = await jsonRequest(`${TASKS_API_URL}/task-comments`, {
+          ...UNTRACKED,
           method: 'POST',
           headers,
           body: form,
@@ -204,6 +205,7 @@ export const useTaskCommentsStore = defineStore('taskComments', {
     async fetchAttachmentBlob(id) {
       const headers = await this.authHeaders()
       return jsonRequest(`${TASKS_API_URL}/task-comments/${encodeURIComponent(id)}/attachment`, {
+        ...UNTRACKED,
         headers,
         responseType: 'blob',
       })

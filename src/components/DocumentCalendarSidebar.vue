@@ -6,7 +6,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useInboxStore } from '../stores/inbox'
 import { useToastStore } from '../stores/toasts'
 import { useDocumentsStore } from '../stores/documents'
-import { jsonRequest } from '../lib/jsonRequest'
+import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import {
   calendarEventsUrl,
   calendarOwnerSession,
@@ -113,7 +113,10 @@ async function loadEvents() {
     if (superseded()) return
     // From a week before: an event that runs past midnight, or over several
     // days, leaves its remainder on this day, drawn from 00:00.
-    const body = await jsonRequest(calendarEventsUrl(addDays(key, -7), key), { headers })
+    const body = await jsonRequest(calendarEventsUrl(addDays(key, -7), key), {
+      ...UNTRACKED,
+      headers,
+    })
     if (superseded() || selectedKey.value !== key) return
     events.value = (body.events ?? [])
       .map(normalizeCalendarEvent)

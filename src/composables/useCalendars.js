@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 // Shared with GET/POST/PATCH/DELETE bodies by CalendarSettings' own CRUD
 // actions - exported so this stays the single source of truth for the path.
 import { CALENDAR_API_URL } from '../lib/apiWorkers'
-import { jsonRequest } from '../lib/jsonRequest'
+import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import { createSharedLoad } from '../lib/sharedLoad'
 import { calendarOwnerSession, registerCalendarReset } from './calendarOwner'
 
@@ -92,7 +92,7 @@ export function useCalendars(authHeaders, notify) {
     try {
       const headers = await authHeaders()
       if (session !== generation.value) return false
-      const body = await jsonRequest(CALENDARS_ENDPOINT, { headers })
+      const body = await jsonRequest(CALENDARS_ENDPOINT, { ...UNTRACKED, headers })
       if (session !== generation.value) return false
       if (!Array.isArray(body.calendars)) throw new Error('Invalid calendars response')
       calendars.value = body.calendars ?? []
@@ -118,6 +118,7 @@ export function useCalendars(authHeaders, notify) {
     let ok = true
     // A failed sync still reports what went wrong in its body.
     const body = await jsonRequest(CALENDARS_ENDPOINT, {
+      ...UNTRACKED,
       method: 'POST',
       headers,
       body: { action: 'sync', id },
@@ -147,6 +148,7 @@ export function useCalendars(authHeaders, notify) {
     const headers = await authHeaders({ 'Content-Type': 'application/json' })
     if (session !== generation.value) return false
     const body = await jsonRequest(CALENDARS_ENDPOINT, {
+      ...UNTRACKED,
       method: 'PATCH',
       headers,
       body: { defaultCalendarId: id ?? null },

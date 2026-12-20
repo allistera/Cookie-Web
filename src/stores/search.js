@@ -3,7 +3,7 @@ import { defineStore } from 'pinia'
 
 import { authHeaders as buildAuthHeaders } from '../lib/authHeaders'
 import { SEARCH_API_URL } from '../lib/apiWorkers'
-import { jsonRequest } from '../lib/jsonRequest'
+import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 
 export const DEFAULT_SEARCH_LIMIT = 20
 
@@ -95,6 +95,7 @@ export const useSearchStore = defineStore('search', {
         let data
         try {
           data = await jsonRequest(`${SEARCH_API_URL}/search?${params}`, {
+            ...UNTRACKED,
             headers,
             signal: controller.signal,
           })
