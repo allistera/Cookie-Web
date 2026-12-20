@@ -74,3 +74,55 @@ test('Document properties: a custom property, a background and a tag colour are 
   await page.goto('/documents?folder=stub-folder-kitchen')
   await expect(page.locator('.browser-item[data-id="stub-doc-floor-plan"]')).toHaveClass(/tinted/)
 })
+
+test('A background colour fills the whole page, below the fold too', async ({ page }) => {
+  // A short window, so the document scrolls.
+  await page.setViewportSize({ width: 1200, height: 420 })
+  await page.goto('/documents/stub-doc-floor-plan')
+  await expect(page.locator('.document-title')).toHaveText('Floor plan notes')
+
+  await page
+    .getByRole('region', { name: 'Properties' })
+    .getByRole('group', { name: 'Background colour' })
+    .getByRole('button', { name: 'Blue' })
+    .click()
+  await expect(page.locator('.document-editor')).toHaveClass(/tinted/)
+
+  const size = await page.evaluate(() => {
+    const scroller = document.querySelector('.editor-with-sidebar')
+    const editor = document.querySelector('.document-editor')
+    return {
+      scrollHeight: scroller.scrollHeight,
+      clientHeight: scroller.clientHeight,
+      editorHeight: editor.getBoundingClientRect().height,
+    }
+  })
+  expect(size.scrollHeight).toBeGreaterThan(size.clientHeight)
+  // The tinted box reaches the bottom of what scrolls, not just the first screen.
+  expect(size.editorHeight).toBeGreaterThanOrEqual(size.scrollHeight - 1)
+})
+
+test('A background colour fills a short page to the bottom without making it scroll', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1200, height: 1600 })
+  await page.goto('/documents/stub-doc-floor-plan')
+  await expect(page.locator('.document-title')).toHaveText('Floor plan notes')
+  await page
+    .getByRole('region', { name: 'Properties' })
+    .getByRole('group', { name: 'Background colour' })
+    .getByRole('button', { name: 'Blue' })
+    .click()
+
+  const size = await page.evaluate(() => {
+    const scroller = document.querySelector('.editor-with-sidebar')
+    const editor = document.querySelector('.document-editor')
+    return {
+      scrollHeight: scroller.scrollHeight,
+      clientHeight: scroller.clientHeight,
+      editorHeight: editor.getBoundingClientRect().height,
+    }
+  })
+  expect(size.scrollHeight).toBe(size.clientHeight)
+  expect(size.editorHeight).toBeGreaterThanOrEqual(size.clientHeight - 1)
+})
