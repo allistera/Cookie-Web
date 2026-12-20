@@ -2,7 +2,7 @@
 // The `[[` link popup. Focus stays in the document, so the editor forwards
 // its keydowns here through handleKey(); rows keep the caret where it is by
 // cancelling mousedown.
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 
 const props = defineProps({
   items: { type: Array, default: () => [] },
@@ -19,6 +19,7 @@ const GROUPS = [
   { type: 'event', heading: 'Events', icon: 'calendar_month' },
 ]
 
+const root = ref(null)
 const active = ref(0)
 watch(
   () => props.items,
@@ -26,6 +27,11 @@ watch(
     active.value = 0
   },
 )
+// Keep the highlighted row in view as the arrows move through a long list.
+watch(active, async () => {
+  await nextTick()
+  root.value?.querySelector('.link-autocomplete-row.active')?.scrollIntoView?.({ block: 'nearest' })
+})
 
 // Items arrive grouped; each row keeps its index in `items` for the keys.
 const groups = computed(() =>
@@ -50,7 +56,9 @@ function handleKey(event) {
   switch (event.key) {
     case 'ArrowDown':
     case 'ArrowUp':
-      if (count) active.value = (active.value + (event.key === 'ArrowDown' ? 1 : count - 1)) % count
+      // With nothing listed the caret keeps its arrows.
+      if (!count) return false
+      active.value = (active.value + (event.key === 'ArrowDown' ? 1 : count - 1)) % count
       return true
     case 'Enter':
     case 'Tab':
@@ -69,7 +77,10 @@ defineExpose({ handleKey })
 </script>
 
 <template>
-  <div class="link-autocomplete" role="listbox" aria-label="Link to" :style="style" @mousedown.prevent>
+  <div
+    ref="root"
+    class="link-autocomplete"
+    role="listbox" aria-label="Link to" :style="style" @mousedown.prevent>
     <p v-if="loading && !items.length" class="link-autocomplete-status">Searching…</p>
     <p v-else-if="!items.length" class="link-autocomplete-status">No matches</p>
     <section v-for="group in groups" :key="group.type" class="link-autocomplete-group">

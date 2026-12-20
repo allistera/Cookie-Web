@@ -289,26 +289,32 @@ function onBlocksChanged() {
 
 // `[[` link autocomplete: lib/linkAutocompleteSession.js, loaded on the first
 // `[[` typed, handles the holder's events. linkPopup is the popup's
-// { items, loading, anchorRect }, or null while it is closed.
+// { items, loading, anchorRect }, or null while it is closed. linkMount
+// changes on every remount and unmount, so a session whose import finishes
+// after one is never created.
 const linkPopup = ref(null)
 const linkPopupEl = ref(null)
 let linkSession = null
+let linkMount = 0
 async function onLinkEvent(event) {
   if (!linkSession) {
     if (event.type !== 'input' || !document.getSelection()?.focusNode?.textContent?.includes('[['))
       return
+    const mount = linkMount
     const { createLinkAutocompleteSession } = await import('../lib/linkAutocompleteSession')
-    if (!editor) return
+    if (mount !== linkMount) return
     linkSession ??= createLinkAutocompleteSession({
       excludeDocumentId: props.doc.id,
       popup: linkPopup,
       popupEl: linkPopupEl,
+      onBeforeInsert: () => history?.checkpoint(),
       onInsert: onBlocksChanged,
     })
   }
   linkSession.handleEvent(event)
 }
 function closeLinkSession() {
+  linkMount++
   linkSession?.dispose()
   linkSession = null
 }
@@ -407,6 +413,8 @@ function onVisibilityChange() {
 
 onMounted(() => {
   mountEditor()
+  for (const type of ['input', 'keydown', 'keyup', 'click', 'focusout'])
+    holder.value?.addEventListener(type, onLinkEvent, true)
   window.addEventListener('pagehide', onPageHide)
   document.addEventListener('visibilitychange', onVisibilityChange)
 })
@@ -579,11 +587,6 @@ async function exportToPDF() {
       class="document-blocks"
       :inert="!editorReady"
       :aria-busy="!editorReady"
-      @input="onLinkEvent"
-      @keydown.capture="onLinkEvent"
-      @keyup="onLinkEvent"
-      @click="onLinkEvent"
-      @focusout="onLinkEvent"
     ></div>
     <LinkAutocomplete
       v-if="linkPopup"

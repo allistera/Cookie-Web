@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 
 import { setAuth0Client } from '../../auth0-client'
 import { createLinkAutocompleteSession } from '../linkAutocompleteSession'
+import { attachDocumentHistory } from '../documentHistory'
 
 setAuth0Client({ getAccessTokenSilently: async () => 't' })
 
@@ -143,5 +144,93 @@ describe('createLinkAutocompleteSession', () => {
     session.handleEvent(new FocusEvent('focusout'))
     expect(states.at(-1)).toBeNull()
     session.dispose()
+  })
+})
+
+// The editor's real undo history around the session, wired in the order
+// DocumentEditor uses: the session's capture keydown first, history's after.
+describe('undo after picking a link', () => {
+  const pick = { type: 'document', id: DOC, date: null, title: 'Meeting' }
+  let element
+  let holder
+  let session
+  let history
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise(() => {})),
+    )
+    element = paragraph('')
+    holder = document.querySelector('.ce-block')
+    // Just enough Editor.js for documentHistory: one paragraph block whose
+    // save() reads the DOM now, and an insert that replaces its text.
+    const editor = {
+      blocks: {
+        getCurrentBlockIndex: () => 0,
+        getBlocksCount: () => 1,
+        getBlockByIndex: () => ({
+          save: () =>
+            Promise.resolve({ id: 'b1', tool: 'paragraph', data: { text: element.innerHTML } }),
+        }),
+        insert: (_type, data) => {
+          element.innerHTML = data.text
+        },
+        delete: () => {},
+      },
+      caret: { setToBlock: () => {} },
+    }
+    const popupEl = {
+      value: {
+        handleKey(event) {
+          if (event.key !== 'Enter') return false
+          session.pick(pick)
+          return true
+        },
+      },
+    }
+    session = createLinkAutocompleteSession({
+      excludeDocumentId: 'self',
+      popup: { value: null },
+      popupEl,
+      onBeforeInsert: () => history.checkpoint(),
+      onInsert: () => {},
+    })
+    holder.addEventListener('keydown', (event) => session.handleEvent(event), true)
+    history = attachDocumentHistory({ editor, holder, onRestore: () => {} })
+    // One typing run: history checkpoints at its start, then the text lands.
+    element.dispatchEvent(new InputEvent('beforeinput', { bubbles: true, inputType: 'insertText' }))
+    typeInto(element, 'hello [[me')
+    session.handleEvent(new Event('input'))
+  })
+  afterEach(() => {
+    session.dispose()
+    history.detach()
+    vi.unstubAllGlobals()
+    document.body.innerHTML = ''
+  })
+
+  async function undo() {
+    element.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true }),
+    )
+    await vi.waitFor(() => expect(element.querySelector('a')).toBeNull())
+  }
+
+  it('brings back the typed [[query after an Enter pick', async () => {
+    element.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+    )
+    expect(element.querySelector('a').textContent).toBe('Meeting')
+    await undo()
+    expect(element.textContent).toBe('hello [[me')
+  })
+
+  it('brings back the typed [[query after a mouse pick', async () => {
+    session.pick(pick)
+    expect(element.querySelector('a').textContent).toBe('Meeting')
+    await undo()
+    expect(element.textContent).toBe('hello [[me')
   })
 })

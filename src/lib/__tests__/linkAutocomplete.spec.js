@@ -23,6 +23,8 @@ describe('detectLinkTrigger', () => {
   it('needs at least two characters', () => {
     expect(detectLinkTrigger('[[m')).toBeNull()
     expect(detectLinkTrigger('[[')).toBeNull()
+    expect(detectLinkTrigger('[[  ')).toBeNull()
+    expect(detectLinkTrigger('[[ a')).toBeNull()
   })
 
   it('closes once ]] is typed', () => {
@@ -261,6 +263,20 @@ describe('insertCookieLink', () => {
     expect(anchor.getAttribute('href')).toBe('/calendar?date=2026-12-21&event=ev%201%3A2026-12-21')
     expect(paragraph.textContent).toBe('x Standup\u00a0')
     expect(paragraph.textContent).not.toContain('[[')
+    expect(paragraph.querySelector('b')).toBeNull()
+  })
+
+  it('leaves empty markup elsewhere in the block alone', () => {
+    const paragraph = paragraphBlock('<i></i>a [[me<span class="x"></span>')
+    const selection = placeCaret(paragraph.childNodes[1], 6)
+    insertCookieLink(
+      selection.getRangeAt(0),
+      { query: 'me', start: 2 },
+      { type: 'document', id: DOC_A, date: null, title: 'Meeting' },
+    )
+    expect(paragraph.querySelector('i')).not.toBeNull()
+    expect(paragraph.querySelector('span.x')).not.toBeNull()
+    expect(paragraph.querySelector('a').textContent).toBe('Meeting')
   })
 })
 

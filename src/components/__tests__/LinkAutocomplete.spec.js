@@ -49,6 +49,8 @@ describe('LinkAutocomplete', () => {
     const wrapper = mount(LinkAutocomplete, { props: { items: [], loading: true } })
     expect(wrapper.text()).toContain('Searching…')
     expect(wrapper.vm.handleKey(key('Enter'))).toBe(false)
+    expect(wrapper.vm.handleKey(key('ArrowDown'))).toBe(false)
+    expect(wrapper.vm.handleKey(key('ArrowUp'))).toBe(false)
     expect(wrapper.emitted('pick')).toBeUndefined()
   })
 

@@ -6,8 +6,16 @@ import { createLinkSuggester } from './linkSuggestions'
 import { useProjectsStore } from '../stores/projects'
 
 // `popup` is the ref DocumentEditor renders the popup from, `popupEl` the
-// mounted popup (for its handleKey), `onInsert` the editor's change path.
-export function createLinkAutocompleteSession({ excludeDocumentId, popup, popupEl, onInsert }) {
+// mounted popup (for its handleKey), `onBeforeInsert` the undo checkpoint
+// (taken while the typed `[[query` is still there, so undo brings it back)
+// and `onInsert` the editor's change path.
+export function createLinkAutocompleteSession({
+  excludeDocumentId,
+  popup,
+  popupEl,
+  onBeforeInsert,
+  onInsert,
+}) {
   // Task rows name their project; the list is shared with Tasks and cached.
   const projects = useProjectsStore()
   void projects.loadProjects()
@@ -61,6 +69,7 @@ export function createLinkAutocompleteSession({ excludeDocumentId, popup, popupE
     const selection = document.getSelection()
     const context = linkTriggerAt(selection)
     if (!context || !sameTrigger(current, context)) return close()
+    onBeforeInsert?.()
     insertCookieLink(selection.getRangeAt(0), context.trigger, suggestion)
     close()
     onInsert()

@@ -16,7 +16,7 @@ export function detectLinkTrigger(textBeforeCaret) {
   const start = text.lastIndexOf('[[')
   if (start === -1) return null
   const query = text.slice(start + 2)
-  if (query.length < MIN_QUERY || query.includes(']]') || /[\r\n]/.test(query)) return null
+  if (query.trim().length < MIN_QUERY || query.includes(']]') || /[\r\n]/.test(query)) return null
   return { query, start }
 }
 
@@ -191,6 +191,14 @@ export function insertCookieLink(range, trigger, suggestion) {
   }
   if (!start) return
 
+  // Inline wrappers (bold, italic) around either end of the cut, which it
+  // may leave empty.
+  const wrappers = new Set()
+  for (const end of [start.node, caret.startContainer]) {
+    for (let node = end.parentElement; node && node !== root; node = node.parentElement) {
+      wrappers.add(node)
+    }
+  }
   const replaced = document.createRange()
   replaced.setStart(start.node, start.offset)
   replaced.setEnd(caret.startContainer, caret.startOffset)
@@ -201,9 +209,10 @@ export function insertCookieLink(range, trigger, suggestion) {
   const space = document.createTextNode('\u00a0')
   replaced.insertNode(space)
   replaced.insertNode(anchor)
-  // An inline wrapper (bold, italic) emptied by the cut is left behind empty.
-  for (const element of root.querySelectorAll('b, i, strong, em, mark, code, span')) {
-    if (!element.textContent && !element.querySelector('br, img')) element.remove()
+  for (const element of wrappers) {
+    if (element.isConnected && !element.textContent && !element.querySelector('br, img')) {
+      element.remove()
+    }
   }
 
   const after = document.createRange()
