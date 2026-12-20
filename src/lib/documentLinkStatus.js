@@ -17,6 +17,7 @@ const key = ({ type, id }) => `${type}:${id}`
  * @param {string} documentId
  * @param {{ signal?: AbortSignal }} [options]
  * @returns {Promise<Map<string, { exists: boolean, projectId: string | null }>>}
+ * @internal
  */
 export async function fetchOutgoingLinks(documentId, { signal } = {}) {
   const links = new Map()
@@ -44,6 +45,7 @@ export async function fetchOutgoingLinks(documentId, { signal } = {}) {
  *
  * @param {{ type: string, id: string, date: string | null }} parsed
  * @param {{ exists: boolean, projectId: string | null } | undefined} [status]
+ * @internal
  */
 export function cookieLinkRoute(parsed, status) {
   if (status?.exists === false) return null

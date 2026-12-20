@@ -11,6 +11,7 @@ const GROUP_ORDER = ['document', 'email', 'task', 'event']
 
 // The query is everything after the last `[[` before the caret, as long as it
 // holds no `]]` (the link was closed by hand) and no line break.
+/** @internal */
 export function detectLinkTrigger(textBeforeCaret) {
   const text = String(textBeforeCaret ?? '')
   const start = text.lastIndexOf('[[')

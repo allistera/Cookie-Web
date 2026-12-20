@@ -6,7 +6,7 @@ import { addDays, toIso } from './taskSchedule'
 import { CALENDARS_ENDPOINT, calendarEventsUrl } from '../composables/useCalendars'
 import { MAX_SUGGESTIONS, mergeSuggestions } from './linkAutocomplete'
 
-export const LINK_SUGGEST_DEBOUNCE_MS = 150
+const LINK_SUGGEST_DEBOUNCE_MS = 150
 const EVENT_WINDOW_DAYS = 90
 
 const isAbort = (error) => error?.name === 'AbortError'

@@ -113,7 +113,7 @@ defineExpose({ handleKey })
 <style scoped>
 .link-autocomplete {
   position: fixed;
-  z-index: 1000;
+  z-index: var(--z-popover);
   width: min(360px, calc(100vw - 16px));
   max-height: 320px;
   overflow-y: auto;
