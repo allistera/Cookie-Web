@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 
 import { SEARCH_API_URL } from '../lib/apiWorkers'
 import { authHeaders } from '../lib/authHeaders'
+import { jsonRequest } from '../lib/jsonRequest'
 
 const FIELDS = ['name', 'query', 'folder']
 
@@ -82,12 +83,10 @@ export const useSavedViewsStore = defineStore('savedViews', {
       try {
         const headers = await authHeaders()
         if (owner !== this.ownerSub || generation !== this.generation) return
-        const response = await fetch(`${SEARCH_API_URL}/saved-views`, {
+        const document = await jsonRequest(`${SEARCH_API_URL}/saved-views`, {
           headers,
           cache: 'no-store',
         })
-        if (!response.ok) throw new Error(`GET saved views responded ${response.status}`)
-        const document = await response.json()
         if (owner !== this.ownerSub || generation !== this.generation) return
         if (this.loaded && (!force || document.revision < this.revision)) return
         this.applyDocument(document)
@@ -112,21 +111,24 @@ export const useSavedViewsStore = defineStore('savedViews', {
       try {
         const headers = await authHeaders({ 'Content-Type': 'application/json' })
         if (!current()) return 'stale'
-        const response = await fetch(`${SEARCH_API_URL}/saved-views`, {
-          method: 'PUT',
-          headers,
-          body: JSON.stringify({ revision: this.revision, views: nextViews }),
-        })
-        const document = await response.json().catch(() => ({}))
-        if (!current()) return 'stale'
-        if (response.status === 409 && document.current) {
-          this.applyDocument(document.current)
-          return 'conflict'
-        }
-        if (!response.ok) {
-          this.error = document.error || 'Could not save views. Your edits are still here.'
+        let document
+        try {
+          document = await jsonRequest(`${SEARCH_API_URL}/saved-views`, {
+            method: 'PUT',
+            headers,
+            body: { revision: this.revision, views: nextViews },
+          })
+        } catch (error) {
+          if (!error.status) throw error
+          if (!current()) return 'stale'
+          if (error.status === 409 && error.body?.current) {
+            this.applyDocument(error.body.current)
+            return 'conflict'
+          }
+          this.error = error.body?.error || 'Could not save views. Your edits are still here.'
           return 'error'
         }
+        if (!current()) return 'stale'
         this.applyDocument(document)
         return 'ok'
       } catch (error) {

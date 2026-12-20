@@ -1,5 +1,6 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useInboxStore } from '../stores/inbox'
+import { jsonRequest } from '../lib/jsonRequest'
 import { addDays } from '../lib/taskSchedule'
 import { dateKey, normalizeCalendarEvent } from '../utils/calendarDates'
 import { eventDaySegments } from '../utils/calendarEventSegments'
@@ -73,9 +74,7 @@ async function fetchToday() {
     if (!consumers || seq !== request || !isCalendarSessionCurrent(session)) return
     // From a week before, as the calendar rail asks: an event that runs past
     // midnight, or over several days, leaves its remainder on today.
-    const response = await fetch(calendarEventsUrl(addDays(today, -7), today), { headers })
-    if (!response.ok) throw new Error('Calendar unavailable')
-    const body = await response.json()
+    const body = await jsonRequest(calendarEventsUrl(addDays(today, -7), today), { headers })
     if (!consumers || seq !== request || !isCalendarSessionCurrent(session)) return
     events.value = Array.isArray(body.events) ? body.events : []
   } catch {

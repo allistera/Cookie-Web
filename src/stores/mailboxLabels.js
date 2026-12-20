@@ -1,7 +1,8 @@
 import { createSharedLoad } from '../lib/sharedLoad'
 import { offlineOwner, writeOfflineCache, readOfflineCache } from '../lib/offlineCache'
 import { LABELS_API_URL, MESSAGES_API_URL } from '../lib/apiWorkers'
-import { noteNetworkSuccess, isNetworkError, noteNetworkFailure } from '../lib/connectivity'
+import { isNetworkError, noteNetworkFailure } from '../lib/connectivity'
+import { jsonRequest } from '../lib/jsonRequest'
 import { invokeMailSettings } from '../lib/lazyMailSettings'
 import { setImportanceFields, isImportantCategory, matchingEmailCopies } from './mailboxModel'
 import {
@@ -32,13 +33,10 @@ export const mailboxLabels = {
     try {
       const headers = await this.authHeaders()
       if (generation !== this.composeGeneration) return
-      const response = await fetch(`${LABELS_API_URL}/labels?include_counts=false`, { headers })
-      if (!response.ok) {
-        throw new Error(`GET /api/labels responded ${response.status}`)
-      }
-      const { labels } = await response.json()
+      const { labels } = await jsonRequest(`${LABELS_API_URL}/labels?include_counts=false`, {
+        headers,
+      })
       if (generation !== this.composeGeneration) return
-      noteNetworkSuccess()
       this.labels = labels
       this.isLabelsLoaded = true
       writeOfflineCache('labels', labels, owner)
@@ -71,15 +69,11 @@ export const mailboxLabels = {
     try {
       const headers = await this.authHeaders()
       if (generation !== this.composeGeneration) return
-      const response = await fetch(`${LABELS_API_URL}/categories?include_counts=false`, {
-        headers,
-      })
-      if (!response.ok) {
-        throw new Error(`GET /categories responded ${response.status}`)
-      }
-      const { categories } = await response.json()
+      const { categories } = await jsonRequest(
+        `${LABELS_API_URL}/categories?include_counts=false`,
+        { headers },
+      )
       if (generation !== this.composeGeneration) return
-      noteNetworkSuccess()
       this.categories = categories
       this.isCategoriesLoaded = true
       writeOfflineCache('categories', categories, owner)
@@ -203,13 +197,11 @@ export const mailboxLabels = {
       try {
         const headers = await this.authHeaders({ 'Content-Type': 'application/json' })
         if (generation !== this.composeGeneration) return
-        const response = await fetch(`${MESSAGES_API_URL}/messages`, {
+        const { labels } = await jsonRequest(`${MESSAGES_API_URL}/messages`, {
           method: 'POST',
           headers,
-          body: JSON.stringify({ id: email.id, action, label_id: label.id }),
+          body: { id: email.id, action, label_id: label.id },
         })
-        if (!response.ok) throw new Error(`POST /api/messages responded ${response.status}`)
-        const { labels } = await response.json()
         if (generation !== this.composeGeneration) return
         for (const copy of matchingEmailCopies(this, email)) {
           copy.labels = labels

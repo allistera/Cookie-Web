@@ -1,5 +1,5 @@
 import { TASKS_API_URL } from './apiWorkers'
-import { authHeaders } from './authHeaders'
+import { api } from './api'
 import { cookieLinkHref, parseCookieLink } from './documentLinks'
 
 // Cookie link chips in an open document: which targets still exist, where a
@@ -22,18 +22,16 @@ const key = ({ type, id }) => `${type}:${id}`
 export async function fetchOutgoingLinks(documentId, { signal } = {}) {
   const links = new Map()
   try {
-    const headers = await authHeaders()
-    const response = await fetch(
-      `${TASKS_API_URL}/documents/links?document=${encodeURIComponent(documentId)}`,
-      { headers, signal },
-    )
-    if (!response.ok) return links
-    const data = await response.json()
+    const data = await api(TASKS_API_URL).get('/documents/links', {
+      params: { document: documentId },
+      signal,
+    })
     for (const link of Array.isArray(data?.links) ? data.links : []) {
       if (Object(link) !== link) continue
       links.set(key(link), { exists: link.exists !== false, projectId: link.projectId ?? null })
     }
   } catch {
+    // Best effort: unknown links simply show no status.
     links.clear()
   }
   return links

@@ -3818,7 +3818,7 @@ describe('Inbox Store', () => {
       const store = useInboxStore()
 
       await expect(store.cancelScheduledSend({ id: 'sched-1' })).rejects.toThrow(
-        'DELETE scheduled send responded 404',
+        'DELETE /send/scheduled responded 404',
       )
     })
   })

@@ -1302,7 +1302,7 @@ describe('documents store offline', () => {
 
     expect(await flushOutbox()).toEqual({ replayed: 1, dropped: 0, remaining: 0 })
     const requests = fetchMock.mock.calls.map(([, options]) => [
-      options.method,
+      options.method ?? 'GET',
       options.body && JSON.parse(options.body),
     ])
     expect(requests).toEqual([

@@ -1,5 +1,5 @@
 import { TASKS_API_URL } from './apiWorkers'
-import { authHeaders } from './authHeaders'
+import { api } from './api'
 
 /**
  * The owner's documents that link to an email, task or calendar event
@@ -14,15 +14,10 @@ import { authHeaders } from './authHeaders'
  */
 export async function fetchMentions(type, id, { signal } = {}) {
   try {
-    const headers = await authHeaders()
-    const response = await fetch(
-      `${TASKS_API_URL}/documents/links?type=${encodeURIComponent(type)}&id=${encodeURIComponent(id)}`,
-      { headers, signal },
-    )
-    if (!response.ok) return []
-    const data = await response.json()
+    const data = await api(TASKS_API_URL).get('/documents/links', { params: { type, id }, signal })
     return Array.isArray(data?.mentions) ? data.mentions : []
   } catch {
+    // Best effort: mentions are a side panel, so any failure shows none.
     return []
   }
 }

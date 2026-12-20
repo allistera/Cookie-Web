@@ -186,7 +186,8 @@ describe('useCommands', () => {
         }
       }
       const { id } = JSON.parse(options.body)
-      if (id === 'team') return { ok: false, json: async () => ({ error: 'feed offline' }) }
+      if (id === 'team')
+        return { ok: false, status: 502, json: async () => ({ error: 'feed offline' }) }
       return { ok: true, json: async () => ({ subscriptionSyncedAt: '2026-09-05T10:00:00Z' }) }
     })
     vi.stubGlobal('fetch', fetchMock)

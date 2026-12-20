@@ -4,6 +4,7 @@ import { calendarEventsUrl, calendarSession, isCalendarSessionCurrent } from './
 import { localToday } from '../lib/localDate'
 import { addDays } from '../lib/taskSchedule'
 import { useInboxStore } from '../stores/inbox'
+import { jsonRequest } from '../lib/jsonRequest'
 import { normalizeCalendarEvent } from '../utils/calendarDates'
 import { eventDaySegments } from '../utils/calendarEventSegments'
 
@@ -43,11 +44,9 @@ function load(today) {
     try {
       const headers = await useInboxStore().authHeaders()
       // From a week before: an event that began earlier can run into this week.
-      const response = await fetch(calendarEventsUrl(addDays(today, -7), addDays(today, 6)), {
+      const body = await jsonRequest(calendarEventsUrl(addDays(today, -7), addDays(today, 6)), {
         headers,
       })
-      if (!response.ok) throw new Error(`GET calendar-events responded ${response.status}`)
-      const body = await response.json()
       byDay = new Map()
       for (const piece of (Array.isArray(body.events) ? body.events : [])
         .map(normalizeCalendarEvent)

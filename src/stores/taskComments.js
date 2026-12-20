@@ -128,19 +128,15 @@ export const useTaskCommentsStore = defineStore('taskComments', {
         form.append('body', String(body ?? '').trim())
         if (file) form.append('file', file)
         const headers = await this.authHeaders()
-        const response = await fetch(`${TASKS_API_URL}/task-comments`, {
+        const { comment } = await jsonRequest(`${TASKS_API_URL}/task-comments`, {
           method: 'POST',
           headers,
           body: form,
-        })
-        if (!response.ok) {
-          const data = await response.json().catch(() => ({}))
-          const error = new Error(data.error || `Comment failed (${response.status})`)
-          error.status = response.status
-          if (response.status < 500 && data.error) error.userMessage = data.error
+        }).catch((error) => {
+          // A server failure's own wording is not for the person.
+          if (error.status >= 500) delete error.userMessage
           throw error
-        }
-        const { comment } = await response.json()
+        })
         if (!thread.comments.some((row) => row.id === comment.id)) {
           thread.comments = sortComments([...thread.comments, comment])
         }
@@ -207,12 +203,10 @@ export const useTaskCommentsStore = defineStore('taskComments', {
     // here and shown or saved through an object URL by the caller.
     async fetchAttachmentBlob(id) {
       const headers = await this.authHeaders()
-      const response = await fetch(
-        `${TASKS_API_URL}/task-comments/${encodeURIComponent(id)}/attachment`,
-        { headers },
-      )
-      if (!response.ok) throw new Error(`Download failed (${response.status})`)
-      return response.blob()
+      return jsonRequest(`${TASKS_API_URL}/task-comments/${encodeURIComponent(id)}/attachment`, {
+        headers,
+        responseType: 'blob',
+      })
     },
 
     // A deleted task takes its thread with it on the server; forget it here

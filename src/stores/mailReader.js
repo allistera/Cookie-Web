@@ -1,4 +1,5 @@
 import { MESSAGES_API_URL, AI_API_URL } from '../lib/apiWorkers'
+import { jsonRequest } from '../lib/jsonRequest'
 import { mapEmailRow } from './mailboxModel'
 import { markRaw } from 'vue'
 import { startTiming } from '../lib/performance'
@@ -34,14 +35,11 @@ export const mailReader = {
     try {
       const headers = await this.authHeaders({ 'Content-Type': 'application/json' })
       if (generation !== this.composeGeneration) return
-      const response = await fetch(`${MESSAGES_API_URL}/messages`, {
+      const { thread } = await jsonRequest(`${MESSAGES_API_URL}/messages`, {
         method: 'POST',
         headers,
-        body: JSON.stringify({ id, action: muted ? 'mute_thread' : 'unmute_thread' }),
+        body: { id, action: muted ? 'mute_thread' : 'unmute_thread' },
       })
-      if (generation !== this.composeGeneration) return
-      if (!response.ok) throw new Error(`Thread mute responded ${response.status}`)
-      const { thread } = await response.json()
       if (generation !== this.composeGeneration) return
       if (thread?.id !== threadId || ![true, false].includes(thread.is_muted)) {
         throw new Error('Invalid thread mute response')
@@ -153,16 +151,10 @@ export const mailReader = {
       const headers = await this.authHeaders()
       if (generation !== this.composeGeneration || queueGeneration !== this.senderQueueGeneration)
         return null
-      const response = await fetch(
-        `${MESSAGES_API_URL}/messages?id=${encodeURIComponent(id)}&calendar=deferred`,
-        {
-          headers,
-        },
-      )
-      if (!response.ok) {
-        throw new Error(`GET /api/messages responded ${response.status}`)
-      }
-      const payload = await response.json()
+      const payload = await jsonRequest(`${MESSAGES_API_URL}/messages`, {
+        headers,
+        params: { id, calendar: 'deferred' },
+      })
       if (generation !== this.composeGeneration || queueGeneration !== this.senderQueueGeneration)
         return null
       const email = this.emailById(id)
@@ -246,12 +238,11 @@ export const mailReader = {
       try {
         const headers = await this.authHeaders()
         if (generation !== this.composeGeneration) return
-        const response = await fetch(
-          `${MESSAGES_API_URL}/messages/calendar-invite?id=${encodeURIComponent(id)}`,
-          { headers },
+        // Best effort: any failure lands in the catch below.
+        const { calendar_invite, calendar_invitation } = await jsonRequest(
+          `${MESSAGES_API_URL}/messages/calendar-invite`,
+          { headers, params: { id } },
         )
-        if (!response.ok) return
-        const { calendar_invite, calendar_invitation } = await response.json()
         if (generation !== this.composeGeneration) return
         // Bodies are replaced, not mutated, so identity with `cached` can
         // change underneath a slow invite fetch (a thread mute, say). The
@@ -306,14 +297,20 @@ export const mailReader = {
         if (generation !== this.composeGeneration || queueGeneration !== this.senderQueueGeneration)
           return null
         const requestedBody = this.messageBodies.get(id)
-        const response = await fetch(`${AI_API_URL}/summarize`, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({ id }),
-        })
+        let result
+        let failure
+        try {
+          result = await jsonRequest(`${AI_API_URL}/summarize`, {
+            method: 'POST',
+            headers,
+            body: { id },
+          })
+        } catch (error) {
+          failure = error
+        }
         if (generation !== this.composeGeneration || queueGeneration !== this.senderQueueGeneration)
           return null
-        if (response.status === 413) {
+        if (failure?.status === 413) {
           const currentBody = this.messageBodies.get(id)
           if (
             requestedBody?.threadId &&
@@ -331,17 +328,13 @@ export const mailReader = {
           }
           return null
         }
-        if (response.status === 409 && attempt === 0) {
+        if (failure?.status === 409 && attempt === 0) {
           await this.refetchMessageBody(id)
           if (this.openEmailId !== id) return null
           continue
         }
-        if (!response.ok) {
-          throw new Error(`POST /summarize responded ${response.status}`)
-        }
-        const { summary, threadId, latestMessageId } = await response.json()
-        if (generation !== this.composeGeneration || queueGeneration !== this.senderQueueGeneration)
-          return null
+        if (failure) throw failure
+        const { summary, threadId, latestMessageId } = result
         const normalized = String(summary ?? '')
           .replace(/\s+/g, ' ')
           .trim()
@@ -410,18 +403,14 @@ export const mailReader = {
       ])
       const headers = await this.authHeaders({ 'Content-Type': 'application/json' })
       if (generation !== this.composeGeneration) return
-      const response = await fetch(`${MESSAGES_API_URL}/messages`, {
+      const result = await jsonRequest(`${MESSAGES_API_URL}/messages`, {
         method: 'POST',
         headers,
-        body: JSON.stringify({ id: email.id, action: 'unsubscribe', allow_ai: true }),
+        body: { id: email.id, action: 'unsubscribe', allow_ai: true },
         // Slightly longer than the server's own three-minute AI budget so
         // the server verdict, not this abort, decides the outcome.
         signal: AbortSignal.timeout(190_000),
       })
-      if (!response.ok) {
-        throw new Error(`POST /api/messages responded ${response.status}`)
-      }
-      const result = await response.json()
       if (generation !== this.composeGeneration) return
       if (result.status === 'unsubscribed') {
         const cached = this.messageBodies.get(email.id)

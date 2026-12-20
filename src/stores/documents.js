@@ -307,16 +307,14 @@ export const useDocumentsStore = defineStore('documents', {
           this.uploads = this.uploads.filter((upload) => upload.id !== placeholder.id)
           return null
         }
-        const response = await fetch(`${TASKS_API_URL}/files`, {
+        const { file: stored } = await jsonRequest(`${TASKS_API_URL}/files`, {
           method: 'POST',
           headers,
           body: form,
+        }).catch((error) => {
+          if (!error.status) throw error
+          throw new Error(error.userMessage || `Upload failed (${error.status})`)
         })
-        if (!response.ok) {
-          const data = await response.json().catch(() => ({}))
-          throw new Error(data.error || `Upload failed (${response.status})`)
-        }
-        const { file: stored } = await response.json()
         if (owner !== offlineOwner()) {
           this.uploads = this.uploads.filter((upload) => upload.id !== placeholder.id)
           return null
@@ -395,11 +393,10 @@ export const useDocumentsStore = defineStore('documents', {
 
     async fetchFileBlob(id) {
       const headers = await this.authHeaders()
-      const response = await fetch(`${TASKS_API_URL}/files/${encodeURIComponent(id)}/content`, {
+      return jsonRequest(`${TASKS_API_URL}/files/${encodeURIComponent(id)}/content`, {
         headers,
+        responseType: 'blob',
       })
-      if (!response.ok) throw new Error(`Download failed (${response.status})`)
-      return response.blob()
     },
 
     // Resolves true once the folders and the default pages are loaded, false
@@ -915,11 +912,9 @@ export const useDocumentsStore = defineStore('documents', {
           try {
             const headers = await this.authHeaders()
             if (owner !== offlineOwner()) return false
-            const response = await fetch(`${TASKS_API_URL}/tasks/daily-note-seed`, { headers })
-            if (!response.ok) {
-              throw new Error(`GET daily-note-seed responded ${response.status}`)
-            }
-            const { blocks } = await response.json()
+            const { blocks } = await jsonRequest(`${TASKS_API_URL}/tasks/daily-note-seed`, {
+              headers,
+            })
             if (owner !== offlineOwner()) return false
             this.dailyNoteSeed = blocks
             this.dailyNoteSeedLoaded = true
@@ -939,15 +934,11 @@ export const useDocumentsStore = defineStore('documents', {
     async saveDailyNoteSeed(blocks) {
       try {
         const headers = await this.authHeaders({ 'Content-Type': 'application/json' })
-        const response = await fetch(`${TASKS_API_URL}/tasks/daily-note-seed`, {
+        const { blocks: saved } = await jsonRequest(`${TASKS_API_URL}/tasks/daily-note-seed`, {
           method: 'PUT',
           headers,
-          body: JSON.stringify({ blocks }),
+          body: { blocks },
         })
-        if (!response.ok) {
-          throw new Error(`PUT daily-note-seed responded ${response.status}`)
-        }
-        const { blocks: saved } = await response.json()
         this.dailyNoteSeed = saved
         this.dailyNoteSeedLoaded = true
         return true
@@ -1259,14 +1250,10 @@ export const useDocumentsStore = defineStore('documents', {
       try {
         const headers = await this.authHeaders()
         const mode = semantic ? '' : '&mode=keyword'
-        const response = await fetch(
+        const { documents } = await jsonRequest(
           `${TASKS_API_URL}/documents?q=${encodeURIComponent(q)}${mode}`,
           { headers, signal: controller.signal },
         )
-        if (!response.ok) {
-          throw new Error(`GET documents search responded ${response.status}`)
-        }
-        const { documents } = await response.json()
         if (seq !== this.searchSeq) return
         this.activeSearchQuery = q
         this.searchResults = documents

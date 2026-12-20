@@ -26,7 +26,10 @@ beforeEach(() => {
   setActivePinia(createPinia())
   store = useInboxStore()
   store.composeOwnerSub = 'account-a'
-  vi.spyOn(store, 'authHeaders').mockResolvedValue({ Authorization: 'Bearer token' })
+  vi.spyOn(store, 'authHeaders').mockImplementation(async (extra = {}) => ({
+    ...extra,
+    Authorization: 'Bearer token',
+  }))
   // The original invitation mail, an update to it, and an unrelated message.
   store.messageBodies.set(
     'invite',

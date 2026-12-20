@@ -15,6 +15,7 @@ import {
   useCalendars,
 } from '../composables/useCalendars'
 import { TASKS_API_URL } from '../lib/apiWorkers'
+import { jsonRequest } from '../lib/jsonRequest'
 import {
   TASKS_CALENDAR_COLOR,
   TASKS_CALENDAR_ID,
@@ -140,9 +141,7 @@ async function loadEvents() {
     if (disposed || seq !== request || !isCalendarSessionCurrent(session)) return
     // From a week before: an event that runs past midnight, or over several
     // days, leaves its remainder on this day.
-    const response = await fetch(calendarEventsUrl(addDays(key, -7), key), { headers })
-    if (!response.ok) throw new Error(`GET calendar-events responded ${response.status}`)
-    const body = await response.json()
+    const body = await jsonRequest(calendarEventsUrl(addDays(key, -7), key), { headers })
     if (disposed || seq !== request || !isCalendarSessionCurrent(session)) return
     events.value = (Array.isArray(body.events) ? body.events : [])
       .map(normalizeCalendarEvent)
@@ -172,14 +171,12 @@ async function loadTasks() {
   try {
     const headers = await store.authHeaders()
     if (superseded()) return
-    const response = await fetch(
+    const body = await jsonRequest(
       // From the day before: a timed task that runs past midnight leaves its
       // remainder on this day.
       `${TASKS_API_URL}/task-items?view=calendar&from=${addDays(key, -1)}&to=${key}&completed=1`,
       { headers },
     )
-    if (!response.ok) throw new Error(`GET task-items responded ${response.status}`)
-    const body = await response.json()
     if (superseded()) return
     tasks.value = (Array.isArray(body.items) ? body.items : [])
       .flatMap(taskToCalendarItems)

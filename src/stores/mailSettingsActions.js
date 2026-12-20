@@ -13,13 +13,25 @@ import {
   SEND_API_URL,
 } from '../lib/apiWorkers'
 import { parseEnrichmentSettings } from '../lib/enrichmentSettings'
+import { jsonRequest } from '../lib/jsonRequest'
 
-// The JSON error body of a failed response, or {} when there is none.
-async function errorDetails(response) {
+const STALE = Symbol('stale')
+
+// Signs and sends one request for the account `generation` belongs to.
+// Resolves to STALE, without sending or after discarding the answer, once a
+// different account is signed in; for the account still signed in, an HTTP
+// failure throws jsonRequest's error (status, body, userMessage).
+async function accountRequest(store, generation, url, { body, ...options } = {}) {
+  const headers = await store.authHeaders(
+    body === undefined ? {} : { 'Content-Type': 'application/json' },
+  )
+  if (generation !== store.composeGeneration) return STALE
   try {
-    return (await response.json()) ?? {}
-  } catch {
-    return {}
+    const data = await jsonRequest(url, { ...options, body, headers })
+    return generation === store.composeGeneration ? data : STALE
+  } catch (error) {
+    if (generation !== store.composeGeneration) return STALE
+    throw error
   }
 }
 
@@ -60,16 +72,12 @@ export const mailSettingsActions = {
     if (!emails.length) return
     const generation = this.composeGeneration
     try {
-      const headers = await this.authHeaders()
-      if (generation !== this.composeGeneration) return
       const ids = emails.map((email) => email.id).join(',')
-      const response = await fetch(
-        `${RECEIPTS_API_URL}/read-receipts?messageIds=${encodeURIComponent(ids)}`,
-        { headers },
-      )
-      if (!response.ok) throw new Error(`GET /read-receipts responded ${response.status}`)
-      const { receipts } = await response.json()
-      if (generation !== this.composeGeneration) return
+      const data = await accountRequest(this, generation, `${RECEIPTS_API_URL}/read-receipts`, {
+        params: { messageIds: ids },
+      })
+      if (data === STALE) return
+      const { receipts } = data
       const byMessage = new Map(receipts.map((receipt) => [receipt.message_id, receipt]))
       for (const email of emails) {
         const receipt = byMessage.get(email.id)
@@ -93,20 +101,21 @@ export const mailSettingsActions = {
       error: error || 'The reply could not be sent. Try again.',
     })
     try {
-      const headers = await this.authHeaders()
-      if (generation !== this.composeGeneration) return failed('')
-      const result = await fetch(`${SEND_API_URL}/send/invitation-reply`, {
-        method: 'POST',
-        headers: { ...headers, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          invitationId,
-          response,
-          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
-        }),
-      })
-      if (!result.ok) return failed(String((await errorDetails(result)).error ?? ''))
-      const { invitation } = await result.json()
-      if (generation !== this.composeGeneration) return failed('')
+      const result = await accountRequest(
+        this,
+        generation,
+        `${SEND_API_URL}/send/invitation-reply`,
+        {
+          method: 'POST',
+          body: {
+            invitationId,
+            response,
+            timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+          },
+        },
+      )
+      if (result === STALE) return failed('')
+      const { invitation } = result
       for (const [messageId, body] of this.messageBodies) {
         if (body.calendarInvitation?.id !== invitationId) continue
         this.replaceMessageBody(messageId, {
@@ -119,7 +128,8 @@ export const mailSettingsActions = {
         })
       }
       return { ok: true, error: '' }
-    } catch {
+    } catch (error) {
+      if (error.status) return failed(String(error.body?.error ?? ''))
       return failed('The reply could not be sent. Check your connection and try again.')
     }
   },
@@ -131,17 +141,13 @@ export const mailSettingsActions = {
     if (!attachment?.id || !attachment.downloadable) return false
     const generation = this.composeGeneration
     try {
-      const headers = await this.authHeaders()
-      if (generation !== this.composeGeneration) return false
-      const response = await fetch(
-        `${MESSAGES_API_URL}/messages/attachment-content?id=${encodeURIComponent(attachment.id)}`,
-        { headers },
+      const blob = await accountRequest(
+        this,
+        generation,
+        `${MESSAGES_API_URL}/messages/attachment-content`,
+        { params: { id: attachment.id }, responseType: 'blob' },
       )
-      if (!response.ok) {
-        throw new Error(`GET attachment content endpoint responded ${response.status}`)
-      }
-      const blob = await response.blob()
-      if (generation !== this.composeGeneration) return false
+      if (blob === STALE) return false
 
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
@@ -163,13 +169,10 @@ export const mailSettingsActions = {
 
   async requestAiReply({ replyToMessageId, to, subject, existingText }) {
     const generation = this.composeGeneration
-    const headers = await this.authHeaders({ 'Content-Type': 'application/json' })
-    if (generation !== this.composeGeneration) throw new Error('The signed-in account changed')
-    const response = await fetch(`${AI_API_URL}/compose`, {
+    const data = await accountRequest(this, generation, `${AI_API_URL}/compose`, {
       method: 'POST',
-      headers,
       signal: AbortSignal.timeout(25_000),
-      body: JSON.stringify({
+      body: {
         instruction:
           'Write a concise, helpful reply to this email in its language. ' +
           'Use the existing draft as guidance and preserve its meaning. ' +
@@ -179,11 +182,10 @@ export const mailSettingsActions = {
         to,
         subject,
         existingText,
-      }),
+      },
     })
-    if (!response.ok) throw new Error(`POST /compose responded ${response.status}`)
-    const { draft } = await response.json()
-    if (generation !== this.composeGeneration) throw new Error('The signed-in account changed')
+    if (data === STALE) throw new Error('The signed-in account changed')
+    const { draft } = data
     const text = draft.text.trim()
     if (!text || text.length > 10_000) throw new Error('AI returned an invalid reply')
     return convertEmojiToEmoticons(text)
@@ -191,16 +193,11 @@ export const mailSettingsActions = {
 
   async postImportance(email, body) {
     const generation = this.composeGeneration
-    const headers = await this.authHeaders({ 'Content-Type': 'application/json' })
-    if (generation !== this.composeGeneration) return false
-    const response = await fetch(`${MESSAGES_API_URL}/messages`, {
+    const data = await accountRequest(this, generation, `${MESSAGES_API_URL}/messages`, {
       method: 'POST',
-      headers,
-      body: JSON.stringify({ id: email.id, ...body }),
+      body: { id: email.id, ...body },
     })
-    if (generation !== this.composeGeneration) return false
-    if (!response.ok) throw new Error(`POST /messages responded ${response.status}`)
-    return response.json()
+    return data === STALE ? false : data
   },
 
   async setMessageCategory(email, category) {
@@ -209,17 +206,12 @@ export const mailSettingsActions = {
     const categoryId = category?.id ?? null
     if ((email.category?.id ?? null) === categoryId) return true
     try {
-      const headers = await this.authHeaders({ 'Content-Type': 'application/json' })
-      if (generation !== this.composeGeneration) return false
-      const response = await fetch(`${MESSAGES_API_URL}/messages`, {
+      const data = await accountRequest(this, generation, `${MESSAGES_API_URL}/messages`, {
         method: 'POST',
-        headers,
-        body: JSON.stringify({ id: email.id, action: 'set_category', category_id: categoryId }),
+        body: { id: email.id, action: 'set_category', category_id: categoryId },
       })
-      if (generation !== this.composeGeneration) return false
-      if (!response.ok) throw new Error(`POST /messages responded ${response.status}`)
-      const { category: assignedCategory } = await response.json()
-      if (generation !== this.composeGeneration) return false
+      if (data === STALE) return false
+      const { category: assignedCategory } = data
       for (const list of [
         this.traditionalEmails,
         this.starredEmails,
@@ -249,26 +241,16 @@ export const mailSettingsActions = {
     if (!nextName) return false
     if (nextName === category.name && nextDescription === (category.description || '')) return true
     try {
-      const headers = await this.authHeaders({ 'Content-Type': 'application/json' })
-      if (generation !== this.composeGeneration) return false
-      const response = await fetch(`${LABELS_API_URL}/categories`, {
+      const data = await accountRequest(this, generation, `${LABELS_API_URL}/categories`, {
         method: 'PATCH',
-        headers,
-        body: JSON.stringify({
-          id: category.id,
-          name: nextName,
-          description: nextDescription,
-        }),
-      })
-      if (generation !== this.composeGeneration) return false
-      if (response.status === 409) {
+        body: { id: category.id, name: nextName, description: nextDescription },
+      }).catch((error) => {
+        if (error.status !== 409) throw error
         this.notify('A category with that name already exists.', 'error')
-        return false
-      }
-      if (generation !== this.composeGeneration) return false
-      if (!response.ok) throw new Error(`PATCH /categories responded ${response.status}`)
-      const { category: updatedCategory } = await response.json()
-      if (generation !== this.composeGeneration) return false
+        return STALE
+      })
+      if (data === STALE) return false
+      const { category: updatedCategory } = data
       Object.assign(category, updatedCategory)
       this.categories.sort((a, b) => a.name.localeCompare(b.name))
       for (const list of [
@@ -300,20 +282,12 @@ export const mailSettingsActions = {
     if (this.categoryNotificationSavingIds.has(category.id)) return false
     this.categoryNotificationSavingIds.add(category.id)
     try {
-      const headers = await this.authHeaders({ 'Content-Type': 'application/json' })
-      if (generation !== this.composeGeneration) return false
-      const response = await fetch(`${LABELS_API_URL}/categories`, {
+      const data = await accountRequest(this, generation, `${LABELS_API_URL}/categories`, {
         method: 'PATCH',
-        headers,
-        body: JSON.stringify({
-          id: category.id,
-          notifications_enabled: enabled,
-        }),
+        body: { id: category.id, notifications_enabled: enabled },
       })
-      if (generation !== this.composeGeneration) return false
-      if (!response.ok) throw new Error(`PATCH /categories responded ${response.status}`)
-      const { category: updatedCategory } = await response.json()
-      if (generation !== this.composeGeneration) return false
+      if (data === STALE) return false
+      const { category: updatedCategory } = data
       Object.assign(category, updatedCategory)
       this.notify(enabled ? 'Category notifications enabled.' : 'Category notifications disabled.')
       return true
@@ -351,24 +325,20 @@ export const mailSettingsActions = {
     this.composePreferencesError = ''
     this.composePreferencesConflict = false
     try {
-      const headers = await this.authHeaders({ 'Content-Type': 'application/json' })
-      if (owner !== this.composeOwnerSub || generation !== this.composeGeneration) return false
-      const response = await fetch(`${EMAILS_API_URL}/emails/compose-preferences`, {
-        method: 'PUT',
-        headers,
-        body: JSON.stringify(next),
-      })
-      const payload = await response.json().catch(() => ({}))
-      if (owner !== this.composeOwnerSub || generation !== this.composeGeneration) return false
-      if (response.status === 409) {
-        this.applyComposePreferences(payload.current)
+      const payload = await accountRequest(
+        this,
+        generation,
+        `${EMAILS_API_URL}/emails/compose-preferences`,
+        { method: 'PUT', body: next },
+      ).catch((error) => {
+        if (error.status !== 409 || owner !== this.composeOwnerSub) throw error
+        this.applyComposePreferences(error.body?.current)
         this.composePreferencesConflict = true
         this.composePreferencesError =
           'These preferences changed in another session. Review the latest version before saving again.'
-        return false
-      }
-      if (!response.ok)
-        throw new Error(payload.error || `PUT compose preferences responded ${response.status}`)
+        return STALE
+      })
+      if (payload === STALE || owner !== this.composeOwnerSub) return false
       this.applyComposePreferences(payload)
       return true
     } catch (error) {
@@ -386,15 +356,9 @@ export const mailSettingsActions = {
   async loadRules() {
     const generation = this.composeGeneration
     try {
-      const headers = await this.authHeaders()
-      if (generation !== this.composeGeneration) return
-      const response = await fetch(`${LABELS_API_URL}/labels/rules`, { headers })
-      if (!response.ok) {
-        throw new Error(`GET /api/labels?resource=rules responded ${response.status}`)
-      }
-      const { rules } = await response.json()
-      if (generation !== this.composeGeneration) return
-      this.rules = rules
+      const data = await accountRequest(this, generation, `${LABELS_API_URL}/labels/rules`)
+      if (data === STALE) return
+      this.rules = data.rules
     } catch (error) {
       if (generation !== this.composeGeneration) return
       console.error('Failed to load rules:', error)
@@ -405,19 +369,12 @@ export const mailSettingsActions = {
   async createRule(newRule) {
     const generation = this.composeGeneration
     try {
-      const headers = await this.authHeaders({ 'Content-Type': 'application/json' })
-      if (generation !== this.composeGeneration) return false
-      const response = await fetch(`${LABELS_API_URL}/labels/rules`, {
+      const data = await accountRequest(this, generation, `${LABELS_API_URL}/labels/rules`, {
         method: 'POST',
-        headers,
-        body: JSON.stringify(newRule),
+        body: newRule,
       })
-      if (generation !== this.composeGeneration) return false
-      if (!response.ok) {
-        throw new Error(`POST /api/labels?resource=rules responded ${response.status}`)
-      }
-      const { rule } = await response.json()
-      if (generation !== this.composeGeneration) return false
+      if (data === STALE) return false
+      const { rule } = data
       this.rules = [...this.rules, rule]
       this.notify('Rule created.')
       return rule
@@ -432,17 +389,12 @@ export const mailSettingsActions = {
   async deleteRule(id) {
     const generation = this.composeGeneration
     try {
-      const headers = await this.authHeaders({ 'Content-Type': 'application/json' })
-      if (generation !== this.composeGeneration) return false
-      const response = await fetch(`${LABELS_API_URL}/labels/rules`, {
+      const data = await accountRequest(this, generation, `${LABELS_API_URL}/labels/rules`, {
         method: 'DELETE',
-        headers,
-        body: JSON.stringify({ id }),
+        body: { id },
+        responseType: 'none',
       })
-      if (generation !== this.composeGeneration) return false
-      if (!response.ok) {
-        throw new Error(`DELETE /api/labels?resource=rules responded ${response.status}`)
-      }
+      if (data === STALE) return false
       this.rules = this.rules.filter((rule) => rule.id !== id)
       this.notify('Rule deleted.')
     } catch (error) {
@@ -454,16 +406,14 @@ export const mailSettingsActions = {
 
   async requestAiRuleDraft(instruction) {
     const generation = this.composeGeneration
-    const headers = await this.authHeaders({ 'Content-Type': 'application/json' })
-    if (generation !== this.composeGeneration) return false
-    const response = await fetch(`${AI_API_URL}/rule-draft`, {
+    const data = await accountRequest(this, generation, `${AI_API_URL}/rule-draft`, {
       method: 'POST',
-      headers,
-      body: JSON.stringify({ instruction: instruction.trim() }),
+      body: { instruction: instruction.trim() },
+    }).catch((error) => {
+      if (!error.status) throw error
+      throw new Error(error.userMessage || 'AI rule generation failed. Please try again.')
     })
-    const data = await response.json().catch(() => ({}))
-    if (generation !== this.composeGeneration) return false
-    if (!response.ok) throw new Error(data.error || 'AI rule generation failed. Please try again.')
+    if (data === STALE) return false
     if (
       !data.draft ||
       !['conditions', 'ai'].includes(data.draft.kind) ||
@@ -480,19 +430,11 @@ export const mailSettingsActions = {
     const owner = this.composeOwnerSub
     const generation = this.composeGeneration
     try {
-      const headers = await this.authHeaders({ 'Content-Type': 'application/json' })
-      if (owner !== this.composeOwnerSub || generation !== this.composeGeneration) return null
-      const response = await fetch(`${AI_API_URL}/compose`, {
+      const data = await accountRequest(this, generation, `${AI_API_URL}/compose`, {
         method: 'POST',
-        headers,
-        body: JSON.stringify({ mode: 'snippet', instruction: prompt }),
+        body: { mode: 'snippet', instruction: prompt },
       })
-      if (owner !== this.composeOwnerSub || generation !== this.composeGeneration) return null
-      if (!response.ok) throw new Error(`POST /compose responded ${response.status}`)
-      const { snippet } = await response.json()
-      return owner === this.composeOwnerSub && generation === this.composeGeneration
-        ? snippet
-        : null
+      return data !== STALE && owner === this.composeOwnerSub ? data.snippet : null
     } catch (error) {
       if (owner !== this.composeOwnerSub || generation !== this.composeGeneration) return null
       console.error('AI snippet generation failed:', error)
@@ -505,12 +447,9 @@ export const mailSettingsActions = {
     if (this.interestsLoaded) return
     const generation = this.composeGeneration
     try {
-      const headers = await this.authHeaders()
-      if (generation !== this.composeGeneration) return
-      const response = await fetch(`${TASKS_API_URL}/tasks/interests`, { headers })
-      if (!response.ok) throw new Error(`GET interests responded ${response.status}`)
-      const { interests, personaliseGithub } = await response.json()
-      if (generation !== this.composeGeneration || this.interestsLoaded) return
+      const data = await accountRequest(this, generation, `${TASKS_API_URL}/tasks/interests`)
+      if (data === STALE || this.interestsLoaded) return
+      const { interests, personaliseGithub } = data
       this.interests = interests
       this.personaliseGithub = personaliseGithub === true
       this.interestsLoaded = true
@@ -522,19 +461,11 @@ export const mailSettingsActions = {
 
   async saveInterests(interests, personaliseGithub = this.personaliseGithub) {
     const generation = this.composeGeneration
-    const headers = await this.authHeaders({ 'Content-Type': 'application/json' })
-    if (generation !== this.composeGeneration) return false
-    const response = await fetch(`${TASKS_API_URL}/tasks/interests`, {
+    const saved = await accountRequest(this, generation, `${TASKS_API_URL}/tasks/interests`, {
       method: 'PUT',
-      headers,
-      body: JSON.stringify({ interests, personaliseGithub }),
+      body: { interests, personaliseGithub },
     })
-    if (generation !== this.composeGeneration) return false
-    if (!response.ok) {
-      throw new Error(`PUT interests responded ${response.status}`)
-    }
-    const saved = await response.json()
-    if (generation !== this.composeGeneration) return false
+    if (saved === STALE) return false
     this.interests = saved.interests
     this.personaliseGithub = saved.personaliseGithub === true
     this.interestsLoaded = true
@@ -544,30 +475,27 @@ export const mailSettingsActions = {
   async loadEnrichmentSettings() {
     if (this.enrichmentSettingsLoaded) return
     const generation = this.composeGeneration
-    const headers = await this.authHeaders()
-    if (generation !== this.composeGeneration) return
-    const response = await fetch(`${TASKS_API_URL}/tasks/enrichment-settings`, { headers })
-    if (!response.ok) throw new Error(`GET enrichment settings responded ${response.status}`)
-    const saved = parseEnrichmentSettings(await response.json())
-    if (generation !== this.composeGeneration) return
-    if (this.enrichmentSettingsLoaded) return
+    const data = await accountRequest(
+      this,
+      generation,
+      `${TASKS_API_URL}/tasks/enrichment-settings`,
+    )
+    if (data === STALE || this.enrichmentSettingsLoaded) return
+    const saved = parseEnrichmentSettings(data)
     this.enrichmentSettings = saved
     this.enrichmentSettingsLoaded = true
   },
 
   async saveEnrichmentSettings(enrichmentSettings) {
     const generation = this.composeGeneration
-    const headers = await this.authHeaders({ 'Content-Type': 'application/json' })
-    if (generation !== this.composeGeneration) return false
-    const response = await fetch(`${TASKS_API_URL}/tasks/enrichment-settings`, {
-      method: 'PUT',
-      headers,
-      body: JSON.stringify({ enrichmentSettings }),
-    })
-    if (generation !== this.composeGeneration) return false
-    if (!response.ok) throw new Error(`PUT enrichment settings responded ${response.status}`)
-    const saved = parseEnrichmentSettings(await response.json())
-    if (generation !== this.composeGeneration) return false
+    const data = await accountRequest(
+      this,
+      generation,
+      `${TASKS_API_URL}/tasks/enrichment-settings`,
+      { method: 'PUT', body: { enrichmentSettings } },
+    )
+    if (data === STALE) return false
+    const saved = parseEnrichmentSettings(data)
     this.enrichmentSettings = saved
     this.enrichmentSettingsLoaded = true
     return this.enrichmentSettings
@@ -577,12 +505,12 @@ export const mailSettingsActions = {
     if (this.spamRetentionLoaded) return
     const generation = this.composeGeneration
     try {
-      const headers = await this.authHeaders()
-      if (generation !== this.composeGeneration) return
-      const response = await fetch(`${EMAILS_API_URL}/emails/spam-retention`, { headers })
-      if (!response.ok) throw new Error(`GET spam retention responded ${response.status}`)
-      const payload = await response.json()
-      if (generation !== this.composeGeneration) return
+      const payload = await accountRequest(
+        this,
+        generation,
+        `${EMAILS_API_URL}/emails/spam-retention`,
+      )
+      if (payload === STALE) return
       // A save that completed while this was in flight is newer than
       // whatever the server had when it answered.
       if (this.spamRetentionLoaded) return
@@ -595,31 +523,26 @@ export const mailSettingsActions = {
 
   async saveSpamRetention(days) {
     const generation = this.composeGeneration
-    const headers = await this.authHeaders({ 'Content-Type': 'application/json' })
-    if (generation !== this.composeGeneration) return false
-    const response = await fetch(`${EMAILS_API_URL}/emails/spam-retention`, {
-      method: 'PUT',
-      headers,
-      body: JSON.stringify({ spamRetentionDays: days }),
-    })
-    if (generation !== this.composeGeneration) return false
-    if (!response.ok) {
-      throw new Error(`PUT spam retention responded ${response.status}`)
-    }
-    const saved = await response.json()
-    if (generation !== this.composeGeneration) return false
+    const saved = await accountRequest(
+      this,
+      generation,
+      `${EMAILS_API_URL}/emails/spam-retention`,
+      {
+        method: 'PUT',
+        body: { spamRetentionDays: days },
+      },
+    )
+    if (saved === STALE) return false
     this.applySpamRetention(saved)
     return this.spamRetentionDays
   },
 
   async loadNtfySubscription() {
     const generation = this.composeGeneration
-    const headers = await this.authHeaders()
-    if (generation !== this.composeGeneration) return null
-    const response = await fetch(`${NOTIFICATIONS_API_URL}/ntfy`, { headers, cache: 'no-store' })
-    if (!response.ok) throw new Error(`GET /ntfy responded ${response.status}`)
-    const subscription = await response.json()
-    if (generation !== this.composeGeneration) return null
+    const subscription = await accountRequest(this, generation, `${NOTIFICATIONS_API_URL}/ntfy`, {
+      cache: 'no-store',
+    })
+    if (subscription === STALE) return null
     // Always an object: a paused subscription keeps its server and topic so
     // the phone stays subscribed, and a user who never set ntfy up still gets
     // the deployment's default server to prefill the form with.
@@ -631,34 +554,27 @@ export const mailSettingsActions = {
   // one, null removes it. Saving also turns delivery on.
   async saveNtfySubscription(input) {
     const generation = this.composeGeneration
-    const headers = await this.authHeaders({ 'Content-Type': 'application/json' })
-    if (generation !== this.composeGeneration) return false
-    const response = await fetch(`${NOTIFICATIONS_API_URL}/ntfy`, {
+    const subscription = await accountRequest(this, generation, `${NOTIFICATIONS_API_URL}/ntfy`, {
       method: 'PUT',
-      headers,
-      body: JSON.stringify(input),
-    })
-    if (generation !== this.composeGeneration) return false
-    if (!response.ok) {
-      const details = await errorDetails(response)
-      const error = new Error(`PUT /ntfy responded ${response.status}`)
-      error.code = details.error
-      error.detail = details.message
+      body: input,
+    }).catch((error) => {
+      // The Worker's `error` is a code the settings page words itself.
+      if (error.status)
+        Object.assign(error, { code: error.body?.error, detail: error.body?.message })
       throw error
-    }
-    const subscription = await response.json()
-    if (generation !== this.composeGeneration) return false
+    })
+    if (subscription === STALE) return false
     this.ntfySubscription = subscription
     return this.ntfySubscription
   },
 
   async disableNtfySubscription() {
     const generation = this.composeGeneration
-    const headers = await this.authHeaders()
-    if (generation !== this.composeGeneration) return false
-    const response = await fetch(`${NOTIFICATIONS_API_URL}/ntfy`, { method: 'DELETE', headers })
-    if (generation !== this.composeGeneration) return false
-    if (!response.ok) throw new Error(`DELETE /ntfy responded ${response.status}`)
+    const data = await accountRequest(this, generation, `${NOTIFICATIONS_API_URL}/ntfy`, {
+      method: 'DELETE',
+      responseType: 'none',
+    })
+    if (data === STALE) return false
     if (this.ntfySubscription) {
       this.ntfySubscription = { ...this.ntfySubscription, enabled: false }
     }
@@ -666,39 +582,31 @@ export const mailSettingsActions = {
 
   async sendNtfyTest() {
     const generation = this.composeGeneration
-    const headers = await this.authHeaders()
-    if (generation !== this.composeGeneration) return false
-    const response = await fetch(`${NOTIFICATIONS_API_URL}/ntfy/test`, {
+    const result = await accountRequest(this, generation, `${NOTIFICATIONS_API_URL}/ntfy/test`, {
       method: 'POST',
-      headers,
-    })
-    if (generation !== this.composeGeneration) return false
-    if (!response.ok) {
-      const details = await errorDetails(response)
-      const error = new Error(`POST /ntfy/test responded ${response.status}`)
-      error.code = details.error
-      error.retryAfterSeconds = details.retryAfterSeconds
+    }).catch((error) => {
+      if (error.status) {
+        Object.assign(error, {
+          code: error.body?.error,
+          retryAfterSeconds: error.body?.retryAfterSeconds,
+        })
+      }
       throw error
-    }
-    return response.json()
+    })
+    return result === STALE ? false : result
   },
 
   async loadContacts() {
     if (this.contactsLoaded) return
     const generation = this.composeGeneration
     try {
-      const headers = await this.authHeaders()
-      if (generation !== this.composeGeneration) return
       // cache: 'no-store' — contacts are per-account; the shared browser
       // HTTP cache must never serve them across an account switch.
-      const response = await fetch(`${MESSAGES_API_URL}/messages/contacts`, {
-        headers,
+      const data = await accountRequest(this, generation, `${MESSAGES_API_URL}/messages/contacts`, {
         cache: 'no-store',
       })
-      if (!response.ok) throw new Error(`GET contacts responded ${response.status}`)
-      const { contacts } = await response.json()
-      if (generation !== this.composeGeneration) return
-      this.contacts = contacts
+      if (data === STALE) return
+      this.contacts = data.contacts
       this.contactsLoaded = true
     } catch (error) {
       if (generation !== this.composeGeneration) return
@@ -708,21 +616,16 @@ export const mailSettingsActions = {
   async createCategory({ name, color, description }) {
     const generation = this.composeGeneration
     try {
-      const headers = await this.authHeaders({ 'Content-Type': 'application/json' })
-      if (generation !== this.composeGeneration) return false
-      const response = await fetch(`${LABELS_API_URL}/categories`, {
+      const data = await accountRequest(this, generation, `${LABELS_API_URL}/categories`, {
         method: 'POST',
-        headers,
-        body: JSON.stringify({ name, color, description }),
-      })
-      if (generation !== this.composeGeneration) return false
-      if (response.status === 409) {
+        body: { name, color, description },
+      }).catch((error) => {
+        if (error.status !== 409) throw error
         this.notify('A category with that name already exists.', 'error')
-        return false
-      }
-      if (!response.ok) throw new Error(`POST /categories responded ${response.status}`)
-      const { category } = await response.json()
-      if (generation !== this.composeGeneration) return false
+        return STALE
+      })
+      if (data === STALE) return false
+      const { category } = data
       this.categories = [...this.categories, category].sort((a, b) => a.name.localeCompare(b.name))
       this.notify('Category created.')
       return true
@@ -736,15 +639,12 @@ export const mailSettingsActions = {
   async deleteCategory(id) {
     const generation = this.composeGeneration
     try {
-      const headers = await this.authHeaders({ 'Content-Type': 'application/json' })
-      if (generation !== this.composeGeneration) return false
-      const response = await fetch(`${LABELS_API_URL}/categories`, {
+      const data = await accountRequest(this, generation, `${LABELS_API_URL}/categories`, {
         method: 'DELETE',
-        headers,
-        body: JSON.stringify({ id }),
+        body: { id },
+        responseType: 'none',
       })
-      if (generation !== this.composeGeneration) return false
-      if (!response.ok) throw new Error(`DELETE /categories responded ${response.status}`)
+      if (data === STALE) return false
       this.categories = this.categories.filter((category) => category.id !== id)
       for (const list of allMailLists(this)) {
         for (const email of list) {
@@ -763,23 +663,16 @@ export const mailSettingsActions = {
   async createLabel({ name, color, description }) {
     const generation = this.composeGeneration
     try {
-      const headers = await this.authHeaders({ 'Content-Type': 'application/json' })
-      if (generation !== this.composeGeneration) return false
-      const response = await fetch(`${LABELS_API_URL}/labels`, {
+      const data = await accountRequest(this, generation, `${LABELS_API_URL}/labels`, {
         method: 'POST',
-        headers,
-        body: JSON.stringify({ name, color, description }),
-      })
-      if (generation !== this.composeGeneration) return false
-      if (response.status === 409) {
+        body: { name, color, description },
+      }).catch((error) => {
+        if (error.status !== 409) throw error
         this.notify('A label with that name already exists.', 'error')
-        return false
-      }
-      if (!response.ok) {
-        throw new Error(`POST /api/labels responded ${response.status}`)
-      }
-      const { label } = await response.json()
-      if (generation !== this.composeGeneration) return false
+        return STALE
+      })
+      if (data === STALE) return false
+      const { label } = data
       this.labels = [...this.labels, label].sort((a, b) => a.name.localeCompare(b.name))
       this.notify('Label created.')
       return true
@@ -794,17 +687,12 @@ export const mailSettingsActions = {
     const generation = this.composeGeneration
     const deleted = this.labels.find((label) => label.id === id)
     try {
-      const headers = await this.authHeaders({ 'Content-Type': 'application/json' })
-      if (generation !== this.composeGeneration) return false
-      const response = await fetch(`${LABELS_API_URL}/labels`, {
+      const data = await accountRequest(this, generation, `${LABELS_API_URL}/labels`, {
         method: 'DELETE',
-        headers,
-        body: JSON.stringify({ id }),
+        body: { id },
+        responseType: 'none',
       })
-      if (generation !== this.composeGeneration) return false
-      if (!response.ok) {
-        throw new Error(`DELETE /api/labels responded ${response.status}`)
-      }
+      if (data === STALE) return false
       this.labels = this.labels.filter((label) => label.id !== id)
       if (deleted?.name) {
         for (const list of allMailLists(this)) {
@@ -829,22 +717,16 @@ export const mailSettingsActions = {
 
     const previousName = label.name
     try {
-      const headers = await this.authHeaders({ 'Content-Type': 'application/json' })
-      if (generation !== this.composeGeneration) return false
-      const response = await fetch(`${LABELS_API_URL}/labels`, {
+      const data = await accountRequest(this, generation, `${LABELS_API_URL}/labels`, {
         method: 'PATCH',
-        headers,
-        body: JSON.stringify({ id: label.id, name: nextName }),
-      })
-      if (generation !== this.composeGeneration) return false
-      if (response.status === 409) {
+        body: { id: label.id, name: nextName },
+      }).catch((error) => {
+        if (error.status !== 409) throw error
         this.notify('A label with that name already exists.', 'error')
-        return false
-      }
-      if (!response.ok) throw new Error(`PATCH /api/labels responded ${response.status}`)
-
-      const { label: updatedLabel } = await response.json()
-      if (generation !== this.composeGeneration) return false
+        return STALE
+      })
+      if (data === STALE) return false
+      const { label: updatedLabel } = data
       Object.assign(label, updatedLabel)
       this.labels.sort((a, b) => a.name.localeCompare(b.name))
       if (this.labelFolderName === previousName) this.labelFolderName = updatedLabel.name
@@ -874,18 +756,12 @@ export const mailSettingsActions = {
     return serializeById(pendingRuleUpdates, rule.id, async () => {
       if (generation !== this.composeGeneration) return false
       try {
-        const headers = await this.authHeaders({ 'Content-Type': 'application/json' })
-        if (generation !== this.composeGeneration) return false
-        const response = await fetch(`${LABELS_API_URL}/labels/rules`, {
+        const data = await accountRequest(this, generation, `${LABELS_API_URL}/labels/rules`, {
           method: 'PATCH',
-          headers,
-          body: JSON.stringify({ id: rule.id, ...changes }),
+          body: { id: rule.id, ...changes },
         })
-        if (generation !== this.composeGeneration) return false
-        if (!response.ok)
-          throw new Error(`PATCH /api/labels?resource=rules responded ${response.status}`)
-        const { rule: updatedRule } = await response.json()
-        if (generation !== this.composeGeneration) return false
+        if (data === STALE) return false
+        const { rule: updatedRule } = data
         if (latestRuleSeq.get(rule.id) === seq) Object.assign(rule, updatedRule)
         return true
       } catch (error) {
@@ -906,15 +782,12 @@ export const mailSettingsActions = {
     return serializeById(pendingLabelAutoApply, label.id, async () => {
       if (generation !== this.composeGeneration) return false
       try {
-        const headers = await this.authHeaders({ 'Content-Type': 'application/json' })
-        if (generation !== this.composeGeneration) return false
-        const response = await fetch(`${LABELS_API_URL}/labels`, {
+        const data = await accountRequest(this, generation, `${LABELS_API_URL}/labels`, {
           method: 'PATCH',
-          headers,
-          body: JSON.stringify({ id: label.id, auto_apply: autoApply }),
+          body: { id: label.id, auto_apply: autoApply },
+          responseType: 'none',
         })
-        if (generation !== this.composeGeneration) return false
-        if (!response.ok) throw new Error(`PATCH /api/labels responded ${response.status}`)
+        if (data === STALE) return false
       } catch (error) {
         if (generation !== this.composeGeneration) return false
         if (latestLabelAutoApplySeq.get(label.id) === seq) label.auto_apply = previous

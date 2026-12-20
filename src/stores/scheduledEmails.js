@@ -2,6 +2,7 @@ import { messageRecipientsValid } from '../lib/recipients'
 import { unresolvedSnippetFields, unresolvedSnippetWarning } from '../lib/snippetVariables'
 import { normalizeOutgoingDraft } from './compose'
 import { SEND_API_URL } from '../lib/apiWorkers'
+import { jsonRequest } from '../lib/jsonRequest'
 import { htmlToText, plainTextToHtml } from '../lib/composeHtml'
 
 let scheduledSendsLoadSeq = 0
@@ -117,9 +118,7 @@ export const scheduledEmails = {
     try {
       const headers = await this.authHeaders()
       if (generation !== this.composeGeneration || seq !== scheduledSendsLoadSeq) return
-      const response = await fetch(`${SEND_API_URL}/send/scheduled`, { headers })
-      if (!response.ok) throw new Error(`GET scheduled sends responded ${response.status}`)
-      const { scheduledSends } = await response.json()
+      const { scheduledSends } = await jsonRequest(`${SEND_API_URL}/send/scheduled`, { headers })
       if (generation !== this.composeGeneration || seq !== scheduledSendsLoadSeq) return
       this.scheduledSends = scheduledSends
       this.isScheduledSendsLoaded = true
@@ -146,17 +145,15 @@ export const scheduledEmails = {
     if (!isCurrent()) return false
     const headers = await this.authHeaders({ 'Content-Type': 'application/json' })
     if (!isCurrent()) return false
-    const response = await fetch(`${SEND_API_URL}/send/scheduled`, {
+    const data = await jsonRequest(`${SEND_API_URL}/send/scheduled`, {
       method: 'DELETE',
       headers,
-      body: JSON.stringify({ id: scheduledSend.id }),
+      body: { id: scheduledSend.id },
+    }).catch((error) => {
+      if (isCurrent()) throw error
     })
     if (!isCurrent()) return false
-    if (!response.ok) {
-      throw new Error(`DELETE scheduled send responded ${response.status}`)
-    }
-    const { scheduledSend: canceled } = await response.json()
-    if (!isCurrent()) return false
+    const { scheduledSend: canceled } = data
     this.scheduledSends = this.scheduledSends.filter((item) => item.id !== scheduledSend.id)
     // A scheduled reply went in with the original quoted below it; sending
     // it again quotes afresh, so the composer gets the reply alone.

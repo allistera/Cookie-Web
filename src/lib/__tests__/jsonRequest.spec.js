@@ -1,0 +1,198 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import { setAuth0Client } from '../../auth0-client'
+import { api } from '../api'
+import { isOnline, noteNetworkSuccess } from '../connectivity'
+import { jsonRequest } from '../jsonRequest'
+
+function respond(status, body, headers = {}) {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    headers: new Headers(headers),
+    json: async () => {
+      if (body === undefined) throw new SyntaxError('Unexpected end of JSON input')
+      return body
+    },
+    blob: async () => new Blob([JSON.stringify(body)]),
+    text: async () => String(body),
+  }
+}
+
+function stubFetch(...responses) {
+  const fetchMock = vi.fn()
+  for (const response of responses) {
+    if (response instanceof Error || response instanceof DOMException)
+      fetchMock.mockRejectedValueOnce(response)
+    else fetchMock.mockResolvedValueOnce(response)
+  }
+  vi.stubGlobal('fetch', fetchMock)
+  return fetchMock
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  setAuth0Client(null)
+  noteNetworkSuccess()
+})
+
+describe('jsonRequest', () => {
+  it('sends a JSON body and resolves to the parsed answer', async () => {
+    const fetchMock = stubFetch(respond(200, { ok: true }))
+
+    await expect(
+      jsonRequest('https://w.test/things', { method: 'POST', body: { a: 1 }, headers: { X: '1' } }),
+    ).resolves.toEqual({ ok: true })
+    expect(fetchMock).toHaveBeenCalledWith('https://w.test/things', {
+      method: 'POST',
+      headers: { X: '1' },
+      body: '{"a":1}',
+    })
+  })
+
+  it('leaves GET implicit, appends params and passes fetch options through', async () => {
+    const fetchMock = stubFetch(respond(200, {}))
+
+    await jsonRequest('https://w.test/things?x=1', {
+      headers: {},
+      params: { q: 'a b', skip: undefined, none: null, n: 2 },
+      cache: 'no-store',
+      redirect: 'error',
+    })
+    expect(fetchMock).toHaveBeenCalledWith('https://w.test/things?x=1&q=a+b&n=2', {
+      headers: {},
+      cache: 'no-store',
+      redirect: 'error',
+    })
+  })
+
+  it('sends FormData and Blob bodies as they are', async () => {
+    const fetchMock = stubFetch(respond(200, {}), respond(200, {}))
+    const form = new FormData()
+    form.append('file', 'x')
+    const blob = new Blob(['bytes'])
+
+    await jsonRequest('https://w.test/files', { method: 'POST', body: form })
+    await jsonRequest('https://w.test/files', { method: 'PUT', body: blob })
+    expect(fetchMock.mock.calls[0][1].body).toBe(form)
+    expect(fetchMock.mock.calls[1][1].body).toBe(blob)
+  })
+
+  it('resolves a 204 to null and honours the other response types', async () => {
+    stubFetch(respond(204), respond(200, 'x'), respond(200, 'hello'), respond(200), respond(200))
+
+    await expect(jsonRequest('https://w.test/a', { method: 'DELETE' })).resolves.toBeNull()
+    await expect(
+      jsonRequest('https://w.test/a', { responseType: 'blob' }).then((blob) => blob.text()),
+    ).resolves.toBe('"x"')
+    await expect(jsonRequest('https://w.test/a', { responseType: 'text' })).resolves.toBe('hello')
+    // An answer the caller does not read is never parsed.
+    await expect(jsonRequest('https://w.test/a', { responseType: 'none' })).resolves.toBeNull()
+    const response = await jsonRequest('https://w.test/a', { responseType: 'response' })
+    expect(response.status).toBe(200)
+  })
+
+  it('throws an HTTP failure with its status, headers, body and the Worker’s message', async () => {
+    stubFetch(respond(409, { error: ' Taken ', current: { id: 'c' } }, { 'Retry-After': '5' }))
+
+    const error = await jsonRequest('https://w.test/things', { method: 'PATCH' }).catch((e) => e)
+    expect(error).toBeInstanceOf(Error)
+    expect(error.status).toBe(409)
+    expect(error.headers.get('Retry-After')).toBe('5')
+    expect(error.body).toEqual({ error: ' Taken ', current: { id: 'c' } })
+    expect(error.message).toBe('Taken')
+    expect(error.userMessage).toBe('Taken')
+  })
+
+  it('keeps a generic message when the failure has no JSON body', async () => {
+    stubFetch(respond(500))
+
+    const error = await jsonRequest('https://w.test/things?id=1').catch((e) => e)
+    expect(error.message).toBe('GET /things responded 500')
+    expect(error.status).toBe(500)
+    expect(error.body).toBeUndefined()
+    expect(error.userMessage).toBeUndefined()
+  })
+
+  it('marks the app offline when the network fails and online when anything answers', async () => {
+    stubFetch(new TypeError('Failed to fetch'), respond(503, {}))
+
+    await expect(jsonRequest('https://w.test/a')).rejects.toThrow('Failed to fetch')
+    expect(isOnline.value).toBe(false)
+    await expect(jsonRequest('https://w.test/a')).rejects.toMatchObject({ status: 503 })
+    expect(isOnline.value).toBe(true)
+  })
+
+  it('does not mark the app offline for an abort', async () => {
+    noteNetworkSuccess()
+    stubFetch(new DOMException('aborted', 'AbortError'))
+
+    await expect(jsonRequest('https://w.test/a')).rejects.toMatchObject({ name: 'AbortError' })
+    expect(isOnline.value).toBe(true)
+  })
+})
+
+describe('api', () => {
+  it('signs each call and sends JSON bodies with their content type', async () => {
+    setAuth0Client({ getAccessTokenSilently: async () => 'tok' })
+    const fetchMock = stubFetch(respond(200, { rules: [] }), respond(200, { ok: true }))
+    const labels = api('https://labels.test')
+
+    await expect(labels.get('/labels/rules', { params: { id: 'r 1' } })).resolves.toEqual({
+      rules: [],
+    })
+    await labels.delete('/labels/rules', { body: { id: 'r1' }, headers: { 'X-Extra': '1' } })
+
+    expect(fetchMock.mock.calls[0]).toEqual([
+      'https://labels.test/labels/rules?id=r+1',
+      { headers: { Authorization: 'Bearer tok' } },
+    ])
+    expect(fetchMock.mock.calls[1]).toEqual([
+      'https://labels.test/labels/rules',
+      {
+        method: 'DELETE',
+        headers: {
+          Authorization: 'Bearer tok',
+          'Content-Type': 'application/json',
+          'X-Extra': '1',
+        },
+        body: '{"id":"r1"}',
+      },
+    ])
+  })
+
+  it('uploads FormData without a JSON content type, through the given headers', async () => {
+    const fetchMock = stubFetch(respond(200, { file: { id: 'f' } }))
+    const headersFor = vi.fn(async (extra) => ({ ...extra, Authorization: 'Bearer own' }))
+    const form = new FormData()
+
+    await api('https://tasks.test', headersFor).post('/files', { body: form })
+    expect(headersFor).toHaveBeenCalledWith({})
+    expect(fetchMock.mock.calls[0][1]).toEqual({
+      method: 'POST',
+      headers: { Authorization: 'Bearer own' },
+      body: form,
+    })
+  })
+
+  it('throws the same error shape as jsonRequest', async () => {
+    stubFetch(respond(400, { error: 'Bad name' }))
+
+    await expect(api('https://w.test').put('/x', { body: {} })).rejects.toMatchObject({
+      status: 400,
+      userMessage: 'Bad name',
+      body: { error: 'Bad name' },
+    })
+  })
+
+  it('does not send when signing fails', async () => {
+    const fetchMock = stubFetch()
+
+    await expect(
+      api('https://w.test', async () => {
+        throw new Error('login_required')
+      }).get('/x'),
+    ).rejects.toThrow('login_required')
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+})

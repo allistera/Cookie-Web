@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 
 import { authHeaders as buildAuthHeaders } from '../lib/authHeaders'
 import { SEARCH_API_URL } from '../lib/apiWorkers'
+import { jsonRequest } from '../lib/jsonRequest'
 
 export const DEFAULT_SEARCH_LIMIT = 20
 
@@ -91,19 +92,21 @@ export const useSearchStore = defineStore('search', {
         })
         if (mode) params.set('mode', mode)
         if (verifiedPagination) params.set('pagination', 'verified')
-        const response = await fetch(`${SEARCH_API_URL}/search?${params}`, {
-          headers,
-          signal: controller.signal,
-        })
-        if (!response.ok) {
+        let data
+        try {
+          data = await jsonRequest(`${SEARCH_API_URL}/search?${params}`, {
+            headers,
+            signal: controller.signal,
+          })
+        } catch (error) {
+          if (!error.status) throw error
           if (seq !== this.seq) return
           this.error =
-            response.status === 503 ? 'unavailable' : response.status === 400 ? 'invalid' : 'failed'
+            error.status === 503 ? 'unavailable' : error.status === 400 ? 'invalid' : 'failed'
           this.results = []
           this.estimatedTotalHits = 0
           return
         }
-        const data = await response.json()
         if (seq !== this.seq) return
         if (
           verifiedPagination &&

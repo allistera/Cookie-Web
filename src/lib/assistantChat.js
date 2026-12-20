@@ -1,4 +1,5 @@
 import { SEARCH_API_URL } from './apiWorkers'
+import { jsonRequest } from './jsonRequest'
 
 // Helpers for the assistant drawer's conversation with the search
 // Worker's POST /chat (Meilisearch conversational search). The Worker owns
@@ -121,12 +122,10 @@ export const MAX_LISTED_EMAILS = 20
 // it renders any hit.
 export async function loadListedEmails(ids, headers, signal) {
   const wanted = ids.slice(0, MAX_LISTED_EMAILS).join(',')
-  const response = await fetch(`${SEARCH_API_URL}/search?ids=${encodeURIComponent(wanted)}`, {
-    headers,
-    signal,
-  })
-  if (!response.ok) throw new Error(`GET /search?ids responded ${response.status}`)
-  const { emails } = await response.json()
+  const { emails } = await jsonRequest(
+    `${SEARCH_API_URL}/search?ids=${encodeURIComponent(wanted)}`,
+    { headers, signal },
+  )
   return emails
 }
 
@@ -151,17 +150,14 @@ export async function runAssistantTurn(store, query, { signal, isCurrent, push }
   try {
     const headers = await store.authHeaders({ 'Content-Type': 'application/json' })
     if (!isCurrent()) return false
-    const response = await fetch(`${SEARCH_API_URL}/chat`, {
+    // The answer is a stream of events, read below.
+    const response = await jsonRequest(`${SEARCH_API_URL}/chat`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ messages }),
+      body: { messages },
       signal,
+      responseType: 'response',
     })
-    if (!response.ok) {
-      throw new Error(`POST /chat responded ${response.status}`, {
-        cause: { status: response.status },
-      })
-    }
     if (!isCurrent()) return false
     activeReply = { text: '', sender: 'ai', sources: [], typing: true }
     push(activeReply)
@@ -216,7 +212,7 @@ export async function runAssistantTurn(store, query, { signal, isCurrent, push }
     console.error('Ask failed:', error)
     push({
       text:
-        error?.cause?.status === 429
+        error?.status === 429
           ? 'You are asking faster than the assistant can answer. Give it a minute.'
           : "Sorry, I couldn't reach the assistant. Please try again.",
       sender: 'ai',

@@ -1,6 +1,7 @@
 import { toRaw } from 'vue'
 
 import { SEND_API_URL } from './apiWorkers'
+import { jsonRequest } from './jsonRequest'
 import { buildReplyQuote } from './forwardEmail'
 import { parseRecipients } from './recipients'
 
@@ -151,24 +152,25 @@ export async function sendMail(draft) {
   assertOwner()
   let response
   try {
-    response = await fetch(`${SEND_API_URL}/send`, {
+    response = await jsonRequest(`${SEND_API_URL}/send`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ ...identity.outgoing, requestId: identity.requestId }),
+      body: { ...identity.outgoing, requestId: identity.requestId },
       redirect: 'error',
       signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
+      responseType: 'response',
     })
-  } catch {
-    // No answer, so the mail may or may not have gone. The identity is kept
-    // and a retry of the unchanged message asks the Worker again.
-    const error = new Error(
-      'Delivery confirmation is unavailable. Retry the same unchanged message.',
-    )
-    error.code = 'DELIVERY_PENDING'
-    throw error
-  }
-  if (!response.ok) {
-    const result = await response.json().catch(() => ({}))
+  } catch (failure) {
+    if (!failure.status) {
+      // No answer, so the mail may or may not have gone. The identity is kept
+      // and a retry of the unchanged message asks the Worker again.
+      const error = new Error(
+        'Delivery confirmation is unavailable. Retry the same unchanged message.',
+      )
+      error.code = 'DELIVERY_PENDING'
+      throw error
+    }
+    const result = failure.body ?? {}
     // Deterministic 4xx rejections (excluding delivery uncertainty codes) mean
     // the server refused the message before delivery; release the identity so
     // the user can edit and resend instead of hitting a permanent lockout. A
@@ -178,10 +180,10 @@ export async function sendMail(draft) {
     const uncertainCodes = new Set(['DELIVERY_PENDING', 'DELIVERY_UNCERTAIN', 'DELIVERY_CONFLICT'])
     const released =
       result.code === 'DELIVERY_REJECTED' ||
-      (response.status >= 400 && response.status < 500 && !uncertainCodes.has(result.code))
+      (failure.status >= 400 && failure.status < 500 && !uncertainCodes.has(result.code))
     if (released) releaseIdentity(this, ownerSub, draft, identity)
     assertOwner()
-    const error = new Error(result.error || `POST /send responded ${response.status}`)
+    const error = new Error(result.error || `POST /send responded ${failure.status}`)
     error.code = result.code
     // The message may be edited and sent again as a new request.
     error.released = released

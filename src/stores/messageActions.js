@@ -3,7 +3,8 @@ import { isNetworkError, noteNetworkFailure } from '../lib/connectivity'
 import { OUTBOX_STORE, getOfflineDb } from '../lib/offlineDb'
 import { enqueueOutbox, enqueueOutboxBatch, refreshOutboxPending, stillQueued } from '../lib/outbox'
 import { MESSAGE_PATCH, matchingEmailCopies } from './mailboxModel'
-import { writeMessages } from '../services/messageApi'
+import { MESSAGES_API_URL } from '../lib/apiWorkers'
+import { jsonRequest } from '../lib/jsonRequest'
 import {
   pendingStarUpdates,
   pendingUnreadUpdates,
@@ -25,6 +26,10 @@ import {
   adjustUnreadCount,
   finishReadChange,
 } from './messageUpdates'
+
+function writeMessages(headers, method, body) {
+  return jsonRequest(`${MESSAGES_API_URL}/messages`, { method, headers, body })
+}
 
 let starActionSeq = 0
 let spamActionSeq = 0

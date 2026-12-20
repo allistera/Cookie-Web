@@ -48,11 +48,10 @@ export async function fetchDocumentForPdf(id) {
 
 /** @internal */
 export async function fetchUploadedFileBlob(id) {
-  const response = await fetch(`${TASKS_API_URL}/files/${encodeURIComponent(id)}/content`, {
+  return jsonRequest(`${TASKS_API_URL}/files/${encodeURIComponent(id)}/content`, {
     headers: await authHeaders(),
+    responseType: 'blob',
   })
-  if (!response.ok) throw new Error(`GET /files content responded ${response.status}`)
-  return response.blob()
 }
 
 // Something picked is { kind, item }: an 'email' attachment (a row of the

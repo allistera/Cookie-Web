@@ -1,4 +1,5 @@
 import { TASKS_API_URL } from './apiWorkers'
+import { api } from './api'
 import { authHeaders } from './authHeaders'
 
 // Document images live in Cookie's private Blob store. A document keeps the
@@ -21,13 +22,10 @@ export function isPrivateDocumentImage(url) {
 }
 
 async function requestSignedUrl(url, getHeaders) {
-  const headers = await getHeaders()
-  const response = await fetch(
-    `${TASKS_API_URL}/tasks/document-image?url=${encodeURIComponent(url)}`,
-    { headers, cache: 'no-store' },
+  const { url: signedUrl, expiresAt } = await api(TASKS_API_URL, getHeaders).get(
+    '/tasks/document-image',
+    { params: { url }, cache: 'no-store' },
   )
-  if (!response.ok) throw new Error(`GET document image responded ${response.status}`)
-  const { url: signedUrl, expiresAt } = await response.json()
   return { url: signedUrl, expiresAt: Date.parse(expiresAt) }
 }
 

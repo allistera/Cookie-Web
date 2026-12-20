@@ -473,6 +473,6 @@ describe('requestSuggestion', () => {
       vi.fn().mockResolvedValue(Response.json({ error: 'slow down' }, { status: 429 })),
     )
 
-    await expect(requestSuggestion({ text: 'Thanks for' })).rejects.toThrow('responded 429')
+    await expect(requestSuggestion({ text: 'Thanks for' })).rejects.toMatchObject({ status: 429 })
   })
 })

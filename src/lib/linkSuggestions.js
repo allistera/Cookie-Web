@@ -1,6 +1,7 @@
 // Fetches for the `[[` link autocomplete: keyword search for documents, emails
 // and tasks, plus one window of calendar events matched in the browser.
 import { authHeaders } from './authHeaders'
+import { jsonRequest } from './jsonRequest'
 import { SEARCH_API_URL } from './apiWorkers'
 import { addDays, toIso } from './taskSchedule'
 import { CALENDARS_ENDPOINT, calendarEventsUrl } from '../composables/useCalendars'
@@ -35,17 +36,10 @@ export function createLinkSuggester({ excludeDocumentId = null, projectName } = 
         addDays(today, EVENT_WINDOW_DAYS),
       )
       const headers = await authHeaders()
-      const [eventsResponse, calendarsResponse] = await Promise.all([
-        fetch(url, { headers }),
-        fetch(CALENDARS_ENDPOINT, { headers }),
+      const [{ events }, { calendars }] = await Promise.all([
+        jsonRequest(url, { headers }),
+        jsonRequest(CALENDARS_ENDPOINT, { headers }),
       ])
-      if (!eventsResponse.ok) {
-        throw new Error(`GET /calendar-events responded ${eventsResponse.status}`)
-      }
-      if (!calendarsResponse.ok)
-        throw new Error(`GET /calendars responded ${calendarsResponse.status}`)
-      const { events } = await eventsResponse.json()
-      const { calendars } = await calendarsResponse.json()
       const subscribed = new Set(
         (Array.isArray(calendars) ? calendars : [])
           .filter((calendar) => calendar?.subscriptionUrl)
@@ -70,16 +64,15 @@ export function createLinkSuggester({ excludeDocumentId = null, projectName } = 
       limit: String(MAX_SUGGESTIONS),
     })
     try {
-      const response = await fetch(`${SEARCH_API_URL}/search?${params}`, {
+      const { results } = await jsonRequest(`${SEARCH_API_URL}/search?${params}`, {
         headers: await authHeaders(),
         signal,
       })
-      if (!response.ok) return []
-      const { results } = await response.json()
       return Array.isArray(results) ? results : []
     } catch (error) {
       if (isAbort(error)) throw error
-      console.error('Link suggestion search failed:', error)
+      // An HTTP failure quietly offers no suggestions, as before.
+      if (!error.status) console.error('Link suggestion search failed:', error)
       return []
     }
   }

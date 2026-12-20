@@ -1,5 +1,6 @@
-import { fetchMailboxPage, fetchMailboxState } from '../services/mailboxApi'
-import { noteNetworkSuccess, isNetworkError, noteNetworkFailure } from '../lib/connectivity'
+import { EMAILS_API_URL } from '../lib/apiWorkers'
+import { isNetworkError, noteNetworkFailure } from '../lib/connectivity'
+import { jsonRequest } from '../lib/jsonRequest'
 import { offlineOwner, writeOfflineCache, readOfflineCache } from '../lib/offlineCache'
 import { pendingOutboxEntries } from '../lib/outbox'
 import { MESSAGE_PATCH, applyQueuedMessageChanges, mapEmailRow } from './mailboxModel'
@@ -110,7 +111,15 @@ export const mailboxFolders = {
     const generation = this.composeGeneration
     const headers = await this.authHeaders()
     if (generation !== this.composeGeneration) throw new Error('The signed-in account changed')
-    return fetchMailboxPage(headers, { folder, label, limit, before })
+    return jsonRequest(`${EMAILS_API_URL}/emails`, {
+      headers,
+      params: {
+        folder: folder || undefined,
+        label: (folder === 'label' && label) || undefined,
+        limit,
+        before: before || undefined,
+      },
+    })
   },
 
   // Folder counts ride along with every inbox bootstrap and first page;
@@ -139,9 +148,8 @@ export const mailboxFolders = {
     try {
       const headers = await this.authHeaders()
       if (generation !== this.composeGeneration || refresh !== this.inboxRefreshSeq) return
-      const state = await fetchMailboxState(headers)
+      const state = await jsonRequest(`${EMAILS_API_URL}/emails/state`, { headers })
       if (generation !== this.composeGeneration || refresh !== this.inboxRefreshSeq) return
-      noteNetworkSuccess()
       this.applyInboxState(state)
       writeOfflineCache('inbox:state', state, owner)
     } catch (error) {

@@ -2,6 +2,7 @@ import { htmlToText, plainTextToHtml } from '../lib/composeHtml'
 import { convertEmojiToEmoticons, convertEmojiInHtml } from '../lib/emoticons'
 import { sanitizeEmailHtml } from '../lib/sanitizeEmailHtml'
 import { SEND_API_URL, EMAILS_API_URL, AI_API_URL } from '../lib/apiWorkers'
+import { jsonRequest } from '../lib/jsonRequest'
 import { matchingEmailCopies } from './mailboxModel'
 import { parseComposePreferences } from '../lib/composePreferences'
 import { createSharedLoad } from '../lib/sharedLoad'
@@ -69,17 +70,15 @@ export const compose = {
     const generation = this.composeGeneration
     const headers = await this.authHeaders({ 'Content-Type': 'application/json' })
     if (generation !== this.composeGeneration) return null
-    const response = await fetch(`${SEND_API_URL}/send/follow-up`, {
+    const data = await jsonRequest(`${SEND_API_URL}/send/follow-up`, {
       method: 'PATCH',
       headers,
-      body: JSON.stringify({ messageId: email.id, followUpAt }),
+      body: { messageId: email.id, followUpAt },
+    }).catch((error) => {
+      if (generation === this.composeGeneration) throw error
     })
     if (generation !== this.composeGeneration) return null
-    if (!response.ok) {
-      throw new Error(`PATCH follow-up responded ${response.status}`)
-    }
-    const { message } = await response.json()
-    if (generation !== this.composeGeneration) return null
+    const { message } = data
     for (const item of matchingEmailCopies(this, email)) {
       item.followUpAt = message.followUpAt
     }
@@ -119,12 +118,12 @@ export const compose = {
     try {
       const headers = await this.authHeaders()
       if (owner !== this.composeOwnerSub || generation !== this.composeGeneration) return
-      const response = await fetch(`${EMAILS_API_URL}/emails/compose-preferences`, {
-        headers,
-        cache: 'no-store',
-      })
-      if (!response.ok) throw new Error(`GET compose preferences responded ${response.status}`)
-      const saved = parseComposePreferences(await response.json())
+      const saved = parseComposePreferences(
+        await jsonRequest(`${EMAILS_API_URL}/emails/compose-preferences`, {
+          headers,
+          cache: 'no-store',
+        }),
+      )
       if (owner !== this.composeOwnerSub || generation !== this.composeGeneration) return
       // A save that finished during this load is newer than its response.
       if (this.composePreferencesLoaded && !force) return
@@ -399,13 +398,13 @@ export const compose = {
 
   async discardUploadedAttachment(id) {
     const headers = await this.authHeaders()
-    const response = await fetch(`${SEND_API_URL}/send/attachments/${encodeURIComponent(id)}`, {
+    await jsonRequest(`${SEND_API_URL}/send/attachments/${encodeURIComponent(id)}`, {
       method: 'DELETE',
       headers,
+      responseType: 'none',
+    }).catch((error) => {
+      if (error.status !== 404) throw error
     })
-    if (!response.ok && response.status !== 404) {
-      throw new Error(`DELETE /send/attachments responded ${response.status}`)
-    }
   },
 
   openAiDraft() {
@@ -440,13 +439,11 @@ export const compose = {
         existingText: bodyWithoutSignature(this.composerTextArea, this.signatureHtml),
       }
       if (replyToMessageId) body.replyToMessageId = replyToMessageId
-      const response = await fetch(`${AI_API_URL}/compose`, {
+      const { draft } = await jsonRequest(`${AI_API_URL}/compose`, {
         method: 'POST',
         headers,
-        body: JSON.stringify(body),
+        body,
       })
-      if (!response.ok) throw new Error(`POST /compose responded ${response.status}`)
-      const { draft } = await response.json()
       if (session !== this.composerSessionId) return false
       this.aiDraftPreview = convertEmojiToEmoticons(draft.text)
       if (!this.composerSubject.trim() && draft.subject) {

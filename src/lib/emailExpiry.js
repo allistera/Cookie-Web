@@ -1,4 +1,5 @@
 import { MESSAGES_API_URL } from './apiWorkers'
+import { jsonRequest } from './jsonRequest'
 import { matchingEmailCopies } from '../stores/mailboxModel'
 
 // The types of short-lived mail the ingest classifier recognises
@@ -26,15 +27,23 @@ export const EXPIRY_TYPES = [
 
 export const isKept = (store, id) => store.keptMessageIds.has(id)
 
+const STALE = Symbol('stale')
+
+// STALE once another account is signed in, before sending or after the answer.
 const request = async (store, path, options = {}) => {
   const generation = store.composeGeneration
+  const current = () => generation === store.composeGeneration
   const headers = await store.authHeaders(
     options.body ? { 'Content-Type': 'application/json' } : {},
   )
-  if (generation !== store.composeGeneration) return null
-  const response = await fetch(`${MESSAGES_API_URL}/messages${path}`, { ...options, headers })
-  if (generation !== store.composeGeneration) return null
-  return response
+  if (!current()) return STALE
+  const data = await jsonRequest(`${MESSAGES_API_URL}/messages${path}`, {
+    ...options,
+    headers,
+  }).catch((error) => {
+    if (current()) throw error
+  })
+  return current() ? data : STALE
 }
 
 const lookups = new Map()
@@ -50,10 +59,10 @@ export async function refreshExpiry(store, id) {
   const asked = (lookups.get(id) ?? 0) + 1
   lookups.set(id, asked)
   try {
-    const response = await request(store, `/expiry?id=${encodeURIComponent(id)}`)
+    const data = await request(store, `/expiry?id=${encodeURIComponent(id)}`)
     // Only the latest answer for a message counts.
-    if (!response?.ok || lookups.get(id) !== asked) return
-    const { expiry_type: expiryType, expires_at: expiresAt } = await response.json()
+    if (data === STALE || lookups.get(id) !== asked) return
+    const { expiry_type: expiryType, expires_at: expiresAt } = data
     store.replaceMessageBody(id, { expiryType: expiryType ?? null, expiresAt: expiresAt ?? null })
   } catch {
     // The notice is only as old as the body it came with.
@@ -63,12 +72,12 @@ export async function refreshExpiry(store, id) {
 /** Exempts a message from Email Expiry for good. */
 export async function keepMessage(store, id) {
   try {
-    const response = await request(store, '', {
+    const result = await request(store, '', {
       method: 'PATCH',
-      body: JSON.stringify({ id, is_kept: true }),
+      body: { id, is_kept: true },
+      responseType: 'none',
     })
-    if (!response) return
-    if (!response.ok) throw new Error(`PATCH /messages responded ${response.status}`)
+    if (result === STALE) return
     store.keptMessageIds.add(id)
     store.replaceMessageBody(id, { expiresAt: null })
     // The list marker reads the date off the rows, wherever the email is

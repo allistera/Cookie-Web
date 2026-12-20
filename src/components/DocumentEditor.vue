@@ -4,6 +4,7 @@ import { defineAsyncComponent, inject, onBeforeUnmount, onMounted, ref, watch } 
 import { useDocumentsStore } from '../stores/documents'
 import { useToastStore } from '../stores/toasts'
 import { TASKS_API_URL } from '../lib/apiWorkers'
+import { jsonRequest } from '../lib/jsonRequest'
 import { formatInsertedDate } from '../lib/documentDates'
 import { createDocumentSaveScheduler } from '../lib/documentSaveScheduler'
 import { CodeBlockTool } from '../lib/codeBlockTool'
@@ -199,18 +200,14 @@ async function uploadFileToBlob(file) {
   formData.append('image', compressedFile)
   const headers = await documents.authHeaders()
 
-  const response = await fetch(`${TASKS_API_URL}/tasks/image-upload`, {
+  const data = await jsonRequest(`${TASKS_API_URL}/tasks/image-upload`, {
     method: 'POST',
     headers,
     body: formData,
+  }).catch((error) => {
+    if (!error.status) throw error
+    throw new Error(error.body?.error || 'Upload failed')
   })
-
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({}))
-    throw new Error(error.error || 'Upload failed')
-  }
-
-  const data = await response.json()
   return data.url
 }
 

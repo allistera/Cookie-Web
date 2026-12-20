@@ -1,6 +1,7 @@
 import { computed, ref, shallowRef, watch } from 'vue'
 
 import { MESSAGES_API_URL } from '../lib/apiWorkers'
+import { jsonRequest } from '../lib/jsonRequest'
 import { useInboxStore } from '../stores/inbox'
 import { isWithheld } from '../stores/messageUpdates'
 
@@ -60,12 +61,12 @@ export function useThreadChanges({ onOpen }) {
     try {
       const headers = await store.authHeaders({ 'Content-Type': 'application/json' })
       if (generation !== store.composeGeneration) return
-      const response = await fetch(`${MESSAGES_API_URL}/messages`, {
+      await jsonRequest(`${MESSAGES_API_URL}/messages`, {
         method: 'POST',
         headers,
-        body: JSON.stringify({ id, action: 'read_thread', read_through: through }),
+        body: { id, action: 'read_thread', read_through: through },
+        responseType: 'none',
       })
-      if (!response.ok) throw new Error(`POST /messages responded ${response.status}`)
       if (generation !== store.composeGeneration) return
       // Responses can land out of order; the mark only moves forward.
       const marks = marksFor(store)

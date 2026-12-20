@@ -49,8 +49,9 @@ beforeEach(() => {
   fetchMock = vi.fn(async (url, options = {}) => {
     const { searchParams } = new URL(url)
     const body = options.body ? JSON.parse(options.body) : undefined
-    if (options.method === 'GET' && searchParams.get('document')) return Response.json({ versions })
-    if (options.method === 'GET' && searchParams.get('id')) {
+    if ((options.method ?? 'GET') === 'GET' && searchParams.get('document'))
+      return Response.json({ versions })
+    if ((options.method ?? 'GET') === 'GET' && searchParams.get('id')) {
       const id = searchParams.get('id')
       const row = versions.find((version) => version.id === id)
       return Response.json({ version: { ...row, blocks: BLOCKS[id] } })
