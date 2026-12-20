@@ -32,7 +32,7 @@ import {
   parseDailyNoteDate,
 } from '../lib/documentDates'
 import { createSharedLoad } from '../lib/sharedLoad'
-import { useInboxStore } from './inbox'
+import { useToastStore } from './toasts'
 
 const workspaceLoads = createSharedLoad()
 const dailyNoteSeedLoads = createSharedLoad()
@@ -190,7 +190,7 @@ export const useDocumentsStore = defineStore('documents', {
     },
 
     notify(message, kind = 'info') {
-      useInboxStore().notify(message, kind)
+      useToastStore().notify(message, kind)
     },
 
     async request(method, { params = '', body, owner = offlineOwner() } = {}) {

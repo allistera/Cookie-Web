@@ -7,6 +7,7 @@ import { setAuth0Client } from '../../auth0-client'
 import { MESSAGES_API_URL, TASKS_API_URL } from '../../lib/apiWorkers'
 import { useDocumentsStore } from '../../stores/documents'
 import { useInboxStore } from '../../stores/inbox'
+import { useToastStore } from '../../stores/toasts'
 import SaveToDocumentsDialog from '../SaveToDocumentsDialog.vue'
 
 const folder = (id, parent_id, title) => ({ id, parent_id, title })
@@ -83,7 +84,7 @@ beforeEach(() => {
   documents.folders = FOLDERS
   documents.isLoaded = true
   inbox = useInboxStore()
-  vi.spyOn(inbox, 'notify').mockImplementation(() => {})
+  vi.spyOn(useToastStore(), 'notify').mockImplementation(() => {})
 })
 
 afterEach(() => {
@@ -153,7 +154,7 @@ describe('SaveToDocumentsDialog', () => {
     expect(uploads()).toHaveLength(1)
     expect(uploads()[0][1].body.has('folder')).toBe(false)
     expect(uploads()[0][1].body.get('source_attachment')).toBe('attachment-1')
-    expect(inbox.notify).toHaveBeenCalledWith('Saved to Documents', 'info', {
+    expect(useToastStore().notify).toHaveBeenCalledWith('Saved to Documents', 'info', {
       label: 'Open',
       run: expect.any(Function),
       // Not an undo: the U shortcut must leave it alone.
@@ -174,7 +175,7 @@ describe('SaveToDocumentsDialog', () => {
     await flushPromises()
 
     expect(uploads()[0][1].body.get('folder')).toBe('legal')
-    const [message, , action] = inbox.notify.mock.calls[0]
+    const [message, , action] = useToastStore().notify.mock.calls[0]
     expect(message).toBe('Saved to Documents › House › Legal')
     action.run()
     expect(push).toHaveBeenCalledWith({ path: '/documents', query: { folder: 'legal' } })
@@ -191,12 +192,16 @@ describe('SaveToDocumentsDialog', () => {
     await saveButton(dialog).trigger('click')
     await flushPromises()
 
-    expect(inbox.notify).toHaveBeenCalledWith('Already saved in Documents › Work', 'info', {
-      label: 'Open',
-      run: expect.any(Function),
-      // Not an undo: the U shortcut must leave it alone.
-      undo: false,
-    })
+    expect(useToastStore().notify).toHaveBeenCalledWith(
+      'Already saved in Documents › Work',
+      'info',
+      {
+        label: 'Open',
+        run: expect.any(Function),
+        // Not an undo: the U shortcut must leave it alone.
+        undo: false,
+      },
+    )
     expect(wrapper.emitted('close')).toHaveLength(1)
   })
 
@@ -229,7 +234,7 @@ describe('SaveToDocumentsDialog', () => {
     expect(dialog.find('[role="alert"]').text()).toBe('File is larger than 25 MB')
     expect(saveButton(dialog).attributes('disabled')).toBeUndefined()
     expect(wrapper.emitted('close')).toBeUndefined()
-    expect(inbox.notify).not.toHaveBeenCalled()
+    expect(useToastStore().notify).not.toHaveBeenCalled()
   })
 
   it('closes without saving', async () => {
@@ -275,7 +280,7 @@ describe('SaveToDocumentsDialog', () => {
     await flushPromises()
 
     expect(documents.files['file-1']).toBeDefined()
-    expect(inbox.notify).toHaveBeenCalledWith(
+    expect(useToastStore().notify).toHaveBeenCalledWith(
       'Saved to Documents',
       'info',
       expect.objectContaining({ label: 'Open' }),
@@ -313,6 +318,6 @@ describe('SaveToDocumentsDialog', () => {
 
     expect(wrapper.emitted('close')).toHaveLength(1)
     expect(documents.files['file-1']).toBeUndefined()
-    expect(inbox.notify).not.toHaveBeenCalled()
+    expect(useToastStore().notify).not.toHaveBeenCalled()
   })
 })

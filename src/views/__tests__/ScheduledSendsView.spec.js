@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ScheduledSendsView from '../ScheduledSendsView.vue'
 import { useInboxStore } from '../../stores/inbox'
+import { useToastStore } from '../../stores/toasts'
 import { SEND_API_URL } from '../../lib/apiWorkers'
 
 // scheduledSends is mutated in place by the DELETE branch so a cancel in one
@@ -34,7 +35,7 @@ beforeEach(() => {
   setActivePinia(createPinia())
   const store = useInboxStore()
   vi.spyOn(store, 'authHeaders').mockResolvedValue({})
-  vi.spyOn(store, 'notify').mockImplementation(() => {})
+  vi.spyOn(useToastStore(), 'notify').mockImplementation(() => {})
 })
 
 afterEach(() => {
@@ -70,7 +71,7 @@ describe('ScheduledSendsView', () => {
     expect(wrapper.get('.scheduled-sends-cancel').element.disabled).toBe(false)
     await wrapper.get('.scheduled-sends-cancel').trigger('click')
     await flushPromises()
-    expect(store.notify).toHaveBeenCalledWith('Failed to cancel scheduled send.', 'error')
+    expect(useToastStore().notify).toHaveBeenCalledWith('Failed to cancel scheduled send.', 'error')
     expect(wrapper.findAll('.scheduled-sends-row')).toHaveLength(1)
     expect(store.isComposerActive).toBe(false)
     wrapper.unmount()

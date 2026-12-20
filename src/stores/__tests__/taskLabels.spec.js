@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useTaskLabelsStore } from '../taskLabels'
 import { useTaskFiltersStore } from '../taskFilters'
 import { useTaskItemsStore } from '../taskItems'
-import { useInboxStore } from '../inbox'
+import { useToastStore } from '../toasts'
 
 const LABEL = { id: 'l1', name: 'home', color: '#1a73e8', taskCount: 2, createdAt: 't0' }
 
@@ -14,7 +14,7 @@ beforeEach(() => {
   setActivePinia(createPinia())
   store = useTaskLabelsStore()
   vi.spyOn(store, 'authHeaders').mockResolvedValue({})
-  vi.spyOn(useInboxStore(), 'notify').mockImplementation(() => {})
+  vi.spyOn(useToastStore(), 'notify').mockImplementation(() => {})
 })
 
 function stubFetch(handler) {

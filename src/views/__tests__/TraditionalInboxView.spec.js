@@ -8,6 +8,8 @@ import { AUTH0_INJECTION_KEY } from '@auth0/auth0-vue'
 import TraditionalInboxView from '../TraditionalInboxView.vue'
 import EmailBody from '../../components/EmailBody.vue'
 import { useInboxStore } from '../../stores/inbox'
+import { useAppBusStore } from '../../stores/appBus'
+import { useToastStore } from '../../stores/toasts'
 import { useBucketsStore } from '../../stores/buckets'
 import { useSendersStore } from '../../stores/senders'
 import { useContactInsightsStore } from '../../stores/contactInsights'
@@ -16,6 +18,11 @@ import { calendarEventsUrl } from '../../composables/useCalendars'
 import { rememberEmailCalendarEvent } from '../../lib/emailCalendarEvents'
 import { scheduleChoices } from '../../utils/schedule'
 import { setAuth0Client } from '../../auth0-client'
+
+// Bound with each test's inbox store: a late action from an earlier test can
+// switch the active Pinia, so these are not looked up again mid-test.
+let appBus
+let toastStore
 
 // The store's authHeaders sees no Auth0 client, matching stubbed-auth mode.
 setAuth0Client(null)
@@ -88,6 +95,8 @@ describe('reader thread muting', () => {
   beforeEach(async () => {
     setActivePinia(createPinia())
     store = useInboxStore()
+    appBus = useAppBusStore()
+    toastStore = useToastStore()
     store.traditionalEmails = [makeEmail('mute-1', Date.now() - HOUR)]
     store.messageBodies.set('mute-1', {
       threadId: 'thread-1',
@@ -142,6 +151,8 @@ describe('inline AI reply button', () => {
   beforeEach(async () => {
     setActivePinia(createPinia())
     store = useInboxStore()
+    appBus = useAppBusStore()
+    toastStore = useToastStore()
     store.traditionalEmails = [makeEmail('reply-1', Date.now() - HOUR)]
     vi.spyOn(store, 'loadDrafts').mockResolvedValue()
     vi.spyOn(store, 'sendMail').mockResolvedValue({})
@@ -257,7 +268,7 @@ describe('inline AI reply button', () => {
       )
       await flushPromises()
       expect(wrapper.get('.ni-reply-box .composer-editor').text()).toBe('My current reply')
-      expect(store.toasts.some((toast) => toast.kind === 'error')).toBe(true)
+      expect(toastStore.toasts.some((toast) => toast.kind === 'error')).toBe(true)
       expect(wrapper.get('.ni-reply-ai-btn').attributes()).not.toHaveProperty('disabled')
     },
   )
@@ -364,6 +375,8 @@ describe('automatic priority reply drafts', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     store = useInboxStore()
+    appBus = useAppBusStore()
+    toastStore = useToastStore()
     store.traditionalEmails = [{ ...makeEmail('priority-1', Date.now() - HOUR), isPriority: true }]
     vi.spyOn(store, 'loadDrafts').mockResolvedValue()
   })
@@ -624,6 +637,8 @@ describe('TraditionalInboxView day accordion', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     store = useInboxStore()
+    appBus = useAppBusStore()
+    toastStore = useToastStore()
     store.traditionalEmails = [
       makeEmail('today-1', Date.now() - HOUR),
       makeEmail('yesterday-1', Date.now() - DAY),
@@ -735,7 +750,7 @@ describe('TraditionalInboxView day accordion', () => {
     expect(wrapper.get('.ni-calendar-suggestion-action').element.disabled).toBe(false)
     await wrapper.get('.ni-calendar-suggestion-action').trigger('click')
 
-    expect(store.calendarNewEventDraft).toMatchObject({
+    expect(appBus.calendarNewEventDraft).toMatchObject({
       title: '2099-08-12 guided tour at 10:00 AM',
       date: '2099-08-12',
       start: '10:00',
@@ -835,7 +850,7 @@ describe('TraditionalInboxView day accordion', () => {
     expect(suggestion.text()).not.toContain('Add to calendar')
     await suggestion.get('.ni-calendar-suggestion-action').trigger('click')
 
-    expect(store.calendarNewEventDraft).toBeNull()
+    expect(appBus.calendarNewEventDraft).toBeNull()
     expect(routerPush).toHaveBeenCalledWith({
       name: 'calendar',
       query: { date: '2099-08-12', event: 'tour-1' },
@@ -988,7 +1003,7 @@ describe('TraditionalInboxView day accordion', () => {
     expect(wrapper.get('.ni-calendar-suggestion').text()).toContain('Event detected')
     await flushPromises()
     await wrapper.get('.ni-calendar-suggestion-action').trigger('click')
-    expect(store.calendarNewEventDraft).toMatchObject({
+    expect(appBus.calendarNewEventDraft).toMatchObject({
       title: 'Whitburn Recycling Centre',
       description: 'Booking 1292383',
       location: 'Whitburn Recycling Centre',
@@ -1241,6 +1256,8 @@ describe('TraditionalInboxView group Mark Read tooltip', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     store = useInboxStore()
+    appBus = useAppBusStore()
+    toastStore = useToastStore()
     store.traditionalEmails = [
       { ...makeEmail('y-unread-1', Date.now() - DAY), unread: true },
       { ...makeEmail('y-unread-2', Date.now() - DAY - HOUR), unread: true },
@@ -1311,6 +1328,8 @@ describe('TraditionalInboxView filtered views', () => {
     vi.setSystemTime(new Date(2026, 6, 14, 12))
     setActivePinia(createPinia())
     store = useInboxStore()
+    appBus = useAppBusStore()
+    toastStore = useToastStore()
     const starred = makeEmail('starred-1', Date.now() - HOUR)
     starred.starred = true
     const labeled = makeEmail('labeled-1', Date.now() - HOUR)
@@ -1350,7 +1369,7 @@ describe('TraditionalInboxView filtered views', () => {
           .trigger('click')
       }
       vi.spyOn(store, 'refreshSenderMail').mockResolvedValue()
-      vi.spyOn(store, 'notify').mockImplementation(() => {})
+      vi.spyOn(toastStore, 'notify').mockImplementation(() => {})
       return wrapper
     }
 
@@ -1389,7 +1408,7 @@ describe('TraditionalInboxView filtered views', () => {
         ['a2', false],
       ])
       expect(store.refreshSenderMail).toHaveBeenCalledTimes(1)
-      expect(store.notify).toHaveBeenCalledWith('Accepted 2 senders.')
+      expect(toastStore.notify).toHaveBeenCalledWith('Accepted 2 senders.')
       expect(wrapper.find('.ni-bulk-bar').exists()).toBe(false)
     })
 
@@ -1446,7 +1465,7 @@ describe('TraditionalInboxView filtered views', () => {
         expect.objectContaining({ action: 'block', address: 'sender-a@example.com' }),
       )
       expect(unread).not.toHaveBeenCalled()
-      expect(store.notify).toHaveBeenCalledWith(
+      expect(toastStore.notify).toHaveBeenCalledWith(
         'Blocked 1 sender; 1 sender could not be changed. Could not change this sender.',
         'error',
       )
@@ -1493,7 +1512,9 @@ describe('TraditionalInboxView filtered views', () => {
         messageId: 'a',
       })
       expect(store.refreshSenderMail).toHaveBeenCalledTimes(1)
-      expect(store.notify).toHaveBeenCalledWith('Message restored without accepting its sender.')
+      expect(toastStore.notify).toHaveBeenCalledWith(
+        'Message restored without accepting its sender.',
+      )
       expect(wrapper.find('.ni-bulk-bar').exists()).toBe(false)
       wrapper.unmount()
     })
@@ -1508,7 +1529,7 @@ describe('TraditionalInboxView filtered views', () => {
         await pill(wrapper, 'Restore this message only').trigger('click')
         await flushPromises()
         expect(store.refreshSenderMail).not.toHaveBeenCalled()
-        expect(store.notify).toHaveBeenCalledWith(
+        expect(toastStore.notify).toHaveBeenCalledWith(
           error || 'Could not restore this message.',
           'error',
         )
@@ -1563,7 +1584,7 @@ describe('TraditionalInboxView filtered views', () => {
         .find((row) => row.text().includes(`Subject ${openId}`))
         .trigger('click')
       expect(store.openEmailId).toBe(openId)
-      vi.spyOn(store, 'notify').mockImplementation(() => {})
+      vi.spyOn(toastStore, 'notify').mockImplementation(() => {})
       return wrapper
     }
 
@@ -1609,7 +1630,7 @@ describe('TraditionalInboxView filtered views', () => {
       // The first read update is the approval; opening the next email adds its own.
       expect(unread.mock.calls[0]).toEqual([emails[0], false])
       expect(store.refreshSenderMail).toHaveBeenCalledTimes(1)
-      expect(store.notify).toHaveBeenCalledWith('Accepted sender-a@example.com.')
+      expect(toastStore.notify).toHaveBeenCalledWith('Accepted sender-a@example.com.')
       expect(store.openEmailId).toBe('b')
       wrapper.unmount()
     })
@@ -1631,7 +1652,7 @@ describe('TraditionalInboxView filtered views', () => {
       })
       // Only opening the next email touches read state; blocking does not.
       expect(unread.mock.calls.map(([email]) => email.id)).toEqual(['b'])
-      expect(store.notify).toHaveBeenCalledWith('Blocked sender-c@example.com.')
+      expect(toastStore.notify).toHaveBeenCalledWith('Blocked sender-c@example.com.')
       expect(store.openEmailId).toBe('b')
       wrapper.unmount()
     })
@@ -1659,7 +1680,7 @@ describe('TraditionalInboxView filtered views', () => {
       await readerPill(wrapper, 'Accept').trigger('click')
       await flushPromises()
 
-      expect(store.notify).toHaveBeenCalledWith(
+      expect(toastStore.notify).toHaveBeenCalledWith(
         'Accepted sender-a@example.com. Also accepted billing@example.com, news@example.com on the same domain.',
       )
       wrapper.unmount()
@@ -1672,7 +1693,7 @@ describe('TraditionalInboxView filtered views', () => {
       const wrapper = mountView()
       await wrapper.find('.ni-row').trigger('click')
       expect(store.openEmailId).toBe('a')
-      vi.spyOn(store, 'notify').mockImplementation(() => {})
+      vi.spyOn(toastStore, 'notify').mockImplementation(() => {})
       vi.spyOn(store, 'refreshSenderMail').mockImplementation(async () => {
         store.openEmailId = null
       })
@@ -1698,7 +1719,10 @@ describe('TraditionalInboxView filtered views', () => {
         await flushPromises()
 
         expect(store.refreshSenderMail).not.toHaveBeenCalled()
-        expect(store.notify).toHaveBeenCalledWith(error || 'Could not change this sender.', 'error')
+        expect(toastStore.notify).toHaveBeenCalledWith(
+          error || 'Could not change this sender.',
+          'error',
+        )
         expect(store.openEmailId).toBe('a')
         expect(readerPill(wrapper, 'Accept').element.disabled).toBe(false)
         expect(readerPill(wrapper, 'Block').element.disabled).toBe(false)
@@ -2009,6 +2033,8 @@ describe('TraditionalInboxView AI summary marker across email lists', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     store = useInboxStore()
+    appBus = useAppBusStore()
+    toastStore = useToastStore()
     vi.spyOn(store, 'loadSentEmails').mockResolvedValue()
     vi.spyOn(store, 'loadSpamEmails').mockResolvedValue()
     vi.spyOn(store, 'loadSnoozedEmails').mockResolvedValue()
@@ -2053,6 +2079,8 @@ describe('TraditionalInboxView reading panel', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     store = useInboxStore()
+    appBus = useAppBusStore()
+    toastStore = useToastStore()
     store.traditionalEmails = [makeEmail('today-1', Date.now() - HOUR)]
     vi.stubGlobal(
       'fetch',
@@ -2241,6 +2269,8 @@ describe('TraditionalInboxView reply send button', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     store = useInboxStore()
+    appBus = useAppBusStore()
+    toastStore = useToastStore()
     store.traditionalEmails = [makeEmail('today-1', Date.now() - HOUR)]
     vi.stubGlobal(
       'fetch',
@@ -2320,7 +2350,7 @@ describe('TraditionalInboxView reply send button', () => {
 
     await sendButton.trigger('click')
     await vi.waitFor(() => {
-      expect(store.toasts.some((toast) => toast.kind === 'error')).toBe(true)
+      expect(toastStore.toasts.some((toast) => toast.kind === 'error')).toBe(true)
     })
 
     expect(sendButton.attributes()).not.toHaveProperty('disabled')
@@ -2338,7 +2368,7 @@ describe('TraditionalInboxView reply send button', () => {
 
     await sendButton.trigger('click')
     await vi.waitFor(() => {
-      expect(store.toasts.at(-1)?.message).toBe(
+      expect(toastStore.toasts.at(-1)?.message).toBe(
         'The reply was rejected. Check the recipients, then send it again.',
       )
     })
@@ -2789,6 +2819,8 @@ describe('TraditionalInboxView multi-select', () => {
     vi.setSystemTime(new Date('2026-07-14T12:00:00Z'))
     setActivePinia(createPinia())
     store = useInboxStore()
+    appBus = useAppBusStore()
+    toastStore = useToastStore()
     store.traditionalEmails = [
       makeEmail('today-1', Date.now() - HOUR),
       makeEmail('today-2', Date.now() - 2 * HOUR),
@@ -2922,7 +2954,7 @@ describe('TraditionalInboxView multi-select', () => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', bubbles: true }))
     await nextTick()
     expect(archive).not.toHaveBeenCalled()
-    expect(store.toasts.some((toast) => toast.message?.includes('marked done'))).toBe(false)
+    expect(toastStore.toasts.some((toast) => toast.message?.includes('marked done'))).toBe(false)
     wrapper.unmount()
   })
 
@@ -2968,6 +3000,8 @@ describe('TraditionalInboxView Done action (replaces Archive/Delete)', () => {
     vi.setSystemTime(new Date('2026-07-14T12:00:00Z'))
     setActivePinia(createPinia())
     store = useInboxStore()
+    appBus = useAppBusStore()
+    toastStore = useToastStore()
     store.traditionalEmails = [makeEmail('today-1', Date.now() - HOUR)]
     vi.stubGlobal(
       'fetch',
@@ -3265,7 +3299,9 @@ describe('TraditionalInboxView Done action (replaces Archive/Delete)', () => {
       })
     })
     await vi.waitFor(() => {
-      expect(store.toasts.some((toast) => toast.message === 'Scheduled for Tomorrow.')).toBe(true)
+      expect(toastStore.toasts.some((toast) => toast.message === 'Scheduled for Tomorrow.')).toBe(
+        true,
+      )
       expect(store.traditionalEmails).toHaveLength(0)
     })
   })
@@ -3307,6 +3343,8 @@ describe('TraditionalInboxView AI summary', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     store = useInboxStore()
+    appBus = useAppBusStore()
+    toastStore = useToastStore()
     const email = makeEmail('11111111-1111-1111-1111-111111111111', Date.now() - HOUR)
     email.unread = false
     email.labels = [{ name: 'Projects', color: '#7c3aed' }]
@@ -3414,6 +3452,8 @@ describe('TraditionalInboxView placeholder controls (rage-click fix)', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     store = useInboxStore()
+    appBus = useAppBusStore()
+    toastStore = useToastStore()
     store.traditionalEmails = [makeEmail('today-1', Date.now() - HOUR)]
     vi.stubGlobal(
       'fetch',
@@ -3595,7 +3635,7 @@ describe('TraditionalInboxView placeholder controls (rage-click fix)', () => {
     store.composerSubject = 'My draft'
     store.composerHtml = '<p>My draft</p>'
     store.composerTextArea = 'My draft'
-    const notify = vi.spyOn(store, 'notify')
+    const notify = vi.spyOn(toastStore, 'notify')
     const wrapper = mountView()
     await wrapper.find('.ni-row').trigger('click')
     const forward = wrapper
@@ -3650,6 +3690,8 @@ describe('TraditionalInboxView newsletter unsubscribe', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     store = useInboxStore()
+    appBus = useAppBusStore()
+    toastStore = useToastStore()
     store.traditionalEmails = [makeEmail('news-1', Date.now() - HOUR)]
     // Auth0 is absent in tests; getAccessTokenSilently would throw in jsdom.
     vi.spyOn(store, 'authHeaders').mockResolvedValue({ 'Content-Type': 'application/json' })
@@ -3737,7 +3779,7 @@ describe('TraditionalInboxView newsletter unsubscribe', () => {
 
     await reader.find('[title="Unsubscribe"]').trigger('click')
     await vi.waitFor(() => {
-      expect(store.toasts.some((t) => t.message.includes('Unsubscribed'))).toBe(true)
+      expect(toastStore.toasts.some((t) => t.message.includes('Unsubscribed'))).toBe(true)
     })
 
     expect(store.traditionalEmails.some((email) => email.id === 'news-1')).toBe(false)
@@ -3820,7 +3862,9 @@ describe('TraditionalInboxView newsletter unsubscribe', () => {
 
     await reader.find('[title="Unsubscribe"]').trigger('click')
     await vi.waitFor(() => {
-      expect(store.toasts.some((t) => t.message.includes('AI could not unsubscribe'))).toBe(true)
+      expect(toastStore.toasts.some((t) => t.message.includes('AI could not unsubscribe'))).toBe(
+        true,
+      )
     })
     await wrapper.vm.$nextTick()
 
@@ -3843,7 +3887,7 @@ describe('TraditionalInboxView newsletter unsubscribe', () => {
 
     await reader.find('[title="Unsubscribe"]').trigger('click')
     await vi.waitFor(() => {
-      expect(store.toasts.some((t) => t.kind === 'error')).toBe(true)
+      expect(toastStore.toasts.some((t) => t.kind === 'error')).toBe(true)
     })
     expect(consoleError).toHaveBeenCalledWith('Unsubscribe failed:', expect.any(Error))
   })
@@ -3860,6 +3904,8 @@ describe("TraditionalInboxView 'd' archive shortcut", () => {
   beforeEach(async () => {
     setActivePinia(createPinia())
     store = useInboxStore()
+    appBus = useAppBusStore()
+    toastStore = useToastStore()
     store.traditionalEmails = [makeEmail('today-1', Date.now() - HOUR)]
     vi.spyOn(store, 'archiveEmail')
     vi.stubGlobal(
@@ -4071,6 +4117,8 @@ describe('TraditionalInboxView search results', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     store = useInboxStore()
+    appBus = useAppBusStore()
+    toastStore = useToastStore()
     // Relevance order (from the API) deliberately differs from date order:
     // the most relevant result is the oldest, the least relevant is newest.
     store.traditionalEmails = [
@@ -4108,6 +4156,8 @@ describe('TraditionalInboxView as a reader without its list', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     store = useInboxStore()
+    appBus = useAppBusStore()
+    toastStore = useToastStore()
     store.traditionalEmails = [
       makeEmail('inbox-1', Date.now() - HOUR),
       makeEmail('inbox-2', Date.now() - 2 * HOUR),
@@ -4203,6 +4253,8 @@ describe('opening an email from the route', () => {
   // cleared rather than assumed empty.
   function resetReader() {
     const store = useInboxStore()
+    appBus = useAppBusStore()
+    toastStore = useToastStore()
     store.openEmailId = null
     store.traditionalEmails = []
     return store
@@ -4234,7 +4286,7 @@ describe('opening an email from the route', () => {
     await nextTick()
     expect(store.openEmailId).toBeNull()
 
-    store.emailOpenRequests += 1
+    appBus.emailOpenRequests += 1
     await nextTick()
 
     expect(store.openEmailId).toBe('m2')
@@ -4332,6 +4384,8 @@ describe('TraditionalInboxView inbox tabs', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     store = useInboxStore()
+    appBus = useAppBusStore()
+    toastStore = useToastStore()
     store.categories = [
       { id: 'c-team', name: 'Team', color: '#2383e2' },
       { id: 'c-docs', name: 'Docs', color: '#8e4ec6' },
@@ -4640,6 +4694,8 @@ describe('reader recipient tooltip', () => {
   it.each([false, true])('shows full To addresses for isSent=%s', async (isSent) => {
     setActivePinia(createPinia())
     const store = useInboxStore()
+    appBus = useAppBusStore()
+    toastStore = useToastStore()
     const email = {
       ...makeEmail('recipient-tooltip', Date.now() - HOUR),
       isSent,
@@ -4683,6 +4739,8 @@ describe('TraditionalInboxView keyboard highlight', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     store = useInboxStore()
+    appBus = useAppBusStore()
+    toastStore = useToastStore()
     // Seconds apart, so all three stay in the same (open) day group.
     store.traditionalEmails = [
       makeEmail('one', Date.now() - 1000),
@@ -4920,6 +4978,8 @@ describe('TraditionalInboxView list and reader action coverage', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     store = useInboxStore()
+    appBus = useAppBusStore()
+    toastStore = useToastStore()
     store.traditionalEmails = [
       makeEmail('one', Date.now() - HOUR),
       makeEmail('two', Date.now() - HOUR),
@@ -4930,7 +4990,7 @@ describe('TraditionalInboxView list and reader action coverage', () => {
       attachments: [],
       thread: [],
     })
-    vi.spyOn(store, 'notify').mockImplementation(() => {})
+    vi.spyOn(toastStore, 'notify').mockImplementation(() => {})
   })
   afterEach(() => {
     wrapper?.unmount()
@@ -4980,7 +5040,7 @@ describe('TraditionalInboxView list and reader action coverage', () => {
         await button(wrapper.get('.ni-bulk-bar'), 'Mark Read').trigger('click')
       else await key('I', { shiftKey: true })
       expect(unread).toHaveBeenCalledExactlyOnceWith(['one'], { is_unread: false })
-      expect(store.notify).toHaveBeenCalledWith('Marked as read.')
+      expect(toastStore.notify).toHaveBeenCalledWith('Marked as read.')
       expect(wrapper.find('.ni-bulk-bar').exists()).toBe(false)
     },
   )
@@ -5004,7 +5064,7 @@ describe('TraditionalInboxView list and reader action coverage', () => {
     await wrapper.get('.ni-bulk-bar [title="Star"]').trigger('click')
     await flushPromises()
     expect(store.traditionalEmails.map((email) => email.starred)).toEqual([false, false])
-    expect(store.notify).toHaveBeenCalledWith('Failed to update starred state.', 'error')
+    expect(toastStore.notify).toHaveBeenCalledWith('Failed to update starred state.', 'error')
   })
 
   it('adds bulk-starred emails to the loaded starred list', async () => {
@@ -5038,7 +5098,7 @@ describe('TraditionalInboxView list and reader action coverage', () => {
     await button(wrapper.get('.ni-bulk-bar'), 'Mark Read').trigger('click')
     await flushPromises()
     expect(store.traditionalEmails.map((email) => email.unread)).toEqual([true, true])
-    expect(store.notify).toHaveBeenCalledWith('Failed to mark messages as read.', 'error')
+    expect(toastStore.notify).toHaveBeenCalledWith('Failed to mark messages as read.', 'error')
   })
 
   it('skips the batch request when no selected emails are unread', async () => {
@@ -5049,7 +5109,7 @@ describe('TraditionalInboxView list and reader action coverage', () => {
     await select()
     await button(wrapper.get('.ni-bulk-bar'), 'Mark Read').trigger('click')
     expect(update).not.toHaveBeenCalled()
-    expect(store.notify).toHaveBeenCalledWith('Marked as read.')
+    expect(toastStore.notify).toHaveBeenCalledWith('Marked as read.')
   })
 
   it.each(['button', 'shortcut'])(
@@ -5063,7 +5123,7 @@ describe('TraditionalInboxView list and reader action coverage', () => {
       if (action === 'button') await wrapper.get('[title="Delete (#)"]').trigger('click')
       else await key('#')
       expect(store.deleteEmail).toHaveBeenCalledTimes(action === 'button' ? 1 : 2)
-      const [message, , toast] = store.notify.mock.calls.at(-1)
+      const [message, , toast] = toastStore.notify.mock.calls.at(-1)
       expect(message).toBe(action === 'button' ? '1 email deleted.' : '2 emails deleted.')
       await toast.run()
       expect(undo).toHaveBeenCalledTimes(action === 'button' ? 1 : 2)
@@ -5078,8 +5138,12 @@ describe('TraditionalInboxView list and reader action coverage', () => {
     )
     await select(1)
     await key('e')
-    expect(store.notify).toHaveBeenCalledWith('1 email marked done.', 'info', expect.any(Object))
-    await store.notify.mock.calls.at(-1)[2].run()
+    expect(toastStore.notify).toHaveBeenCalledWith(
+      '1 email marked done.',
+      'info',
+      expect.any(Object),
+    )
+    await toastStore.notify.mock.calls.at(-1)[2].run()
     expect(undo).toHaveBeenCalledTimes(1)
   })
 
@@ -5095,7 +5159,7 @@ describe('TraditionalInboxView list and reader action coverage', () => {
     expect(wrapper.findAll('.ni-bulk-bar [role="menu"]')).toHaveLength(1)
     await button(wrapper.get('.ni-bulk-bar [role="menu"]'), 'Home').trigger('click')
     expect(apply).toHaveBeenCalledExactlyOnceWith(['two'], 'add_label', { label_id: label.id })
-    expect(store.notify).toHaveBeenCalledWith('Label "Home" applied.')
+    expect(toastStore.notify).toHaveBeenCalledWith('Label "Home" applied.')
     expect(wrapper.find('.ni-bulk-bar').exists()).toBe(false)
   })
 
@@ -5129,7 +5193,7 @@ describe('TraditionalInboxView list and reader action coverage', () => {
       expect(update).toHaveBeenCalledExactlyOnceWith(['one', 'two'], {
         category_id: name === 'Work' ? category.id : null,
       })
-      expect(store.notify.mock.calls).toEqual(message ? [[message]] : [])
+      expect(toastStore.notify.mock.calls).toEqual(message ? [[message]] : [])
       expect(wrapper.find('.ni-bulk-bar').exists()).toBe(false)
     },
   )
@@ -5143,7 +5207,7 @@ describe('TraditionalInboxView list and reader action coverage', () => {
     await button(wrapper.get('.ni-bulk-bar [role="menu"]'), 'Work').trigger('click')
     await flushPromises()
     expect(store.traditionalEmails.map((email) => email.category)).toEqual([category, category])
-    expect(store.notify).toHaveBeenCalledWith('Category "Work" applied to 2 emails.')
+    expect(toastStore.notify).toHaveBeenCalledWith('Category "Work" applied to 2 emails.')
   })
 
   it.each([0, 1, 2])(
@@ -5164,10 +5228,10 @@ describe('TraditionalInboxView list and reader action coverage', () => {
       await flushPromises()
       expect(store.scheduleEmail).toHaveBeenCalledTimes(2)
       if (successes) {
-        await store.notify.mock.calls.at(-1)[2].run()
+        await toastStore.notify.mock.calls.at(-1)[2].run()
       }
       const toast = expect.any(Object)
-      expect(store.notify.mock.calls).toEqual(
+      expect(toastStore.notify.mock.calls).toEqual(
         successes
           ? [
               [
@@ -5443,7 +5507,7 @@ describe('TraditionalInboxView list and reader action coverage', () => {
           'click',
         )
       await flushPromises()
-      expect(store.notify).toHaveBeenCalledWith(
+      expect(toastStore.notify).toHaveBeenCalledWith(
         action === 'set'
           ? 'Failed to set reminder. The thread may already have a reply.'
           : 'Failed to clear reminder.',
@@ -5740,7 +5804,7 @@ describe('TraditionalInboxView list and reader action coverage', () => {
     await nextTick()
     await wrapper.get('.ni-reply-footer .btn-primary').trigger('click')
     await flushPromises()
-    expect(store.notify).toHaveBeenCalledWith(
+    expect(toastStore.notify).toHaveBeenCalledWith(
       'Reply sent, but the reminder could not be saved.',
       'error',
     )

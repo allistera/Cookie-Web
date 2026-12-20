@@ -6,6 +6,8 @@ import { assignLanes } from '../utils/calendarLanes'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useInboxStore } from '../stores/inbox'
+import { useAppBusStore } from '../stores/appBus'
+import { useToastStore } from '../stores/toasts'
 import {
   browserTimeZone,
   calendarEventsUrl,
@@ -44,6 +46,8 @@ import { useTaskItemsStore } from '../stores/taskItems'
 const DocumentMentions = lazyComponent(() => import('../components/DocumentMentions.vue'))
 
 const store = useInboxStore()
+const appBus = useAppBusStore()
+const toasts = useToastStore()
 const buckets = useBucketsStore()
 // Optional in standalone view tests; used for event links.
 const router = useRouter()
@@ -57,7 +61,7 @@ const {
   loadCalendars,
 } = useCalendars(
   (init) => store.authHeaders(init),
-  (message, kind) => store.notify(message, kind),
+  (message, kind) => toasts.notify(message, kind),
 )
 
 const addDays = (date, days) => {
@@ -336,7 +340,7 @@ async function toggleSomedayTask(task) {
     if (unmounted || !isCalendarSessionCurrent(session)) return
     task.done = !done
     console.error('Failed to update a Someday task:', error)
-    store.notify('Failed to update the task.', 'error')
+    toasts.notify('Failed to update the task.', 'error')
   } finally {
     task.saving = false
   }
@@ -367,7 +371,7 @@ async function toggleCalendarTask(event) {
     if (unmounted || !isCalendarSessionCurrent(session)) return
     setDone(!done)
     console.error('Failed to update a task from the calendar:', error)
-    store.notify('Failed to update the task.', 'error')
+    toasts.notify('Failed to update the task.', 'error')
   } finally {
     savingTaskIds.delete(id)
   }
@@ -508,7 +512,7 @@ async function scheduleSomedayTask(task, dueDate, dueTime) {
     calendarTasks.value = calendarTasks.value.filter((item) => item.taskId !== task.id)
     somedayTasks.value.splice(Math.min(index, somedayTasks.value.length), 0, task)
     console.error('Failed to schedule a Someday task:', error)
-    store.notify('Failed to schedule the task.', 'error')
+    toasts.notify('Failed to schedule the task.', 'error')
   } finally {
     task.saving = false
   }
@@ -576,7 +580,7 @@ async function loadEvents() {
   } catch (error) {
     if (unmounted || seq !== eventsRequestSeq || !isCalendarSessionCurrent(session)) return
     console.error('Failed to load calendar events:', error)
-    store.notify('Failed to load calendar events.', 'error')
+    toasts.notify('Failed to load calendar events.', 'error')
   }
 }
 
@@ -586,7 +590,7 @@ async function loadEvents() {
 let lastGoogleError = null
 function reportGoogleError(message) {
   const next = message ? String(message) : null
-  if (next && next !== lastGoogleError) store.notify(next, 'error')
+  if (next && next !== lastGoogleError) toasts.notify(next, 'error')
   lastGoogleError = next
 }
 
@@ -1297,7 +1301,7 @@ async function createEventFromText() {
   if (!text) return
   const calendar = eventForm.value.calendar || defaultCalendarId()
   if (!calendar) {
-    store.notify('Create a calendar before adding events.', 'error')
+    toasts.notify('Create a calendar before adding events.', 'error')
     return
   }
 
@@ -1363,11 +1367,11 @@ async function saveEvent() {
   const startMinutes = start ? timeStringToMinutes(start) : NaN
   const endMinutes = end ? daysBetween(date, endDate) * DAY_MINUTES + timeStringToMinutes(end) : NaN
   if (!Number.isFinite(startMinutes) || !Number.isFinite(endMinutes)) {
-    store.notify('Choose a valid start and end time.', 'error')
+    toasts.notify('Choose a valid start and end time.', 'error')
     return
   }
   if (endMinutes < startMinutes) {
-    store.notify('Choose an end after the start.', 'error')
+    toasts.notify('Choose an end after the start.', 'error')
     return
   }
   const keepsAllDay = Boolean(allDay && start === '00:00' && end === '23:59')
@@ -1376,7 +1380,7 @@ async function saveEvent() {
   const trimmedDescription = description.trim() || null
   const calendar = eventForm.value.calendar || defaultCalendarId()
   if (!calendar) {
-    store.notify('Create a calendar before adding events.', 'error')
+    toasts.notify('Create a calendar before adding events.', 'error')
     return
   }
 
@@ -1464,7 +1468,7 @@ async function saveEvent() {
   } catch (error) {
     if (unmounted || !isCalendarSessionCurrent(session)) return
     console.error('Failed to save calendar event:', error)
-    store.notify('Failed to save event.', 'error')
+    toasts.notify('Failed to save event.', 'error')
   } finally {
     if (!unmounted && isCalendarSessionCurrent(session)) eventSaving.value = false
   }
@@ -1493,7 +1497,7 @@ async function deleteEvent() {
   } catch (error) {
     if (unmounted || !isCalendarSessionCurrent(session)) return
     console.error('Failed to delete calendar event:', error)
-    store.notify('Failed to delete event.', 'error')
+    toasts.notify('Failed to delete event.', 'error')
   } finally {
     if (!unmounted && isCalendarSessionCurrent(session)) eventSaving.value = false
   }
@@ -1546,7 +1550,7 @@ watch([showNewEvent, eventCreationMode], ([open, mode]) => {
 // The command palette's "Create Event" command (opened with '/') bumps this
 // counter instead of calling into the view directly.
 watch(
-  () => store.calendarNewEventRequestId,
+  () => appBus.calendarNewEventRequestId,
   () => consumeNewEventRequest(),
 )
 
@@ -1560,10 +1564,10 @@ watch(eventSaving, (saving) => {
 // Palette navigation for this view. Immediate so a request raised just
 // before the view mounted is honoured on arrival.
 watch(
-  () => store.calendarActionRequest,
+  () => appBus.calendarActionRequest,
   (request) => {
     if (!request) return
-    store.calendarActionRequest = null
+    appBus.calendarActionRequest = null
     const { action } = request
     if (action === 'today') goToday()
     else if (action === 'previous') navigate(-1)
@@ -1576,10 +1580,10 @@ watch(
 // A request raised before this view mounted (the palette on another route)
 // is still pending, so the mount path opens it once calendars have loaded.
 function consumeNewEventRequest() {
-  if (!store.calendarNewEventPending || eventSaving.value) return
-  const draft = store.calendarNewEventDraft
-  store.calendarNewEventPending = false
-  store.calendarNewEventDraft = null
+  if (!appBus.calendarNewEventPending || eventSaving.value) return
+  const draft = appBus.calendarNewEventDraft
+  appBus.calendarNewEventPending = false
+  appBus.calendarNewEventDraft = null
   openNewEvent(draft)
 }
 
@@ -1822,7 +1826,7 @@ async function moveEvent(event, start) {
       placeEvent(event.start)
     }
     console.error('Failed to move a calendar event:', error)
-    store.notify(isTask ? 'Failed to move the task.' : 'Failed to move the event.', 'error')
+    toasts.notify(isTask ? 'Failed to move the task.' : 'Failed to move the event.', 'error')
   } finally {
     movingIds.delete(event.id)
   }

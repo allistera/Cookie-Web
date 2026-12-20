@@ -2,7 +2,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useDocumentsStore } from '../documents'
-import { useInboxStore } from '../../stores/inbox'
+import { useToastStore } from '../toasts'
 import { AI_API_URL, TASKS_API_URL } from '../../lib/apiWorkers'
 
 const FOLDERS = [{ id: 'f-1', parent_id: null, title: 'Projects', emoji: '📁' }]
@@ -54,7 +54,7 @@ beforeEach(() => {
   setActivePinia(createPinia())
   store = useDocumentsStore()
   vi.spyOn(store, 'authHeaders').mockResolvedValue({})
-  vi.spyOn(useInboxStore(), 'notify').mockImplementation(() => {})
+  vi.spyOn(useToastStore(), 'notify').mockImplementation(() => {})
 })
 
 afterEach(() => {
@@ -194,7 +194,7 @@ describe('documents store', () => {
     expect(doc).toBeNull()
     expect(store.documents).toHaveLength(0)
     expect(fetchMock).toHaveBeenCalledOnce()
-    expect(useInboxStore().notify).toHaveBeenCalledWith(
+    expect(useToastStore().notify).toHaveBeenCalledWith(
       'AI document failed. Please try again.',
       'error',
     )
@@ -741,7 +741,7 @@ describe('documents store', () => {
     const result = await store.saveDailyNoteSeed([])
 
     expect(result).toBe(false)
-    expect(useInboxStore().notify).toHaveBeenCalledWith(
+    expect(useToastStore().notify).toHaveBeenCalledWith(
       'Failed to save the daily note default.',
       'error',
     )
@@ -807,7 +807,7 @@ describe('documents store', () => {
 
     expect(store.activeSearchQuery).toBe('')
     expect(store.searchResults).toEqual([])
-    expect(useInboxStore().notify).toHaveBeenCalledWith('Search failed. Please try again.', 'error')
+    expect(useToastStore().notify).toHaveBeenCalledWith('Search failed. Please try again.', 'error')
   })
 
   it('clears the open document when it is deleted', async () => {
@@ -1301,7 +1301,7 @@ describe('documents store — files', () => {
     stubFetch({ GET: fail })
     await store.loadFiles('f-1')
     expect(store.filePages['f-1'].error).toBeTruthy()
-    expect(useInboxStore().notify).toHaveBeenCalled()
+    expect(useToastStore().notify).toHaveBeenCalled()
   })
 
   it('uploads with multipart form data into the folder page', async () => {
@@ -1324,7 +1324,7 @@ describe('documents store — files', () => {
   })
 
   it('announces where an upload went and how much of it failed', async () => {
-    const notify = useInboxStore().notify
+    const notify = useToastStore().notify
     store.folders = [{ id: 'f-1', parent_id: null, title: 'Projects' }]
     stubFetch({
       POST: (url, body) =>
@@ -1343,7 +1343,7 @@ describe('documents store — files', () => {
   })
 
   it('uploads the files of a drop and says that folders were skipped', async () => {
-    const notify = useInboxStore().notify
+    const notify = useToastStore().notify
     const upload = vi.spyOn(store, 'uploadFiles').mockResolvedValue()
     const file = new File(['x'], 'a.txt')
     await store.uploadDropped(
@@ -1391,7 +1391,7 @@ describe('documents store — files', () => {
     stubFetch({ PATCH: fail })
     await store.renameFile('x-1', 'renamed.pdf')
     expect(store.files['x-1'].name).toBe('notes.pdf')
-    expect(useInboxStore().notify).toHaveBeenCalled()
+    expect(useToastStore().notify).toHaveBeenCalled()
   })
 
   it('moves between loaded folder pages', async () => {

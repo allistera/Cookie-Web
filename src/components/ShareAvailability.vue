@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, onUnmounted, ref, useId, watch } from 'vue'
 import { useInboxStore } from '../stores/inbox'
+import { useToastStore } from '../stores/toasts'
 import { useCalendars } from '../composables/useCalendars'
 import { CALENDAR_API_URL } from '../lib/apiWorkers'
 import {
@@ -13,9 +14,10 @@ import {
 
 const emit = defineEmits(['insert', 'previewState'])
 const store = useInboxStore()
+const toasts = useToastStore()
 const { calendars: allCalendars, loadCalendars } = useCalendars(
   (init) => store.authHeaders(init),
-  (message, kind) => store.notify(message, kind),
+  (message, kind) => toasts.notify(message, kind),
 )
 // Availability is computed from stored events only; Google calendars are
 // read live per window and have no server-side busy lookup.

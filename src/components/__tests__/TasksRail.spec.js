@@ -5,7 +5,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import TasksRail from '../TasksRail.vue'
 import { TASKS_API_URL } from '../../lib/apiWorkers'
 import { SOMEDAY } from '../../lib/taskSomeday'
-import { useInboxStore } from '../../stores/inbox'
+import { useToastStore } from '../../stores/toasts'
 import { useProjectsStore } from '../../stores/projects'
 import { useTaskItemsStore } from '../../stores/taskItems'
 import { useTaskLabelsStore } from '../../stores/taskLabels'
@@ -204,7 +204,7 @@ describe('TasksRail', () => {
   })
 
   it('puts the task back and says why when completing fails', async () => {
-    const notify = vi.spyOn(useInboxStore(), 'notify').mockImplementation(() => {})
+    const notify = vi.spyOn(useToastStore(), 'notify').mockImplementation(() => {})
     vi.spyOn(console, 'error').mockImplementation(() => {})
     failWrites = true
     await render()

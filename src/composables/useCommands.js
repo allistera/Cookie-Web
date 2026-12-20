@@ -11,6 +11,8 @@ import {
   PRIORITY_TAB,
   OTHER_TAB,
 } from '../stores/inbox'
+import { useAppBusStore } from '../stores/appBus'
+import { useToastStore } from '../stores/toasts'
 import { useTaskItemsStore } from '../stores/taskItems'
 import { useDocumentsStore } from '../stores/documents'
 import { useSavedViewsStore } from '../stores/savedViews'
@@ -29,6 +31,8 @@ const SNOOZE_PRESETS = ['tomorrow', 'next-week']
 // panel. keyHint names a real single-key shortcut bound elsewhere in the app.
 export function useCommands() {
   const store = useInboxStore()
+  const appBus = useAppBusStore()
+  const toasts = useToastStore()
   const tasks = useTaskItemsStore()
   const documents = useDocumentsStore()
   const savedViews = useSavedViewsStore()
@@ -38,7 +42,7 @@ export function useCommands() {
   const route = useRoute()
   const { subscribedCalendars, loadCalendars, syncCalendar } = useCalendars(
     (init) => store.authHeaders(init),
-    (message, kind) => store.notify(message, kind),
+    (message, kind) => toasts.notify(message, kind),
   )
 
   // The palette stays mounted, so the theme entry has to follow changes made
@@ -58,7 +62,7 @@ export function useCommands() {
     await loadCalendars()
     const targets = subscribedCalendars.value
     if (!targets.length) {
-      store.notify('No subscribed calendars to sync.')
+      toasts.notify('No subscribed calendars to sync.')
       return
     }
     const results = await Promise.all(
@@ -73,9 +77,9 @@ export function useCommands() {
     )
     const failed = results.filter((result) => !result.ok)
     for (const { calendar, errorMessage } of failed) {
-      store.notify(`Sync failed for ${calendar.name}: ${errorMessage || 'unknown error'}`, 'error')
+      toasts.notify(`Sync failed for ${calendar.name}: ${errorMessage || 'unknown error'}`, 'error')
     }
-    if (failed.length < results.length) store.notify('Calendars synced.', 'success')
+    if (failed.length < results.length) toasts.notify('Calendars synced.', 'success')
   }
 
   // Views own their dialogs, so a command raised from elsewhere first goes to
@@ -128,21 +132,21 @@ export function useCommands() {
         title: 'Reply',
         icon: 'reply',
         visible: !!email,
-        run: () => goThen('/inbox', readerHere, () => store.requestReaderAction('reply')),
+        run: () => goThen('/inbox', readerHere, () => appBus.requestReaderAction('reply')),
       },
       {
         id: 'reply-all',
         title: 'Reply All',
         icon: 'reply_all',
         visible: !!email,
-        run: () => goThen('/inbox', readerHere, () => store.requestReaderAction('reply-all')),
+        run: () => goThen('/inbox', readerHere, () => appBus.requestReaderAction('reply-all')),
       },
       {
         id: 'forward',
         title: 'Forward',
         icon: 'forward',
         visible: !!email,
-        run: () => goThen('/inbox', readerHere, () => store.requestReaderAction('forward')),
+        run: () => goThen('/inbox', readerHere, () => appBus.requestReaderAction('forward')),
       },
       ...snoozes.map((choice) => ({
         id: `snooze-${choice.id}`,
@@ -154,7 +158,7 @@ export function useCommands() {
         // the list can be built long before the command is picked.
         run: () => {
           const fresh = scheduleChoices().find((item) => item.id === choice.id) ?? choice
-          return goThen('/inbox', readerHere, () => store.requestReaderAction('snooze', fresh))
+          return goThen('/inbox', readerHere, () => appBus.requestReaderAction('snooze', fresh))
         },
       })),
       {
@@ -207,35 +211,35 @@ export function useCommands() {
         id: 'calendar-create-event',
         title: 'Create Event',
         icon: 'add',
-        run: () => goThen({ name: 'calendar' }, onCalendar, () => store.requestCalendarNewEvent()),
+        run: () => goThen({ name: 'calendar' }, onCalendar, () => appBus.requestCalendarNewEvent()),
       },
       {
         id: 'calendar-today',
         title: 'Calendar: Go to Today',
         icon: 'today',
         visible: onCalendar,
-        run: () => store.requestCalendarAction('today'),
+        run: () => appBus.requestCalendarAction('today'),
       },
       ...['day', 'week', 'month'].map((mode) => ({
         id: `calendar-view-${mode}`,
         title: `Calendar: ${mode[0].toUpperCase()}${mode.slice(1)} view`,
         icon: 'calendar_month',
         visible: onCalendar,
-        run: () => store.requestCalendarAction(`view:${mode}`),
+        run: () => appBus.requestCalendarAction(`view:${mode}`),
       })),
       {
         id: 'calendar-previous',
         title: 'Calendar: Previous period',
         icon: 'arrow_back',
         visible: onCalendar,
-        run: () => store.requestCalendarAction('previous'),
+        run: () => appBus.requestCalendarAction('previous'),
       },
       {
         id: 'calendar-next',
         title: 'Calendar: Next period',
         icon: 'arrow_forward',
         visible: onCalendar,
-        run: () => store.requestCalendarAction('next'),
+        run: () => appBus.requestCalendarAction('next'),
       },
       {
         id: 'calendar-sync',

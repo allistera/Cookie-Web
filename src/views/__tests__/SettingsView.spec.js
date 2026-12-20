@@ -7,6 +7,7 @@ import { AUTH0_INJECTION_KEY } from '@auth0/auth0-vue'
 import SettingsView from '../SettingsView.vue'
 import ComposerEditor from '../../components/ComposerEditor.vue'
 import { useInboxStore } from '../../stores/inbox'
+import { useToastStore } from '../../stores/toasts'
 import { setAuth0Client } from '../../auth0-client'
 import { AI_API_URL, EMAILS_API_URL, LABELS_API_URL, TASKS_API_URL } from '../../lib/apiWorkers'
 import { SMART_COMPOSE_STORAGE_KEY } from '../../lib/smartCompose'
@@ -946,7 +947,7 @@ describe('SettingsView', () => {
         }),
       )
       expect(store.spamRetentionDays).toBe(14)
-      expect(store.toasts.at(-1).message).toBe(
+      expect(useToastStore().toasts.at(-1).message).toBe(
         'Spam and blocked mail will be deleted after 14 days.',
       )
     })

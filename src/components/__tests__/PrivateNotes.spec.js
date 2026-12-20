@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import PrivateNotes from '../PrivateNotes.vue'
 import { setAuth0Client } from '../../auth0-client'
 import { useInboxStore } from '../../stores/inbox'
+import { useToastStore } from '../../stores/toasts'
 
 const AT = '2026-12-16T10:00:00.000Z'
 const note = (id, values = {}) => ({
@@ -126,7 +127,7 @@ describe('PrivateNotes', () => {
   it('does not send a note if the account changes while waiting for credentials', async () => {
     const store = useInboxStore()
     store.setComposeOwner('first')
-    const notify = vi.spyOn(store, 'notify')
+    const notify = vi.spyOn(useToastStore(), 'notify')
     await open()
     await write('Only for the first account')
     const token = Promise.withResolvers()
@@ -158,7 +159,7 @@ describe('PrivateNotes', () => {
   })
 
   it('keeps the text when a save fails', async () => {
-    const notify = vi.spyOn(useInboxStore(), 'notify').mockImplementation(() => {})
+    const notify = vi.spyOn(useToastStore(), 'notify').mockImplementation(() => {})
     await open()
     await write('Keep me')
     respond = () => Response.json({}, { status: 500 })

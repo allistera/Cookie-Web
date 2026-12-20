@@ -8,6 +8,7 @@ import ScheduleMenu from '../ScheduleMenu.vue'
 import { setAuth0Client } from '../../auth0-client'
 import { loadSendChecks } from '../../composables/useSendChecks'
 import { useInboxStore } from '../../stores/inbox'
+import { useToastStore } from '../../stores/toasts'
 
 describe('ComposerWindow send checks', () => {
   let store
@@ -181,7 +182,7 @@ describe('ComposerWindow send checks', () => {
       let answer
       fetch.mockImplementation(() => new Promise((resolve) => (answer = resolve)))
       await send()
-      const notify = vi.spyOn(store, 'notify')
+      const notify = vi.spyOn(useToastStore(), 'notify')
       store.composerSessionId += 1
       answer(Response.json({ unanswered: [] }))
       await flushPromises()
@@ -221,7 +222,7 @@ describe('ComposerWindow send checks', () => {
     })
 
     it('does not send when the answer and the next message arrive together', async () => {
-      const notify = vi.spyOn(store, 'notify')
+      const notify = vi.spyOn(useToastStore(), 'notify')
       // The session moves on inside the answer itself, before any watcher runs.
       fetch.mockImplementation(async () => {
         store.composerSessionId += 1

@@ -4,6 +4,7 @@ import { nextTick } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import DraftsView from '../DraftsView.vue'
 import { useInboxStore } from '../../stores/inbox'
+import { useToastStore } from '../../stores/toasts'
 
 let store
 let wrapper
@@ -167,7 +168,7 @@ describe('drafts page', () => {
   ])('undoes a star change the server answers with %s', async (status, listed, message) => {
     store.drafts = [{ id: 'draft-1', subject: 'Hello', isStarred: true }]
     stubStar({ ok: false, status, json: async () => ({}) })
-    const notify = vi.spyOn(store, 'notify').mockImplementation(() => {})
+    const notify = vi.spyOn(useToastStore(), 'notify').mockImplementation(() => {})
     vi.spyOn(console, 'error').mockImplementation(() => {})
     wrapper = mount(DraftsView)
 

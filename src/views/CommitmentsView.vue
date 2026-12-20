@@ -5,9 +5,11 @@ import { MESSAGES_API_URL } from '../lib/apiWorkers'
 import { authHeaders } from '../lib/authHeaders'
 import { jsonRequest } from '../lib/jsonRequest'
 import { mapEmailRow, useInboxStore } from '../stores/inbox'
+import { useToastStore } from '../stores/toasts'
 import { draftCommitmentReply } from '../stores/commitmentReply'
 
 const store = useInboxStore()
+const toasts = useToastStore()
 const router = useRouter()
 const endpoint = `${MESSAGES_API_URL}/messages/commitments`
 const controller = new AbortController()
@@ -126,7 +128,7 @@ async function change(item, status) {
     item.autoCompleted = false
   } catch {
     if (!controller.signal.aborted)
-      store.notify('Could not update this commitment. Try again.', 'error')
+      toasts.notify('Could not update this commitment. Try again.', 'error')
   } finally {
     saving.value = false
   }

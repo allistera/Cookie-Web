@@ -1,3 +1,5 @@
+import { useToastStore } from './toasts'
+
 // Serializes toggleStar/setUnread's PATCH requests per message id so two
 // rapid toggles reach the server in click order instead of racing - without
 // this, a network reordering could leave the server holding the *first*
@@ -190,6 +192,8 @@ function reversibleMessageUpdate(
   const generation = store.composeGeneration
   const currentAccount = () => generation === store.composeGeneration
   const send = persist ?? ((next) => store.updateMessage(email.id, next))
+  // Resolved now, while the calling action has this store's Pinia active.
+  const toasts = useToastStore()
   let undoRequested = false
   let toastId = null
   apply()
@@ -201,7 +205,7 @@ function reversibleMessageUpdate(
       console.error(errorMessage, error)
       if (!undoRequested && isCurrent()) {
         restore()
-        if (toastId !== null) store.dismissToast(toastId)
+        if (toastId !== null) toasts.dismissToast(toastId)
         store.notify(errorMessage, 'error')
       }
       return false

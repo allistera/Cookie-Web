@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useInboxStore } from '../inbox'
 import { createOfflineDb, getOfflineDb, setOfflineDb } from '../../lib/offlineDb'
 import { drainDraftRecoveryWrites, loadDraftRecoveries } from '../../lib/draftRecovery'
+import { useToastStore } from '../toasts'
 
 let store
 beforeEach(() => {
@@ -16,7 +17,7 @@ beforeEach(() => {
   store.composerSubject = 'Important message'
   store.composerTextArea = 'Keep my latest words'
   store.composerHtml = '<p>Keep my latest words</p>'
-  vi.spyOn(store, 'notify').mockImplementation(() => {})
+  vi.spyOn(useToastStore(), 'notify').mockImplementation(() => {})
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 afterEach(async () => {
@@ -64,7 +65,7 @@ describe('durable draft recovery', () => {
       expect(store.composerSubject).toBe('Bob’s subject')
       expect(store.composerTextArea).toBe('Bob’s own message')
       expect(store.draftRecoveries).toEqual([])
-      expect(store.notify).not.toHaveBeenCalled()
+      expect(useToastStore().notify).not.toHaveBeenCalled()
       expect(fetchMock).toHaveBeenCalledTimes(stage === 'auth' ? 0 : 1)
     },
   )
@@ -117,7 +118,7 @@ describe('durable draft recovery', () => {
       expect(store.composerTextArea).toBe('Bob’s private message')
       expect(store.scheduledSends).toEqual([{ id: 'bob-send', status: 'pending' }])
       expect(store.draftRecoveries).toEqual([])
-      expect(store.notify).not.toHaveBeenCalled()
+      expect(useToastStore().notify).not.toHaveBeenCalled()
       expect(fetchMock).toHaveBeenCalledTimes(stage === 'auth' ? 0 : 1)
     },
   )

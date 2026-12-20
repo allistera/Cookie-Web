@@ -11,6 +11,7 @@ import {
 import { bucketItemKey } from '../lib/bucketStorage'
 import { useBucketsStore } from '../stores/buckets'
 import { useInboxStore } from '../stores/inbox'
+import { useToastStore } from '../stores/toasts'
 
 // The bucket's popover, under its header button (App.vue mounts it while
 // store.isOpen). The title edits by typing straight into it and the icon by
@@ -18,6 +19,7 @@ import { useInboxStore } from '../stores/inbox'
 // Done finishes with the bucket, removing it and everything in it.
 const store = useBucketsStore()
 const inbox = useInboxStore()
+const toasts = useToastStore()
 
 const bucket = computed(() => store.bucket)
 const items = computed(() => bucket.value?.items ?? [])
@@ -60,7 +62,7 @@ function setExpiry(choice) {
 function done() {
   const previous = store.clear()
   if (!previous) return
-  inbox.notify('Bucket cleared.', 'info', { label: 'Undo', run: () => store.restore(previous) })
+  toasts.notify('Bucket cleared.', 'info', { label: 'Undo', run: () => store.restore(previous) })
 }
 
 // A click outside closes the panel; the header button that opened it is

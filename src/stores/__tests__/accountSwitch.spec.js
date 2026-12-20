@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useInboxStore } from '../inbox'
 import { createOfflineDb, setOfflineDb } from '../../lib/offlineDb'
 import { setOfflineOwner } from '../../lib/offlineCache'
+import { useToastStore } from '../toasts'
+import { useAppBusStore } from '../appBus'
 
 let store
 let db
@@ -46,7 +48,7 @@ beforeEach(() => {
   store = useInboxStore()
   vi.spyOn(store, 'authHeaders').mockResolvedValue({})
   vi.spyOn(store, 'loadDraftRecoveries').mockResolvedValue()
-  vi.spyOn(store, 'notify').mockImplementation(() => {})
+  vi.spyOn(useToastStore(), 'notify').mockImplementation(() => {})
   vi.spyOn(console, 'error').mockImplementation(() => {})
   switchOwner('alice')
 })
@@ -153,7 +155,6 @@ describe('mailbox account isolation', () => {
       'interests',
       'chatHistory',
       'chatMessages',
-      'toasts',
     ]
     const flags = [
       'isInboxLoaded',
@@ -183,6 +184,10 @@ describe('mailbox account isolation', () => {
     store.isChatDrawerActive = true
     store.isAiDraftActive = true
     store.aiDraftPreview = 'alice-private'
+    useToastStore().notify('alice-private')
+    useAppBusStore().requestCalendarNewEvent({ title: 'alice-private' })
+    useAppBusStore().requestReaderAction('reply')
+    useAppBusStore().requestCalendarAction('next')
 
     switchOwner('bob')
 
@@ -194,6 +199,13 @@ describe('mailbox account isolation', () => {
     expect(store.openEmail).toBeNull()
     expect(store.messageBodies.size + store.threadSummaries.size).toBe(0)
     expect(JSON.stringify(store.$state)).not.toContain('alice-private')
+    expect(useToastStore().toasts).toEqual([])
+    expect(useAppBusStore()).toMatchObject({
+      calendarNewEventPending: false,
+      calendarNewEventDraft: null,
+      calendarActionRequest: null,
+      readerActionRequest: null,
+    })
   })
 
   it('preserves the current mailbox and composing session when the owner is unchanged', () => {
@@ -230,7 +242,7 @@ describe('mailbox account isolation', () => {
         await oldLoad
 
         expect(JSON.stringify(store.$state)).toBe(bobState)
-        expect(store.notify).not.toHaveBeenCalled()
+        expect(useToastStore().notify).not.toHaveBeenCalled()
       },
     )
   })
@@ -247,7 +259,7 @@ describe('mailbox account isolation', () => {
       authorization.resolve({ Authorization: 'Bearer bob-test-token' })
       await loading
       expect(fetch).not.toHaveBeenCalled()
-      expect(store.notify).not.toHaveBeenCalled()
+      expect(useToastStore().notify).not.toHaveBeenCalled()
     },
   )
 
@@ -271,7 +283,7 @@ describe('mailbox account isolation', () => {
       cached.resolve({ value: payload })
       await loading
       expect(JSON.stringify(store.$state)).toBe(bobState)
-      expect(store.notify).not.toHaveBeenCalled()
+      expect(useToastStore().notify).not.toHaveBeenCalled()
     },
   )
 
@@ -284,10 +296,10 @@ describe('mailbox account isolation', () => {
     const scheduling = store.scheduleEmail(message, '2030-01-01T09:00:00Z', 'later')
     switchOwner('bob')
     store.traditionalEmails = [{ id: 'bob-private' }]
-    store.notify.mockClear()
+    useToastStore().notify.mockClear()
     pending.reject(new Error('Old account request failed'))
     expect(await scheduling).toBe(false)
     expect(store.traditionalEmails).toEqual([{ id: 'bob-private' }])
-    expect(store.notify).not.toHaveBeenCalled()
+    expect(useToastStore().notify).not.toHaveBeenCalled()
   })
 })

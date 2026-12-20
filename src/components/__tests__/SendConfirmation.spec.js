@@ -3,12 +3,13 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import SendConfirmation from '../SendConfirmation.vue'
 import { useInboxStore } from '../../stores/inbox'
+import { useToastStore } from '../../stores/toasts'
 
 let wrapper
 beforeEach(() => {
   setActivePinia(createPinia())
   vi.spyOn(useInboxStore(), 'authHeaders').mockResolvedValue({ Authorization: 'Bearer test-token' })
-  vi.spyOn(useInboxStore(), 'notify').mockImplementation(() => {})
+  vi.spyOn(useToastStore(), 'notify').mockImplementation(() => {})
 })
 afterEach(() => {
   wrapper?.unmount()
@@ -40,7 +41,7 @@ describe('agent send confirmations', () => {
     await wrapper.findAll('button')[1].trigger('click')
     await flushPromises()
     expect(writeText).toHaveBeenCalledWith('one-use-code')
-    expect(useInboxStore().notify).toHaveBeenCalledWith('Send confirmation copied.')
+    expect(useToastStore().notify).toHaveBeenCalledWith('Send confirmation copied.')
   })
 
   it.each([

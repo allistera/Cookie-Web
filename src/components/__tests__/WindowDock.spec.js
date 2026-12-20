@@ -6,6 +6,7 @@ import { nextTick } from 'vue'
 
 import WindowDock from '../WindowDock.vue'
 import { useInboxStore } from '../../stores/inbox'
+import { useAppBusStore } from '../../stores/appBus'
 
 let router
 let store
@@ -127,14 +128,14 @@ describe('WindowDock', () => {
     await flushPromises()
 
     expect(router.currentRoute.value.fullPath).toBe('/inbox?filter=sent&open=m1')
-    expect(store.emailOpenRequests).toBe(1)
+    expect(useAppBusStore().emailOpenRequests).toBe(1)
 
     // Open in the reader: the same tab puts it away rather than navigating.
     store.openEmailId = 'm1'
     await nextTick()
     await tab('Revised floor plan').get('.window-dock-title').trigger('click')
     expect(store.openEmailId).toBeNull()
-    expect(store.emailOpenRequests).toBe(1)
+    expect(useAppBusStore().emailOpenRequests).toBe(1)
   })
 
   it('closes the open message with its tab, and only the tab otherwise', async () => {

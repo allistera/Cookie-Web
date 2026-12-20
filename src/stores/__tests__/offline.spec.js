@@ -17,13 +17,14 @@ import { DOCUMENT_PATCH, useDocumentsStore } from '../documents'
 import { MESSAGE_PATCH, applyQueuedMessageChanges, useInboxStore } from '../inbox'
 import { useProjectsStore } from '../projects'
 import { TASK_PATCH, applyQueuedTaskChanges, useTaskItemsStore } from '../taskItems'
+import { useToastStore } from '../toasts'
 
 // The stores cache what the Workers last served and queue what they could
 // not send, both in one IndexedDB (fake-indexeddb here); a fresh Pinia with
 // the same database stands in for a reload.
 let db
 let indexedDB
-// Every store's notify delegates to the inbox store's, so one spy sees them all.
+// Every store's notify delegates to the toast store's, so one spy sees them all.
 let notify
 
 const offline = () => Promise.reject(new TypeError('Failed to fetch'))
@@ -35,7 +36,7 @@ function freshPinia() {
 
 function prepare(store) {
   vi.spyOn(store, 'authHeaders').mockResolvedValue({})
-  notify = vi.spyOn(useInboxStore(), 'notify').mockImplementation(() => {})
+  notify = vi.spyOn(useToastStore(), 'notify').mockImplementation(() => {})
   return store
 }
 

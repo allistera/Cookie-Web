@@ -6,6 +6,8 @@ import { describe, beforeEach, afterEach, it, expect, vi } from 'vitest'
 
 import { useCommands } from '../useCommands'
 import { useInboxStore } from '../../stores/inbox'
+import { useAppBusStore } from '../../stores/appBus'
+import { useToastStore } from '../../stores/toasts'
 import { useTaskItemsStore } from '../../stores/taskItems'
 import { useDocumentsStore } from '../../stores/documents'
 import { useSavedViewsStore } from '../../stores/savedViews'
@@ -116,16 +118,16 @@ describe('useCommands', () => {
     const createEvent = commands.value.find((c) => c.id === 'calendar-create-event')
     expect(createEvent.title).toBe('Create Event')
 
-    expect(store.calendarNewEventRequestId).toBe(0)
+    expect(useAppBusStore().calendarNewEventRequestId).toBe(0)
     await createEvent.run()
     expect(push).toHaveBeenCalledWith({ name: 'calendar' })
-    expect(store.calendarNewEventRequestId).toBe(1)
-    expect(store.calendarNewEventPending).toBe(true)
+    expect(useAppBusStore().calendarNewEventRequestId).toBe(1)
+    expect(useAppBusStore().calendarNewEventPending).toBe(true)
 
     const onCalendar = await setupCommands('calendar')
     await onCalendar.commands.value.find((c) => c.id === 'calendar-create-event').run()
     expect(onCalendar.push).not.toHaveBeenCalled()
-    expect(store.calendarNewEventRequestId).toBe(2)
+    expect(useAppBusStore().calendarNewEventRequestId).toBe(2)
   })
 
   it('New Document and New Task go to their app and raise the request there', async () => {
@@ -160,13 +162,13 @@ describe('useCommands', () => {
     expect(byId['calendar-view-week'].title).toBe('Calendar: Week view')
 
     byId['calendar-today'].run()
-    expect(store.calendarActionRequest).toMatchObject({ id: 1, action: 'today' })
+    expect(useAppBusStore().calendarActionRequest).toMatchObject({ id: 1, action: 'today' })
     byId['calendar-view-week'].run()
-    expect(store.calendarActionRequest).toMatchObject({ id: 2, action: 'view:week' })
+    expect(useAppBusStore().calendarActionRequest).toMatchObject({ id: 2, action: 'view:week' })
     byId['calendar-next'].run()
-    expect(store.calendarActionRequest.action).toBe('next')
+    expect(useAppBusStore().calendarActionRequest.action).toBe('next')
     byId['calendar-previous'].run()
-    expect(store.calendarActionRequest.action).toBe('previous')
+    expect(useAppBusStore().calendarActionRequest.action).toBe('previous')
   })
 
   it('Sync Calendars Now syncs every subscribed calendar and reports the outcome', async () => {
@@ -196,7 +198,7 @@ describe('useCommands', () => {
       .filter(([, options]) => options?.method === 'POST')
       .map(([, options]) => JSON.parse(options.body).id)
     expect(syncIds.sort()).toEqual(['hol', 'team'])
-    expect(store.toasts.map((t) => t.message)).toEqual([
+    expect(useToastStore().toasts.map((t) => t.message)).toEqual([
       'Sync failed for Team: feed offline',
       'Calendars synced.',
     ])
@@ -302,7 +304,7 @@ describe('useCommands', () => {
 
       vi.setSystemTime(new Date(2026, 0, 7, 10, 0))
       await tomorrow.run()
-      expect(store.readerActionRequest.payload.date.getDate()).toBe(8)
+      expect(useAppBusStore().readerActionRequest.payload.date.getDate()).toBe(8)
     } finally {
       vi.useRealTimers()
     }
@@ -351,16 +353,16 @@ describe('useCommands', () => {
 
     await byId['reply-all'].run()
     expect(push).not.toHaveBeenCalled()
-    expect(store.readerActionRequest).toMatchObject({ id: 1, action: 'reply-all' })
+    expect(useAppBusStore().readerActionRequest).toMatchObject({ id: 1, action: 'reply-all' })
 
     await byId['forward'].run()
-    expect(store.readerActionRequest).toMatchObject({ id: 2, action: 'forward' })
+    expect(useAppBusStore().readerActionRequest).toMatchObject({ id: 2, action: 'forward' })
 
     const snoozes = commands.value.filter((c) => c.id.startsWith('snooze-'))
     expect(snoozes.map((c) => c.title)).toContain('Snooze until tomorrow')
     await snoozes[0].run()
-    expect(store.readerActionRequest.action).toBe('snooze')
-    expect(store.readerActionRequest.payload.date).toBeInstanceOf(Date)
+    expect(useAppBusStore().readerActionRequest.action).toBe('snooze')
+    expect(useAppBusStore().readerActionRequest.payload.date).toBeInstanceOf(Date)
   })
 
   it('reply from another route returns to the inbox before raising the request', async () => {
@@ -371,7 +373,7 @@ describe('useCommands', () => {
     const { commands, push } = await setupCommands('calendar')
     await commands.value.find((c) => c.id === 'reply').run()
     expect(push).toHaveBeenCalledWith('/inbox')
-    expect(store.readerActionRequest).toMatchObject({ action: 'reply' })
+    expect(useAppBusStore().readerActionRequest).toMatchObject({ action: 'reply' })
   })
 
   it('reply over the search results stays there: the reader is open on that page', async () => {
@@ -382,7 +384,7 @@ describe('useCommands', () => {
     const { commands, push } = await setupCommands('search')
     await commands.value.find((c) => c.id === 'reply').run()
     expect(push).not.toHaveBeenCalled()
-    expect(store.readerActionRequest).toMatchObject({ action: 'reply' })
+    expect(useAppBusStore().readerActionRequest).toMatchObject({ action: 'reply' })
   })
 
   it('offers one label toggle per palette label while an email is open', async () => {
@@ -547,7 +549,7 @@ describe('useCommands', () => {
 
     expect(store.traditionalEmails).toHaveLength(0)
     expect(store.openEmailId).toBe(null)
-    expect(store.toasts.some((t) => t.message === 'Marked done.')).toBe(true)
+    expect(useToastStore().toasts.some((t) => t.message === 'Marked done.')).toBe(true)
   })
 
   describe('filterCommands', () => {

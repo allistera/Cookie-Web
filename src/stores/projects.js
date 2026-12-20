@@ -7,7 +7,7 @@ import { TASKS_API_URL } from '../lib/apiWorkers'
 import { isNetworkError } from '../lib/connectivity'
 import { offlineOwner, readOfflineCache, writeOfflineCache } from '../lib/offlineCache'
 import { createSharedLoad } from '../lib/sharedLoad'
-import { useInboxStore } from './inbox'
+import { useToastStore } from './toasts'
 import { useTaskCommentsStore } from './taskComments'
 import { useTaskItemsStore } from './taskItems'
 import { useTaskLabelsStore } from './taskLabels'
@@ -93,7 +93,7 @@ export const useProjectsStore = defineStore('projects', {
     },
 
     notify(message, kind = 'info') {
-      useInboxStore().notify(message, kind)
+      useToastStore().notify(message, kind)
     },
 
     async request(method, body) {

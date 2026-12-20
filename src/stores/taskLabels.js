@@ -5,7 +5,7 @@ import { jsonRequest } from '../lib/jsonRequest'
 import { authHeaders as buildAuthHeaders } from '../lib/authHeaders'
 import { TASKS_API_URL } from '../lib/apiWorkers'
 import { createSharedLoad } from '../lib/sharedLoad'
-import { useInboxStore } from './inbox'
+import { useToastStore } from './toasts'
 import { useTaskFiltersStore } from './taskFilters'
 import { useTaskItemsStore } from './taskItems'
 
@@ -47,7 +47,7 @@ export const useTaskLabelsStore = defineStore('taskLabels', {
     },
 
     notify(message, kind = 'info') {
-      useInboxStore().notify(message, kind)
+      useToastStore().notify(message, kind)
     },
 
     async request(method, body) {

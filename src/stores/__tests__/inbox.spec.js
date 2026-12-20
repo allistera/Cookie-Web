@@ -17,6 +17,7 @@ import {
   SEND_API_URL,
   TASKS_API_URL,
 } from '../../lib/apiWorkers'
+import { useToastStore } from '../toasts'
 
 beforeEach(() => {
   setActivePinia(createPinia())
@@ -218,7 +219,7 @@ describe('Inbox Store', () => {
       store.messageBodies.set('first', { threadId: 'thread-1', threadMuted: false })
       vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 500 }))
       vi.spyOn(console, 'error').mockImplementation(() => {})
-      const notify = vi.spyOn(store, 'notify')
+      const notify = vi.spyOn(useToastStore(), 'notify')
       await store.setThreadMuted('first', true)
       expect(store.messageBodies.get('first').threadMuted).toBe(false)
       expect(store.mutingThreadIds.size).toBe(0)
@@ -533,7 +534,7 @@ describe('Inbox Store', () => {
       vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 500 }))
       vi.spyOn(console, 'error').mockImplementation(() => {})
       const store = useInboxStore()
-      const notify = vi.spyOn(store, 'notify').mockImplementation(() => {})
+      const notify = vi.spyOn(useToastStore(), 'notify').mockImplementation(() => {})
 
       await store.loadDrafts({ silent: true })
       expect(notify).not.toHaveBeenCalled()
@@ -623,7 +624,7 @@ describe('Inbox Store', () => {
       vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 500 }))
       vi.spyOn(console, 'error').mockImplementation(() => {})
       const store = useInboxStore()
-      const notify = vi.spyOn(store, 'notify').mockImplementation(() => {})
+      const notify = vi.spyOn(useToastStore(), 'notify').mockImplementation(() => {})
       store.drafts = [{ id: 'first' }, { id: DRAFT_ID }, { id: 'third' }]
 
       const discard = store.discardDraft(DRAFT_ID)
@@ -700,7 +701,7 @@ describe('Inbox Store', () => {
         }),
       )
       const store = useInboxStore()
-      vi.spyOn(store, 'notify').mockImplementation(() => {})
+      vi.spyOn(useToastStore(), 'notify').mockImplementation(() => {})
       armComposer(store)
       let finishSave
       const saved = new Promise((resolve) => {
@@ -2370,7 +2371,7 @@ describe('Inbox Store', () => {
     await expect(store.summarizeEmail(reply)).resolves.toBeNull()
 
     expect(fetchMock).toHaveBeenCalledTimes(1)
-    expect(store.toasts).toEqual([
+    expect(useToastStore().toasts).toEqual([
       expect.objectContaining({ message: 'This email thread is too large to summarize.' }),
     ])
     expect(store.isOpenSummaryLoading).toBe(false)
@@ -2425,7 +2426,7 @@ describe('Inbox Store', () => {
 
     expect(fetch).toHaveBeenCalledTimes(2)
     expect(store.summaryRejectedVersions.size).toBe(0)
-    expect(store.toasts[0].message).toBe('AI summarization failed. Please try again.')
+    expect(useToastStore().toasts[0].message).toBe('AI summarization failed. Please try again.')
   })
 
   it('does not mark a changed thread as oversized when an old request finishes', async () => {
@@ -2450,7 +2451,7 @@ describe('Inbox Store', () => {
     await request
 
     expect(store.summaryRejectedVersions.size).toBe(0)
-    expect(store.toasts).toHaveLength(0)
+    expect(useToastStore().toasts).toHaveLength(0)
   })
 
   it('ignores an oversized summary response after the signed-in account changes', async () => {
@@ -2472,7 +2473,7 @@ describe('Inbox Store', () => {
     await request
 
     expect(store.summaryRejectedVersions.size).toBe(0)
-    expect(store.toasts).toHaveLength(0)
+    expect(useToastStore().toasts).toHaveLength(0)
   })
 
   // Cleared in place: each EmailRow holds this Set from its setup.
@@ -2662,7 +2663,7 @@ describe('Inbox Store', () => {
     expect(fetchMock).toHaveBeenCalledTimes(3)
     expect(store.messageBodies.get(email.id).threadLatestMessageId).toBe(newLatestId)
     expect(store.openEmailSummary).toBe('The latest reply moves delivery to Friday.')
-    expect(store.toasts).toHaveLength(0)
+    expect(useToastStore().toasts).toHaveLength(0)
   })
 
   it('refreshes the sent list after sending mail once it has been loaded', async () => {
@@ -3070,7 +3071,7 @@ describe('Inbox Store', () => {
       expect(store.pendingSend).toBeNull()
       expect(store.isComposerActive).toBe(true)
       expect(fetchMock).not.toHaveBeenCalled()
-      expect(store.toasts.at(-1)?.message).toContain('Recipient first name, topic')
+      expect(useToastStore().toasts.at(-1)?.message).toContain('Recipient first name, topic')
       store.composerHtml = '<p>Hi Ada, the launch</p>'
       store.sendEmail()
       expect(store.pendingSend).not.toBeNull()
@@ -3103,7 +3104,7 @@ describe('Inbox Store', () => {
       expect(store.isComposerActive).toBe(true)
       expect(store.composerHtml).toContain('{{fill:deadline}}')
       expect(fetchMock).not.toHaveBeenCalled()
-      expect(store.toasts.at(-1)?.message).toContain('deadline')
+      expect(useToastStore().toasts.at(-1)?.message).toContain('deadline')
     })
 
     it('sends once the countdown reaches zero', async () => {
@@ -3117,7 +3118,7 @@ describe('Inbox Store', () => {
       expect(fetchMock).toHaveBeenCalledTimes(1)
       expect(fetchMock.mock.calls[0][0]).toBe(`${SEND_API_URL}/send`)
       expect(store.pendingSend).toBeNull()
-      expect(store.toasts.at(-1)?.message).toBe('Email sent.')
+      expect(useToastStore().toasts.at(-1)?.message).toBe('Email sent.')
     })
 
     it('sends a comma-separated recipient list through to the API', async () => {
@@ -3362,7 +3363,7 @@ describe('Inbox Store', () => {
       const store = useInboxStore()
       armComposer(store)
       const otherUndo = vi.fn()
-      store.notify('Marked done.', 'info', { label: 'Undo', run: otherUndo })
+      useToastStore().notify('Marked done.', 'info', { label: 'Undo', run: otherUndo })
 
       store.sendEmail()
       await store.undoLatestAction()
@@ -3411,7 +3412,7 @@ describe('Inbox Store', () => {
       expect(store.pendingSend).toBeNull()
       expect(store.isComposerActive).toBe(true)
       expect(store.composerTextArea).toBe('Checking in.')
-      expect(store.toasts.at(-1)?.message).toBe(
+      expect(useToastStore().toasts.at(-1)?.message).toBe(
         'Sending was not confirmed. Retry this unchanged draft.',
       )
       expect(consoleError).toHaveBeenCalledWith('Failed to send email:', expect.any(Error))
@@ -3455,7 +3456,7 @@ describe('Inbox Store', () => {
       await vi.advanceTimersByTimeAsync(5000)
 
       expect(store.isComposerActive).toBe(true)
-      expect(store.toasts.at(-1)?.message).toBe(message)
+      expect(useToastStore().toasts.at(-1)?.message).toBe(message)
     })
 
     it('does not queue a second send while one is already pending', () => {
@@ -3510,7 +3511,7 @@ describe('Inbox Store', () => {
         sendAt: '2026-08-02T09:00:00.000Z',
         followUpAt: '2026-08-03T09:00:00.000Z',
       })
-      expect(store.toasts.at(-1)?.message).toBe('Email scheduled for Tomorrow.')
+      expect(useToastStore().toasts.at(-1)?.message).toBe('Email scheduled for Tomorrow.')
     })
 
     it('converts emoji before scheduling an email', async () => {
@@ -3560,7 +3561,7 @@ describe('Inbox Store', () => {
       expect(await store.sendEmailLater('2026-08-02T09:00:00.000Z', 'Tomorrow')).toBe(false)
       expect(await store.sendEmail()).toBe(true)
 
-      expect(store.toasts.at(-1)?.message).toBe(message)
+      expect(useToastStore().toasts.at(-1)?.message).toBe(message)
       expect(store.scheduledSends).toEqual(
         status === 'sent' ? [] : [{ id: 'existing-send', status }],
       )
@@ -3609,7 +3610,7 @@ describe('Inbox Store', () => {
       expect(result).toBe(false)
       expect(store.isComposerActive).toBe(true)
       expect(store.composerTo).toBe('someone@example.com')
-      expect(store.toasts.at(-1)?.message).toBe(
+      expect(useToastStore().toasts.at(-1)?.message).toBe(
         'Scheduling was not confirmed. Retry the original schedule from this draft.',
       )
       expect(consoleError).toHaveBeenCalledWith('Failed to schedule email:', expect.any(Error))
@@ -4109,7 +4110,7 @@ describe('Inbox Store', () => {
 
     expect(store.traditionalEmails).toEqual([{ id: 'keep-me' }])
     expect(store.activeSearchQuery).toBe('')
-    expect(store.toasts[0]).toMatchObject({ kind: 'error' })
+    expect(useToastStore().toasts[0]).toMatchObject({ kind: 'error' })
     expect(consoleError).toHaveBeenCalledWith('Search failed:', expect.any(Error))
   })
 
@@ -4268,7 +4269,7 @@ describe('Inbox Store', () => {
     })
     expect(store.traditionalEmails[0].labels[0].name).toBe('Money')
     expect(store.sentEmails[0].labels[0].name).toBe('Money')
-    expect(store.toasts.at(-1)?.message).toBe('Label renamed.')
+    expect(useToastStore().toasts.at(-1)?.message).toBe('Label renamed.')
   })
 
   it('loads tag rules from the API', async () => {
@@ -4320,7 +4321,7 @@ describe('Inbox Store', () => {
       body: JSON.stringify(payload),
     })
     expect(store.rules).toEqual([rule])
-    expect(store.toasts.at(-1)?.message).toBe('Rule created.')
+    expect(useToastStore().toasts.at(-1)?.message).toBe('Rule created.')
   })
 
   it('returns null and notifies when creating a rule fails', async () => {
@@ -4329,7 +4330,7 @@ describe('Inbox Store', () => {
 
     const store = useInboxStore()
     await expect(store.createRule({ label_id: 'label-1', conditions: [] })).resolves.toBeNull()
-    expect(store.toasts.at(-1)?.message).toBe('Failed to create rule.')
+    expect(useToastStore().toasts.at(-1)?.message).toBe('Failed to create rule.')
     expect(consoleError).toHaveBeenCalledWith('Failed to create rule:', expect.any(Error))
   })
 
@@ -4342,7 +4343,7 @@ describe('Inbox Store', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 500 }))
     await expect(store.updateRule(rule, { enabled: false })).resolves.toBe(false)
     expect(rule.enabled).toBe(true)
-    expect(store.toasts.at(-1)?.message).toBe('Failed to update rule.')
+    expect(useToastStore().toasts.at(-1)?.message).toBe('Failed to update rule.')
     expect(consoleError).toHaveBeenCalledWith('Failed to update rule:', expect.any(Error))
 
     vi.stubGlobal(
@@ -4373,70 +4374,36 @@ describe('Inbox Store', () => {
       body: JSON.stringify({ id: 'rule-1' }),
     })
     expect(store.rules).toEqual([{ id: 'rule-2' }])
-    expect(store.toasts.at(-1)?.message).toBe('Rule deleted.')
-  })
-
-  it('shows a toast and auto-dismisses it', () => {
-    vi.useFakeTimers()
-    const store = useInboxStore()
-
-    store.notify('Reply sent.')
-    expect(store.toasts).toHaveLength(1)
-    expect(store.toasts[0]).toMatchObject({ message: 'Reply sent.', kind: 'info' })
-
-    vi.advanceTimersByTime(4000)
-    expect(store.toasts).toHaveLength(0)
-    vi.useRealTimers()
-  })
-
-  it('dismisses a toast manually', () => {
-    vi.useFakeTimers()
-    const store = useInboxStore()
-
-    store.notify('Failed to send email.', 'error')
-    store.dismissToast(store.toasts[0].id)
-    expect(store.toasts).toHaveLength(0)
-    vi.useRealTimers()
-  })
-
-  it('runs a toast action and dismisses the toast', async () => {
-    const store = useInboxStore()
-    const run = vi.fn()
-    const id = store.notify('Deleted.', 'info', { label: 'Undo', run })
-
-    await store.runToastAction(id)
-
-    expect(run).toHaveBeenCalledTimes(1)
-    expect(store.toasts).toHaveLength(0)
+    expect(useToastStore().toasts.at(-1)?.message).toBe('Rule deleted.')
   })
 
   it('undoLatestAction runs the newest actionable toast', async () => {
     const store = useInboxStore()
     const olderUndo = vi.fn()
     const newerUndo = vi.fn()
-    store.notify('Informational only.')
-    store.notify('Marked done.', 'info', { label: 'Undo', run: olderUndo })
-    store.notify('Deleted.', 'info', { label: 'Undo', run: newerUndo })
+    useToastStore().notify('Informational only.')
+    useToastStore().notify('Marked done.', 'info', { label: 'Undo', run: olderUndo })
+    useToastStore().notify('Deleted.', 'info', { label: 'Undo', run: newerUndo })
 
     await expect(store.undoLatestAction()).resolves.toBe(true)
 
     expect(newerUndo).toHaveBeenCalledTimes(1)
     expect(olderUndo).not.toHaveBeenCalled()
-    expect(store.toasts.some((toast) => toast.message === 'Deleted.')).toBe(false)
+    expect(useToastStore().toasts.some((toast) => toast.message === 'Deleted.')).toBe(false)
   })
 
   it('undoLatestAction passes over a toast whose action undoes nothing', async () => {
     const store = useInboxStore()
     const undo = vi.fn()
     const open = vi.fn()
-    store.notify('Marked done.', 'info', { label: 'Undo', run: undo })
-    store.notify('Saved to Documents', 'info', { label: 'Open', run: open, undo: false })
+    useToastStore().notify('Marked done.', 'info', { label: 'Undo', run: undo })
+    useToastStore().notify('Saved to Documents', 'info', { label: 'Open', run: open, undo: false })
 
     await expect(store.undoLatestAction()).resolves.toBe(true)
 
     expect(undo).toHaveBeenCalledTimes(1)
     expect(open).not.toHaveBeenCalled()
-    expect(store.toasts.map((toast) => toast.message)).toEqual(['Saved to Documents'])
+    expect(useToastStore().toasts.map((toast) => toast.message)).toEqual(['Saved to Documents'])
     await expect(store.undoLatestAction()).resolves.toBe(false)
   })
 
@@ -4573,7 +4540,7 @@ describe('Inbox Store', () => {
     store.setUnread(email, false)
     await vi.waitFor(() => expect(email.unread).toBe(true))
     expect(store.unreadInboxCount).toBe(1)
-    expect(store.toasts.some((t) => t.kind === 'error')).toBe(true)
+    expect(useToastStore().toasts.some((t) => t.kind === 'error')).toBe(true)
   })
 
   it('waits for a pending read PATCH when the state is already set', async () => {
@@ -4754,9 +4721,9 @@ describe('Inbox Store', () => {
       }),
     )
 
-    const toast = store.toasts.find((item) => item.message === 'Marked done.')
+    const toast = useToastStore().toasts.find((item) => item.message === 'Marked done.')
     expect(toast.action.label).toBe('Undo')
-    await store.runToastAction(toast.id)
+    await useToastStore().runToastAction(toast.id)
 
     expect(store.traditionalEmails.map((e) => e.id)).toEqual(['abc-123', 'def-456'])
     expect(email.unread).toBe(true)
@@ -4811,9 +4778,9 @@ describe('Inbox Store', () => {
         }),
       )
 
-      const toast = store.toasts.find((item) => item.message === 'Reported as spam.')
+      const toast = useToastStore().toasts.find((item) => item.message === 'Reported as spam.')
       expect(toast.action.label).toBe('Undo')
-      await store.runToastAction(toast.id)
+      await useToastStore().runToastAction(toast.id)
 
       expect(store.traditionalEmails.map((e) => e.id)).toEqual(['abc-123', 'def-456'])
       expect(store.spamEmails.map((e) => e.id)).toEqual(['old-spam'])
@@ -4848,7 +4815,7 @@ describe('Inbox Store', () => {
           body: JSON.stringify({ id: 'abc-123', is_spam: false }),
         }),
       )
-      expect(store.toasts.some((item) => item.message === 'Marked not spam.')).toBe(true)
+      expect(useToastStore().toasts.some((item) => item.message === 'Marked not spam.')).toBe(true)
     })
 
     it('marking not spam sends a still-snoozed email to Snoozed rather than the inbox', async () => {
@@ -4906,8 +4873,8 @@ describe('Inbox Store', () => {
       expect(store.unreadInboxCount).toBe(0)
 
       await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1))
-      const toast = store.toasts.find((item) => item.message === 'Reported as spam.')
-      await store.runToastAction(toast.id)
+      const toast = useToastStore().toasts.find((item) => item.message === 'Reported as spam.')
+      await useToastStore().runToastAction(toast.id)
 
       expect(store.traditionalEmails).toEqual([inboxCopy])
       expect(inboxCopy.isSpam).toBe(false)
@@ -4962,7 +4929,9 @@ describe('Inbox Store', () => {
       await vi.waitFor(() => expect(store.traditionalEmails).toEqual([email]))
       expect(email.isSpam).toBe(false)
       expect(store.unreadInboxCount).toBe(1)
-      expect(store.toasts.some((item) => item.message === 'Failed to report spam.')).toBe(true)
+      expect(useToastStore().toasts.some((item) => item.message === 'Failed to report spam.')).toBe(
+        true,
+      )
     })
 
     it('keeps the Spam folder count in step with the verdict, and with Undo', async () => {
@@ -4976,8 +4945,8 @@ describe('Inbox Store', () => {
       expect(store.spamCount).toBe(1)
 
       await vi.waitFor(() => expect(fetch).toHaveBeenCalled())
-      const toast = store.toasts.find((item) => item.message === 'Reported as spam.')
-      await store.runToastAction(toast.id)
+      const toast = useToastStore().toasts.find((item) => item.message === 'Reported as spam.')
+      await useToastStore().runToastAction(toast.id)
       expect(store.spamCount).toBe(0)
 
       store.setSpam(email, true)
@@ -5183,8 +5152,8 @@ describe('Inbox Store', () => {
 
       await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2))
       for (const message of ['Marked done.', 'Deleted.']) {
-        const toast = store.toasts.find((item) => item.message === message)
-        await store.runToastAction(toast.id)
+        const toast = useToastStore().toasts.find((item) => item.message === message)
+        await useToastStore().runToastAction(toast.id)
       }
       expect(store.spamCount).toBe(2)
     })
@@ -5251,8 +5220,10 @@ describe('Inbox Store', () => {
       await store.scheduleEmail(email, future(), 'Tomorrow')
       expect(store.snoozedCount).toBe(1)
 
-      const toast = store.toasts.find((item) => item.message === 'Scheduled for Tomorrow.')
-      await store.runToastAction(toast.id)
+      const toast = useToastStore().toasts.find(
+        (item) => item.message === 'Scheduled for Tomorrow.',
+      )
+      await useToastStore().runToastAction(toast.id)
       expect(store.snoozedCount).toBe(0)
     })
 
@@ -5280,8 +5251,8 @@ describe('Inbox Store', () => {
 
       await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2))
       for (const message of ['Marked done.', 'Deleted.']) {
-        const toast = store.toasts.find((item) => item.message === message)
-        await store.runToastAction(toast.id)
+        const toast = useToastStore().toasts.find((item) => item.message === message)
+        await useToastStore().runToastAction(toast.id)
       }
       expect(store.snoozedCount).toBe(2)
     })
@@ -5382,7 +5353,7 @@ describe('Inbox Store', () => {
 
       expect(store.spamRetentionDays).toBe(30)
       expect(store.spamRetentionLoaded).toBe(false)
-      expect(store.toasts).toEqual([])
+      expect(useToastStore().toasts).toEqual([])
     })
 
     it('saves through PUT and adopts the server-normalized value', async () => {
@@ -5492,10 +5463,10 @@ describe('Inbox Store', () => {
     expect(store.traditionalEmails.map((item) => item.id)).toEqual(['before', 'after'])
     expect(store.sentEmails).toEqual([])
     expect(store.unreadInboxCount).toBe(0)
-    const toast = store.toasts.find((item) => item.message === 'Deleted.')
+    const toast = useToastStore().toasts.find((item) => item.message === 'Deleted.')
     expect(toast.action.label).toBe('Undo')
 
-    await store.runToastAction(toast.id)
+    await useToastStore().runToastAction(toast.id)
 
     expect(store.traditionalEmails.map((item) => item.id)).toEqual(['before', 'abc-123', 'after'])
     expect(store.sentEmails).toEqual([email])
@@ -5522,7 +5493,7 @@ describe('Inbox Store', () => {
     expect(email.starred).toBe(true)
 
     await vi.waitFor(() => expect(email.starred).toBe(false))
-    expect(store.toasts.some((t) => t.kind === 'error')).toBe(true)
+    expect(useToastStore().toasts.some((t) => t.kind === 'error')).toBe(true)
   })
 
   it('serializes rapid toggleStar calls so PATCHes reach the server in click order', async () => {
@@ -5583,7 +5554,7 @@ describe('Inbox Store', () => {
     await store.loadEmails()
 
     expect(store.traditionalEmails).toEqual([])
-    expect(store.toasts.some((t) => t.kind === 'error')).toBe(true)
+    expect(useToastStore().toasts.some((t) => t.kind === 'error')).toBe(true)
     expect(store.isRefreshing).toBe(false)
   })
 
@@ -5910,7 +5881,7 @@ describe('Inbox Store', () => {
       await store.unsubscribeEmail(EMAIL)
 
       expect(store.messageBodies.get('news-1').unsubscribed).toBe(true)
-      expect(store.toasts.at(-1).message).toBe('Unsubscribed from Daily Bites.')
+      expect(useToastStore().toasts.at(-1).message).toBe('Unsubscribed from Daily Bites.')
       expect(store.archiveEmail).toHaveBeenCalledWith(EMAIL)
       expect(store.unsubscribingId).toBe(null)
     })
@@ -5940,8 +5911,10 @@ describe('Inbox Store', () => {
       await store.unsubscribeEmail(EMAIL)
 
       expect(store.messageBodies.get('news-1').unsubscribeFailed).toBe(true)
-      expect(store.toasts.at(-1).message).toBe('AI could not unsubscribe from Daily Bites.')
-      expect(store.toasts.at(-1).kind).toBe('error')
+      expect(useToastStore().toasts.at(-1).message).toBe(
+        'AI could not unsubscribe from Daily Bites.',
+      )
+      expect(useToastStore().toasts.at(-1).kind).toBe('error')
       expect(store.archiveEmail).not.toHaveBeenCalled()
       expect(store.unsubscribingId).toBe(null)
     })
@@ -5974,7 +5947,9 @@ describe('Inbox Store', () => {
       await store.unsubscribeEmail(EMAIL)
 
       expect(open).not.toHaveBeenCalled()
-      expect(store.toasts.at(-1).message).toBe('This sender offers no automated unsubscribe.')
+      expect(useToastStore().toasts.at(-1).message).toBe(
+        'This sender offers no automated unsubscribe.',
+      )
     })
 
     it('ignores a manual fallback whose mailto is not actually a mailto URI', async () => {
@@ -5983,7 +5958,9 @@ describe('Inbox Store', () => {
 
       await store.unsubscribeEmail(EMAIL)
 
-      expect(store.toasts.at(-1).message).toBe('This sender offers no automated unsubscribe.')
+      expect(useToastStore().toasts.at(-1).message).toBe(
+        'This sender offers no automated unsubscribe.',
+      )
     })
 
     it('notifies and clears the in-flight id when the request fails', async () => {
@@ -5993,7 +5970,7 @@ describe('Inbox Store', () => {
 
       await store.unsubscribeEmail(EMAIL)
 
-      expect(store.toasts.at(-1).message).toBe('Failed to unsubscribe. Please try again.')
+      expect(useToastStore().toasts.at(-1).message).toBe('Failed to unsubscribe. Please try again.')
       expect(store.unsubscribingId).toBe(null)
     })
 
@@ -6185,10 +6162,10 @@ describe('Inbox Store', () => {
       },
       body: JSON.stringify({ id: 'msg-1', scheduled_for: '2026-07-15T07:00:00.000Z' }),
     })
-    expect(store.toasts.at(-1).message).toBe('Scheduled for Tomorrow.')
-    expect(store.toasts.at(-1).action.label).toBe('Undo')
+    expect(useToastStore().toasts.at(-1).message).toBe('Scheduled for Tomorrow.')
+    expect(useToastStore().toasts.at(-1).action.label).toBe('Undo')
 
-    await store.runToastAction(store.toasts.at(-1).id)
+    await useToastStore().runToastAction(useToastStore().toasts.at(-1).id)
 
     expect(store.traditionalEmails).toEqual([email])
     expect(store.unreadInboxCount).toBe(1)
@@ -6217,7 +6194,7 @@ describe('Inbox Store', () => {
     expect(store.traditionalEmails).toEqual([email])
     expect(email.scheduledFor).toBe(null)
     expect(store.unreadInboxCount).toBe(1)
-    expect(store.toasts.at(-1)).toMatchObject({
+    expect(useToastStore().toasts.at(-1)).toMatchObject({
       message: 'Failed to schedule email.',
       kind: 'error',
     })
@@ -6547,7 +6524,7 @@ describe('email Categories', () => {
     for (const row of [store.traditionalEmails[0], store.starredEmails[0]]) {
       expect(row).toMatchObject({ isPriority: false, category: null })
     }
-    const toast = store.toasts.at(-1)
+    const toast = useToastStore().toasts.at(-1)
     expect(toast.message).toContain('news@shop.example')
 
     expect(await toast.action.run()).toBe(true)
@@ -6577,7 +6554,7 @@ describe('email Categories', () => {
     resolve({ ok: false, status: 500 })
     expect(await pending).toBe(false)
     expect(store.traditionalEmails[0]).toMatchObject({ isPriority: true, category: projects })
-    expect(store.toasts.at(-1).kind).toBe('error')
+    expect(useToastStore().toasts.at(-1).kind).toBe('error')
   })
 
   it('clears loaded message assignments when a Category is deleted', async () => {
@@ -6680,7 +6657,7 @@ describe('draft summaries and retry recovery', () => {
     expect(bodies[0].requestId).toBeTruthy()
     expect(bodies[1].requestId).toBe(bodies[0].requestId)
     expect(bodies[1].sendAt).toBe('2099-01-01T09:00:00Z')
-    expect(store.toasts.at(-1)?.message).toBe(
+    expect(useToastStore().toasts.at(-1)?.message).toBe(
       `Email scheduled for ${new Date('2099-01-01T09:00:00Z').toLocaleString()}.`,
     )
   })
@@ -6883,7 +6860,7 @@ describe('draft optimistic concurrency', () => {
     }))
     vi.stubGlobal('fetch', fetchMock)
     const store = useInboxStore()
-    const notify = vi.spyOn(store, 'notify').mockImplementation(() => {})
+    const notify = vi.spyOn(useToastStore(), 'notify').mockImplementation(() => {})
     await store.openDraft({ id: DRAFT_ID, to: 'a@b.com', text: 'Old words', updatedAt: V1 })
     store.composerTextArea = 'Old words, edited here'
 
@@ -7027,7 +7004,7 @@ describe('composer attachment uploads', () => {
 
   it('uploads a few files at once and keeps the picked order', async () => {
     const store = useInboxStore()
-    const notify = vi.spyOn(store, 'notify').mockImplementation(() => {})
+    const notify = vi.spyOn(useToastStore(), 'notify').mockImplementation(() => {})
     const finish = new Map()
     let running = 0
     let peak = 0

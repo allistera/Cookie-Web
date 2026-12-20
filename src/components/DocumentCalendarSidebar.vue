@@ -4,6 +4,7 @@ import { eventDaySegments } from '../utils/calendarEventSegments'
 import { addDays } from '../lib/taskSchedule'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useInboxStore } from '../stores/inbox'
+import { useToastStore } from '../stores/toasts'
 import { useDocumentsStore } from '../stores/documents'
 import {
   calendarEventsUrl,
@@ -26,10 +27,11 @@ const props = defineProps({
 })
 
 const store = useInboxStore()
+const toasts = useToastStore()
 const documentsStore = useDocumentsStore()
 const { calendars, loadCalendars } = useCalendars(
   (init) => store.authHeaders(init),
-  (message, kind) => store.notify(message, kind),
+  (message, kind) => toasts.notify(message, kind),
 )
 loadCalendars()
 

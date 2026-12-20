@@ -4,10 +4,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { localToday } from '../../lib/localDate'
 import { SOMEDAY } from '../../lib/taskSomeday'
 import { useTaskItemsStore } from '../taskItems'
-import { useInboxStore } from '../inbox'
 import { useProjectsStore } from '../projects'
 import { useTaskFiltersStore } from '../taskFilters'
 import { useTaskLabelsStore } from '../taskLabels'
+import { useToastStore } from '../toasts'
 
 const ITEM = { id: 't1', projectId: 'p1', parentId: null, content: 'Ship it', completedAt: null }
 
@@ -17,7 +17,7 @@ beforeEach(() => {
   setActivePinia(createPinia())
   store = useTaskItemsStore()
   vi.spyOn(store, 'authHeaders').mockResolvedValue({})
-  vi.spyOn(useInboxStore(), 'notify').mockImplementation(() => {})
+  vi.spyOn(useToastStore(), 'notify').mockImplementation(() => {})
 })
 
 function stubFetch(handler) {
@@ -122,7 +122,7 @@ describe('task items store', () => {
 
       expect(store.itemById('t2').blockedBy).toEqual([])
       expect(store.dependencyRevision).toBe(1)
-      expect(useInboxStore().notify).not.toHaveBeenCalled()
+      expect(useToastStore().notify).not.toHaveBeenCalled()
     })
 
     it('keeps a task blocked when completing its blocker fails', async () => {
@@ -144,7 +144,7 @@ describe('task items store', () => {
       await store.setCompleted('t2', true)
 
       expect(store.items.map((row) => row.id)).toEqual(['t1'])
-      expect(useInboxStore().notify).toHaveBeenCalledWith(
+      expect(useToastStore().notify).toHaveBeenCalledWith(
         'Completed. It was blocked by “Ship it”.',
         'info',
       )

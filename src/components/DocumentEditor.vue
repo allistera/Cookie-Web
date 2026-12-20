@@ -2,7 +2,7 @@
 import { defineAsyncComponent, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import { useDocumentsStore } from '../stores/documents'
-import { useInboxStore } from '../stores/inbox'
+import { useToastStore } from '../stores/toasts'
 import { TASKS_API_URL } from '../lib/apiWorkers'
 import { formatInsertedDate } from '../lib/documentDates'
 import { createDocumentSaveScheduler } from '../lib/documentSaveScheduler'
@@ -106,7 +106,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['dirty', 'markdown-cancel'])
 
-const inbox = useInboxStore()
+const toasts = useToastStore()
 const documents = useDocumentsStore()
 const loadEditor = inject(LOAD_EDITOR_JS, loadEditorJs)
 const holder = ref(null)
@@ -197,7 +197,7 @@ async function uploadFileToBlob(file) {
 
   const formData = new FormData()
   formData.append('image', compressedFile)
-  const headers = await inbox.authHeaders()
+  const headers = await documents.authHeaders()
 
   const response = await fetch(`${TASKS_API_URL}/tasks/image-upload`, {
     method: 'POST',
@@ -215,7 +215,7 @@ async function uploadFileToBlob(file) {
 }
 
 const imageUploader = createImageUploader(uploadFileToBlob, (message, kind) =>
-  inbox.notify(message, kind),
+  toasts.notify(message, kind),
 )
 
 // The current mount's instance, once Editor.js has loaded for it. A save asked
@@ -379,7 +379,7 @@ function loadAndCreateEditor(blocks) {
       if (mount !== editorMount) return
       editorLoadFailed = true
       console.error('Loading the editor failed:', error)
-      inbox.notify('The editor could not load. Check your connection and reload.', 'error')
+      toasts.notify('The editor could not load. Check your connection and reload.', 'error')
     },
   )
 }
@@ -561,10 +561,10 @@ async function exportToMarkdown() {
     const markdown = convertBlocksToMarkdown(blocks, title)
     const filename = sanitizeFilename(title)
     downloadMarkdown(markdown, filename)
-    inbox.notify('Document exported to Markdown', 'success')
+    toasts.notify('Document exported to Markdown', 'success')
   } catch (error) {
     console.error('Markdown export failed:', error)
-    inbox.notify(error.message || 'Failed to export to Markdown', 'error')
+    toasts.notify(error.message || 'Failed to export to Markdown', 'error')
   }
 }
 
@@ -590,10 +590,10 @@ async function exportToPDF() {
     const html = convertBlocksToHTML(blocks, title)
     const filename = sanitizeFilename(title)
     await downloadPDF(html, filename)
-    inbox.notify('Document exported to PDF', 'success')
+    toasts.notify('Document exported to PDF', 'success')
   } catch (error) {
     console.error('PDF export failed:', error)
-    inbox.notify(error.message || 'Failed to export to PDF', 'error')
+    toasts.notify(error.message || 'Failed to export to PDF', 'error')
   }
 }
 </script>

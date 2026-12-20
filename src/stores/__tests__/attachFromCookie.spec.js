@@ -7,6 +7,7 @@ import { MAX_ATTACHMENTS } from '../../lib/attachmentLimits'
 import { attachPicked, attachPickedToComposer } from '../../lib/cookieAttachments'
 import { useDocumentsStore } from '../documents'
 import { useInboxStore } from '../inbox'
+import { useToastStore } from '../toasts'
 
 const emailAttachment = (overrides = {}) => ({
   id: 'attachment-1',
@@ -76,7 +77,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock)
 
   store = useInboxStore()
-  notify = vi.spyOn(store, 'notify').mockImplementation(() => {})
+  notify = vi.spyOn(useToastStore(), 'notify').mockImplementation(() => {})
   upload = vi.spyOn(store, 'uploadAttachmentFile').mockImplementation(async (file) => ({
     id: `att-${file.name}`,
     filename: file.name,

@@ -2,6 +2,7 @@
 import { computed, inject, nextTick, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useInboxStore } from '../stores/inbox'
+import { useToastStore } from '../stores/toasts'
 import {
   CALENDARS_ENDPOINT,
   GOOGLE_CALENDAR_ENDPOINT,
@@ -18,6 +19,7 @@ import {
 import CalendarFeeds from './CalendarFeeds.vue'
 
 const store = useInboxStore()
+const toasts = useToastStore()
 // Optional in standalone component tests; used to read and clear the
 // ?google= outcome Google's redirect brings back.
 const router = useRouter()
@@ -33,7 +35,7 @@ const {
   syncCalendar,
 } = useCalendars(
   (init) => store.authHeaders(init),
-  (message, kind) => store.notify(message, kind),
+  (message, kind) => toasts.notify(message, kind),
 )
 
 // The colours a new calendar cycles through, and the swatches offered when
@@ -185,12 +187,12 @@ async function createCalendar() {
     calendars.value.push(calendar)
     closeCreate()
     if (calendar.subscriptionError) {
-      store.notify(`Sync failed: ${calendar.subscriptionError}`, 'error')
+      toasts.notify(`Sync failed: ${calendar.subscriptionError}`, 'error')
     }
   } catch (error) {
     if (!isCalendarSessionCurrent(session)) return
     console.error('Failed to create calendar:', error)
-    store.notify('Failed to create calendar.', 'error')
+    toasts.notify('Failed to create calendar.', 'error')
   } finally {
     if (isCalendarSessionCurrent(session)) submittingCalendar.value = false
   }
@@ -252,7 +254,7 @@ async function saveCalendar() {
   } catch (error) {
     if (!isCalendarSessionCurrent(session)) return
     console.error('Failed to save calendar:', error)
-    store.notify('Failed to save calendar.', 'error')
+    toasts.notify('Failed to save calendar.', 'error')
   } finally {
     if (isCalendarSessionCurrent(session)) submittingCalendar.value = false
   }
@@ -268,12 +270,12 @@ async function syncCalendarNow(calendar) {
     if (!ok) {
       operationError.value = `Sync failed: ${errorMessage || 'unknown error'}`
       errorCalendarId.value = calendar.id
-      store.notify(operationError.value, 'error')
+      toasts.notify(operationError.value, 'error')
     }
   } catch (error) {
     if (!isCalendarSessionCurrent(session)) return
     console.error('Failed to sync calendar:', error)
-    store.notify('Failed to sync calendar.', 'error')
+    toasts.notify('Failed to sync calendar.', 'error')
   } finally {
     if (isCalendarSessionCurrent(session)) syncingCalendarId.value = null
   }
@@ -305,7 +307,7 @@ async function confirmDeleteCalendar() {
       operationError.value = body.error || 'Failed to delete calendar.'
       errorCalendarId.value = id
       confirmingDeleteId.value = null
-      store.notify(operationError.value, 'error')
+      toasts.notify(operationError.value, 'error')
       return
     }
     calendars.value = calendars.value.filter((calendar) => calendar.id !== id)
@@ -314,7 +316,7 @@ async function confirmDeleteCalendar() {
   } catch (error) {
     if (!isCalendarSessionCurrent(session)) return
     console.error('Failed to delete calendar:', error)
-    store.notify('Failed to delete calendar.', 'error')
+    toasts.notify('Failed to delete calendar.', 'error')
   } finally {
     if (isCalendarSessionCurrent(session)) submittingCalendar.value = false
   }
@@ -576,7 +578,7 @@ async function consumeGoogleReturn() {
       if (!isCalendarSessionCurrent(session)) return
       // A connection with no calendar chosen comes back with all of them
       // switched on by the Worker. A reconnected account keeps its choice.
-      store.notify(
+      toasts.notify(
         body?.selectedAll === true
           ? 'Google Calendar connected. Every calendar on the account is showing; untick any you do not want.'
           : 'Google Calendar connected. Choose which calendars to show.',
@@ -596,9 +598,9 @@ async function consumeGoogleReturn() {
   if (!outcome) return
   clearGoogleAuthorization()
   if (outcome === 'connected') {
-    store.notify('Google Calendar connected. Choose which calendars to show.', 'info')
+    toasts.notify('Google Calendar connected. Choose which calendars to show.', 'info')
   } else {
-    store.notify(
+    toasts.notify(
       query.reason === 'denied'
         ? 'Google sign-in was cancelled.'
         : 'Google Calendar could not be connected. Try again.',

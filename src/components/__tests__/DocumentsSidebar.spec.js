@@ -5,7 +5,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 
 import DocumentsSidebar from '../DocumentsSidebar.vue'
 import { useDocumentsStore } from '../../stores/documents'
-import { useInboxStore } from '../../stores/inbox'
+import { useToastStore } from '../../stores/toasts'
 
 let router
 let push
@@ -50,7 +50,7 @@ beforeEach(async () => {
   setActivePinia(createPinia())
   const store = useDocumentsStore()
   vi.spyOn(store, 'authHeaders').mockResolvedValue({})
-  vi.spyOn(useInboxStore(), 'notify').mockImplementation(() => {})
+  vi.spyOn(useToastStore(), 'notify').mockImplementation(() => {})
   vi.stubGlobal('confirm', vi.fn())
   vi.stubGlobal(
     'fetch',

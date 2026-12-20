@@ -6,6 +6,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { setAuth0Client } from '../../auth0-client'
 import { MESSAGES_API_URL } from '../../lib/apiWorkers'
 import { useInboxStore } from '../../stores/inbox'
+import { useToastStore } from '../../stores/toasts'
 import EmailAttachmentsFolder from '../EmailAttachmentsFolder.vue'
 
 const LIST_URL = `${MESSAGES_API_URL}/messages/attachments`
@@ -60,7 +61,7 @@ beforeEach(async () => {
   setActivePinia(createPinia())
   setAuth0Client(null)
   inbox = useInboxStore()
-  vi.spyOn(inbox, 'notify').mockImplementation(() => {})
+  vi.spyOn(useToastStore(), 'notify').mockImplementation(() => {})
   vi.spyOn(console, 'error').mockImplementation(() => {})
   router = createRouter({
     history: createMemoryHistory(),
@@ -276,7 +277,7 @@ describe('EmailAttachmentsFolder', () => {
     await flushPromises()
 
     expect(rowNames(wrapper)).toEqual(['invoice.pdf'])
-    expect(inbox.notify).toHaveBeenCalledWith(
+    expect(useToastStore().notify).toHaveBeenCalledWith(
       'Could not load older attachments. Please try again.',
       'error',
     )

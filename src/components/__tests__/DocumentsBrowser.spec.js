@@ -6,6 +6,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import DocumentsBrowser from '../DocumentsBrowser.vue'
 import { documentPageKey, useDocumentsStore } from '../../stores/documents'
 import { useInboxStore } from '../../stores/inbox'
+import { useToastStore } from '../../stores/toasts'
 import { thumbnailCache } from '../../lib/fileThumbnails'
 
 let router
@@ -69,7 +70,7 @@ beforeEach(async () => {
   setActivePinia(createPinia())
   store = useDocumentsStore()
   vi.spyOn(store, 'authHeaders').mockResolvedValue({})
-  vi.spyOn(useInboxStore(), 'notify').mockImplementation(() => {})
+  vi.spyOn(useToastStore(), 'notify').mockImplementation(() => {})
   store.folders = FOLDERS
   store.documents = DOCS
   store.isLoaded = true
@@ -365,7 +366,7 @@ describe('DocumentsBrowser', () => {
     it('finds out the email was deleted when Open email is chosen', async () => {
       const inbox = useInboxStore()
       const openEmail = vi.spyOn(inbox, 'openEmailFromSearch').mockImplementation(() => {})
-      const notify = vi.spyOn(inbox, 'notify').mockImplementation(() => {})
+      const notify = vi.spyOn(useToastStore(), 'notify').mockImplementation(() => {})
 
       const item = await menuOf(SOURCE)
       vi.spyOn(store, 'filesRequest').mockResolvedValue({

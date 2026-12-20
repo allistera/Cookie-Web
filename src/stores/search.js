@@ -3,7 +3,6 @@ import { defineStore } from 'pinia'
 
 import { authHeaders as buildAuthHeaders } from '../lib/authHeaders'
 import { SEARCH_API_URL } from '../lib/apiWorkers'
-import { useInboxStore } from './inbox'
 
 export const DEFAULT_SEARCH_LIMIT = 20
 
@@ -50,10 +49,6 @@ export const useSearchStore = defineStore('search', {
     // stores so a dead session is recognised in one place.
     authHeaders(extra = {}) {
       return buildAuthHeaders(extra)
-    },
-
-    notify(message, kind = 'info') {
-      useInboxStore().notify(message, kind)
     },
 
     // Fetches one page of combined mail + document results. Always trusts its

@@ -7,6 +7,7 @@ import { authHeaders } from '../lib/authHeaders'
 import { jsonRequest } from '../lib/jsonRequest'
 import { formatCommentTime } from '../lib/taskComments'
 import { formatEmailDate, useInboxStore } from '../stores/inbox'
+import { useToastStore } from '../stores/toasts'
 import { privateNoteSession } from '../stores/privateNoteSession'
 
 // The owner's own notes on the open email and its conversation. They are
@@ -23,6 +24,7 @@ const MAX_LENGTH = 10_000
 const ENDPOINT = `${MESSAGES_API_URL}/messages/notes`
 
 const store = useInboxStore()
+const toasts = useToastStore()
 const generation = store.composeGeneration
 const { drafts, saving } = privateNoteSession(store)
 const notes = ref([])
@@ -149,7 +151,7 @@ async function submit() {
     await stopWriting()
   } catch (error) {
     if (generation !== store.composeGeneration) return
-    store.notify(error.userMessage || 'Could not save your note. Try again.', 'error')
+    toasts.notify(error.userMessage || 'Could not save your note. Try again.', 'error')
   } finally {
     busy.value = false
   }
@@ -163,7 +165,7 @@ async function remove(note) {
     notes.value = notes.value.filter((entry) => entry.id !== note.id)
   } catch (error) {
     if (generation !== store.composeGeneration) return
-    store.notify(error.userMessage || 'Could not delete your note. Try again.', 'error')
+    toasts.notify(error.userMessage || 'Could not delete your note. Try again.', 'error')
   } finally {
     busy.value = false
   }

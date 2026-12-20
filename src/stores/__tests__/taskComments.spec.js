@@ -1,8 +1,8 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { useInboxStore } from '../inbox'
 import { useTaskCommentsStore } from '../taskComments'
+import { useToastStore } from '../toasts'
 
 const TASK = 't1'
 const COMMENT = {
@@ -23,7 +23,7 @@ beforeEach(() => {
   setActivePinia(createPinia())
   store = useTaskCommentsStore()
   vi.spyOn(store, 'authHeaders').mockResolvedValue({})
-  notify = vi.spyOn(useInboxStore(), 'notify').mockImplementation(() => {})
+  notify = vi.spyOn(useToastStore(), 'notify').mockImplementation(() => {})
 })
 
 function stubFetch(handler) {

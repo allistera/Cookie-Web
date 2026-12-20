@@ -3,6 +3,8 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import CalendarView from '../CalendarView.vue'
 import { useInboxStore } from '../../stores/inbox'
+import { useAppBusStore } from '../../stores/appBus'
+import { useToastStore } from '../../stores/toasts'
 import { useProjectsStore } from '../../stores/projects'
 import { useTaskItemsStore } from '../../stores/taskItems'
 import { resetCalendarsStateForTests } from '../../composables/useCalendars'
@@ -467,7 +469,7 @@ beforeEach(() => {
   setActivePinia(createPinia())
   const store = useInboxStore()
   vi.spyOn(store, 'authHeaders').mockResolvedValue({})
-  vi.spyOn(store, 'notify').mockImplementation(() => {})
+  vi.spyOn(useToastStore(), 'notify').mockImplementation(() => {})
   mockCalendarApi()
   // useCalendars' "already loaded" state is a module-level singleton (by
   // design, see its own comments); without this, a later test's mount would
@@ -647,7 +649,7 @@ describe('CalendarView', () => {
     await flushPromises()
 
     expect(wrapper.get('.all-day-event.task-event').classes()).not.toContain('task-done')
-    expect(useInboxStore().notify).toHaveBeenCalledWith('Failed to update the task.', 'error')
+    expect(useToastStore().notify).toHaveBeenCalledWith('Failed to update the task.', 'error')
   })
 
   it('lays the day out left to right, with each event a column labelled with its times', async () => {
@@ -923,7 +925,7 @@ describe('CalendarView', () => {
     await flushPromises()
 
     expect(tick.attributes('aria-checked')).toBe('false')
-    expect(useInboxStore().notify).toHaveBeenCalledWith('Failed to update the task.', 'error')
+    expect(useToastStore().notify).toHaveBeenCalledWith('Failed to update the task.', 'error')
   })
 
   it('leaves the Someday row out when no task is put off to Someday', async () => {
@@ -1090,7 +1092,7 @@ describe('CalendarView', () => {
     expect(wrapper.findAll('.task-event').map((task) => task.text())).not.toContain(
       'Learn to juggle',
     )
-    expect(useInboxStore().notify).toHaveBeenCalledWith('Failed to schedule the task.', 'error')
+    expect(useToastStore().notify).toHaveBeenCalledWith('Failed to schedule the task.', 'error')
     wrapper.unmount()
   })
 
@@ -1525,7 +1527,7 @@ describe('CalendarView', () => {
       finishRequest()
       await flushPromises()
       expect(wrapper.get('.new-event-title-input').element.value).toBe('My unsaved standup edits')
-      expect(useInboxStore().notify).toHaveBeenCalledWith(`Failed to ${action} event.`, 'error')
+      expect(useToastStore().notify).toHaveBeenCalledWith(`Failed to ${action} event.`, 'error')
       // Further navigation must keep the failed form and remember only the latest link.
       await router.push('/calendar?date=2026-07-24&event=coffee')
       await flushPromises()
@@ -1557,8 +1559,7 @@ describe('CalendarView', () => {
           ? Promise.resolve({ ok: false, status: 500 })
           : api(url, options),
       )
-      const store = useInboxStore()
-      store.notify.mockImplementationOnce(() => {
+      useToastStore().notify.mockImplementationOnce(() => {
         // Commit navigation in the failure continuation, before its finally
         // clears eventSaving. Both changes reach Vue's default watchers in
         // one batch; router.push would introduce extra promise turns here.
@@ -1568,7 +1569,7 @@ describe('CalendarView', () => {
         .get(action === 'save' ? '.new-event-create' : '.new-event-delete')
         .trigger('click')
       await flushPromises()
-      expect(store.notify).toHaveBeenCalledWith(`Failed to ${action} event.`, 'error')
+      expect(useToastStore().notify).toHaveBeenCalledWith(`Failed to ${action} event.`, 'error')
       expect(router.currentRoute.value.query.event).toBe('design')
       expect(wrapper.get('.new-event-title-input').element.value).toBe('Keep these edits')
       await wrapper.get('.new-event-cancel').trigger('click')
@@ -1754,7 +1755,7 @@ describe('CalendarView', () => {
     await wrapper.findAll('input[type="date"]')[1].setValue('2026-07-23')
     await wrapper.get('.new-event-create').trigger('click')
     await flushPromises()
-    expect(useInboxStore().notify).toHaveBeenCalledWith('Choose an end after the start.', 'error')
+    expect(useToastStore().notify).toHaveBeenCalledWith('Choose an end after the start.', 'error')
     const writes = vi
       .mocked(fetch)
       .mock.calls.filter(
@@ -1780,11 +1781,11 @@ describe('CalendarView', () => {
     await wrapper.get('.new-event-create').trigger('click')
 
     // The command palette's "Create Event" fires mid-save.
-    store.calendarNewEventPending = true
-    store.calendarNewEventRequestId++
+    useAppBusStore().calendarNewEventPending = true
+    useAppBusStore().calendarNewEventRequestId++
     await flushPromises()
     expect(wrapper.get('.new-event-title-input').element.value).toBe('Daily Standup')
-    expect(store.calendarNewEventPending).toBe(true)
+    expect(useAppBusStore().calendarNewEventPending).toBe(true)
 
     releaseHeaders()
     await flushPromises()
@@ -1796,7 +1797,7 @@ describe('CalendarView', () => {
       )
     expect(writes).toHaveLength(1)
     expect(writes[0][1].method).toBe('PATCH')
-    expect(store.calendarNewEventPending).toBe(false)
+    expect(useAppBusStore().calendarNewEventPending).toBe(false)
     // A fresh New event draft is open, not the edited event and not closed.
     expect(wrapper.find('.new-event-dialog').exists()).toBe(true)
     expect(wrapper.find('.new-event-ai-input').exists()).toBe(true)
@@ -1805,8 +1806,7 @@ describe('CalendarView', () => {
   })
 
   it('remembers which email a saved Mail suggestion came from', async () => {
-    const store = useInboxStore()
-    store.requestCalendarNewEvent({
+    useAppBusStore().requestCalendarNewEvent({
       title: 'Guided tour',
       description: 'From Campus Tours: Meet at the Visitor Center.',
       location: '',
@@ -1867,14 +1867,13 @@ describe('CalendarView', () => {
   })
 
   it('keeps a pending New event request when the view unmounts before its first load', async () => {
-    const store = useInboxStore()
-    store.calendarNewEventPending = true
+    useAppBusStore().calendarNewEventPending = true
 
     const wrapper = mount(CalendarView)
     wrapper.unmount()
     await flushPromises()
 
-    expect(store.calendarNewEventPending).toBe(true)
+    expect(useAppBusStore().calendarNewEventPending).toBe(true)
   })
 
   it('traps Tab inside the event dialog and restores focus to its opener on close', async () => {
@@ -2131,7 +2130,7 @@ describe('CalendarView', () => {
     await flushPromises()
 
     expect(dayChip(wrapper, 'Standup').get('.day-event-time').text()).toBe('9:00 AM – 9:30 AM')
-    expect(useInboxStore().notify).toHaveBeenCalledWith('Failed to move the event.', 'error')
+    expect(useToastStore().notify).toHaveBeenCalledWith('Failed to move the event.', 'error')
     wrapper.unmount()
   })
 
@@ -2245,7 +2244,7 @@ describe('CalendarView', () => {
         })
       return real(url, options)
     })
-    const notify = vi.spyOn(useInboxStore(), 'notify').mockImplementation(() => {})
+    const notify = vi.spyOn(useToastStore(), 'notify').mockImplementation(() => {})
     const wrapper = mount(CalendarView)
     await flushPromises()
     await wrapper.get('.calendar-view-tabs button:nth-child(3)').trigger('click')
@@ -2779,17 +2778,16 @@ describe('CalendarView with Google Calendar', () => {
   })
 
   it('mentions a Google loading problem once while the stored events still show', async () => {
-    const store = useInboxStore()
     const wrapper = await googleMount({
       googleError: 'Google Calendar events could not be loaded.',
     })
 
     expect(wrapper.findAll('.day-event strong').map((el) => el.text())).toContain('Standup')
-    expect(store.notify).toHaveBeenCalledWith(
+    expect(useToastStore().notify).toHaveBeenCalledWith(
       'Google Calendar events could not be loaded.',
       'error',
     )
-    const before = vi.mocked(store.notify).mock.calls.length
+    const before = vi.mocked(useToastStore().notify).mock.calls.length
 
     // Leaving the loaded window refetches; the same message is not repeated.
     await wrapper.get('.calendar-view-tabs button:nth-child(3)').trigger('click')
@@ -2797,7 +2795,7 @@ describe('CalendarView with Google Calendar', () => {
       await wrapper.get('[aria-label="Next period"]').trigger('click')
     }
     await flushPromises()
-    expect(vi.mocked(store.notify).mock.calls.length).toBe(before)
+    expect(vi.mocked(useToastStore().notify).mock.calls.length).toBe(before)
     wrapper.unmount()
   })
 })

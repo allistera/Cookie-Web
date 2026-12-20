@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 
 import { loadSendChecks, threadPeople, useSendChecks } from '../composables/useSendChecks'
 import { useInboxStore } from '../stores/inbox'
+import { useToastStore } from '../stores/toasts'
 import { formatFileSize } from '../lib/attachments'
 import { isOnline } from '../lib/connectivity'
 import { filterContacts } from '../lib/contactSuggest'
@@ -30,6 +31,7 @@ import ShareAvailability from './ShareAvailability.vue'
 const props = defineProps({ self: { type: String, default: '' } })
 
 const store = useInboxStore()
+const toasts = useToastStore()
 
 const composerSubject = computed({
   get: () => store.composerSubject,
@@ -144,7 +146,7 @@ function selectScheduleSend(choice) {
     store.composerFollowUpAt &&
     Date.parse(store.composerFollowUpAt) < choice.date.getTime() + 60_000
   ) {
-    store.notify('Choose a reminder at least one minute after the scheduled send.', 'error')
+    toasts.notify('Choose a reminder at least one minute after the scheduled send.', 'error')
     return
   }
   const sendAt = choice.date.toISOString()
@@ -181,7 +183,7 @@ const {
   () => `${store.composerSessionId}:${store.composerTabKey}:${store.isComposerActive}`,
   {
     onAbandoned: () =>
-      store.notify('Message not sent: it was closed before it was checked.', 'error'),
+      toasts.notify('Message not sent: it was closed before it was checked.', 'error'),
   },
 )
 

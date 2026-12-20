@@ -3,7 +3,7 @@ import { defineStore } from 'pinia'
 import { TASKS_API_URL } from '../lib/apiWorkers'
 import { authHeaders as buildAuthHeaders } from '../lib/authHeaders'
 import { jsonRequest } from '../lib/jsonRequest'
-import { useInboxStore } from './inbox'
+import { useToastStore } from './toasts'
 
 // The discussion thread under each task: text comments and file attachments
 // served by cookie-web-tasks under /task-comments. One thread per task,
@@ -55,7 +55,7 @@ export const useTaskCommentsStore = defineStore('taskComments', {
     },
 
     notify(message, kind = 'info') {
-      useInboxStore().notify(message, kind)
+      useToastStore().notify(message, kind)
     },
 
     async request(method, path, { body } = {}) {

@@ -5,9 +5,11 @@ import { EMAILS_API_URL } from '../lib/apiWorkers'
 import { EXPIRY_TYPES } from '../lib/emailExpiry'
 import { jsonRequest } from '../lib/jsonRequest'
 import { useInboxStore } from '../stores/inbox'
+import { useToastStore } from '../stores/toasts'
 
 const ENDPOINT = `${EMAILS_API_URL}/emails/expiry`
 const store = useInboxStore()
+const toasts = useToastStore()
 const generation = store.composeGeneration
 
 const status = ref('loading')
@@ -62,7 +64,7 @@ async function save() {
       ([id, type]) => JSON.stringify(type) !== JSON.stringify(saved.value[id]),
     )
     await request('PUT', { expiry: Object.fromEntries(changed) })
-    if (generation === store.composeGeneration) store.notify('Email expiry settings saved.')
+    if (generation === store.composeGeneration) toasts.notify('Email expiry settings saved.')
   } catch {
     error.value = 'Could not save. Please try again.'
   } finally {

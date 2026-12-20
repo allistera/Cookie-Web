@@ -6,7 +6,7 @@ import { setAuth0Client } from '../../auth0-client'
 import { MESSAGES_API_URL, TASKS_API_URL } from '../../lib/apiWorkers'
 import { MAX_ATTACHMENTS } from '../../lib/attachmentLimits'
 import { useDocumentsStore } from '../../stores/documents'
-import { useInboxStore } from '../../stores/inbox'
+import { useToastStore } from '../../stores/toasts'
 import AttachFromCookieDialog from '../AttachFromCookieDialog.vue'
 
 const MB = 1024 * 1024
@@ -104,7 +104,7 @@ beforeEach(() => {
     cookieDocument('notes', 'legal', 'Lease notes'),
   ]
   documents.isLoaded = true
-  vi.spyOn(useInboxStore(), 'notify').mockImplementation(() => {})
+  vi.spyOn(useToastStore(), 'notify').mockImplementation(() => {})
 })
 
 afterEach(() => {

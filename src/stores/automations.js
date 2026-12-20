@@ -3,7 +3,7 @@ import { defineStore } from 'pinia'
 import { AUTOMATIONS_API_URL } from '../lib/apiWorkers'
 import { authHeaders as buildAuthHeaders } from '../lib/authHeaders'
 import { jsonRequest } from '../lib/jsonRequest'
-import { useInboxStore } from './inbox'
+import { useToastStore } from './toasts'
 import { useProjectsStore } from './projects'
 import { useTaskItemsStore } from './taskItems'
 import { useTaskLabelsStore } from './taskLabels'
@@ -41,7 +41,7 @@ export const useAutomationsStore = defineStore('automations', {
     },
 
     notify(message, kind = 'info') {
-      useInboxStore().notify(message, kind)
+      useToastStore().notify(message, kind)
     },
 
     async request(method, path, body) {

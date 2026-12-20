@@ -2,8 +2,8 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { TASKS_API_URL } from '../../lib/apiWorkers'
-import { useInboxStore } from '../inbox'
 import { useTaskFiltersStore } from '../taskFilters'
+import { useToastStore } from '../toasts'
 
 const FILTER = {
   id: '11111111-1111-4111-8111-111111111111',
@@ -28,7 +28,7 @@ beforeEach(() => {
   setActivePinia(createPinia())
   store = useTaskFiltersStore()
   vi.spyOn(store, 'authHeaders').mockResolvedValue({})
-  notify = vi.spyOn(useInboxStore(), 'notify').mockImplementation(() => 1)
+  notify = vi.spyOn(useToastStore(), 'notify').mockImplementation(() => 1)
   vi.spyOn(crypto, 'randomUUID').mockReturnValue('22222222-2222-4222-8222-222222222222')
 })
 

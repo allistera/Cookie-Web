@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import DocumentProperties from '../DocumentProperties.vue'
-import { useInboxStore } from '../../stores/inbox'
+import { useToastStore } from '../../stores/toasts'
 
 const COLLAPSED_KEY = 'cookie:documents:properties-collapsed'
 
@@ -44,7 +44,7 @@ const text = (overrides = {}) => ({
 
 beforeEach(() => {
   setActivePinia(createPinia())
-  notify = vi.spyOn(useInboxStore(), 'notify').mockImplementation(() => {})
+  notify = vi.spyOn(useToastStore(), 'notify').mockImplementation(() => {})
   localStorage.clear()
 })
 

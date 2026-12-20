@@ -3,7 +3,7 @@ import { jsonRequest } from '../lib/jsonRequest'
 
 import { authHeaders as buildAuthHeaders } from '../lib/authHeaders'
 import { TASKS_API_URL } from '../lib/apiWorkers'
-import { useInboxStore } from './inbox'
+import { useToastStore } from './toasts'
 import { useProjectsStore } from './projects'
 import { useTaskItemsStore } from './taskItems'
 import { useTaskLabelsStore } from './taskLabels'
@@ -58,7 +58,7 @@ export const useTodoistStore = defineStore('todoist', {
     },
 
     notify(message, kind = 'info') {
-      useInboxStore().notify(message, kind)
+      useToastStore().notify(message, kind)
     },
 
     async request(method, body, path = '') {

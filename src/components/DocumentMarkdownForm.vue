@@ -2,10 +2,10 @@
 import { onMounted, ref } from 'vue'
 
 import { markdownToDocumentBlocks } from '../lib/documentMarkdown'
-import { useInboxStore } from '../stores/inbox'
+import { useToastStore } from '../stores/toasts'
 
 const emit = defineEmits(['insert', 'cancel'])
-const inbox = useInboxStore()
+const toasts = useToastStore()
 const markdownInput = ref(null)
 const markdownSource = ref('')
 
@@ -17,11 +17,11 @@ function submit() {
   try {
     blocks = markdownToDocumentBlocks(markdownSource.value)
   } catch {
-    inbox.notify('Could not format this Markdown.', 'error')
+    toasts.notify('Could not format this Markdown.', 'error')
     return
   }
   if (!blocks.length) {
-    inbox.notify('This Markdown has no visible content to insert.', 'error')
+    toasts.notify('This Markdown has no visible content to insert.', 'error')
     return
   }
   emit('insert', blocks)

@@ -2,11 +2,13 @@
 import { ref } from 'vue'
 import { SEND_API_URL } from '../lib/apiWorkers'
 import { useInboxStore } from '../stores/inbox'
+import { useToastStore } from '../stores/toasts'
 
 // The send Worker mints the code itself, as it later consumes it.
 const CONFIRMATION_URL = `${SEND_API_URL}/send/confirmation`
 
 const store = useInboxStore()
+const toasts = useToastStore()
 const confirmation = ref('')
 const expiresAt = ref('')
 const error = ref('')
@@ -42,7 +44,7 @@ async function copyConfirmation() {
   if (!confirmation.value) return
   try {
     await navigator.clipboard.writeText(confirmation.value)
-    store.notify('Send confirmation copied.')
+    toasts.notify('Send confirmation copied.')
   } catch {
     error.value = 'Could not copy the confirmation.'
   }

@@ -5,6 +5,7 @@ import { dateKey, meetingLink, monthGrid, normalizeCalendarEvent } from '../util
 import { eventDaySegments } from '../utils/calendarEventSegments'
 import { assignLanes } from '../utils/calendarLanes'
 import { useInboxStore } from '../stores/inbox'
+import { useToastStore } from '../stores/toasts'
 import { useTaskItemsStore } from '../stores/taskItems'
 import { useCalendarRailCalendars } from '../composables/useCalendarRailCalendars'
 import {
@@ -37,9 +38,10 @@ const props = defineProps({
 const emit = defineEmits(['close'])
 
 const store = useInboxStore()
+const toasts = useToastStore()
 const { calendars, loadCalendars } = useCalendars(
   (init) => store.authHeaders(init),
-  (message, kind) => store.notify(message, kind),
+  (message, kind) => toasts.notify(message, kind),
 )
 loadCalendars()
 const calendarById = computed(() => new Map(calendars.value.map((c) => [c.id, c])))

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import DocumentEditor from '../DocumentEditor.vue'
 import { LOAD_EDITOR_JS, loadEditorJs } from '../../lib/editorJs'
-import { useInboxStore } from '../../stores/inbox'
+import { useToastStore } from '../../stores/toasts'
 
 // The real Editor.js, but each load is held until the test lets it through,
 // so the window while it is still loading can be exercised. `created` holds
@@ -101,8 +101,7 @@ describe('DocumentEditor while Editor.js loads', () => {
   })
 
   it('tries the load again when the connection comes back', async () => {
-    const inbox = useInboxStore()
-    vi.spyOn(inbox, 'notify').mockImplementation(() => {})
+    vi.spyOn(useToastStore(), 'notify').mockImplementation(() => {})
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     const wrapper = editorAt({ doc })
     pending[0].reject(new Error('offline'))
@@ -162,8 +161,7 @@ describe('DocumentEditor while Editor.js loads', () => {
   })
 
   it('refuses a snapshot and says so when Editor.js fails to load', async () => {
-    const inbox = useInboxStore()
-    const notify = vi.spyOn(inbox, 'notify').mockImplementation(() => {})
+    const notify = vi.spyOn(useToastStore(), 'notify').mockImplementation(() => {})
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     const wrapper = editorAt({ doc })
     // Caught at once, so the rejection is never reported as unhandled.

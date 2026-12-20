@@ -8,6 +8,7 @@ import BucketPanel from '../BucketPanel.vue'
 import { bucketStorageKey } from '../../lib/bucketStorage'
 import { useBucketsStore } from '../../stores/buckets'
 import { useInboxStore } from '../../stores/inbox'
+import { useToastStore } from '../../stores/toasts'
 
 const DAY = 24 * 60 * 60 * 1000
 // Tuesday 13 October 2026, 09:50 local time.
@@ -107,7 +108,6 @@ describe('BucketPanel', () => {
   })
 
   it('removes one item, and Done removes the bucket with an undo', async () => {
-    const inbox = useInboxStore()
     await render()
     await wrapper
       .get('button[aria-label="Remove Acme legal sync from the bucket"]')
@@ -119,8 +119,8 @@ describe('BucketPanel', () => {
     expect(store.hasBucket).toBe(false)
     expect(store.isOpen).toBe(false)
     expect(localStorage.getItem(bucketStorageKey('auth0|me'))).toBeNull()
-    expect(inbox.toasts.at(-1)).toMatchObject({ message: 'Bucket cleared.' })
-    await inbox.runToastAction(inbox.toasts.at(-1).id)
+    expect(useToastStore().toasts.at(-1)).toMatchObject({ message: 'Bucket cleared.' })
+    await useToastStore().runToastAction(useToastStore().toasts.at(-1).id)
     expect(store.items).toEqual([email])
   })
 

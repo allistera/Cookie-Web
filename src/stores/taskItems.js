@@ -19,7 +19,7 @@ import { filterIdOf, isFilterProject, isQueryFilter, taskMatchesFilter } from '.
 import { dealPositions, sortForList } from '../lib/taskOrder'
 import { SOMEDAY, isSomeday } from '../lib/taskSomeday'
 import { UPCOMING, isInUpcoming, upcomingEnd } from '../lib/taskUpcoming'
-import { useInboxStore } from './inbox'
+import { useToastStore } from './toasts'
 import { useProjectsStore } from './projects'
 import { useTaskCommentsStore } from './taskComments'
 import { useTaskFiltersStore } from './taskFilters'
@@ -188,7 +188,7 @@ export const useTaskItemsStore = defineStore('taskItems', {
     },
 
     notify(message, kind = 'info') {
-      useInboxStore().notify(message, kind)
+      useToastStore().notify(message, kind)
     },
 
     // Label task counts live on the labels store, straight from the server;
