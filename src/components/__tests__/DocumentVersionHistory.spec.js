@@ -96,7 +96,7 @@ describe('DocumentVersionHistory', () => {
     expect(
       wrapper.findAll('[data-version-id]').map((row) => row.attributes('data-version-id')),
     ).toEqual([V2, V1])
-    const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+    const date = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
     expect(rows[1].text()).toContain(date.format(new Date(NEWER.edited_at)))
     wrapper.unmount()
   })
@@ -120,6 +120,34 @@ describe('DocumentVersionHistory', () => {
     expect(fetchMock.mock.calls.filter(([url]) => url.includes(`?id=${V1}`))).toHaveLength(1)
     await wrapper.get('.version-row-current').trigger('click')
     expect(wrapper.emitted('view').at(-1)).toEqual([null])
+    wrapper.unmount()
+  })
+
+  it('a slow version fetch never replaces a later selection', async () => {
+    const wrapper = await mountPanel()
+    const real = fetchMock.getMockImplementation()
+    let release
+    fetchMock.mockImplementationOnce(
+      (...args) => new Promise((resolve) => (release = () => resolve(real(...args)))),
+    )
+    await wrapper.get(`[data-version-id="${V1}"]`).trigger('click')
+    // Back to the editor before V1 arrives.
+    await wrapper.get('.version-row-current').trigger('click')
+    release()
+    await flushPromises()
+    expect(wrapper.emitted('view').at(-1)).toEqual([null])
+
+    // And a later selection (V1, cached now) wins over a slower earlier one.
+    fetchMock.mockImplementationOnce(
+      (...args) => new Promise((resolve) => (release = () => resolve(real(...args)))),
+    )
+    await wrapper.get(`[data-version-id="${V2}"]`).trigger('click')
+    await wrapper.get(`[data-version-id="${V1}"]`).trigger('click')
+    await flushPromises()
+    expect(wrapper.emitted('view').at(-1)[0].older.id).toBe(V1)
+    release()
+    await flushPromises()
+    expect(wrapper.emitted('view').at(-1)[0].older.id).toBe(V1)
     wrapper.unmount()
   })
 

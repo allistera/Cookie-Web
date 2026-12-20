@@ -22,7 +22,7 @@ const emit = defineEmits(['view', 'restore', 'name', 'close'])
 
 const store = useDocumentsStore()
 const CURRENT = 'current'
-const DATE_FMT = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+const DATE_FMT = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
 
 const heading = ref(null)
 const nameInput = ref(null)
@@ -37,6 +37,8 @@ const nameDraft = ref('')
 const savingName = ref(false)
 const full = new Map()
 let loadSerial = 0
+// The latest selection; a slower fetch for an earlier one is dropped.
+let viewSerial = 0
 
 const selected = computed(() => versions.value.find((version) => version.id === selectedId.value))
 const compareOptions = computed(() => [
@@ -97,9 +99,11 @@ function labelOf(version) {
 }
 
 async function showPair(firstId, secondId) {
+  const serial = ++viewSerial
   actionError.value = ''
   try {
     const [first, second] = await Promise.all([fullVersion(firstId), fullVersion(secondId)])
+    if (serial !== viewSerial) return
     // Always older → newer; the current document is the newest.
     const newestFirst = (version) =>
       version.current ? Number.POSITIVE_INFINITY : new Date(version.edited_at).getTime()
@@ -107,6 +111,7 @@ async function showPair(firstId, secondId) {
       newestFirst(first) <= newestFirst(second) ? [first, second] : [second, first]
     emit('view', { older, newer, olderLabel: labelOf(older), newerLabel: labelOf(newer) })
   } catch (error) {
+    if (serial !== viewSerial) return
     console.error('Failed to load the version:', error)
     actionError.value = 'Could not load this version.'
   }
@@ -117,6 +122,7 @@ function select(id) {
   compareId.value = ''
   selectedId.value = id
   if (id === CURRENT) {
+    viewSerial++
     actionError.value = ''
     emit('view', null)
     return
