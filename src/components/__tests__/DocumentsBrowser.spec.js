@@ -393,6 +393,22 @@ describe('DocumentsBrowser', () => {
     })
   })
 
+  it('a document row menu has Version history that opens the document with history=1', async () => {
+    const wrapper = mountBrowser(null)
+    await flushPromises()
+    await wrapper.find('[aria-label="Actions for Scratch"]').trigger('click')
+    const item = wrapper.get('.browser-menu button[data-action="history"]')
+    expect(item.text()).toBe('Version history')
+    expect(item.attributes('role')).toBe('menuitem')
+    await item.trigger('click')
+    expect(push).toHaveBeenCalledWith('/documents/d-root?history=1')
+    expect(wrapper.find('.browser-menu').exists()).toBe(false)
+
+    // Folders and files have no versions.
+    await wrapper.find('.browser-item[data-kind="folder"] .item-menu-btn').trigger('click')
+    expect(wrapper.find('.browser-menu button[data-action="history"]').exists()).toBe(false)
+  })
+
   it('deletes a document only after confirmation', async () => {
     vi.stubGlobal(
       'confirm',

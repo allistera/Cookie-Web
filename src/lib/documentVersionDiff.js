@@ -96,6 +96,11 @@ function pushPart(parts, op, text) {
   else parts.push({ op, text })
 }
 
+/**
+ * Word-level diff of two strings, spaces kept with the text around them.
+ * Used through diffDocuments; exported for its tests.
+ * @internal
+ */
 export function wordDiff(before, after) {
   before = String(before ?? '')
   after = String(after ?? '')

@@ -31,6 +31,14 @@ import { EMAIL_ATTACHMENTS_FOLDER } from '../lib/emailAttachments'
 // The dashboard only needs document metadata. Keep Editor.js and its tools out
 // of that route payload until a specific document is actually opened.
 const DocumentEditor = defineAsyncComponent(() => import('../components/DocumentEditor.vue'))
+// Version history and its diff load only when the panel is opened, and stay
+// out of the editor's chunk too.
+const DocumentVersionHistory = defineAsyncComponent(
+  () => import('../components/DocumentVersionHistory.vue'),
+)
+const DocumentVersionView = defineAsyncComponent(
+  () => import('../components/DocumentVersionView.vue'),
+)
 
 const store = useDocumentsStore()
 const { isOpen: calendarRailOpen } = useCalendarRail()
@@ -198,6 +206,7 @@ const aiCloseButton = ref(null)
 async function toggleAiPanel() {
   if (aiPanelOpen.value) return closeAiPanel()
   followThroughOpen.value = false
+  hideHistory()
   aiPanelOpen.value = true
   await nextTick()
   aiCloseButton.value?.focus()
@@ -216,6 +225,7 @@ const followThroughButton = ref(null)
 function toggleFollowThrough() {
   if (followThroughOpen.value) return closeFollowThrough()
   aiPanelOpen.value = false
+  hideHistory()
   followThroughOpen.value = true
 }
 
@@ -243,9 +253,13 @@ async function addDecisionsToNotes(decisions) {
 }
 
 function onAiEscape(event) {
-  if (event.key === 'Escape' && !event.defaultPrevented && aiPanelOpen.value) {
+  if (event.key !== 'Escape' || event.defaultPrevented) return
+  if (aiPanelOpen.value) {
     event.preventDefault()
     closeAiPanel()
+  } else if (historyOpen.value) {
+    event.preventDefault()
+    closeHistory()
   }
 }
 onMounted(() => window.addEventListener('keydown', onAiEscape))
@@ -254,6 +268,86 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onAiEscape))
 async function flushEditor() {
   await editorComponent.value?.flushPendingBlocks?.()
   return store.flushPendingSave()
+}
+
+// Version history: a side panel like Document AI's (one open at a time), and
+// a selected version shown read-only in place of the editor. The editor stays
+// mounted, hidden, so its undo stack and unsaved blocks survive.
+const historyOpen = ref(false)
+const historyButton = ref(null)
+const historyPanel = ref(null)
+const versionView = ref(null)
+const historyError = ref('')
+const historyBusy = ref(false)
+const SAVE_FIRST = 'Save your current changes before restoring.'
+
+function hideHistory() {
+  historyOpen.value = false
+  versionView.value = null
+  historyError.value = ''
+}
+
+async function openHistory() {
+  if (historyOpen.value) return closeHistory()
+  // The list's "Current version" is what is saved, so save what is typed.
+  await flushEditor()
+  aiPanelOpen.value = false
+  followThroughOpen.value = false
+  historyError.value = ''
+  historyOpen.value = true
+}
+
+function closeHistory() {
+  hideHistory()
+  historyButton.value?.focus()
+}
+
+async function restoreFromHistory(version) {
+  if (historyBusy.value) return
+  if (
+    !window.confirm(
+      'Restore this version?\n\nThe current document is kept in Version history, so you can go back to it.',
+    )
+  )
+    return
+  historyBusy.value = true
+  historyError.value = ''
+  try {
+    if (!(await flushEditor())) {
+      historyError.value = SAVE_FIRST
+      return
+    }
+    const { applyRestoredDocument, restoreVersion } = await import('../lib/documentVersions')
+    const document = await restoreVersion(store, version.id)
+    await applyRestoredDocument(store, document)
+    versionView.value = null
+    await historyPanel.value?.reload()
+  } catch (error) {
+    console.error('Failed to restore the version:', error)
+    historyError.value = 'Could not restore this version.'
+  } finally {
+    historyBusy.value = false
+  }
+}
+
+async function nameCurrent(name) {
+  if (historyBusy.value) return
+  historyBusy.value = true
+  historyError.value = ''
+  try {
+    if (!(await flushEditor())) {
+      historyError.value = 'Save your current changes before naming this version.'
+      return
+    }
+    const { nameCurrentVersion } = await import('../lib/documentVersions')
+    await nameCurrentVersion(store, store.openDoc.id, name)
+    await historyPanel.value?.reload()
+  } catch (error) {
+    console.error('Failed to name the version:', error)
+    historyError.value = error.userMessage || 'Could not name this version.'
+  } finally {
+    historyBusy.value = false
+  }
 }
 
 function warnBeforeUnload(event) {
@@ -286,9 +380,23 @@ watch(
     if (route.name !== 'documents') return
     aiPanelOpen.value = false
     followThroughOpen.value = false
+    hideHistory()
     aiDraft.value = ''
     resetAiChat()
     store.openDocument(id || null)
+  },
+  { immediate: true },
+)
+
+// The documents browser's "Version history" opens /documents/<id>?history=1.
+watch(
+  () => route.query.history,
+  (history) => {
+    if (route.name !== 'documents' || !route.params.id || history !== '1') return
+    const query = { ...route.query }
+    delete query.history
+    void router.replace({ query })
+    void openHistory()
   },
   { immediate: true },
 )
@@ -498,6 +606,31 @@ function onEditorSave(payload) {
         </div>
         <div v-if="editorComponent?.editorReady" class="section-actions">
           <button
+            ref="historyButton"
+            type="button"
+            class="version-history-toggle"
+            aria-label="Version history"
+            title="Version history"
+            :aria-expanded="historyOpen"
+            aria-controls="document-versions-panel"
+            @click="openHistory"
+          >
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+              <path d="M3 3v5h5M12 7v5l3 2" />
+            </svg>
+          </button>
+          <button
             ref="followThroughButton"
             type="button"
             class="follow-through-toggle"
@@ -589,7 +722,9 @@ function onEditorSave(payload) {
         <div class="spinner"></div>
       </div>
       <div v-else-if="store.openDoc" class="editor-with-sidebar">
+        <DocumentVersionView v-if="versionView" v-bind="versionView" />
         <DocumentEditor
+          v-show="!versionView"
           ref="editorComponent"
           :key="`${route.params.id}:${store.editorRevision}`"
           class="editor-column"
@@ -716,6 +851,22 @@ function onEditorSave(payload) {
         :read-document="currentAiDocument"
         :add-decisions="addDecisionsToNotes"
         @close="closeFollowThrough"
+      />
+    </Transition>
+
+    <Transition name="document-ai-slide">
+      <DocumentVersionHistory
+        v-if="historyOpen && route.params.id && store.openDoc"
+        ref="historyPanel"
+        :key="String(route.params.id)"
+        :document-id="String(route.params.id)"
+        :current="store.openDoc"
+        :error="historyError"
+        :busy="historyBusy"
+        @view="versionView = $event"
+        @restore="restoreFromHistory"
+        @name="nameCurrent"
+        @close="closeHistory"
       />
     </Transition>
 
@@ -1089,6 +1240,7 @@ function onEditorSave(payload) {
 }
 .section-actions > button:hover,
 .section-actions > button[aria-expanded='true'].follow-through-toggle,
+.section-actions > button[aria-expanded='true'].version-history-toggle,
 .document-ai-toggle:hover,
 .document-ai-toggle[aria-expanded='true'],
 .document-ai-panel-header button:hover {

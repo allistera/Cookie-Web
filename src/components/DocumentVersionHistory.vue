@@ -166,10 +166,6 @@ async function submitName() {
   }
 }
 
-function focus() {
-  heading.value?.focus()
-}
-
 watch(
   () => props.documentId,
   () => {
@@ -178,8 +174,13 @@ watch(
     void reload()
   },
 )
-onMounted(reload)
-defineExpose({ reload, focus })
+// Opening the panel moves focus to it; it loads asynchronously, so it takes
+// focus itself rather than waiting on the parent.
+onMounted(() => {
+  heading.value?.focus()
+  void reload()
+})
+defineExpose({ reload })
 </script>
 
 <template>
