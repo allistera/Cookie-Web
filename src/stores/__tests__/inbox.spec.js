@@ -2475,6 +2475,18 @@ describe('Inbox Store', () => {
     expect(store.toasts).toHaveLength(0)
   })
 
+  // Cleared in place: each EmailRow holds this Set from its setup.
+  it('forgets emails kept this session when the signed-in account changes', () => {
+    const store = useInboxStore()
+    const kept = store.keptMessageIds
+    kept.add('message-1')
+
+    store.setComposeOwner('another-account')
+
+    expect(store.keptMessageIds.size).toBe(0)
+    expect(store.keptMessageIds).toBe(kept)
+  })
+
   it('clears rejected thread versions when the signed-in account changes', () => {
     const store = useInboxStore()
     store.summaryRejectedVersions.set('thread-1', 'message-2')

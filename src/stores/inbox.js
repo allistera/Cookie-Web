@@ -681,6 +681,7 @@ export const useInboxStore = defineStore('inbox', {
       this.categoryNotificationSavingIds.clear()
       this.summaryLoadingIds.clear()
       this.mutingThreadIds.clear()
+      this.keptMessageIds.clear()
       this.enrichmentSettings = parseEnrichmentSettings(defaultEnrichmentSettings)
       this.spamRetentionDays = 30
       this.spamRetentionBounds = { defaultDays: 30, minDays: 1, maxDays: 365 }
