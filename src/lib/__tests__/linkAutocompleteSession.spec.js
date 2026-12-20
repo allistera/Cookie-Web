@@ -147,6 +147,115 @@ describe('createLinkAutocompleteSession', () => {
   })
 })
 
+describe('the popup follows the page', () => {
+  let rect
+  let paneRect
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.useFakeTimers()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise(() => {})),
+    )
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+    document.body.innerHTML = ''
+  })
+
+  // The paragraph sits in a scrolling pane; its rect stands in for the
+  // caret's (jsdom lays nothing out).
+  function open() {
+    const pane = document.createElement('div')
+    pane.style.overflowY = 'auto'
+    const element = paragraph('')
+    pane.append(document.querySelector('.ce-block'))
+    document.body.append(pane)
+    rect = { left: 40, top: 100, bottom: 120, right: 41, width: 1, height: 20 }
+    paneRect = { left: 0, top: 50, bottom: 600, right: 800, width: 800, height: 550 }
+    vi.spyOn(element, 'getBoundingClientRect').mockImplementation(() => rect)
+    vi.spyOn(pane, 'getBoundingClientRect').mockImplementation(() => paneRect)
+    const states = []
+    const session = createLinkAutocompleteSession({
+      excludeDocumentId: 'self',
+      popup: {
+        set value(state) {
+          states.push(state)
+        },
+      },
+      popupEl: { value: { handleKey: () => false } },
+      onInsert: () => {},
+    })
+    typeInto(element, 'see [[pl')
+    session.handleEvent(new Event('input'))
+    expect(states.at(-1)).toMatchObject({ loading: true, anchorRect: { left: 40, bottom: 120 } })
+    return { session, states, pane }
+  }
+
+  it('moves to the caret on a scroll in any container, once per frame', async () => {
+    const { session, states, pane } = open()
+    const before = states.length
+    rect = { ...rect, top: 60, bottom: 80 }
+    pane.dispatchEvent(new Event('scroll'))
+    pane.dispatchEvent(new Event('scroll'))
+    expect(states).toHaveLength(before)
+    vi.advanceTimersToNextFrame()
+    expect(states).toHaveLength(before + 1)
+    expect(states.at(-1)).toMatchObject({ loading: true, anchorRect: { top: 60, bottom: 80 } })
+    session.dispose()
+  })
+
+  it('moves on a window resize', () => {
+    const { session, states } = open()
+    rect = { ...rect, left: 300 }
+    window.dispatchEvent(new Event('resize'))
+    vi.advanceTimersToNextFrame()
+    expect(states.at(-1)).toMatchObject({ anchorRect: { left: 300 } })
+    session.dispose()
+  })
+
+  it('closes when the caret scrolls out of its pane or the viewport', () => {
+    const first = open()
+    rect = { ...rect, top: 10, bottom: 30 }
+    first.pane.dispatchEvent(new Event('scroll'))
+    vi.advanceTimersToNextFrame()
+    expect(first.states.at(-1)).toBeNull()
+    first.session.dispose()
+
+    document.body.innerHTML = ''
+    const second = open()
+    paneRect = { ...paneRect, bottom: 5000 }
+    rect = { ...rect, top: window.innerHeight + 10, bottom: window.innerHeight + 30 }
+    document.dispatchEvent(new Event('scroll'))
+    vi.advanceTimersToNextFrame()
+    expect(second.states.at(-1)).toBeNull()
+    second.session.dispose()
+  })
+
+  it('stops listening once closed', () => {
+    const { session, states, pane } = open()
+    session.dismiss()
+    const after = states.length
+    rect = { ...rect, top: 300, bottom: 320 }
+    pane.dispatchEvent(new Event('scroll'))
+    window.dispatchEvent(new Event('resize'))
+    vi.advanceTimersToNextFrame()
+    expect(states).toHaveLength(after)
+    session.dispose()
+  })
+
+  it('drops a scheduled move on dispose', () => {
+    const { session, states, pane } = open()
+    pane.dispatchEvent(new Event('scroll'))
+    session.dispose()
+    const after = states.length
+    vi.advanceTimersToNextFrame()
+    expect(states).toHaveLength(after)
+  })
+})
+
 // The editor's real undo history around the session, wired in the order
 // DocumentEditor uses: the session's capture keydown first, history's after.
 describe('undo after picking a link', () => {

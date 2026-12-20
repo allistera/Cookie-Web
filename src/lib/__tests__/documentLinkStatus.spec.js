@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import { setAuth0Client } from '../../auth0-client'
 import { cookieLinkRoute, createLinkChips, fetchOutgoingLinks } from '../documentLinkStatus'
@@ -147,17 +147,113 @@ describe('createLinkChips', () => {
   })
 
   it('opens a chip in the app on a plain click, with the task in its project', async () => {
+    vi.useFakeTimers()
+    onTestFinished(() => vi.useRealTimers())
     const { chips, anchor, router } = setup(LINKS)
-    await vi.waitFor(() => expect(fetch).toHaveBeenCalled())
-    await new Promise((resolve) => setTimeout(resolve))
+    await vi.advanceTimersByTimeAsync(0)
     const event = click(chips, anchor('Task').firstChild)
     expect(event.defaultPrevented).toBe(true)
+    // The click waits out the double-click window before opening.
+    expect(router.push).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(250)
     expect(router.push).toHaveBeenCalledWith({
       path: '/tasks',
       query: { project: 'p2', task: 't1' },
     })
     click(chips, anchor('Mail'))
+    await vi.advanceTimersByTimeAsync(250)
     expect(router.push).toHaveBeenLastCalledWith(`/inbox?open=${EMAIL}`)
+  })
+
+  describe('double-click', () => {
+    beforeEach(() => vi.useFakeTimers())
+    afterEach(() => vi.useRealTimers())
+
+    it('cancels opening on a second click inside the window, so the text can be selected', async () => {
+      const { chips, anchor, router } = setup(LINKS)
+      await vi.advanceTimersByTimeAsync(0)
+      click(chips, anchor('Mail'), { detail: 1 })
+      await vi.advanceTimersByTimeAsync(100)
+      // The double-click has selected the chip's word by the second click.
+      const range = document.createRange()
+      range.selectNodeContents(anchor('Mail'))
+      document.getSelection().removeAllRanges()
+      document.getSelection().addRange(range)
+      click(chips, anchor('Mail'), { detail: 2 })
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(router.push).not.toHaveBeenCalled()
+      document.getSelection().removeAllRanges()
+    })
+
+    it('opens the later chip when another is clicked inside the window', async () => {
+      const { chips, anchor, router } = setup(LINKS)
+      await vi.advanceTimersByTimeAsync(0)
+      click(chips, anchor('Task'), { detail: 1 })
+      await vi.advanceTimersByTimeAsync(100)
+      click(chips, anchor('Mail'), { detail: 1 })
+      await vi.advanceTimersByTimeAsync(250)
+      expect(router.push.mock.calls).toEqual([[`/inbox?open=${EMAIL}`]])
+    })
+
+    it('cancels opening on a dblclick event', async () => {
+      const { chips, anchor, router } = setup(LINKS)
+      await vi.advanceTimersByTimeAsync(0)
+      click(chips, anchor('Mail'))
+      anchor('Mail').dispatchEvent(new MouseEvent('dblclick', { bubbles: true, detail: 2 }))
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(router.push).not.toHaveBeenCalled()
+    })
+
+    it('opens a new tab and toasts a deleted chip without waiting', async () => {
+      const open = vi.fn()
+      vi.stubGlobal('open', open)
+      const { chips, anchor, notify } = setup(LINKS)
+      await vi.advanceTimersByTimeAsync(0)
+      click(chips, anchor('Mail'), { ctrlKey: true })
+      click(chips, anchor('Mail'), { button: 1 }, 'auxclick')
+      expect(open).toHaveBeenCalledTimes(2)
+      click(chips, anchor('Gone doc'))
+      expect(notify).toHaveBeenCalledWith('This item no longer exists')
+    })
+
+    it('drops a pending open on dispose', async () => {
+      const { chips, anchor, router } = setup(LINKS)
+      await vi.advanceTimersByTimeAsync(0)
+      click(chips, anchor('Mail'))
+      chips.dispose()
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(router.push).not.toHaveBeenCalled()
+    })
+  })
+
+  it('marks chips again after undo, redo or restore re-renders the blocks', async () => {
+    const { holder, anchor, chips } = setup(LINKS)
+    await vi.waitFor(() =>
+      expect(anchor('Gone doc').classList.contains('cookie-link-missing')).toBe(true),
+    )
+    // Editor.js render: the old blocks go and fresh markup without the class
+    // takes their place.
+    holder.querySelector('p').remove()
+    const block = document.createElement('div')
+    block.innerHTML = `<p>Back: <a href="/documents/${OTHER}">Gone doc</a> <a href="/tasks?task=t1">Task</a></p>`
+    holder.append(block)
+    await vi.waitFor(() =>
+      expect(anchor('Gone doc').classList.contains('cookie-link-missing')).toBe(true),
+    )
+    expect(anchor('Task').classList.contains('cookie-link-missing')).toBe(false)
+    // A chip added straight into an existing block counts too.
+    const inline = document.createElement('a')
+    inline.href = `/documents/${OTHER}`
+    inline.textContent = 'Inline'
+    block.querySelector('p').append(inline)
+    await vi.waitFor(() => expect(inline.classList.contains('cookie-link-missing')).toBe(true))
+
+    chips.dispose()
+    const late = document.createElement('p')
+    late.innerHTML = `<a href="/documents/${OTHER}">Late</a>`
+    holder.append(late)
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(late.querySelector('a').classList.contains('cookie-link-missing')).toBe(false)
   })
 
   it('shows a toast instead of navigating for a deleted target', async () => {
@@ -226,6 +322,8 @@ describe('createLinkChips', () => {
   })
 
   it('treats chips as existing when the status request fails', async () => {
+    vi.useFakeTimers()
+    onTestFinished(() => vi.useRealTimers())
     fetch.mockRejectedValue(new TypeError('Failed to fetch'))
     const holder = document.createElement('div')
     holder.innerHTML = `<a href="/documents/${OTHER}">Doc</a>`
@@ -237,9 +335,10 @@ describe('createLinkChips', () => {
       router,
       notify: vi.fn(),
     })
-    await new Promise((resolve) => setTimeout(resolve))
+    await vi.advanceTimersByTimeAsync(0)
     expect(holder.querySelector('.cookie-link-missing')).toBeNull()
     click(chips, holder.querySelector('a'))
+    await vi.advanceTimersByTimeAsync(250)
     expect(router.push).toHaveBeenCalledWith(`/documents/${OTHER}`)
   })
 

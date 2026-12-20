@@ -1286,7 +1286,8 @@ async function exportToPDF() {
   color: var(--text-primary);
 }
 /* Cookie link chips (the hrefs lib/documentLinks.js parses), each with its
-   type's icon. A deleted target is marked at runtime only. */
+   type's icon. A deleted target is marked at runtime only. The plain
+   `content` before each alt-text one is for engines without alt text. */
 .document-blocks
   :deep(
     :is(
@@ -1304,15 +1305,19 @@ async function exportToPDF() {
   cursor: pointer;
 }
 .document-blocks :deep(a[href^='/documents/'])::before {
+  content: '📄 ';
   content: '📄 ' / '';
 }
 .document-blocks :deep(a[href^='/inbox?open='])::before {
+  content: '✉️ ';
   content: '✉️ ' / '';
 }
 .document-blocks :deep(a[href^='/tasks?task='])::before {
+  content: '☑️ ';
   content: '☑️ ' / '';
 }
 .document-blocks :deep(a[href^='/calendar?date='])::before {
+  content: '📅 ';
   content: '📅 ' / '';
 }
 .document-blocks :deep(a.cookie-link-missing) {
