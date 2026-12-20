@@ -7,7 +7,7 @@ test('Document properties: a custom property, a background and a tag colour are 
   await expect(page.locator('.document-title')).toHaveText('Floor plan notes')
 
   const panel = page.getByRole('region', { name: 'Properties' })
-  const header = page.locator('.document-header')
+  const editorPage = page.locator('.document-editor')
   const sidebar = page.locator('.documents-sidebar')
   const saved = (fragment) =>
     page.waitForResponse(
@@ -21,7 +21,7 @@ test('Document properties: a custom property, a background and a tag colour are 
   // A document saved before properties existed has Tags and Background, and
   // nothing else.
   await expect(panel.locator('.doc-prop')).toHaveCount(2)
-  await expect(header).not.toHaveClass(/tinted/)
+  await expect(editorPage).not.toHaveClass(/tinted/)
 
   // A Text property: its name takes focus, then its value.
   const propertySaved = saved('"value":"Sam"')
@@ -33,13 +33,13 @@ test('Document properties: a custom property, a background and a tag colour are 
   await panel.getByLabel('Owner', { exact: true }).fill('Sam')
   await propertySaved
 
-  // A background colour tints the header at once.
+  // A background colour tints the whole page at once.
   const colourSaved = saved('"color":"#1a73e8"')
   await panel
     .getByRole('group', { name: 'Background colour' })
     .getByRole('button', { name: 'Blue' })
     .click()
-  await expect(header).toHaveClass(/tinted/)
+  await expect(editorPage).toHaveClass(/tinted/)
   await colourSaved
 
   // The tag's colour belongs to the tag: it shows in the sidebar too.
@@ -60,7 +60,7 @@ test('Document properties: a custom property, a background and a tag colour are 
   await expect(page.locator('.document-title')).toHaveText('Floor plan notes')
   await expect(panel.getByLabel('Text property name')).toHaveValue('Owner')
   await expect(panel.getByLabel('Owner', { exact: true })).toHaveValue('Sam')
-  await expect(header).toHaveClass(/tinted/)
+  await expect(editorPage).toHaveClass(/tinted/)
   await expect(
     panel.getByRole('group', { name: 'Background colour' }).getByRole('button', { name: 'Blue' }),
   ).toHaveAttribute('aria-pressed', 'true')

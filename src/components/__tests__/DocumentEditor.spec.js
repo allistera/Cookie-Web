@@ -185,7 +185,7 @@ describe('DocumentEditor', () => {
       const { wrapper } = await mountEditor({ id: 'doc-1' })
       expect(wrapper.find('.doc-props').exists()).toBe(true)
       expect(wrapper.findAll('[data-property-id]')).toHaveLength(0)
-      expect(wrapper.get('.document-header').classes()).not.toContain('tinted')
+      expect(wrapper.get('.document-editor').classes()).not.toContain('tinted')
       wrapper.unmount()
     })
 
@@ -221,24 +221,26 @@ describe('DocumentEditor', () => {
       wrapper.unmount()
     })
 
-    it('tints the header at once when a background is picked, and saves it', async () => {
+    it('tints the whole page at once when a background is picked, and saves it', async () => {
       const { wrapper, onSave } = await mountEditor({ id: 'doc-1' })
       await wrapper.get('[data-property="background"] button[aria-label="Blue"]').trigger('click')
 
       expect(onSave).toHaveBeenCalledWith({ id: 'doc-1', color: '#1a73e8' })
-      const header = wrapper.get('.document-header')
-      expect(header.classes()).toContain('tinted')
-      expect(header.attributes('style')).toContain('--doc-tint: #1a73e8')
+      // The whole page takes the colour, not just the header.
+      const page = wrapper.get('.document-editor')
+      expect(page.classes()).toContain('tinted')
+      expect(page.attributes('style')).toContain('--doc-tint: #1a73e8')
+      expect(wrapper.get('.document-header').classes()).not.toContain('tinted')
 
       await wrapper.get('[data-property="background"] button[aria-label="None"]').trigger('click')
       expect(onSave).toHaveBeenCalledWith({ id: 'doc-1', color: null })
-      expect(wrapper.get('.document-header').classes()).not.toContain('tinted')
+      expect(wrapper.get('.document-editor').classes()).not.toContain('tinted')
       wrapper.unmount()
     })
 
     it('opens a coloured document tinted', async () => {
       const { wrapper } = await mountEditor({ id: 'doc-1', color: '#2f9e44' })
-      expect(wrapper.get('.document-header').attributes('style')).toContain('--doc-tint: #2f9e44')
+      expect(wrapper.get('.document-editor').attributes('style')).toContain('--doc-tint: #2f9e44')
       wrapper.unmount()
     })
 
@@ -259,7 +261,7 @@ describe('DocumentEditor', () => {
 
       expect(wrapper.find('[data-property-id="p1"]').exists()).toBe(false)
       expect(wrapper.get('[data-property-id="p9"] .doc-prop-input').element.value).toBe('Draft')
-      expect(wrapper.get('.document-header').classes()).not.toContain('tinted')
+      expect(wrapper.get('.document-editor').classes()).not.toContain('tinted')
 
       await wrapper.get('[data-property-id="p9"] .doc-prop-input').setValue('Final')
       expect(onSave).toHaveBeenLastCalledWith({
