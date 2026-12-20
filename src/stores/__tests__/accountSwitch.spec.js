@@ -187,6 +187,7 @@ describe('mailbox account isolation', () => {
     useToastStore().notify('alice-private')
     useAppBusStore().requestCalendarNewEvent({ title: 'alice-private' })
     useAppBusStore().requestReaderAction('reply')
+    useAppBusStore().requestCalendarAction('next')
 
     switchOwner('bob')
 
@@ -202,6 +203,7 @@ describe('mailbox account isolation', () => {
     expect(useAppBusStore()).toMatchObject({
       calendarNewEventPending: false,
       calendarNewEventDraft: null,
+      calendarActionRequest: null,
       readerActionRequest: null,
     })
   })

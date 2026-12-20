@@ -65,11 +65,13 @@ describe('app bus store', () => {
       calendarNewEventDraft: { title: 'Tour' },
     })
     bus.requestReaderAction('forward')
+    bus.requestCalendarAction('next')
     bus.resetForAccount()
     expect(bus).toMatchObject({
       calendarNewEventRequestId: 1,
       calendarNewEventPending: false,
       calendarNewEventDraft: null,
+      calendarActionRequest: null,
       readerActionRequest: null,
     })
   })

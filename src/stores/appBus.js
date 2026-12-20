@@ -42,7 +42,7 @@ export const useAppBusStore = defineStore('appBus', () => {
   // A request made for one account must not be acted on for the next.
   const resetForAccount = () => {
     calendarNewEventPending.value = false
-    calendarNewEventDraft.value = readerActionRequest.value = null
+    calendarNewEventDraft.value = calendarActionRequest.value = readerActionRequest.value = null
   }
 
   return {
