@@ -8,6 +8,7 @@ import { lazyComponent } from '../router/chunkReload'
 import { formatEmailDate, useInboxStore } from '../stores/inbox'
 
 const ExpiryNotice = lazyComponent(() => import('./ExpiryNotice.vue'))
+const DocumentMentions = lazyComponent(() => import('./DocumentMentions.vue'))
 
 // One message of the open email's conversation, other than the open email
 // itself: a collapsed one-line card, or the full message once expanded.
@@ -89,6 +90,8 @@ watch(
       <ExpiryNotice :message-id="message.id" :starred="Boolean(message.is_starred)" />
 
       <MessageAttachments :attachments="body.attachments ?? []" />
+
+      <DocumentMentions type="email" :id="message.id" />
 
       <EmailBody
         :html="body.html"

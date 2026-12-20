@@ -65,6 +65,7 @@ import { lazyComponent } from '../router/chunkReload'
 
 const ComposerCopies = lazyComponent(() => import('../components/ComposerCopies.vue'))
 const ExpiryNotice = lazyComponent(() => import('../components/ExpiryNotice.vue'))
+const DocumentMentions = lazyComponent(() => import('../components/DocumentMentions.vue'))
 const PrivateNotes = lazyComponent(() => import('../components/PrivateNotes.vue'))
 const SendCheckWarnings = lazyComponent(() => import('../components/SendCheckWarnings.vue'))
 const ShareAvailability = lazyComponent(() => import('../components/ShareAvailability.vue'))
@@ -3231,6 +3232,8 @@ onUnmounted(() => {
         <!-- The open email's files sit above the conversation, under the
              invitation box, so they are found without scrolling its body. -->
         <MessageAttachments :attachments="openEmailAttachments" />
+
+        <DocumentMentions type="email" :id="openEmail.id" />
 
         <PrivateNotes :key="openEmail.id" :message-id="openEmail.id" :messages="conversation" />
 

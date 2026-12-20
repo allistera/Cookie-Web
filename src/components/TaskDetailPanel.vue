@@ -9,6 +9,7 @@ import TaskLabelPicker from './TaskLabelPicker.vue'
 import TaskProjectPicker from './TaskProjectPicker.vue'
 import TaskSchedulePicker from './TaskSchedulePicker.vue'
 import TaskDurationInput from './TaskDurationInput.vue'
+import { lazyComponent } from '../router/chunkReload'
 import { useAuth } from '../composables/useAuth'
 import { useBucketCandidate } from '../composables/useBucketCandidate'
 import { useInlineEdit } from '../composables/useInlineEdit'
@@ -28,6 +29,8 @@ import { PRIORITIES, priorityInfo, priorityOf } from '../lib/taskPriority'
 import { useProjectsStore } from '../stores/projects'
 import { useTaskCommentsStore } from '../stores/taskComments'
 import { useTaskItemsStore } from '../stores/taskItems'
+
+const DocumentMentions = lazyComponent(() => import('./DocumentMentions.vue'))
 
 const props = defineProps({ taskId: { type: String, required: true } })
 // The panel does not decide where it lives. Whatever shows it (the Tasks
@@ -955,6 +958,8 @@ onBeforeUnmount(() => {
           </section>
 
           <TaskDependencies :task-id="taskId" @open="open" />
+
+          <DocumentMentions type="task" :id="taskId" />
 
           <div class="task-panel-tabs" role="tablist" aria-label="Discussion">
             <button
