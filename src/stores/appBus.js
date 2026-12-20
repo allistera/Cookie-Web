@@ -17,9 +17,9 @@ export const useAppBusStore = defineStore('appBus', () => {
   // CalendarView consumes it.
   const calendarActionRequest = ref(null)
   // Reading-panel action ('reply', 'reply-all', 'forward' or 'snooze' with a
-  // schedule choice). TraditionalInboxView owns the reply box, the forward
+  // schedule choice). The inbox view's reader owns the reply box, the forward
   // draft and the auto-advance after a snooze, so it consumes the request
-  // and clears it.
+  // and clears it (useReplyDraft, in components/ReaderPane.vue).
   const readerActionRequest = ref(null)
   // Bumped by the window dock before it routes to /inbox?open=<id>, so a tab
   // opens its email again even when the route is already that one.
