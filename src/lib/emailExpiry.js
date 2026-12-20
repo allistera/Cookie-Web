@@ -1,5 +1,3 @@
-import { reactive } from 'vue'
-
 import { MESSAGES_API_URL } from './apiWorkers'
 import { matchingEmailCopies } from '../stores/mailboxModel'
 
@@ -26,14 +24,7 @@ export const EXPIRY_TYPES = [
   },
 ]
 
-// Messages kept in this session. The notice hides for these whatever a
-// cached body or a read already under way says.
-const keptBy = new WeakMap()
-const kept = (store) => {
-  if (!keptBy.has(store)) keptBy.set(store, reactive(new Set()))
-  return keptBy.get(store)
-}
-export const isKept = (store, id) => kept(store).has(id)
+export const isKept = (store, id) => store.keptMessageIds.has(id)
 
 const request = async (store, path, options = {}) => {
   const generation = store.composeGeneration
@@ -78,7 +69,7 @@ export async function keepMessage(store, id) {
     })
     if (!response) return
     if (!response.ok) throw new Error(`PATCH /messages responded ${response.status}`)
-    kept(store).add(id)
+    store.keptMessageIds.add(id)
     store.replaceMessageBody(id, { expiresAt: null })
     // The list marker reads the date off the rows, wherever the email is
     // listed or opened from (a search result is the linked email).

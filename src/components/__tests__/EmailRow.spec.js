@@ -1,8 +1,10 @@
-import { mount } from '@vue/test-utils'
+import { enableAutoUnmount, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick, reactive } from 'vue'
 
 import EmailRow from '../EmailRow.vue'
+import { useInboxStore } from '../../stores/inbox'
 
 const email = {
   id: 'm1',
@@ -17,7 +19,12 @@ function mountRow(props = {}) {
   return mount(EmailRow, { props: { email, sender: 'Ada Lovelace', ...props } })
 }
 
+// Rows share one clock that runs while any row is mounted.
+enableAutoUnmount(afterEach)
+
 describe('EmailRow', () => {
+  beforeEach(() => setActivePinia(createPinia()))
+
   // The row is the only way to read an email, so it must be reachable and
   // activatable from the keyboard like the checkbox inside it already is.
   it('exposes the row as a focusable button named after the message', () => {
@@ -70,7 +77,9 @@ describe('EmailRow', () => {
     const at = (hours) => new Date(NOW + hours * 3_600_000).toISOString()
     const marker = (wrapper) => wrapper.find('.ni-row-expiry-icon')
 
-    beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: NOW }))
+    beforeEach(() =>
+      vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: NOW }),
+    )
     afterEach(() => vi.useRealTimers())
 
     it.each([
@@ -92,6 +101,34 @@ describe('EmailRow', () => {
       ['when starred', { expiresAt: at(60), starred: true }],
     ])('is not shown %s', (_name, values) => {
       expect(marker(mountRow({ email: { ...email, ...values } })).exists()).toBe(false)
+    })
+
+    it('counts down while the list stays open', async () => {
+      const icon = () => marker(mountRow({ email: { ...email, expiresAt: at(60) } }))
+      const wrapper = mountRow({ email: { ...email, expiresAt: at(60) } })
+      expect(marker(wrapper).attributes('title')).toBe('Will be deleted in 3 days')
+      await vi.advanceTimersByTimeAsync(13 * 3_600_000)
+      expect(marker(wrapper).attributes('title')).toBe('Will be deleted in 2 days')
+      expect(icon().attributes('title')).toBe('Will be deleted in 2 days')
+    })
+
+    it('has a valid accessible name', () => {
+      const wrapper = mountRow({ email: { ...email, expiresAt: at(60), hasAttachments: true } })
+      expect(marker(wrapper).attributes('role')).toBe('img')
+      expect(wrapper.get('.ni-row-attachment-icon').attributes('role')).toBe('img')
+    })
+
+    // A list refresh already under way can bring the old date back.
+    it('stays away for an email kept this session, whatever the row says', async () => {
+      const wrapper = mountRow({ email: { ...email, expiresAt: at(60) } })
+      useInboxStore().keptMessageIds.add('m1')
+      await nextTick()
+      expect(marker(wrapper).exists()).toBe(false)
+      expect(
+        mountRow({ email: { ...email, id: 'm2', expiresAt: at(60) } })
+          .find('.ni-row-expiry-icon')
+          .exists(),
+      ).toBe(true)
     })
 
     // Keep clears the date on the row (see keepMessage).

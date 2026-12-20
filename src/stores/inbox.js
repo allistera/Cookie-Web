@@ -291,6 +291,10 @@ export const useInboxStore = defineStore('inbox', {
     // settles.
     bodyLoadingId: null,
     mutingThreadIds: new Set(),
+    // Emails kept from Email Expiry this session: the reader's notice and the
+    // list's marker hide for these whatever a cached body or a list refresh
+    // already under way says (see lib/emailExpiry.js keepMessage).
+    keptMessageIds: new Set(),
 
     // Full message bodies fetched on demand (GET /api/messages), keyed by
     // message id. body_html is untrusted, sender-controlled HTML and is kept

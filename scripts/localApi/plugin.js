@@ -721,6 +721,8 @@ export function localApiPlugin() {
         ...email,
         has_ai_summary: email.has_ai_summary || summaries.has(fixtureThreadId(email.id)),
         follow_up_at: followUps.get(email.id) ?? email.follow_up_at ?? null,
+        // As on /emails rows: message_expires_at() is null for starred mail.
+        expires_at: email.is_starred ? null : fixtureExpiry(state, email.id).expires_at,
       }))
     }
 

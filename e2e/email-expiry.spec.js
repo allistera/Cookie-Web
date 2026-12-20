@@ -48,12 +48,21 @@ test('an expiring email says when it will be deleted, until it is kept', async (
   await expect(row.locator('.ni-row-expiry-icon')).toHaveCount(0)
 })
 
-test('the banner links to the Email Expiry settings', async ({ page }) => {
+test('search results mark it, and the banner links to the Email Expiry settings', async ({
+  page,
+}) => {
   await page.goto('/settings/email-expiry')
   const pane = page.getByTestId('email-expiry-section')
   await pane.getByRole('checkbox', { name: 'Delete promotions' }).check()
   await pane.getByRole('button', { name: 'Save' }).click()
   await expect(page.locator('.toast', { hasText: 'Email expiry settings saved.' })).toBeVisible()
+
+  await page.goto('/search?q=patio&scope=mail')
+  await expect(
+    page
+      .locator('.ni-row', { hasText: SUBJECT })
+      .getByRole('img', { name: 'Will be deleted in 3 days' }),
+  ).toBeVisible()
 
   await page.goto('/inbox?open=fixture-11')
   await page.locator('.ni-reader .ni-expiry-notice').getByRole('link').click()

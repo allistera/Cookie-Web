@@ -9,6 +9,7 @@ import { useSearchStore } from '../../stores/search'
 import { useInboxStore } from '../../stores/inbox'
 import { useSavedViewsStore } from '../../stores/savedViews'
 import { savedViewRoute } from '../../lib/savedViews'
+import { keepMessage } from '../../lib/emailExpiry'
 
 let store
 let savedViews
@@ -34,6 +35,7 @@ beforeEach(() => {
 afterEach(() => {
   wrapper?.unmount()
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 // The reader is the inbox view's reading panel, loaded on demand; a stand-in
 // keeps that view (and its chunk) out of these tests.
@@ -195,6 +197,30 @@ describe('search results page', () => {
     inbox.toggleStar(inbox.openEmail)
     await nextTick()
     expect(wrapper.findComponent(EmailRow).props('email').starred).toBe(true)
+  })
+
+  // The search Worker sends Email Expiry's date for the row's marker, and
+  // Keep in the reader clears it there.
+  it('gives the row its delete date until the email is kept', async () => {
+    const expiresAt = '2026-10-24T12:00:00Z'
+    store.results = [mailRow('mail-1', { expires_at: expiresAt })]
+    const inbox = useInboxStore()
+    vi.spyOn(inbox, 'updateMessage').mockResolvedValue({})
+    vi.spyOn(inbox, 'fetchMessageBody').mockResolvedValue(null)
+    vi.spyOn(inbox, 'authHeaders').mockResolvedValue({})
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json({ message: {} })),
+    )
+    await render()
+    const row = wrapper.findComponent(EmailRow)
+    expect(row.props('email').expiresAt).toBe(expiresAt)
+
+    row.vm.$emit('open')
+    await flushPromises()
+    await keepMessage(inbox, 'mail-1')
+    await nextTick()
+    expect(wrapper.findComponent(EmailRow).props('email').expiresAt).toBeNull()
   })
 
   it('starts without a reader left open elsewhere and closes its own on leaving', async () => {

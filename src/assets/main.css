@@ -2601,6 +2601,7 @@ body {
 
 .ni-expiry-notice {
   --expiry-tint: var(--warning);
+  --expiry-soft: var(--warning-soft);
   display: flex;
   align-items: center;
   gap: 12px;
@@ -2608,7 +2609,7 @@ body {
   padding: 12px 14px;
   border: 1px solid color-mix(in srgb, var(--expiry-tint) 35%, var(--border-color));
   border-radius: var(--radius-card);
-  background: color-mix(in srgb, var(--expiry-tint) 10%, var(--bg-card));
+  background: var(--expiry-soft);
   color: var(--text-primary);
   font-size: 13px;
 }
@@ -2616,6 +2617,7 @@ body {
 /* Due today: the stronger tint. */
 .ni-expiry-notice--today {
   --expiry-tint: var(--danger);
+  --expiry-soft: var(--danger-soft);
 }
 
 .ni-expiry-notice > .material-symbols-outlined {
