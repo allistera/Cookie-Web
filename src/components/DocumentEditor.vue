@@ -1,13 +1,5 @@
 <script setup>
-import { defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-
-import EmojiPicker from './EmojiPicker.vue'
-import EditorJS from '@editorjs/editorjs'
-import Header from '@editorjs/header'
-import List from '@editorjs/list'
-import Delimiter from '@editorjs/delimiter'
-import ImageTool from '@editorjs/image'
-import DragDrop from 'editorjs-drag-drop'
+import { defineAsyncComponent, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import { useDocumentsStore } from '../stores/documents'
 import { useInboxStore } from '../stores/inbox'
@@ -22,7 +14,7 @@ import { createHeadingCollapse } from '../lib/headingCollapse'
 import { attachDocumentHistory } from '../lib/documentHistory'
 import { attachCodePaste } from '../lib/codePaste'
 import { attachTablePaste } from '../lib/tablePaste'
-import { withPrivateDocumentImages } from '../lib/documentImages'
+import { LOAD_EDITOR_JS, loadEditorJs } from '../lib/editorJs'
 import { highlightScheduleLines } from '../lib/documentScheduleHighlight'
 import { UniverSheetTool } from '../lib/univerSheetTool'
 import { createImageUploader } from '../lib/documentImageUploader'
@@ -36,6 +28,10 @@ import {
   sanitizeFilename,
 } from '../lib/documentExport'
 
+// The icon picker and its emoji list are a chunk of their own (the inbox view
+// uses them too). Its slot in the title row is sized, so the title does not
+// move when it arrives.
+const EmojiPicker = defineAsyncComponent(() => import('./EmojiPicker.vue'))
 const DocumentMarkdownForm = defineAsyncComponent(() => import('./DocumentMarkdownForm.vue'))
 // The Properties panel is its own chunk, fetched as the editor first renders,
 // so the editor's bundle stays inside its budget.
@@ -112,6 +108,7 @@ const emit = defineEmits(['dirty', 'markdown-cancel'])
 
 const inbox = useInboxStore()
 const documents = useDocumentsStore()
+const loadEditor = inject(LOAD_EDITOR_JS, loadEditorJs)
 const holder = ref(null)
 const editorReady = ref(false)
 const titleEl = ref(null)
@@ -127,6 +124,13 @@ let editor = null
 // Collapsed-heading view state for the mounted editor (headingCollapse.js).
 let headingCollapse = null
 let detachEditorListeners = null
+// Editor.js loads on the first mount (lib/editorJs.js). editorMount changes
+// on every mount and on unmount, so an instance whose load finishes after
+// either is never created. editorLoad settles once the current mount has its
+// instance, or has given up on it.
+let editorMount = 0
+let editorLoad = null
+let editorLoadFailed = false
 
 // Editor.js emits a change for each block mutation. Serializing every block on
 // every keystroke makes editing cost grow with the whole document, even though
@@ -210,15 +214,27 @@ async function uploadFileToBlob(file) {
   return data.url
 }
 
-// Uploaded images are private; the wrapped tool shows them via signed links.
-const DocumentImageTool = withPrivateDocumentImages(ImageTool)
-
 const imageUploader = createImageUploader(uploadFileToBlob, (message, kind) =>
   inbox.notify(message, kind),
 )
 
-async function readBlocks(target = editor) {
-  if (!target) return []
+// The current mount's instance, once Editor.js has loaded for it. A save asked
+// for while it loads (Restore, leaving the page) waits rather than reading an
+// empty editor. With no instance at all (the load failed, or the editor was
+// unmounted first) there are no blocks to read, and an empty list would save
+// the document as empty, so it refuses instead.
+async function currentEditor() {
+  let waited = null
+  while (!editor && editorLoad && editorLoad !== waited) {
+    waited = editorLoad
+    await waited
+  }
+  if (!editor) throw new Error('The editor did not load.')
+  return editor
+}
+
+async function readBlocks(target) {
+  target ??= await currentEditor()
   await target.isReady
   const output = await target.save()
   // The Date tool is transient — it swaps itself for a paragraph. Should a
@@ -341,6 +357,7 @@ function mountEditor() {
   detachEditorListeners?.()
   detachEditorListeners = null
   editor?.destroy?.()
+  editor = null
   // Pinia wraps document rows in reactive proxies. Editor.js tools may clone
   // their input internally, and structuredClone cannot copy a Vue Proxy, so
   // hand the editor a plain JSON snapshot of the persisted block data, with
@@ -348,6 +365,38 @@ function mountEditor() {
   const blocks = Array.isArray(props.doc.blocks)
     ? sanitizeEditorBlocks(JSON.parse(JSON.stringify(props.doc.blocks)))
     : []
+  loadAndCreateEditor(blocks)
+}
+
+function loadAndCreateEditor(blocks) {
+  const mount = ++editorMount
+  editorLoadFailed = false
+  editorLoad = loadEditor().then(
+    (modules) => {
+      if (mount === editorMount && holder.value?.isConnected) createEditor(modules, blocks)
+    },
+    (error) => {
+      if (mount !== editorMount) return
+      editorLoadFailed = true
+      console.error('Loading the editor failed:', error)
+      inbox.notify('The editor could not load. Check your connection and reload.', 'error')
+    },
+  )
+}
+
+// A load that failed offline is tried again once the connection is back.
+// Nothing could be typed into the body meanwhile, so the document's own
+// blocks are still the content.
+function onOnline() {
+  if (!editorLoadFailed || !holder.value) return
+  loadAndCreateEditor(
+    Array.isArray(props.doc.blocks)
+      ? sanitizeEditorBlocks(JSON.parse(JSON.stringify(props.doc.blocks)))
+      : [],
+  )
+}
+
+function createEditor({ EditorJS, Header, List, Delimiter, ImageTool, DragDrop }, blocks) {
   editor = new EditorJS({
     holder: holder.value,
     data: { blocks },
@@ -366,7 +415,7 @@ function mountEditor() {
       delimiter: Delimiter,
       date: InsertDateTool,
       excalidraw: { class: ExcalidrawBlockTool, config: { onChange: scheduleBlocksSave } },
-      image: { class: DocumentImageTool, config: { uploader: imageUploader } },
+      image: { class: ImageTool, config: { uploader: imageUploader } },
       kanban: KanbanBlockTool,
       toc: TocBlockTool,
     },
@@ -419,11 +468,15 @@ onMounted(() => {
   for (const type of ['input', 'keydown', 'keyup', 'click', 'focusout'])
     holder.value?.addEventListener(type, onLinkEvent, true)
   window.addEventListener('pagehide', onPageHide)
+  window.addEventListener('online', onOnline)
   document.addEventListener('visibilitychange', onVisibilityChange)
 })
 onBeforeUnmount(() => {
   window.removeEventListener('pagehide', onPageHide)
+  window.removeEventListener('online', onOnline)
   document.removeEventListener('visibilitychange', onVisibilityChange)
+  // An Editor.js load still in flight creates no instance after this.
+  editorMount++
   const activeEditor = editor
   headingCollapse?.destroy()
   headingCollapse = null
@@ -553,14 +606,14 @@ async function exportToPDF() {
   >
     <div class="document-header">
       <div class="document-title-row">
-        <EmojiPicker
-          v-if="!compact"
-          class="document-icon-picker"
-          label="Change document icon"
-          :emoji="doc.emoji || '🔹'"
-          icons
-          @select="props.onSave?.({ id: doc.id, emoji: $event })"
-        />
+        <div v-if="!compact" class="document-icon-picker">
+          <EmojiPicker
+            label="Change document icon"
+            :emoji="doc.emoji || '🔹'"
+            icons
+            @select="props.onSave?.({ id: doc.id, emoji: $event })"
+          />
+        </div>
         <h1
           ref="titleEl"
           class="document-title"
@@ -635,6 +688,10 @@ async function exportToPDF() {
 
 .document-icon-picker {
   flex-shrink: 0;
+  /* The picker's button (a 32px icon) is 40px wide. The slot is that size
+     before the picker has loaded, so the title does not move when it does. */
+  min-width: 40px;
+  min-height: 38px;
 }
 
 .document-icon-picker :deep(.composer-emoji-btn) {

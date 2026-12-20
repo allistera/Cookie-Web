@@ -57,7 +57,15 @@ async function saveTemplate() {
   if (isSaving.value) return
   isSaving.value = true
   try {
-    if (editorComponent.value) updateDraft(await editorComponent.value.snapshot())
+    if (editorComponent.value) {
+      try {
+        updateDraft(await editorComponent.value.snapshot())
+      } catch (snapshotError) {
+        console.error('Reading the template failed:', snapshotError)
+        error.value = 'The editor has not loaded, so nothing was saved. Try again.'
+        return
+      }
+    }
     const title = draft.value?.title?.trim()
     if (!title) {
       error.value = 'Give this template a name before saving.'
