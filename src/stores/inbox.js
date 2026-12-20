@@ -22,6 +22,7 @@ import { parseEnrichmentSettings, defaultEnrichmentSettings } from '../lib/enric
 import { htmlToText } from '../lib/composeHtml'
 import { authHeaders as buildAuthHeaders } from '../lib/authHeaders'
 import { TASKS_API_URL } from '../lib/apiWorkers'
+import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import { localToday } from '../lib/localDate'
 import { invokeMailSettings } from '../lib/lazyMailSettings'
 import { inboxPauseOf } from '../lib/inboxPause'
@@ -697,9 +698,11 @@ export const useInboxStore = defineStore('inbox', {
       try {
         const headers = await this.authHeaders()
         if (generation !== this.composeGeneration || seq !== tasksLoadSeq) return
-        const response = await fetch(`${TASKS_API_URL}/tasks?date=${localToday()}`, { headers })
-        if (!response.ok) throw new Error(`GET /api/tasks responded ${response.status}`)
-        const { tasks, digest, news } = await response.json()
+        const { tasks, digest, news } = await jsonRequest(`${TASKS_API_URL}/tasks`, {
+          ...UNTRACKED,
+          headers,
+          params: { date: localToday() },
+        })
         if (generation !== this.composeGeneration || seq !== tasksLoadSeq) return
         this.tasks = tasks
         this.digest = digest ?? null
@@ -824,18 +827,16 @@ export const useInboxStore = defineStore('inbox', {
       const generation = this.composeGeneration
       const headers = await this.authHeaders({ 'Content-Type': 'application/json' })
       if (generation !== this.composeGeneration) return null
-      const response = await fetch(`${TASKS_API_URL}/tasks`, {
+      const data = await jsonRequest(`${TASKS_API_URL}/tasks`, {
+        ...UNTRACKED,
         method: 'POST',
         headers,
         // The person's own date: completing a recurring task schedules its
         // next occurrence from today, and the Worker's clock is UTC.
-        body: JSON.stringify({ id, action: 'complete', today: localToday() }),
+        body: { id, action: 'complete', today: localToday() },
+      }).catch((error) => {
+        if (generation === this.composeGeneration) throw error
       })
-      if (generation !== this.composeGeneration) return null
-      if (!response.ok) {
-        throw new Error(`POST /api/tasks responded ${response.status}`)
-      }
-      const data = await response.json()
       if (generation !== this.composeGeneration) return null
       this.tasks = this.tasks.filter((t) => t.id !== id)
       return data
@@ -851,16 +852,14 @@ export const useInboxStore = defineStore('inbox', {
       const generation = this.composeGeneration
       const headers = await this.authHeaders({ 'Content-Type': 'application/json' })
       if (generation !== this.composeGeneration) return null
-      const response = await fetch(`${TASKS_API_URL}/tasks`, {
+      const data = await jsonRequest(`${TASKS_API_URL}/tasks`, {
+        ...UNTRACKED,
         method: 'POST',
         headers,
-        body: JSON.stringify({ id, action: 'reschedule', due_date: dueDate }),
+        body: { id, action: 'reschedule', due_date: dueDate },
+      }).catch((error) => {
+        if (generation === this.composeGeneration) throw error
       })
-      if (generation !== this.composeGeneration) return null
-      if (!response.ok) {
-        throw new Error(`POST /api/tasks responded ${response.status}`)
-      }
-      const data = await response.json()
       if (generation !== this.composeGeneration) return null
       const task = this.tasks.find((t) => t.id === id)
       if (task) task.due_date = dueDate

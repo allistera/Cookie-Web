@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { EMAILS_API_URL } from '../lib/apiWorkers'
 import { authHeaders } from '../lib/authHeaders'
+import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import { outOfOfficeDefaults } from '../lib/outOfOffice'
 
 const conflictMessage =
@@ -36,12 +37,11 @@ export const useOutOfOfficeStore = defineStore('outOfOffice', {
       try {
         const headers = await authHeaders()
         if (generation !== this.generation) return
-        const response = await fetch(`${EMAILS_API_URL}/emails/out-of-office`, {
+        const document = await jsonRequest(`${EMAILS_API_URL}/emails/out-of-office`, {
+          ...UNTRACKED,
           headers,
           cache: 'no-store',
         })
-        if (!response.ok) throw new Error()
-        const document = await response.json()
         if (generation !== this.generation || document.revision < this.document.revision) return
         this.document = document
         this.loaded = true
@@ -66,26 +66,28 @@ export const useOutOfOfficeStore = defineStore('outOfOffice', {
       try {
         const headers = await authHeaders({ 'Content-Type': 'application/json' })
         if (generation !== this.generation) return false
-        const response = await fetch(`${EMAILS_API_URL}/emails/out-of-office`, {
-          method: 'PUT',
-          headers,
-          body: JSON.stringify(body),
-        })
-        const document = await response.json().catch(() => ({}))
+        let document
+        try {
+          document = await jsonRequest(`${EMAILS_API_URL}/emails/out-of-office`, {
+            ...UNTRACKED,
+            method: 'PUT',
+            headers,
+            body,
+          })
+        } catch (error) {
+          if (!error.status) throw error
+          if (generation !== this.generation) return false
+          this.generation++
+          this.loading = false
+          if (error.status === 409) {
+            this.conflict = true
+            this.error = conflictMessage
+          } else {
+            this.error = error.body?.error || 'Could not save. Your changes have not been applied.'
+          }
+          return false
+        }
         if (generation !== this.generation) return false
-        if (response.status === 409) {
-          this.generation++
-          this.loading = false
-          this.conflict = true
-          this.error = conflictMessage
-          return false
-        }
-        if (!response.ok) {
-          this.generation++
-          this.loading = false
-          this.error = document.error || 'Could not save. Your changes have not been applied.'
-          return false
-        }
         this.document = document
         this.loaded = true
         this.generation++

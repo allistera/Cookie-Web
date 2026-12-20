@@ -71,7 +71,7 @@ describe('documentVersions', () => {
     await expect(listVersions(store, DOC)).resolves.toEqual([ROW])
     expect(fetchMock).toHaveBeenCalledWith(
       `${TASKS_API_URL}/documents/versions?document=${DOC}`,
-      expect.objectContaining({ method: 'GET', headers: { Authorization: 'Bearer t' } }),
+      expect.objectContaining({ headers: { Authorization: 'Bearer t' } }),
     )
   })
 

@@ -18,7 +18,7 @@ describe('fetchMentions', () => {
     const result = await fetchMentions('event', 'a b/c?d')
     expect(result).toEqual([mention])
     const [url, options] = fetch.mock.calls[0]
-    expect(url).toMatch(/\/documents\/links\?type=event&id=a%20b%2Fc%3Fd$/)
+    expect(url).toMatch(/\/documents\/links\?type=event&id=a\+b%2Fc%3Fd$/)
     expect(options.headers.Authorization).toBe('Bearer t')
   })
 

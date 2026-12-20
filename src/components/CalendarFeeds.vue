@@ -2,6 +2,7 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useInboxStore } from '../stores/inbox'
 import { CALENDAR_API_URL } from '../lib/apiWorkers'
+import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import { calendarSession, isCalendarSessionCurrent } from '../composables/useCalendars'
 
 const props = defineProps({ calendars: { type: Array, required: true } })
@@ -55,9 +56,7 @@ async function loadFeeds() {
   try {
     const headers = await store.authHeaders()
     if (!current(session)) return
-    const response = await fetch(endpoint, { headers, cache: 'no-store' })
-    if (!response.ok) throw new Error('Feed status unavailable')
-    const body = await response.json()
+    const body = await jsonRequest(endpoint, { ...UNTRACKED, headers, cache: 'no-store' })
     if (!current(session)) return
     enabled.value = new Set(body.feeds.map((feed) => feed.calendarId))
     loaded.value = true
@@ -83,14 +82,13 @@ async function changeFeed(calendarId, action) {
   try {
     const headers = await store.authHeaders({ 'Content-Type': 'application/json' })
     if (!current(session)) return
-    const response = await fetch(endpoint, {
+    const body = await jsonRequest(endpoint, {
+      ...UNTRACKED,
       method: action === 'revoke' ? 'DELETE' : 'POST',
       headers,
-      body: JSON.stringify({ calendarId }),
+      body: { calendarId },
       cache: 'no-store',
     })
-    if (!response.ok) throw new Error('Feed change failed')
-    const body = await response.json()
     if (!current(session) || !props.calendars.some((calendar) => calendar.id === calendarId)) return
     if (action === 'revoke') {
       enabled.value.delete(calendarId)

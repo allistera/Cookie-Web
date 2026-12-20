@@ -5,6 +5,7 @@ import {
   showNewEmailNotification,
 } from '../lib/browserNotifications'
 import { NOTIFICATIONS_API_URL } from '../lib/apiWorkers'
+import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import { mapEmailRow } from '../stores/mailboxModel'
 import { realtimeAccessToken } from '../lib/supabase'
 
@@ -108,12 +109,14 @@ export function useRealtimeInbox(
     )
   }
 
-  async function postNotificationEvent(body) {
+  async function postNotificationEvent(body, responseType) {
     const headers = await store.authHeaders({ 'Content-Type': 'application/json' })
-    return fetch(`${NOTIFICATIONS_API_URL}/notification-event`, {
+    return jsonRequest(`${NOTIFICATIONS_API_URL}/notification-event`, {
+      ...UNTRACKED,
       method: 'POST',
       headers,
-      body: JSON.stringify(body),
+      body,
+      responseType,
     })
   }
 
@@ -140,30 +143,36 @@ export function useRealtimeInbox(
   ) {
     if (!canShowBrowserNotification(userId, version)) return
     try {
-      const response = await postNotificationEvent({ action: 'claim', eventId })
-      if ((response.status === 423 || response.status === 425) && retriesRemaining > 0) {
-        const parsedRetry = Number.parseInt(response.headers?.get?.('Retry-After') || '30', 10)
-        const retryAfter = Number.isFinite(parsedRetry) ? Math.max(1, parsedRetry) : 30
-        const timer = setTimeout(() => {
-          notificationRetryTimers.delete(timer)
-          claimNotificationEvent(eventId, userId, version, retriesRemaining - 1)
-        }, retryAfter * 1000)
-        notificationRetryTimers.add(timer)
-        return
+      let claimed
+      try {
+        claimed = await postNotificationEvent({ action: 'claim', eventId })
+      } catch (error) {
+        if ((error.status === 423 || error.status === 425) && retriesRemaining > 0) {
+          const parsedRetry = Number.parseInt(error.headers?.get?.('Retry-After') || '30', 10)
+          const retryAfter = Number.isFinite(parsedRetry) ? Math.max(1, parsedRetry) : 30
+          const timer = setTimeout(() => {
+            notificationRetryTimers.delete(timer)
+            claimNotificationEvent(eventId, userId, version, retriesRemaining - 1)
+          }, retryAfter * 1000)
+          notificationRetryTimers.add(timer)
+          return
+        }
+        if (error.status === 404) return
+        throw error
       }
-      if (response.status === 204 || response.status === 404) return
-      if (!response.ok) throw new Error(`POST /notification-event responded ${response.status}`)
-
-      const claimed = await response.json()
+      // 204: nothing left to claim.
+      if (claimed === null) return
       if (store.inboxPause && !(await isImportantArrival(claimed.message?.id))) return
       if (!canShowBrowserNotification(userId, version)) return
       const notification = showNewEmailNotification(claimed.message)
       if (!notification) return
 
-      await postNotificationEvent({
-        action: 'ack',
-        eventId: claimed.eventId,
-        claimToken: claimed.claimToken,
+      // A refused ack is left alone; only a lost connection is reported.
+      await postNotificationEvent(
+        { action: 'ack', eventId: claimed.eventId, claimToken: claimed.claimToken },
+        'none',
+      ).catch((error) => {
+        if (!error.status) throw error
       })
     } catch (error) {
       console.error('Failed to process browser notification event:', error)

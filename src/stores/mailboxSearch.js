@@ -1,4 +1,5 @@
 import { SEARCH_API_URL } from '../lib/apiWorkers'
+import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import { mapEmailRow } from './mailboxModel'
 
 let searchAbortController = null
@@ -35,14 +36,10 @@ export const mailboxSearch = {
       const headers = await this.authHeaders()
       if (seq !== this.listSeq) return
       const mode = semantic ? '' : '&mode=keyword'
-      const response = await fetch(`${SEARCH_API_URL}/search?q=${encodeURIComponent(q)}${mode}`, {
-        headers,
-        signal: controller.signal,
-      })
-      if (!response.ok) {
-        throw new Error(`GET /search responded ${response.status}`)
-      }
-      const { emails } = await response.json()
+      const { emails } = await jsonRequest(
+        `${SEARCH_API_URL}/search?q=${encodeURIComponent(q)}${mode}`,
+        { ...UNTRACKED, headers, signal: controller.signal },
+      )
       if (seq !== this.listSeq) return
       this.showSearchResults(q, emails)
     } catch (error) {

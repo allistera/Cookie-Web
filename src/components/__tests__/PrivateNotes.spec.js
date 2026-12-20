@@ -136,7 +136,7 @@ describe('PrivateNotes', () => {
     store.setComposeOwner('second')
     token.resolve('new token')
     await flushPromises()
-    expect(requests.map(({ method }) => method)).toEqual(['GET'])
+    expect(requests.map(({ method }) => method ?? 'GET')).toEqual(['GET'])
     expect(notify).not.toHaveBeenCalled()
   })
 

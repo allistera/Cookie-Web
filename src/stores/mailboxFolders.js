@@ -1,5 +1,6 @@
-import { fetchMailboxPage, fetchMailboxState } from '../services/mailboxApi'
-import { noteNetworkSuccess, isNetworkError, noteNetworkFailure } from '../lib/connectivity'
+import { EMAILS_API_URL } from '../lib/apiWorkers'
+import { isNetworkError, noteNetworkFailure, noteNetworkSuccess } from '../lib/connectivity'
+import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import { offlineOwner, writeOfflineCache, readOfflineCache } from '../lib/offlineCache'
 import { pendingOutboxEntries } from '../lib/outbox'
 import { MESSAGE_PATCH, applyQueuedMessageChanges, mapEmailRow } from './mailboxModel'
@@ -110,7 +111,28 @@ export const mailboxFolders = {
     const generation = this.composeGeneration
     const headers = await this.authHeaders()
     if (generation !== this.composeGeneration) throw new Error('The signed-in account changed')
-    return fetchMailboxPage(headers, { folder, label, limit, before })
+    // Any answer marks the app online; a network failure is left to the
+    // callers' catch blocks, which note it once they know it still matters.
+    const page = jsonRequest(`${EMAILS_API_URL}/emails`, {
+      ...UNTRACKED,
+      headers,
+      params: {
+        folder: folder || undefined,
+        label: (folder === 'label' && label) || undefined,
+        limit,
+        before: before || undefined,
+      },
+    })
+    return page.then(
+      (data) => {
+        noteNetworkSuccess()
+        return data
+      },
+      (error) => {
+        if (error.status) noteNetworkSuccess()
+        throw error
+      },
+    )
   },
 
   // Folder counts ride along with every inbox bootstrap and first page;
@@ -139,7 +161,7 @@ export const mailboxFolders = {
     try {
       const headers = await this.authHeaders()
       if (generation !== this.composeGeneration || refresh !== this.inboxRefreshSeq) return
-      const state = await fetchMailboxState(headers)
+      const state = await jsonRequest(`${EMAILS_API_URL}/emails/state`, { ...UNTRACKED, headers })
       if (generation !== this.composeGeneration || refresh !== this.inboxRefreshSeq) return
       noteNetworkSuccess()
       this.applyInboxState(state)

@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 
 import { SEARCH_API_URL } from '../lib/apiWorkers'
 import { authHeaders } from '../lib/authHeaders'
+import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import { SAVED_VIEW_FOLDERS, savedViewRoute } from '../lib/savedViews'
 import { useSavedViewsStore } from '../stores/savedViews'
 
@@ -66,12 +67,10 @@ async function runPreview() {
       limit: String(PREVIEW_LIMIT),
       offset: '0',
     })
-    const response = await fetch(`${SEARCH_API_URL}/search?${params}`, {
+    const data = await jsonRequest(`${SEARCH_API_URL}/search?${params}`, {
+      ...UNTRACKED,
       headers: await authHeaders(),
     })
-    if (seq !== previewSeq) return
-    if (!response.ok) throw new Error(`GET search responded ${response.status}`)
-    const data = await response.json()
     if (seq !== previewSeq) return
     preview.value = {
       loading: false,

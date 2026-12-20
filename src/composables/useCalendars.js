@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 // Shared with GET/POST/PATCH/DELETE bodies by CalendarSettings' own CRUD
 // actions - exported so this stays the single source of truth for the path.
 import { CALENDAR_API_URL } from '../lib/apiWorkers'
+import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import { createSharedLoad } from '../lib/sharedLoad'
 import { calendarOwnerSession, registerCalendarReset } from './calendarOwner'
 
@@ -91,9 +92,7 @@ export function useCalendars(authHeaders, notify) {
     try {
       const headers = await authHeaders()
       if (session !== generation.value) return false
-      const response = await fetch(CALENDARS_ENDPOINT, { headers })
-      if (!response.ok) throw new Error(`GET calendars responded ${response.status}`)
-      const body = await response.json()
+      const body = await jsonRequest(CALENDARS_ENDPOINT, { ...UNTRACKED, headers })
       if (session !== generation.value) return false
       if (!Array.isArray(body.calendars)) throw new Error('Invalid calendars response')
       calendars.value = body.calendars ?? []
@@ -116,12 +115,18 @@ export function useCalendars(authHeaders, notify) {
     const session = generation.value
     const headers = await authHeaders({ 'Content-Type': 'application/json' })
     if (session !== generation.value) return { ok: false, errorMessage: 'Account changed' }
-    const response = await fetch(CALENDARS_ENDPOINT, {
+    let ok = true
+    // A failed sync still reports what went wrong in its body.
+    const body = await jsonRequest(CALENDARS_ENDPOINT, {
+      ...UNTRACKED,
       method: 'POST',
       headers,
-      body: JSON.stringify({ action: 'sync', id }),
+      body: { action: 'sync', id },
+    }).catch((error) => {
+      if (!error.status) throw error
+      ok = false
+      return error.body ?? {}
     })
-    const body = await response.json().catch(() => ({}))
     if (session !== generation.value) return { ok: false, errorMessage: 'Account changed' }
     const errorMessage = body.subscriptionError || body.error || null
     const index = calendars.value.findIndex((item) => item.id === id)
@@ -133,7 +138,7 @@ export function useCalendars(authHeaders, notify) {
         subscriptionError: errorMessage,
       }
     }
-    return { ok: response.ok, errorMessage }
+    return { ok, errorMessage }
   }
 
   // Saves (or, with null, clears) the calendar new events go to. Resolves to
@@ -142,15 +147,15 @@ export function useCalendars(authHeaders, notify) {
     const session = generation.value
     const headers = await authHeaders({ 'Content-Type': 'application/json' })
     if (session !== generation.value) return false
-    const response = await fetch(CALENDARS_ENDPOINT, {
+    const body = await jsonRequest(CALENDARS_ENDPOINT, {
+      ...UNTRACKED,
       method: 'PATCH',
       headers,
-      body: JSON.stringify({ defaultCalendarId: id ?? null }),
+      body: { defaultCalendarId: id ?? null },
+    }).catch((error) => {
+      if (!error.status) throw error
     })
-    if (session !== generation.value) return false
-    if (!response.ok) return false
-    const body = await response.json().catch(() => ({}))
-    if (session !== generation.value) return false
+    if (session !== generation.value || !body) return false
     defaultRevision += 1
     defaultCalendarId.value = body.defaultCalendarId ? String(body.defaultCalendarId) : null
     return true

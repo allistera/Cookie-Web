@@ -1,5 +1,6 @@
 import { AI_API_URL } from './apiWorkers'
 import { authHeaders } from './authHeaders'
+import { jsonRequest, UNTRACKED } from './jsonRequest'
 
 // Writing suggestions for the message editor: when the writer pauses at the
 // end of a line, the words most likely to come next appear greyed out after
@@ -34,14 +35,13 @@ export function setSmartComposeEnabled(enabled) {
 
 /** @internal */
 export async function requestSuggestion(body, signal) {
-  const response = await fetch(`${AI_API_URL}/compose-suggest`, {
+  const { suggestion } = await jsonRequest(`${AI_API_URL}/compose-suggest`, {
+    ...UNTRACKED,
     method: 'POST',
     headers: await authHeaders({ 'Content-Type': 'application/json' }),
-    body: JSON.stringify(body),
+    body,
     signal,
   })
-  if (!response.ok) throw new Error(`POST /compose-suggest responded ${response.status}`)
-  const { suggestion } = await response.json()
   return String(suggestion ?? '')
 }
 

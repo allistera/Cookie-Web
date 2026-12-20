@@ -1,5 +1,6 @@
 import { AI_API_URL } from './apiWorkers'
 import { authHeaders } from './authHeaders'
+import { jsonRequest, UNTRACKED } from './jsonRequest'
 
 // Reply Coverage: before a reply is sent, Cookie AI is asked which questions
 // in the email being answered it leaves open (Cookie-Worker cookie-web-ai,
@@ -64,14 +65,14 @@ export async function findUnanswered({ replyToMessageId, text }) {
 
 async function ask(reply, signal) {
   try {
-    const response = await fetch(`${AI_API_URL}/reply-coverage`, {
+    // Best effort: any failure (catch below) means no hint.
+    const { unanswered } = await jsonRequest(`${AI_API_URL}/reply-coverage`, {
+      ...UNTRACKED,
       method: 'POST',
       headers: await authHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify(reply),
+      body: reply,
       signal,
     })
-    if (!response.ok) return null
-    const { unanswered } = await response.json()
     if (!Array.isArray(unanswered)) return null
     return unanswered
       .map((quote) => String(quote ?? '').trim())

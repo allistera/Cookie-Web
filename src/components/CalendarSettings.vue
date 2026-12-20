@@ -11,6 +11,7 @@ import {
   useCalendars,
 } from '../composables/useCalendars'
 import { NAVIGATE_TO, navigateTo as leaveTo } from '../lib/externalNavigation'
+import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import {
   clearGoogleAuthorization,
   pendingGoogleAuthorization,
@@ -159,31 +160,36 @@ async function createCalendar() {
   try {
     const headers = await store.authHeaders({ 'Content-Type': 'application/json' })
     if (!isCalendarSessionCurrent(session)) return
-    const response = await fetch(CALENDARS_ENDPOINT, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        name,
-        color: CALENDAR_PALETTE[calendars.value.length % CALENDAR_PALETTE.length].color,
-        subscriptionUrl: createMode.value === 'subscription' ? subscriptionUrl : undefined,
-      }),
-    })
-    if (!isCalendarSessionCurrent(session)) return
-    if (response.status === 409) {
-      operationError.value = 'A calendar with that name already exists.'
-      errorCalendarId.value = null
-      return
+    let created
+    try {
+      created = await jsonRequest(CALENDARS_ENDPOINT, {
+        ...UNTRACKED,
+        method: 'POST',
+        headers,
+        body: {
+          name,
+          color: CALENDAR_PALETTE[calendars.value.length % CALENDAR_PALETTE.length].color,
+          subscriptionUrl: createMode.value === 'subscription' ? subscriptionUrl : undefined,
+        },
+      })
+    } catch (error) {
+      if (!isCalendarSessionCurrent(session)) return
+      if (error.status === 409) {
+        operationError.value = 'A calendar with that name already exists.'
+        errorCalendarId.value = null
+        return
+      }
+      if (error.status === 400 && subscriptionUrl) {
+        // The Worker accepts HTTPS and webcal feeds from allowed providers.
+        operationError.value =
+          'That link was not accepted. Use a public https:// or webcal:// calendar feed from a supported provider.'
+        errorCalendarId.value = null
+        return
+      }
+      throw error
     }
-    if (response.status === 400 && subscriptionUrl) {
-      // The Worker accepts HTTPS and webcal feeds from allowed providers.
-      operationError.value =
-        'That link was not accepted. Use a public https:// or webcal:// calendar feed from a supported provider.'
-      errorCalendarId.value = null
-      return
-    }
-    if (!response.ok) throw new Error(`POST calendars responded ${response.status}`)
-    const { calendar } = await response.json()
     if (!isCalendarSessionCurrent(session)) return
+    const { calendar } = created
     calendars.value.push(calendar)
     closeCreate()
     if (calendar.subscriptionError) {
@@ -232,20 +238,22 @@ async function saveCalendar() {
   try {
     const headers = await store.authHeaders({ 'Content-Type': 'application/json' })
     if (!isCalendarSessionCurrent(session)) return
-    const response = await fetch(CALENDARS_ENDPOINT, {
-      method: 'PATCH',
-      headers,
-      body: JSON.stringify({ id, name, color }),
-    })
-    if (!isCalendarSessionCurrent(session)) return
-    if (response.status === 409) {
+    let saved
+    try {
+      saved = await jsonRequest(CALENDARS_ENDPOINT, {
+        ...UNTRACKED,
+        method: 'PATCH',
+        headers,
+        body: { id, name, color },
+      })
+    } catch (error) {
+      if (error.status !== 409 || !isCalendarSessionCurrent(session)) throw error
       operationError.value = 'A calendar with that name already exists.'
       errorCalendarId.value = id
       return
     }
-    if (!response.ok) throw new Error(`PATCH calendars responded ${response.status}`)
-    const { calendar } = await response.json()
     if (!isCalendarSessionCurrent(session)) return
+    const { calendar } = saved
     const index = calendars.value.findIndex((item) => item.id === id)
     // Merged, not replaced: the Worker answers with id, name and colour only,
     // and a subscription row also carries its link and sync state.
@@ -295,21 +303,24 @@ async function confirmDeleteCalendar() {
   try {
     const headers = await store.authHeaders({ 'Content-Type': 'application/json' })
     if (!isCalendarSessionCurrent(session)) return
-    const response = await fetch(CALENDARS_ENDPOINT, {
-      method: 'DELETE',
-      headers,
-      body: JSON.stringify({ id }),
-    })
-    if (!isCalendarSessionCurrent(session)) return
-    if (!response.ok) {
-      const body = await response.json().catch(() => ({}))
+    try {
+      await jsonRequest(CALENDARS_ENDPOINT, {
+        ...UNTRACKED,
+        method: 'DELETE',
+        headers,
+        body: { id },
+        responseType: 'none',
+      })
+    } catch (error) {
+      if (!error.status) throw error
       if (!isCalendarSessionCurrent(session)) return
-      operationError.value = body.error || 'Failed to delete calendar.'
+      operationError.value = error.body?.error || 'Failed to delete calendar.'
       errorCalendarId.value = id
       confirmingDeleteId.value = null
       toasts.notify(operationError.value, 'error')
       return
     }
+    if (!isCalendarSessionCurrent(session)) return
     calendars.value = calendars.value.filter((calendar) => calendar.id !== id)
     if (defaultCalendarId.value === id) defaultCalendarId.value = null
     cancelRenameCalendar()
@@ -357,9 +368,7 @@ async function loadGoogle() {
   try {
     const headers = await store.authHeaders()
     if (!isCalendarSessionCurrent(session)) return
-    const response = await fetch(GOOGLE_CALENDAR_ENDPOINT, { headers })
-    if (!response.ok) throw new Error(`GET google-calendar responded ${response.status}`)
-    const body = await response.json()
+    const body = await jsonRequest(GOOGLE_CALENDAR_ENDPOINT, { ...UNTRACKED, headers })
     if (!isCalendarSessionCurrent(session)) return
     google.value = normalizeGoogle(body)
   } catch (error) {
@@ -379,17 +388,12 @@ async function connectGoogle() {
   try {
     const headers = await store.authHeaders({ 'Content-Type': 'application/json' })
     if (!isCalendarSessionCurrent(session)) return
-    const response = await fetch(GOOGLE_CALENDAR_ENDPOINT, {
+    const { url, verifier } = await jsonRequest(GOOGLE_CALENDAR_ENDPOINT, {
+      ...UNTRACKED,
       method: 'POST',
       headers,
-      body: JSON.stringify({
-        action: 'authorize',
-        returnTo: `${window.location.origin}/settings/calendar`,
-      }),
+      body: { action: 'authorize', returnTo: `${window.location.origin}/settings/calendar` },
     })
-    if (!isCalendarSessionCurrent(session)) return
-    if (!response.ok) throw new Error(`POST google-calendar responded ${response.status}`)
-    const { url, verifier } = await response.json()
     if (!isCalendarSessionCurrent(session)) return
     if (!url) throw new Error('No authorization URL')
     // Failure to retain the proof must stop navigation, not create an
@@ -417,14 +421,12 @@ async function toggleGoogleCalendar(calendar, selected) {
   try {
     const headers = await store.authHeaders({ 'Content-Type': 'application/json' })
     if (!isCalendarSessionCurrent(session)) return
-    const response = await fetch(GOOGLE_CALENDAR_ENDPOINT, {
+    const body = await jsonRequest(GOOGLE_CALENDAR_ENDPOINT, {
+      ...UNTRACKED,
       method: 'PATCH',
       headers,
-      body: JSON.stringify({ calendarIds }),
+      body: { calendarIds },
     })
-    if (!isCalendarSessionCurrent(session)) return
-    if (!response.ok) throw new Error(`PATCH google-calendar responded ${response.status}`)
-    const body = await response.json()
     if (!isCalendarSessionCurrent(session)) return
     google.value = { ...current, calendars: normalizeGoogle(body).calendars }
     // The sidebar's shared list now includes (or drops) the calendar.
@@ -454,14 +456,12 @@ async function saveGoogleColor(calendar, color) {
   try {
     const headers = await store.authHeaders({ 'Content-Type': 'application/json' })
     if (!isCalendarSessionCurrent(session)) return
-    const response = await fetch(GOOGLE_CALENDAR_ENDPOINT, {
+    const body = await jsonRequest(GOOGLE_CALENDAR_ENDPOINT, {
+      ...UNTRACKED,
       method: 'PATCH',
       headers,
-      body: JSON.stringify({ calendarId: calendar.id, color: next }),
+      body: { calendarId: calendar.id, color: next },
     })
-    if (!isCalendarSessionCurrent(session)) return
-    if (!response.ok) throw new Error(`PATCH google-calendar responded ${response.status}`)
-    const body = await response.json()
     if (!isCalendarSessionCurrent(session)) return
     const saved = { color: body.calendar.color, googleColor: body.calendar.googleColor }
     google.value = {
@@ -499,9 +499,13 @@ async function disconnectGoogle() {
   try {
     const headers = await store.authHeaders({ 'Content-Type': 'application/json' })
     if (!isCalendarSessionCurrent(session)) return
-    const response = await fetch(GOOGLE_CALENDAR_ENDPOINT, { method: 'DELETE', headers })
+    await jsonRequest(GOOGLE_CALENDAR_ENDPOINT, {
+      ...UNTRACKED,
+      method: 'DELETE',
+      headers,
+      responseType: 'none',
+    })
     if (!isCalendarSessionCurrent(session)) return
-    if (!response.ok) throw new Error(`DELETE google-calendar responded ${response.status}`)
     google.value = normalizeGoogle({ configured: true, connected: false })
     confirmingDisconnect.value = false
     await refreshSharedCalendars(session)
@@ -559,21 +563,19 @@ async function consumeGoogleReturn() {
     try {
       const headers = await store.authHeaders({ 'Content-Type': 'application/json' })
       if (!isCalendarSessionCurrent(session)) return
-      const response = await fetch(GOOGLE_CALENDAR_ENDPOINT, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          action: 'complete',
-          completion: pending.completion,
-          verifier: pending.verifier,
-        }),
-      })
       // A terminal response consumes or rejects this flow. A network/auth
       // failure keeps it available for a reload until the transaction expires.
-      if (response.ok || (response.status >= 400 && response.status < 500)) {
-        clearGoogleAuthorization()
-      }
-      if (!response.ok) throw new Error('Google sign-in could not be completed')
+      const response = await jsonRequest(GOOGLE_CALENDAR_ENDPOINT, {
+        ...UNTRACKED,
+        method: 'POST',
+        headers,
+        body: { action: 'complete', completion: pending.completion, verifier: pending.verifier },
+        responseType: 'response',
+      }).catch((error) => {
+        if (error.status >= 400 && error.status < 500) clearGoogleAuthorization()
+        throw error
+      })
+      clearGoogleAuthorization()
       const body = await response.json().catch(() => ({}))
       if (!isCalendarSessionCurrent(session)) return
       // A connection with no calendar chosen comes back with all of them

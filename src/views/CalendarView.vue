@@ -23,6 +23,7 @@ import { useBucketCandidate, useBucketPin } from '../composables/useBucketCandid
 import { eventBucketItem } from '../lib/bucketItems'
 import { useBucketsStore } from '../stores/buckets'
 import { CALENDAR_API_URL, TASKS_API_URL } from '../lib/apiWorkers'
+import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import { relinkEmailCalendarEvent, rememberEmailCalendarEvent } from '../lib/emailCalendarEvents'
 import {
   conflictKey,
@@ -249,15 +250,12 @@ async function loadCalendarTasks(from, to) {
     if (unmounted || seq !== tasksRequestSeq || !isCalendarSessionCurrent(session)) return
     const pages = await Promise.all(
       taskCalendarWindows(from, to).map(async (window) => {
-        const response = await fetch(
+        const { items } = await jsonRequest(
           // Done tasks stay on their day, struck through, so the window asks
           // for them too.
           `${TASKS_API_URL}/task-items?view=calendar&from=${window.from}&to=${window.to}&completed=1`,
-          { headers },
+          { ...UNTRACKED, headers },
         )
-        if (!response.ok)
-          throw new Error(`GET /task-items?view=calendar responded ${response.status}`)
-        const { items } = await response.json()
         return Array.isArray(items) ? items : []
       }),
     )
@@ -295,12 +293,10 @@ async function loadSomedayTasks() {
   try {
     const headers = await store.authHeaders()
     if (unmounted || seq !== somedayRequestSeq || !isCalendarSessionCurrent(session)) return
-    const response = await fetch(
+    const { items } = await jsonRequest(
       `${TASKS_API_URL}/task-items?view=calendar&from=${SOMEDAY}&to=${SOMEDAY}`,
-      { headers },
+      { ...UNTRACKED, headers },
     )
-    if (!response.ok) throw new Error(`GET /task-items?view=calendar responded ${response.status}`)
-    const { items } = await response.json()
     if (unmounted || seq !== somedayRequestSeq || !isCalendarSessionCurrent(session)) return
     // A reload after an edit in the task panel keeps the rows ticked here.
     const ticked = somedayTasks.value.filter((task) => task.done)
@@ -319,13 +315,12 @@ async function loadSomedayTasks() {
 
 async function patchTask(body) {
   const headers = await store.authHeaders({ 'Content-Type': 'application/json' })
-  const response = await fetch(`${TASKS_API_URL}/task-items`, {
+  return jsonRequest(`${TASKS_API_URL}/task-items`, {
+    ...UNTRACKED,
     method: 'PATCH',
     headers,
-    body: JSON.stringify(body),
+    body,
   })
-  if (!response.ok) throw new Error(`PATCH /task-items responded ${response.status}`)
-  return response.json()
 }
 
 async function toggleSomedayTask(task) {
@@ -562,9 +557,11 @@ async function loadEvents() {
   try {
     const headers = await store.authHeaders()
     if (unmounted || seq !== eventsRequestSeq || !isCalendarSessionCurrent(session)) return
-    const response = await fetch(calendarEventsUrl(from, to), { headers })
-    if (!response.ok) throw new Error(`GET /calendar-events responded ${response.status}`)
-    const { events: rows, googleError, truncated } = await response.json()
+    const {
+      events: rows,
+      googleError,
+      truncated,
+    } = await jsonRequest(calendarEventsUrl(from, to), { ...UNTRACKED, headers })
     // A rapid navigation may have started a newer load for a different
     // window; dropping the stale response keeps events/loadedEventRange
     // describing the same fetch.
@@ -1313,18 +1310,12 @@ async function createEventFromText() {
     const headers = await store.authHeaders({ 'Content-Type': 'application/json' })
     if (unmounted || !isCalendarSessionCurrent(session)) return
     const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
-    const interpretResponse = await fetch(`${CALENDAR_API_URL}/calendar-events`, {
+    const { draft } = await jsonRequest(`${CALENDAR_API_URL}/calendar-events`, {
+      ...UNTRACKED,
       method: 'POST',
       headers,
-      body: JSON.stringify({ action: 'interpret', text, timeZone }),
+      body: { action: 'interpret', text, timeZone },
     })
-    if (unmounted || !isCalendarSessionCurrent(session)) return
-    if (!interpretResponse.ok) {
-      const error = new Error(`AI event request responded ${interpretResponse.status}`)
-      error.status = interpretResponse.status
-      throw error
-    }
-    const { draft } = await interpretResponse.json()
     if (unmounted || !isCalendarSessionCurrent(session)) return
     // Same rules as saveEvent: a Google-bound event takes no repeat rule from
     // here, and the zone tells Google what wall-clock time the draft means.
@@ -1334,15 +1325,19 @@ async function createEventFromText() {
       fields.repeatUntil = null
       fields.repeatDays = null
     }
-    const createResponse = await fetch(`${CALENDAR_API_URL}/calendar-events`, {
+    await jsonRequest(`${CALENDAR_API_URL}/calendar-events`, {
+      ...UNTRACKED,
       method: 'POST',
       headers,
-      body: JSON.stringify(fields),
+      body: fields,
+      responseType: 'none',
+    }).catch((error) => {
+      // Only the interpret step's 429 means too many AI requests; a refused
+      // create gets the generic message.
+      if (!error.status) throw error
+      throw new Error(`POST /calendar-events responded ${error.status}`, { cause: error })
     })
     if (unmounted || !isCalendarSessionCurrent(session)) return
-    if (!createResponse.ok) {
-      throw new Error(`POST /calendar-events responded ${createResponse.status}`)
-    }
     await loadEvents()
     if (unmounted || !isCalendarSessionCurrent(session)) return
     closeNewEvent()
@@ -1414,13 +1409,14 @@ async function saveEvent() {
     if (unmounted || !isCalendarSessionCurrent(session)) return
     if (editingId) {
       const existing = events.value.find((event) => (event.seriesId ?? event.id) === editingId)
-      const response = await fetch(`${CALENDAR_API_URL}/calendar-events`, {
+      const response = await jsonRequest(`${CALENDAR_API_URL}/calendar-events`, {
+        ...UNTRACKED,
         method: 'PATCH',
         headers,
-        body: JSON.stringify({ id: editingId, ...fields, tone: existing?.tone ?? null }),
+        body: { id: editingId, ...fields, tone: existing?.tone ?? null },
+        responseType: 'response',
       })
       if (unmounted || !isCalendarSessionCurrent(session)) return
-      if (!response.ok) throw new Error(`PATCH /calendar-events responded ${response.status}`)
       // An event made from an email stays that email's after it moves.
       relinkEmailCalendarEvent(editingId, date)
       // Non-recurring edits can be applied in place from the server's returned
@@ -1439,13 +1435,15 @@ async function saveEvent() {
         return
       }
     } else {
-      const response = await fetch(`${CALENDAR_API_URL}/calendar-events`, {
+      // The body is read below only when an email needs linking.
+      const response = await jsonRequest(`${CALENDAR_API_URL}/calendar-events`, {
+        ...UNTRACKED,
         method: 'POST',
         headers,
-        body: JSON.stringify({ ...fields, tone: 'accepted' }),
+        body: { ...fields, tone: 'accepted' },
+        responseType: 'response',
       })
       if (unmounted || !isCalendarSessionCurrent(session)) return
-      if (!response.ok) throw new Error(`POST /calendar-events responded ${response.status}`)
       // Link the new event to the email it was suggested from so the reader
       // shows it as added instead of offering it again.
       if (newEventSourceMessageId) {
@@ -1483,13 +1481,14 @@ async function deleteEvent() {
   try {
     const headers = await store.authHeaders({ 'Content-Type': 'application/json' })
     if (unmounted || !isCalendarSessionCurrent(session)) return
-    const response = await fetch(`${CALENDAR_API_URL}/calendar-events`, {
+    await jsonRequest(`${CALENDAR_API_URL}/calendar-events`, {
+      ...UNTRACKED,
       method: 'DELETE',
       headers,
-      body: JSON.stringify({ id }),
+      body: { id },
+      responseType: 'none',
     })
     if (unmounted || !isCalendarSessionCurrent(session)) return
-    if (!response.ok) throw new Error(`DELETE /calendar-events responded ${response.status}`)
     await loadEvents()
     if (unmounted || !isCalendarSessionCurrent(session)) return
     closeNewEvent()
@@ -1754,10 +1753,11 @@ const dayMovePreview = computed(() => {
 async function saveEventStart(event, start, session) {
   const headers = await store.authHeaders({ 'Content-Type': 'application/json' })
   if (unmounted || !isCalendarSessionCurrent(session)) return
-  const response = await fetch(`${CALENDAR_API_URL}/calendar-events`, {
+  const { event: saved } = await jsonRequest(`${CALENDAR_API_URL}/calendar-events`, {
+    ...UNTRACKED,
     method: 'PATCH',
     headers,
-    body: JSON.stringify({
+    body: {
       id: event.seriesId ?? event.id,
       title: event.title,
       date: event.seriesDate ?? event.date,
@@ -1771,11 +1771,8 @@ async function saveEventStart(event, start, session) {
       repeatDays: null,
       tone: event.tone ?? null,
       timeZone: browserTimeZone(),
-    }),
+    },
   })
-  if (unmounted || !isCalendarSessionCurrent(session)) return
-  if (!response.ok) throw new Error(`PATCH /calendar-events responded ${response.status}`)
-  const { event: saved } = await response.json()
   if (unmounted || !isCalendarSessionCurrent(session)) return
   const normalized = normalizeCalendarEvent({ ...saved, seriesId: saved.id })
   events.value = events.value.map((row) => (row.id === event.id ? normalized : row))

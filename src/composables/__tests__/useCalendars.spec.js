@@ -189,6 +189,7 @@ describe('useCalendars', () => {
       'fetch',
       vi.fn().mockResolvedValue({
         ok: false,
+        status: 502,
         json: async () => ({ subscriptionError: 'feed offline' }),
       }),
     )

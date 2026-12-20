@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { EMAILS_API_URL } from '../lib/apiWorkers'
 import { authHeaders } from '../lib/authHeaders'
+import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 
 export const normalizeSender = (value) =>
   String(value || '')
@@ -51,16 +52,12 @@ export const useSendersStore = defineStore('senders', {
       try {
         const headers = await authHeaders()
         if (!current()) return false
-        const params = new URLSearchParams()
-        if (paginate) params.set('after', this.nextCursor)
-        if (text) params.set('q', text)
-        const search = params.toString()
-        const response = await fetch(`${EMAILS_API_URL}/emails/senders${search && `?${search}`}`, {
+        const data = await jsonRequest(`${EMAILS_API_URL}/emails/senders`, {
+          ...UNTRACKED,
           headers,
           cache: 'no-store',
+          params: { after: paginate ? this.nextCursor : undefined, q: text || undefined },
         })
-        if (!response.ok) throw new Error()
-        const data = await response.json()
         if (!current()) return false
         this.enabled = data.enabled
         this.decisions = paginate
@@ -90,12 +87,12 @@ export const useSendersStore = defineStore('senders', {
       try {
         const headers = await authHeaders()
         if (generation !== this.generation) return false
-        const response = await fetch(
-          `${EMAILS_API_URL}/emails/senders?address=${encodeURIComponent(normalized)}`,
-          { headers, cache: 'no-store' },
-        )
-        if (!response.ok) throw new Error()
-        const data = await response.json()
+        const data = await jsonRequest(`${EMAILS_API_URL}/emails/senders`, {
+          ...UNTRACKED,
+          headers,
+          cache: 'no-store',
+          params: { address: normalized },
+        })
         if (generation !== this.generation) return false
         this.known[normalized] = data.decisions[0]?.decision ?? null
         this.enabled = data.enabled
@@ -113,19 +110,23 @@ export const useSendersStore = defineStore('senders', {
       try {
         const headers = await authHeaders({ 'Content-Type': 'application/json' })
         if (generation !== this.generation) return false
-        const response = await fetch(`${EMAILS_API_URL}/emails/senders`, {
-          method: 'PUT',
-          headers,
-          body: JSON.stringify(body),
-        })
-        const data = await response.json().catch(() => ({}))
-        if (generation !== this.generation) return false
-        if (!response.ok) {
+        let data
+        try {
+          data = await jsonRequest(`${EMAILS_API_URL}/emails/senders`, {
+            ...UNTRACKED,
+            method: 'PUT',
+            headers,
+            body,
+          })
+        } catch (error) {
+          if (!error.status) throw error
+          if (generation !== this.generation) return false
           this.generation++
           this.loading = false
-          this.error = data.error || 'Could not change this sender.'
+          this.error = error.body?.error || 'Could not change this sender.'
           return false
         }
+        if (generation !== this.generation) return false
         if (body.action === 'settings') this.enabled = data.enabled === true
         this.lastRelated = Array.isArray(data.related) ? data.related : []
         if (data.address) {

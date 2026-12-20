@@ -9,6 +9,7 @@
 import { MESSAGES_API_URL, TASKS_API_URL } from './apiWorkers'
 import { authHeaders } from './authHeaders'
 import { MAX_UPLOAD_BYTES, fileFolderKey, folderBreadcrumb } from './documentFiles'
+import { jsonRequest, UNTRACKED } from './jsonRequest'
 
 const MAX_MB = MAX_UPLOAD_BYTES / 1024 / 1024
 
@@ -20,13 +21,13 @@ function attachmentType(attachment) {
 
 const UNREACHABLE = 'Cookie could not be reached. Check your connection and try again.'
 
-// fetch, with a lost connection reported in words fit to show. An abort is
-// passed on as it is.
+// jsonRequest, with a lost connection reported in words fit to show. An HTTP
+// failure (it has a status) and an abort are passed on as they are.
 async function reach(url, options) {
   try {
-    return await fetch(url, options)
+    return await jsonRequest(url, { ...UNTRACKED, ...options })
   } catch (error) {
-    if (error?.name === 'AbortError') throw error
+    if (error.status || error?.name === 'AbortError') throw error
     throw new Error(UNREACHABLE, { cause: error })
   }
 }
@@ -40,12 +41,13 @@ export async function saveAttachmentToFolder(attachment, folderId, { signal } = 
   if (size > MAX_UPLOAD_BYTES) throw new Error(`Files in Documents can be up to ${MAX_MB} MB.`)
 
   const headers = await authHeaders()
-  const content = await reach(
+  const blob = await reach(
     `${MESSAGES_API_URL}/messages/attachment-content?id=${encodeURIComponent(attachment.id)}`,
-    { headers, signal },
-  )
-  if (!content.ok) throw new Error('The attachment could not be read.')
-  const blob = await content.blob()
+    { headers, signal, responseType: 'blob' },
+  ).catch((error) => {
+    if (!error.status) throw error
+    throw new Error('The attachment could not be read.')
+  })
 
   const form = new FormData()
   form.append(
@@ -54,17 +56,17 @@ export async function saveAttachmentToFolder(attachment, folderId, { signal } = 
   )
   if (folderId) form.append('folder', folderId)
   form.append('source_attachment', attachment.id)
-  const response = await reach(`${TASKS_API_URL}/files`, {
-    method: 'POST',
-    headers,
-    body: form,
-    signal,
-  })
-  const data = await response.json().catch(() => ({}))
-  if (response.status === 409 && data?.file) return { saved: false, file: data.file }
-  if (!response.ok || !data?.file) {
-    throw new Error(data?.error || `The file could not be saved (${response.status}).`)
+  let data
+  try {
+    data = await reach(`${TASKS_API_URL}/files`, { method: 'POST', headers, body: form, signal })
+  } catch (error) {
+    if (!error.status) throw error
+    if (error.status === 409 && error.body?.file) return { saved: false, file: error.body.file }
+    throw new Error(error.body?.error || `The file could not be saved (${error.status}).`, {
+      cause: error,
+    })
   }
+  if (!data?.file) throw new Error(data?.error || 'The file could not be saved.')
   return { saved: true, file: data.file }
 }
 

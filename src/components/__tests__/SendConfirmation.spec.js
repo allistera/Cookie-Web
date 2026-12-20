@@ -48,7 +48,10 @@ describe('agent send confirmations', () => {
     [{ error: 'Please sign in' }, 'Please sign in'],
     [{}, 'Could not create a send confirmation'],
   ])('shows the server failure and enables retry: %j', async (body, message) => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, json: async () => body }))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({ ok: false, status: 403, json: async () => body }),
+    )
     wrapper = mount(SendConfirmation)
     await wrapper.get('button').trigger('click')
     await flushPromises()

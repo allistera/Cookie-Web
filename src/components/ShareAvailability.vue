@@ -4,6 +4,7 @@ import { useInboxStore } from '../stores/inbox'
 import { useToastStore } from '../stores/toasts'
 import { useCalendars } from '../composables/useCalendars'
 import { CALENDAR_API_URL } from '../lib/apiWorkers'
+import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import {
   availabilityDate,
   availabilityProposal,
@@ -156,22 +157,31 @@ async function check() {
   try {
     const headers = await store.authHeaders({ 'Content-Type': 'application/json' })
     if (current !== generation || owner !== store.composeOwnerSub) return
-    const response = await fetch(`${CALENDAR_API_URL}/calendar-availability`, {
-      method: 'POST',
-      headers,
-      signal: abortController.signal,
-      body: JSON.stringify({
-        calendarIds: selected.value,
-        from: from.value,
-        to: to.value,
-        timeZone: timeZone.value,
-        interpretationTimeZone: interpretationTimeZone.value,
-        confirmFloatingTimes: confirmed.value,
-      }),
-    })
-    const body = await response.json()
-    if (current !== generation || owner !== store.composeOwnerSub || !open.value) return
-    if (!response.ok) throw new Error(body.error || 'Availability could not be checked.')
+    const stale = () => current !== generation || owner !== store.composeOwnerSub || !open.value
+    let body
+    try {
+      body = await jsonRequest(`${CALENDAR_API_URL}/calendar-availability`, {
+        ...UNTRACKED,
+        method: 'POST',
+        headers,
+        signal: abortController.signal,
+        body: {
+          calendarIds: selected.value,
+          from: from.value,
+          to: to.value,
+          timeZone: timeZone.value,
+          interpretationTimeZone: interpretationTimeZone.value,
+          confirmFloatingTimes: confirmed.value,
+        },
+      })
+    } catch (failure) {
+      if (!failure.status) throw failure
+      if (stale()) return
+      throw new Error(failure.body?.error || 'Availability could not be checked.', {
+        cause: failure,
+      })
+    }
+    if (stale()) return
     result.value = body
     if (!body.complete)
       error.value = body.error || 'Availability is incomplete. No times can be suggested.'

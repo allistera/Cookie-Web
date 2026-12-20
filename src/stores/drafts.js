@@ -6,6 +6,7 @@ import {
   removeDraftRecovery,
 } from '../lib/draftRecovery'
 import { DRAFTS_API_URL } from '../lib/apiWorkers'
+import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import { serializePerMessage } from './messageUpdates'
 
 // Autosave cadence. Short enough that a crashed tab loses at most a phrase,
@@ -290,9 +291,11 @@ export const drafts = {
     try {
       const headers = await this.authHeaders()
       if (seq !== draftsLoadSeq) return
-      const response = await fetch(`${DRAFTS_API_URL}/drafts?view=summary`, { headers })
-      if (!response.ok) throw new Error(`GET /drafts responded ${response.status}`)
-      const { drafts } = await response.json()
+      const { drafts } = await jsonRequest(`${DRAFTS_API_URL}/drafts`, {
+        ...UNTRACKED,
+        headers,
+        params: { view: 'summary' },
+      })
       if (seq !== draftsLoadSeq) return
       // The response predates whatever autosave and discard did while it
       // was on its way; replay those so a draft saved a moment ago (and the
@@ -386,45 +389,48 @@ export const drafts = {
     }
     const expectedUpdatedAt = draftId ? draftSyncFor(this).versions.get(draftId) : null
     if (expectedUpdatedAt) payload.expectedUpdatedAt = expectedUpdatedAt
-    const response = await fetch(
-      draftId
-        ? `${DRAFTS_API_URL}/drafts/${encodeURIComponent(draftId)}`
-        : `${DRAFTS_API_URL}/drafts`,
-      { method: draftId ? 'PATCH' : 'POST', headers, body: JSON.stringify(payload) },
-    )
-    if (!isCurrent()) throw new Error('The signed-in account changed')
-    // Only the explicit empty-draft response acknowledges an untouched
-    // composer. Other 400s (invalid attachment, recipient, or payload)
-    // must leave the recoverable local copy in place.
-    if (response.status === 204) {
-      this.forgetDraft(draftId)
-      return null
-    }
-    if (response.status === 400 && !draftId) {
-      const body = await response.json().catch(() => ({}))
-      if (body.error === 'Draft is empty') return null
-      throw new Error('Draft save responded 400')
-    }
-    // A draft deleted elsewhere (another tab, the Drafts view) should start
-    // a fresh row rather than resurrect a dead id.
-    if (response.status === 404 && draftId) {
-      this.forgetDraft(draftId)
-      return this.persistDraft(null, draft)
-    }
-    // Changed in another tab: nothing was written. The server's version
-    // becomes the one this client holds.
-    if (response.status === 409 && draftId) {
-      const { draft: current } = await response.json().catch(() => ({}))
-      if (!isCurrent()) throw new Error('The signed-in account changed')
+    let result
+    try {
+      result = await jsonRequest(
+        draftId
+          ? `${DRAFTS_API_URL}/drafts/${encodeURIComponent(draftId)}`
+          : `${DRAFTS_API_URL}/drafts`,
+        { ...UNTRACKED, method: draftId ? 'PATCH' : 'POST', headers, body: payload },
+      )
+    } catch (error) {
+      const { status, body } = error
+      if (!status) throw error
+      if (!isCurrent()) throw new Error('The signed-in account changed', { cause: error })
+      // Only the explicit empty-draft response acknowledges an untouched
+      // composer. Other 400s (invalid attachment, recipient, or payload)
+      // must leave the recoverable local copy in place.
+      if (status === 400 && !draftId) {
+        if (body?.error === 'Draft is empty') return null
+        throw new Error('Draft save responded 400', { cause: error })
+      }
+      // A draft deleted elsewhere (another tab, the Drafts view) should start
+      // a fresh row rather than resurrect a dead id.
+      if (status === 404 && draftId) {
+        this.forgetDraft(draftId)
+        return this.persistDraft(null, draft)
+      }
+      // Changed in another tab: nothing was written. The server's version
+      // becomes the one this client holds.
+      const current = status === 409 && draftId ? body?.draft : null
       if (current?.id) {
         this.noteDraftVersion(current)
         this.rememberDraft(current)
         throw new DraftConflictError(current)
       }
+      throw new Error(`Draft save responded ${status}`, { cause: error })
     }
-    if (!response.ok) throw new Error(`Draft save responded ${response.status}`)
-    const { draft: saved } = await response.json()
     if (!isCurrent()) throw new Error('The signed-in account changed')
+    // 204: the server acknowledged an untouched composer.
+    if (result === null) {
+      this.forgetDraft(draftId)
+      return null
+    }
+    const { draft: saved } = result
     if (!saved?.id) throw new Error('Draft save returned no saved draft')
     this.noteDraftVersion(saved)
     this.rememberDraft({ ...draft, id: saved.id, updatedAt: saved.updatedAt })
@@ -770,13 +776,14 @@ export const drafts = {
     try {
       const headers = await this.authHeaders()
       if (!isCurrent()) return
-      const response = await fetch(`${DRAFTS_API_URL}/drafts/${encodeURIComponent(draftId)}`, {
+      await jsonRequest(`${DRAFTS_API_URL}/drafts/${encodeURIComponent(draftId)}`, {
+        ...UNTRACKED,
         method: 'DELETE',
         headers,
+        responseType: 'none',
+      }).catch((error) => {
+        if (error.status !== 404) throw error
       })
-      if (!response.ok && response.status !== 404) {
-        throw new Error(`DELETE /drafts responded ${response.status}`)
-      }
     } catch (error) {
       if (!isCurrent()) return
       console.error('Failed to delete draft:', error)
@@ -795,12 +802,10 @@ export const drafts = {
     try {
       const headers = await this.authHeaders()
       if (generation !== this.composeGeneration) return null
-      const response = await fetch(`${DRAFTS_API_URL}/drafts/${encodeURIComponent(draft.id)}`, {
-        headers,
-      })
-      if (generation !== this.composeGeneration) return null
-      if (!response.ok) throw new Error(`GET draft responded ${response.status}`)
-      const { draft: loaded } = await response.json()
+      const { draft: loaded } = await jsonRequest(
+        `${DRAFTS_API_URL}/drafts/${encodeURIComponent(draft.id)}`,
+        { ...UNTRACKED, headers },
+      )
       if (generation !== this.composeGeneration) return null
       this.noteDraftVersion(loaded)
       return loaded
