@@ -193,8 +193,8 @@ describe('createLinkChips', () => {
 
   it('blocks the middle-press paste on Cookie chips only', async () => {
     const { chips, anchor, holder } = setup(LINKS)
-    const press = (target, button) => {
-      const event = new MouseEvent('mousedown', { bubbles: true, cancelable: true, button })
+    const press = (target, button, type = 'mousedown') => {
+      const event = new MouseEvent(type, { bubbles: true, cancelable: true, button })
       Object.defineProperty(event, 'target', { value: target })
       chips.mousedown(event)
       return event
@@ -208,6 +208,13 @@ describe('createLinkChips', () => {
     const real = new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 1 })
     anchor('Mail').dispatchEvent(real)
     expect(real.defaultPrevented).toBe(true)
+    // mouseup is blocked too, for browsers that paste on release.
+    const up = new MouseEvent('mouseup', { bubbles: true, cancelable: true, button: 1 })
+    anchor('Mail').dispatchEvent(up)
+    expect(up.defaultPrevented).toBe(true)
+    const plainUp = new MouseEvent('mouseup', { bubbles: true, cancelable: true, button: 1 })
+    anchor('External').dispatchEvent(plainUp)
+    expect(plainUp.defaultPrevented).toBe(false)
   })
 
   it('leaves external links and plain text alone', async () => {

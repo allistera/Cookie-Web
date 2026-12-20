@@ -1304,16 +1304,16 @@ async function exportToPDF() {
   cursor: pointer;
 }
 .document-blocks :deep(a[href^='/documents/'])::before {
-  content: '📄 ';
+  content: '📄 ' / '';
 }
 .document-blocks :deep(a[href^='/inbox?open='])::before {
-  content: '✉️ ';
+  content: '✉️ ' / '';
 }
 .document-blocks :deep(a[href^='/tasks?task='])::before {
-  content: '☑️ ';
+  content: '☑️ ' / '';
 }
 .document-blocks :deep(a[href^='/calendar?date='])::before {
-  content: '📅 ';
+  content: '📅 ' / '';
 }
 .document-blocks :deep(a.cookie-link-missing) {
   color: var(--text-secondary);

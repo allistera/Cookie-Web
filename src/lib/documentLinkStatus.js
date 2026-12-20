@@ -99,7 +99,8 @@ export function createLinkChips({ documentId, holder, ready, router, notify }) {
   }
 
   // On Linux a middle press pastes the primary selection into the editor
-  // before the auxclick fires; stop it on Cookie chips.
+  // before the auxclick fires; stop it on Cookie chips. mouseup is covered
+  // too, in case a browser pastes on release.
   function mousedown(event) {
     if (event.button !== 1) return
     const target =
@@ -111,6 +112,7 @@ export function createLinkChips({ documentId, holder, ready, router, notify }) {
   const events = ['click', 'auxclick']
   for (const type of events) holder.addEventListener(type, click, true)
   holder.addEventListener('mousedown', mousedown, true)
+  holder.addEventListener('mouseup', mousedown, true)
   return {
     click,
     mousedown,
@@ -118,6 +120,7 @@ export function createLinkChips({ documentId, holder, ready, router, notify }) {
       controller.abort()
       for (const type of events) holder.removeEventListener(type, click, true)
       holder.removeEventListener('mousedown', mousedown, true)
+      holder.removeEventListener('mouseup', mousedown, true)
     },
   }
 }

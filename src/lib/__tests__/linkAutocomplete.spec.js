@@ -310,6 +310,7 @@ describe('createLinkSuggester', () => {
   function routeFetch(searchResponses) {
     fetch.mockImplementation((url, { signal } = {}) => {
       if (String(url).includes('/calendar-events')) return Promise.resolve(ok({ events: [] }))
+      if (String(url).endsWith('/calendars')) return Promise.resolve(ok({ calendars: [] }))
       const query = new URL(url).searchParams.get('q')
       const pending = searchResponses[query]
       return new Promise((resolve, reject) => {
@@ -382,14 +383,46 @@ describe('createLinkSuggester', () => {
   })
 
   it('still offers events when search fails', async () => {
-    fetch.mockImplementation((url) =>
-      String(url).includes('/calendar-events')
-        ? Promise.resolve(ok({ events: [event('e1', '2026-12-21', 'Meetup')] }))
-        : Promise.resolve({ ok: false, status: 503, json: async () => ({}) }),
-    )
+    fetch.mockImplementation((url) => {
+      if (String(url).includes('/calendar-events'))
+        return Promise.resolve(ok({ events: [event('e1', '2026-12-21', 'Meetup')] }))
+      if (String(url).endsWith('/calendars')) return Promise.resolve(ok({ calendars: [] }))
+      return Promise.resolve({ ok: false, status: 503, json: async () => ({}) })
+    })
     const suggester = createLinkSuggester({})
     const pending = suggester.query('meet')
     await vi.advanceTimersByTimeAsync(150)
     expect((await pending).map((item) => item.id)).toEqual(['e1'])
+  })
+
+  it('does not suggest events of subscribed calendars', async () => {
+    const onCalendar = (id, calendar, title) => ({ ...event(id, '2026-12-21', title), calendar })
+    fetch.mockImplementation((url) => {
+      if (String(url).includes('/calendar-events'))
+        return Promise.resolve(
+          ok({
+            events: [
+              onCalendar('feed1', 'holidays', 'Meet feed'),
+              onCalendar('own1', 'personal', 'Meet own'),
+              onCalendar('google:g1', 'google:work', 'Meet google'),
+            ],
+          }),
+        )
+      if (String(url).endsWith('/calendars'))
+        return Promise.resolve(
+          ok({
+            calendars: [
+              { id: 'holidays', name: 'Holidays', subscriptionUrl: 'https://example.com/a.ics' },
+              { id: 'personal', name: 'Personal' },
+              { id: 'google:work', name: 'Work', source: 'google' },
+            ],
+          }),
+        )
+      return Promise.resolve(ok({ results: [] }))
+    })
+    const suggester = createLinkSuggester({})
+    const pending = suggester.query('meet')
+    await vi.advanceTimersByTimeAsync(150)
+    expect((await pending).map((item) => item.id)).toEqual(['own1', 'google:g1'])
   })
 })
