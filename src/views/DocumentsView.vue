@@ -281,6 +281,26 @@ const historyError = ref('')
 const historyBusy = ref(false)
 const SAVE_FIRST = 'Save your current changes before restoring.'
 
+// flushEditor, plus an edit Editor.js has not reported yet: its onChange is
+// debounced, so typing followed at once by Restore would otherwise miss the
+// save and be overwritten. The editor's own blocks are read and saved when
+// they differ from what the store holds.
+async function saveEditorNow() {
+  const id = route.params.id
+  const editor = editorComponent.value
+  if (id && editor?.snapshot && store.openDoc?.id === id) {
+    try {
+      const { blocks } = await editor.snapshot()
+      const key = (value) => documentContentKey({ title: '', blocks: value ?? [] })
+      if (store.openDoc?.id === id && key(blocks) !== key(store.openDoc.blocks))
+        store.scheduleContentSave(id, { blocks })
+    } catch (error) {
+      console.error('Reading the editor before saving failed:', error)
+    }
+  }
+  return flushEditor()
+}
+
 function hideHistory() {
   historyOpen.value = false
   versionView.value = null
@@ -290,7 +310,7 @@ function hideHistory() {
 async function openHistory() {
   if (historyOpen.value) return closeHistory()
   // The list's "Current version" is what is saved, so save what is typed.
-  await flushEditor()
+  await saveEditorNow()
   aiPanelOpen.value = false
   followThroughOpen.value = false
   historyError.value = ''
@@ -313,7 +333,7 @@ async function restoreFromHistory(version) {
   historyBusy.value = true
   historyError.value = ''
   try {
-    if (!(await flushEditor())) {
+    if (!(await saveEditorNow())) {
       historyError.value = SAVE_FIRST
       return
     }
@@ -335,7 +355,7 @@ async function nameCurrent(name) {
   historyBusy.value = true
   historyError.value = ''
   try {
-    if (!(await flushEditor())) {
+    if (!(await saveEditorNow())) {
       historyError.value = 'Save your current changes before naming this version.'
       return
     }

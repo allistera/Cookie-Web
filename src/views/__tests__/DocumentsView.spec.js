@@ -395,7 +395,7 @@ describe('DocumentsView', () => {
       emits: ['save', 'dirty'],
       data: () => ({ editorReady: true }),
       methods: {
-        snapshot: () => Promise.resolve({ title: 'Plan', blocks: [] }),
+        snapshot: () => Promise.resolve({ title: 'Plan', blocks: store.openDoc.blocks }),
         flushPendingBlocks: () => Promise.resolve(),
       },
       template: '<div class="test-document-editor" />',
@@ -461,6 +461,23 @@ describe('DocumentsView', () => {
       expect(order.slice(0, 2)).toEqual(['flush', 'list'])
       expect(toggle.attributes('aria-expanded')).toBe('true')
       expect(document.activeElement?.textContent).toBe('Version history')
+      wrapper.unmount()
+    })
+
+    it('an edit the editor has not reported yet is saved before the panel opens', async () => {
+      const typed = [{ id: 'b1', type: 'paragraph', data: { text: 'the slow fox typed' } }]
+      const unreported = {
+        ...editor,
+        methods: { ...editor.methods, snapshot: async () => ({ title: 'Plan', blocks: typed }) },
+      }
+      const schedule = vi.spyOn(store, 'scheduleContentSave').mockImplementation(() => {
+        order.push('schedule')
+      })
+      const wrapper = await mountAt(`/documents/${DOC}`, unreported)
+      order.length = 0
+      await openPanel(wrapper)
+      expect(schedule).toHaveBeenCalledWith(DOC, { blocks: typed })
+      expect(order.slice(0, 3)).toEqual(['schedule', 'flush', 'list'])
       wrapper.unmount()
     })
 
