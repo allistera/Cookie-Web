@@ -68,6 +68,19 @@ describe('document template settings', () => {
     expect(store.notify).toHaveBeenCalledWith('Document template saved.')
   })
 
+  it('saves nothing and says so when the editor has not loaded', async () => {
+    const createTemplate = vi.spyOn(store, 'createTemplate').mockResolvedValue({ id: 'saved' })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    snapshot.mockRejectedValue(new Error('The editor did not load.'))
+    await create()
+    await save()
+    expect(createTemplate).not.toHaveBeenCalled()
+    expect(wrapper.get('[role=alert]').text()).toBe(
+      'The editor has not loaded, so nothing was saved. Try again.',
+    )
+    expect(wrapper.find('.editor-fixture').exists()).toBe(true)
+  })
+
   it('requires a nonblank name and lets the user correct it', async () => {
     const createTemplate = vi.spyOn(store, 'createTemplate').mockResolvedValue({ id: 'saved' })
     snapshot

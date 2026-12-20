@@ -84,6 +84,44 @@ describe('DocumentEditor while Editor.js loads', () => {
     expect(created).toHaveLength(0)
   })
 
+  it('refuses a snapshot still waiting when the editor is unmounted, and saves nothing', async () => {
+    const onSave = vi.fn()
+    const wrapper = editorAt({ doc, onSave })
+    // Caught at once, so the rejection is never reported as unhandled.
+    const refusal = wrapper.vm.snapshot().then(
+      () => null,
+      (error) => error,
+    )
+    wrapper.unmount()
+    await release()
+
+    expect((await refusal)?.message).toBe('The editor did not load.')
+    expect(created).toHaveLength(0)
+    expect(onSave).not.toHaveBeenCalled()
+  })
+
+  it('tries the load again when the connection comes back', async () => {
+    const inbox = useInboxStore()
+    vi.spyOn(inbox, 'notify').mockImplementation(() => {})
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const wrapper = editorAt({ doc })
+    pending[0].reject(new Error('offline'))
+    await flushPromises()
+    expect(wrapper.vm.editorReady).toBe(false)
+
+    window.dispatchEvent(new Event('online'))
+    expect(pending).toHaveLength(2)
+    await release(1)
+    await vi.waitFor(() => expect(wrapper.vm.editorReady).toBe(true))
+    expect(wrapper.get('.ce-paragraph').text()).toBe('Saved text')
+
+    // Online again with a working editor loads nothing more.
+    window.dispatchEvent(new Event('online'))
+    expect(pending).toHaveLength(2)
+    wrapper.unmount()
+    error.mockRestore()
+  })
+
   it('builds only the latest document when the document changes mid-load', async () => {
     const wrapper = editorAt({ doc })
     await wrapper.setProps({
@@ -128,10 +166,14 @@ describe('DocumentEditor while Editor.js loads', () => {
     const notify = vi.spyOn(inbox, 'notify').mockImplementation(() => {})
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     const wrapper = editorAt({ doc })
-    const snapshot = wrapper.vm.snapshot()
+    // Caught at once, so the rejection is never reported as unhandled.
+    const refusal = wrapper.vm.snapshot().then(
+      () => null,
+      (error) => error,
+    )
     pending[0].reject(new Error('offline'))
 
-    await expect(snapshot).rejects.toThrow('The editor did not load.')
+    expect((await refusal)?.message).toBe('The editor did not load.')
     expect(notify).toHaveBeenCalledWith(
       'The editor could not load. Check your connection and reload.',
       'error',

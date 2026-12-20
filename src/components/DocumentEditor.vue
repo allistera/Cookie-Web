@@ -220,20 +220,21 @@ const imageUploader = createImageUploader(uploadFileToBlob, (message, kind) =>
 
 // The current mount's instance, once Editor.js has loaded for it. A save asked
 // for while it loads (Restore, leaving the page) waits rather than reading an
-// empty editor, which would save the document as empty.
+// empty editor. With no instance at all (the load failed, or the editor was
+// unmounted first) there are no blocks to read, and an empty list would save
+// the document as empty, so it refuses instead.
 async function currentEditor() {
   let waited = null
   while (!editor && editorLoad && editorLoad !== waited) {
     waited = editorLoad
     await waited
   }
-  if (!editor && editorLoadFailed) throw new Error('The editor did not load.')
+  if (!editor) throw new Error('The editor did not load.')
   return editor
 }
 
 async function readBlocks(target) {
   target ??= await currentEditor()
-  if (!target) return []
   await target.isReady
   const output = await target.save()
   // The Date tool is transient — it swaps itself for a paragraph. Should a
@@ -364,6 +365,10 @@ function mountEditor() {
   const blocks = Array.isArray(props.doc.blocks)
     ? sanitizeEditorBlocks(JSON.parse(JSON.stringify(props.doc.blocks)))
     : []
+  loadAndCreateEditor(blocks)
+}
+
+function loadAndCreateEditor(blocks) {
   const mount = ++editorMount
   editorLoadFailed = false
   editorLoad = loadEditor().then(
@@ -376,6 +381,18 @@ function mountEditor() {
       console.error('Loading the editor failed:', error)
       inbox.notify('The editor could not load. Check your connection and reload.', 'error')
     },
+  )
+}
+
+// A load that failed offline is tried again once the connection is back.
+// Nothing could be typed into the body meanwhile, so the document's own
+// blocks are still the content.
+function onOnline() {
+  if (!editorLoadFailed || !holder.value) return
+  loadAndCreateEditor(
+    Array.isArray(props.doc.blocks)
+      ? sanitizeEditorBlocks(JSON.parse(JSON.stringify(props.doc.blocks)))
+      : [],
   )
 }
 
@@ -451,10 +468,12 @@ onMounted(() => {
   for (const type of ['input', 'keydown', 'keyup', 'click', 'focusout'])
     holder.value?.addEventListener(type, onLinkEvent, true)
   window.addEventListener('pagehide', onPageHide)
+  window.addEventListener('online', onOnline)
   document.addEventListener('visibilitychange', onVisibilityChange)
 })
 onBeforeUnmount(() => {
   window.removeEventListener('pagehide', onPageHide)
+  window.removeEventListener('online', onOnline)
   document.removeEventListener('visibilitychange', onVisibilityChange)
   // An Editor.js load still in flight creates no instance after this.
   editorMount++

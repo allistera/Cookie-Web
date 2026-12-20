@@ -66,7 +66,15 @@ async function save() {
   if (isSaving.value || !draft.value || !store.dailyNoteSeedLoaded) return
   isSaving.value = true
   try {
-    if (editorComponent.value) updateDraft(await editorComponent.value.snapshot())
+    if (editorComponent.value) {
+      try {
+        updateDraft(await editorComponent.value.snapshot())
+      } catch (error) {
+        console.error('Reading the daily note default failed:', error)
+        store.notify('The editor has not loaded, so nothing was saved. Try again.', 'error')
+        return
+      }
+    }
     if (await store.saveDailyNoteSeed(draft.value.blocks ?? [])) {
       store.notify('Daily note default saved.')
     }

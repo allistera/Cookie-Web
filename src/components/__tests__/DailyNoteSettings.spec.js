@@ -40,7 +40,7 @@ describe('DailyNoteSettings', () => {
     await flushPromises()
 
     expect(wrapper.find('.editor-stub').text()).toBe('1')
-    expect(saveButton(wrapper).attributes('disabled')).toBeUndefined()
+    expect(wrapper.get('.btn-primary').attributes('disabled')).toBeUndefined()
     expect(wrapper.find('[data-testid="retry-daily-note"]').exists()).toBe(false)
   })
 
@@ -68,7 +68,7 @@ describe('DailyNoteSettings', () => {
     expect(load).toHaveBeenCalledTimes(2)
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
     expect(wrapper.find('.editor-stub').exists()).toBe(true)
-    expect(saveButton(wrapper).attributes('disabled')).toBeUndefined()
+    expect(wrapper.get('.btn-primary').attributes('disabled')).toBeUndefined()
   })
   // An editor unmounting after a reset still flushes its last blocks, tagged
   // with the id of the draft it was showing; they must not land on the new one.
@@ -126,6 +126,24 @@ describe('saving daily-note defaults', () => {
     expect(save).toHaveBeenCalledExactlyOnceWith(blocks)
     expect(store.notify).toHaveBeenCalledWith('Daily note default saved.')
     expect(store.dailyNoteSeed[0].data.text).toBe('Saved template')
+  })
+
+  it('saves nothing and says so when the editor has not loaded', async () => {
+    vi.spyOn(DocumentEditor.methods, 'snapshot').mockRejectedValue(
+      new Error('The editor did not load.'),
+    )
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const save = vi.spyOn(store, 'saveDailyNoteSeed').mockResolvedValue(true)
+    wrapper = mountSettings()
+    await flushPromises()
+    await wrapper.get('.btn-primary').trigger('click')
+    await flushPromises()
+    expect(save).not.toHaveBeenCalled()
+    expect(store.notify).toHaveBeenCalledWith(
+      'The editor has not loaded, so nothing was saved. Try again.',
+      'error',
+    )
+    expect(wrapper.get('.btn-primary').attributes('disabled')).toBeUndefined()
   })
 
   it('prevents duplicate saves and restores the button after a failed save', async () => {
