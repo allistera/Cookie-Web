@@ -6,6 +6,7 @@ import { AUTH0_INJECTION_KEY } from '@auth0/auth0-vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App.vue'
 import { useInboxStore } from '../stores/inbox'
+import { useToastStore } from '../stores/toasts'
 import { pauseInbox, resumeInbox } from '../lib/inboxPause'
 import { useOutOfOfficeStore } from '../stores/outOfOffice'
 import { useContactInsightsStore } from '../stores/contactInsights'
@@ -137,7 +138,7 @@ describe('application shell', () => {
     const pin = vi.spyOn(buckets, 'togglePin').mockReturnValue('pinned')
     await key('b')
     expect(pin).toHaveBeenCalledWith(buckets.candidate)
-    expect(store.toasts.at(-1).message).toBe('Pinned to the bucket.')
+    expect(useToastStore().toasts.at(-1).message).toBe('Pinned to the bucket.')
   })
 
   it.each([{ repeat: true }, { metaKey: true }, { ctrlKey: true }, { altKey: true }])(
@@ -485,11 +486,11 @@ describe('application shell', () => {
 
   it('runs and dismisses toast actions and supports the undo shortcut', async () => {
     await render()
-    store.toasts = [
+    useToastStore().toasts = [
       { id: 'notice', kind: 'error', message: 'Try again', action: { label: 'Undo' } },
     ]
-    const run = vi.spyOn(store, 'runToastAction').mockImplementation(() => {})
-    const dismiss = vi.spyOn(store, 'dismissToast').mockImplementation(() => {})
+    const run = vi.spyOn(useToastStore(), 'runToastAction').mockImplementation(() => {})
+    const dismiss = vi.spyOn(useToastStore(), 'dismissToast').mockImplementation(() => {})
     const undo = vi.spyOn(store, 'undoLatestAction').mockImplementation(() => {})
     await nextTick()
     expect(wrapper.get('[role=alert]').text()).toContain('Try again')

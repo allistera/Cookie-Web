@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import SavedViewsSidebar from '../SavedViewsSidebar.vue'
 import SavedViewEditor from '../SavedViewEditor.vue'
 import { useSavedViewsStore } from '../../stores/savedViews'
-import { useInboxStore } from '../../stores/inbox'
+import { useToastStore } from '../../stores/toasts'
 import { setAuth0Client } from '../../auth0-client'
 import { savedViewRoute } from '../../lib/savedViews'
 
@@ -40,7 +40,7 @@ beforeEach(async () => {
       this.open = false
     },
   })
-  vi.spyOn(useInboxStore(), 'notify').mockImplementation(() => {})
+  vi.spyOn(useToastStore(), 'notify').mockImplementation(() => {})
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 afterEach(() => {
@@ -138,7 +138,7 @@ describe('saved views sidebar', () => {
     await flushPromises()
     expect(remove).toHaveBeenCalledWith(first.id)
     expect(router.currentRoute.value.query.view).toBeUndefined()
-    const notify = useInboxStore().notify
+    const notify = useToastStore().notify
     expect(notify).toHaveBeenCalledWith(
       'Deleted saved view "Work".',
       'info',
@@ -156,7 +156,7 @@ describe('saved views sidebar', () => {
     await button('Delete').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.query.view).toBe(first.id)
-    expect(useInboxStore().notify).toHaveBeenCalledWith(
+    expect(useToastStore().notify).toHaveBeenCalledWith(
       'Could not delete the view. Please try again.',
       'error',
     )

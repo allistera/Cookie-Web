@@ -5,6 +5,7 @@ import { nextTick } from 'vue'
 import ComposerWindow from '../ComposerWindow.vue'
 import ScheduleMenu from '../ScheduleMenu.vue'
 import { useInboxStore } from '../../stores/inbox'
+import { useToastStore } from '../../stores/toasts'
 
 let wrapper
 let store
@@ -76,7 +77,7 @@ describe('composer interactions', () => {
     const date = new Date('2030-01-02T12:00:00Z')
     store.composerFollowUpAt = new Date(date.getTime() + (tooEarly ? 30000 : 120000)).toISOString()
     const send = vi.spyOn(store, 'sendEmailLater').mockResolvedValue(true)
-    const notify = vi.spyOn(store, 'notify').mockImplementation(() => {})
+    const notify = vi.spyOn(useToastStore(), 'notify').mockImplementation(() => {})
     await wrapper.get('.composer-schedule-caret').trigger('click')
     wrapper.findComponent(ScheduleMenu).vm.$emit('select', { date, label: 'Tomorrow' })
     await nextTick()

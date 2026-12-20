@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ExpiryNotice from '../ExpiryNotice.vue'
 import { setAuth0Client } from '../../auth0-client'
 import { useInboxStore } from '../../stores/inbox'
+import { useToastStore } from '../../stores/toasts'
 
 const NOW = Date.parse('2026-12-17T12:00:00Z')
 const HOUR = 3_600_000
@@ -142,7 +143,7 @@ describe('ExpiryNotice', () => {
     const call = fetch.mock.calls.find(([, options]) => options?.method === 'PATCH')
     expect(JSON.parse(call[1].body)).toEqual({ id: 'm1', is_kept: true })
     expect(wrapper.text()).toBe('')
-    expect(store.toasts.at(-1).message).toBe('This email will be kept.')
+    expect(useToastStore().toasts.at(-1).message).toBe('This email will be kept.')
   })
 
   it('stays, with an error, when the email could not be kept', async () => {
@@ -151,7 +152,7 @@ describe('ExpiryNotice', () => {
     await open()
     await keep()
     expect(wrapper.text()).toContain('deleted automatically in 3 days.')
-    expect(store.toasts.at(-1)).toMatchObject({ kind: 'error' })
+    expect(useToastStore().toasts.at(-1)).toMatchObject({ kind: 'error' })
     expect(wrapper.get('button').attributes('disabled')).toBeUndefined()
 
     patch = () => Response.json({ message: {} })

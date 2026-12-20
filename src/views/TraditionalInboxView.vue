@@ -11,6 +11,7 @@ import {
   PRIORITY_TAB,
   OTHER_TAB,
 } from '../stores/inbox'
+import { useAppBusStore } from '../stores/appBus'
 import { isDueNow } from '../stores/mailboxModel'
 import { pauseInbox, resumeInbox } from '../lib/inboxPause'
 import { useAuth } from '../composables/useAuth'
@@ -81,6 +82,7 @@ const props = defineProps({
 })
 
 const store = useInboxStore()
+const appBus = useAppBusStore()
 const { isOpen: calendarRailOpen } = useCalendarRail()
 const contactInsights = useContactInsightsStore()
 const route = useRoute()
@@ -1070,7 +1072,7 @@ watch(
   [
     requestedEmailId,
     () => store.emailById(requestedEmailId.value) ?? dockedLink.value?.linkedEmail,
-    () => store.emailOpenRequests,
+    () => appBus.emailOpenRequests,
     dockedLink,
   ],
   ([id, email, requests, tab], [, , previousRequests] = []) => {
@@ -1605,7 +1607,7 @@ function addOpenEmailToCalendar() {
   if (!openEmailCalendarSuggestion.value) return
   // The message id rides along so Calendar can remember which email the
   // saved event came from (lib/emailCalendarEvents.js).
-  store.requestCalendarNewEvent({
+  appBus.requestCalendarNewEvent({
     ...openEmailCalendarSuggestion.value,
     sourceMessageId: openEmail.value.id,
   })
@@ -1688,10 +1690,10 @@ const readerActions = {
   snooze: scheduleOpenEmail,
 }
 watch(
-  () => store.readerActionRequest,
+  () => appBus.readerActionRequest,
   (request) => {
     if (!request) return
-    store.readerActionRequest = null
+    appBus.readerActionRequest = null
     if (!openEmail.value) return
     readerActions[request.action]?.(request.payload)
   },

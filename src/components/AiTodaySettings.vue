@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useInboxStore } from '../stores/inbox'
+import { useToastStore } from '../stores/toasts'
 import { cloneEnrichmentSettings, enrichmentModelOptions } from '../lib/enrichmentSettings'
 
 // Settings > AI Today: the model the rebuild uses. When it runs is the AI
@@ -8,6 +9,7 @@ import { cloneEnrichmentSettings, enrichmentModelOptions } from '../lib/enrichme
 // schedule is still sent back unchanged with every save, because the
 // Worker checks the whole settings object.
 const store = useInboxStore()
+const toasts = useToastStore()
 const draft = reactive(cloneEnrichmentSettings(store.enrichmentSettings))
 const loading = ref(false)
 const saving = ref(false)
@@ -40,7 +42,7 @@ async function save() {
   error.value = ''
   try {
     await store.saveEnrichmentSettings(cloneEnrichmentSettings(draft))
-    store.notify('AI Today settings saved.')
+    toasts.notify('AI Today settings saved.')
   } catch {
     error.value = 'Could not save. Your changes have not been applied. Please try again.'
   } finally {

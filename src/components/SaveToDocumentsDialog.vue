@@ -10,6 +10,7 @@ import {
 } from '../lib/saveToDocuments'
 import { useDocumentsStore } from '../stores/documents'
 import { useInboxStore } from '../stores/inbox'
+import { useToastStore } from '../stores/toasts'
 
 // Save to Documents: picks the Documents folder an email attachment is filed
 // in, then copies it there. The email keeps its attachment; the copy remembers
@@ -22,6 +23,7 @@ const emit = defineEmits(['close'])
 
 const documents = useDocumentsStore()
 const inbox = useInboxStore()
+const toasts = useToastStore()
 const router = useRouter()
 
 const dialog = ref(null)
@@ -66,7 +68,7 @@ async function save() {
     if (ownerChanged) return
     rememberSavedFile(documents, file)
     const where = savedWhere(documents.folders, file.folder_id ?? null)
-    inbox.notify(saved ? `Saved to ${where}` : `Already saved in ${where}`, 'info', {
+    toasts.notify(saved ? `Saved to ${where}` : `Already saved in ${where}`, 'info', {
       label: 'Open',
       // Not an undo, so the U shortcut leaves it alone.
       undo: false,

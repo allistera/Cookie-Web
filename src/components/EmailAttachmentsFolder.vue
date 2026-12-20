@@ -13,12 +13,14 @@ import {
   groupAttachmentsByMonth,
 } from '../lib/emailAttachments'
 import { useInboxStore } from '../stores/inbox'
+import { useToastStore } from '../stores/toasts'
 
 // The Email attachments folder of the Documents area: every file the mailbox
 // received or sent, newest first under a heading per month. The files stay
 // with their emails; this is a way to find them, so nothing here renames,
 // moves or deletes.
 const inbox = useInboxStore()
+const toasts = useToastStore()
 const router = useRouter()
 
 const DIRECTIONS = [
@@ -79,7 +81,7 @@ async function loadOlder() {
   } catch (error) {
     console.error('Failed to load older email attachments:', error)
     if (generation === listGeneration) {
-      inbox.notify('Could not load older attachments. Please try again.', 'error')
+      toasts.notify('Could not load older attachments. Please try again.', 'error')
     }
   } finally {
     isLoadingOlder.value = false

@@ -7,6 +7,7 @@ import { AUTH0_INJECTION_KEY } from '@auth0/auth0-vue'
 
 import AIInboxView from '../AIInboxView.vue'
 import { useInboxStore } from '../../stores/inbox'
+import { useToastStore } from '../../stores/toasts'
 import {
   CALENDARS_ENDPOINT,
   calendarEventsUrl,
@@ -368,7 +369,7 @@ describe('AIInboxView (AI Today)', () => {
   it('marks a group done, including read mail, and hides it', async () => {
     store.digest = DIGEST()
     const updateMessage = vi.spyOn(store, 'updateMessage').mockResolvedValue({ ok: true })
-    const notify = vi.spyOn(store, 'notify')
+    const notify = vi.spyOn(useToastStore(), 'notify')
     const wrapper = mountView()
     await wrapper.findAll('.topic-section')[0].get('.topic-action-btn').trigger('click')
     await flushPromises()
@@ -406,7 +407,7 @@ describe('AIInboxView (AI Today)', () => {
       if (id === 'msg-2') throw new Error('boom')
       return { ok: true }
     })
-    const notify = vi.spyOn(store, 'notify')
+    const notify = vi.spyOn(useToastStore(), 'notify')
     const wrapper = mountView()
     await wrapper.findAll('.topic-section')[0].get('.topic-action-btn').trigger('click')
     await flushPromises()
@@ -448,7 +449,7 @@ describe('AIInboxView (AI Today)', () => {
   it('unticks a topic item when marking it done fails', async () => {
     store.digest = DIGEST()
     vi.spyOn(store, 'completeTopicItem').mockRejectedValue(new Error('boom'))
-    const notify = vi.spyOn(store, 'notify')
+    const notify = vi.spyOn(useToastStore(), 'notify')
 
     const wrapper = mountView()
     const kitchen = wrapper.findAll('.topic-section')[0]
@@ -470,7 +471,7 @@ describe('AIInboxView (AI Today)', () => {
     const rescheduleDigestItem = vi
       .spyOn(store, 'rescheduleDigestItem')
       .mockResolvedValue(undefined)
-    const notify = vi.spyOn(store, 'notify')
+    const notify = vi.spyOn(useToastStore(), 'notify')
 
     const wrapper = mountView()
     const kitchen = wrapper.findAll('.topic-section')[0]
@@ -496,7 +497,7 @@ describe('AIInboxView (AI Today)', () => {
   it('rolls a triage item back into view when rescheduling fails', async () => {
     store.digest = DIGEST()
     vi.spyOn(store, 'rescheduleDigestItem').mockRejectedValue(new Error('boom'))
-    const notify = vi.spyOn(store, 'notify')
+    const notify = vi.spyOn(useToastStore(), 'notify')
 
     const wrapper = mountView()
     const kitchen = wrapper.findAll('.topic-section')[0]
@@ -585,7 +586,7 @@ describe('AIInboxView (AI Today)', () => {
     }
     store.tasks = [task]
     const draftFollowUp = vi.spyOn(store, 'draftFollowUp').mockResolvedValue(true)
-    const notify = vi.spyOn(store, 'notify')
+    const notify = vi.spyOn(useToastStore(), 'notify')
 
     const wrapper = mountView()
     await wrapper.get('[data-testid="task-rows"] .action-pill-btn').trigger('click')
@@ -630,7 +631,7 @@ describe('AIInboxView (AI Today)', () => {
       },
     ]
     vi.spyOn(store, 'completeTask').mockRejectedValue(new Error('boom'))
-    const notify = vi.spyOn(store, 'notify')
+    const notify = vi.spyOn(useToastStore(), 'notify')
 
     const wrapper = mountView()
     await wrapper.get('[data-testid="task-rows"] .todo-check-btn').trigger('click')
@@ -653,7 +654,7 @@ describe('AIInboxView (AI Today)', () => {
       },
     ]
     const rescheduleTask = vi.spyOn(store, 'rescheduleTask').mockResolvedValue({ ok: true })
-    const notify = vi.spyOn(store, 'notify')
+    const notify = vi.spyOn(useToastStore(), 'notify')
 
     const wrapper = mountView()
     const toggle = rowsOf(wrapper)[0]
@@ -742,7 +743,7 @@ describe('AIInboxView (AI Today)', () => {
       },
     ]
     vi.spyOn(store, 'rescheduleTask').mockRejectedValue(new Error('boom'))
-    const notify = vi.spyOn(store, 'notify')
+    const notify = vi.spyOn(useToastStore(), 'notify')
 
     const wrapper = mountView()
     const toggle = rowsOf(wrapper)[0]

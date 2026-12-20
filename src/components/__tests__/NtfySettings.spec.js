@@ -6,6 +6,7 @@ import NtfySettings from '../NtfySettings.vue'
 import { setAuth0Client } from '../../auth0-client'
 import { NOTIFICATIONS_API_URL } from '../../lib/apiWorkers'
 import { useInboxStore } from '../../stores/inbox'
+import { useToastStore } from '../../stores/toasts'
 
 const notSetUp = {
   enabled: false,
@@ -118,7 +119,7 @@ describe('NtfySettings', () => {
     // The token field is cleared once saved; the token itself never comes back.
     expect(wrapper.get('[aria-label="ntfy access token"]').element.value).toBe('')
     expect(wrapper.text()).not.toContain('tk_abcd1234')
-    expect(store.toasts).toEqual(
+    expect(useToastStore().toasts).toEqual(
       expect.arrayContaining([expect.objectContaining({ message: 'ntfy notifications saved.' })]),
     )
   })
@@ -301,7 +302,7 @@ describe('NtfySettings', () => {
       `${NOTIFICATIONS_API_URL}/ntfy/test`,
       expect.objectContaining({ method: 'POST' }),
     )
-    expect(store.toasts).toEqual(
+    expect(useToastStore().toasts).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ message: 'Test notification sent.', kind: 'info' }),
       ]),

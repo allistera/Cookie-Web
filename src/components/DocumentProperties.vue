@@ -3,7 +3,7 @@ import { nextTick, onMounted, onUnmounted, reactive, ref, useId, watch } from 'v
 
 import ColorSwatches from './ColorSwatches.vue'
 import DocumentTagChip from './DocumentTagChip.vue'
-import { useInboxStore } from '../stores/inbox'
+import { useToastStore } from '../stores/toasts'
 import { MAX_DOCUMENT_TAGS, normalizeDocumentTag } from '../lib/documentTags'
 import {
   MAX_DOCUMENT_PROPERTIES,
@@ -36,7 +36,7 @@ const emit = defineEmits(['update:tags', 'update:color', 'update:properties', 't
 const COLLAPSED_KEY = 'cookie:documents:properties-collapsed'
 const TYPES = Object.fromEntries(PROPERTY_TYPES.map((entry) => [entry.type, entry]))
 
-const inbox = useInboxStore()
+const toasts = useToastStore()
 const rowsId = useId()
 const rootRef = ref(null)
 const collapsed = ref(readCollapsed())
@@ -207,7 +207,7 @@ function remove(property) {
 function addTag() {
   const tag = normalizeDocumentTag(tagDraft.value)
   if (!tag) {
-    inbox.notify('Use letters, numbers, hyphens, or underscores for document tags.', 'error')
+    toasts.notify('Use letters, numbers, hyphens, or underscores for document tags.', 'error')
     return
   }
   if (props.tags.includes(tag)) {
@@ -215,7 +215,7 @@ function addTag() {
     return
   }
   if (props.tags.length >= MAX_DOCUMENT_TAGS) {
-    inbox.notify(`Documents can have up to ${MAX_DOCUMENT_TAGS} tags.`, 'error')
+    toasts.notify(`Documents can have up to ${MAX_DOCUMENT_TAGS} tags.`, 'error')
     return
   }
   tagDraft.value = ''

@@ -1,6 +1,7 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useInboxStore } from '../inbox'
+import { useToastStore } from '../toasts'
 
 let store
 
@@ -9,7 +10,7 @@ beforeEach(() => {
   store = useInboxStore()
   store.composeOwnerSub = 'account-a'
   vi.spyOn(store, 'authHeaders').mockResolvedValue({})
-  vi.spyOn(store, 'notify').mockImplementation(() => {})
+  vi.spyOn(useToastStore(), 'notify').mockImplementation(() => {})
   vi.spyOn(console, 'error').mockImplementation(() => {})
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 503 }))
 })
@@ -39,7 +40,7 @@ describe('mail settings failures', () => {
       store.categories = [{ id: 'category-1', name: 'Existing category' }]
       store.labels = [{ id: 'label-1', name: 'Existing label' }]
       await store[action](...args)
-      expect(store.notify).toHaveBeenCalledWith(message, 'error')
+      expect(useToastStore().notify).toHaveBeenCalledWith(message, 'error')
       expect(store.rules).toEqual([{ id: 'rule-1', name: 'Existing rule' }])
       expect(store.categories).toEqual([{ id: 'category-1', name: 'Existing category' }])
       expect(store.labels).toEqual([{ id: 'label-1', name: 'Existing label' }])
@@ -62,27 +63,30 @@ describe('mail settings failures', () => {
     const rule = { id: 'rule-1', name: 'Original', enabled: true }
     expect(await store.updateRule(rule, { name: 'Changed', enabled: false })).toBe(false)
     expect(rule).toEqual({ id: 'rule-1', name: 'Original', enabled: true })
-    expect(store.notify).toHaveBeenCalledWith('Failed to update rule.', 'error')
+    expect(useToastStore().notify).toHaveBeenCalledWith('Failed to update rule.', 'error')
   })
 
   it('restores optimistic automatic tagging when saving fails', async () => {
     const label = { id: 'label-1', auto_apply: false }
     await store.setLabelAutoApply(label, true)
     expect(label.auto_apply).toBe(false)
-    expect(store.notify).toHaveBeenCalledWith('Failed to update auto-tagging.', 'error')
+    expect(useToastStore().notify).toHaveBeenCalledWith('Failed to update auto-tagging.', 'error')
   })
 
   it('preserves the existing label when renaming fails', async () => {
     const label = { id: 'label-1', name: 'Original' }
     expect(await store.renameLabel(label, 'Changed')).toBe(false)
     expect(label.name).toBe('Original')
-    expect(store.notify).toHaveBeenCalledWith('Failed to rename label.', 'error')
+    expect(useToastStore().notify).toHaveBeenCalledWith('Failed to rename label.', 'error')
   })
 
   it.each(['createLabel', 'createCategory'])('%s explains duplicate names', async (action) => {
     fetch.mockResolvedValue({ ok: false, status: 409 })
     expect(await store[action]({ name: 'Existing' })).toBe(false)
-    expect(store.notify).toHaveBeenCalledWith(expect.stringContaining('already exists'), 'error')
+    expect(useToastStore().notify).toHaveBeenCalledWith(
+      expect.stringContaining('already exists'),
+      'error',
+    )
   })
 
   it('reports an attachment whose bytes cannot be read', async () => {
@@ -90,13 +94,13 @@ describe('mail settings failures', () => {
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
     expect(await store.downloadAttachment({ id: 'file-1', downloadable: true })).toBe(false)
     expect(click).not.toHaveBeenCalled()
-    expect(store.notify).toHaveBeenCalledWith('Failed to download attachment.', 'error')
+    expect(useToastStore().notify).toHaveBeenCalledWith('Failed to download attachment.', 'error')
   })
 
   it('retains receipt state when its advisory endpoint is unavailable', async () => {
     const email = { id: 'email-1', readAt: '2026-10-21', readCount: 2 }
     await store.loadReadReceipts([email])
     expect(email).toEqual({ id: 'email-1', readAt: '2026-10-21', readCount: 2 })
-    expect(store.notify).not.toHaveBeenCalled()
+    expect(useToastStore().notify).not.toHaveBeenCalled()
   })
 })

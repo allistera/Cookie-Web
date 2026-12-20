@@ -16,6 +16,8 @@ import {
   removeFromCapturedLists,
 } from './messageUpdates'
 import { defineStore } from 'pinia'
+import { useToastStore } from './toasts'
+import { useAppBusStore } from './appBus'
 import { parseEnrichmentSettings, defaultEnrichmentSettings } from '../lib/enrichmentSettings'
 import { htmlToText } from '../lib/composeHtml'
 import { authHeaders as buildAuthHeaders } from '../lib/authHeaders'
@@ -273,16 +275,9 @@ export const useInboxStore = defineStore('inbox', {
     spamRetentionBounds: { defaultDays: 30, minDays: 1, maxDays: 365 },
     spamRetentionLoaded: false,
 
-    // Toast notifications
-    toasts: [],
-    nextToastId: 1,
-
     // Reading panel: id of the email open in the traditional inbox reader
     openEmailId: null,
     linkedEmail: null,
-    // Bumped by the window dock before it routes to /inbox?open=<id>, so a
-    // tab opens its email again even when the route is already that one.
-    emailOpenRequests: 0,
 
     // Id of the message whose body is currently being fetched (null when idle).
     // Drives the reader's loading spinner so HTML emails show a spinner during
@@ -319,21 +314,6 @@ export const useInboxStore = defineStore('inbox', {
     isCommandPaletteOpen: false,
     // Keyboard shortcuts help, opened with '?' or from the command palette.
     isShortcutsHelpOpen: false,
-    // Bumped by the command palette's "Create Event" command; CalendarView
-    // watches it to open its New Event dialog without the two views needing
-    // a direct reference to each other. The pending flag survives a route
-    // change so a request made from another view opens once Calendar mounts.
-    calendarNewEventRequestId: 0,
-    calendarNewEventPending: false,
-    calendarNewEventDraft: null,
-    // Calendar view action asked for by the command palette ('today',
-    // 'previous', 'next' or 'view:<mode>'); CalendarView consumes it.
-    calendarActionRequest: null,
-    // Reading-panel action asked for by the command palette ('reply',
-    // 'reply-all', 'forward' or 'snooze' with a schedule choice).
-    // TraditionalInboxView owns the reply box, the forward draft and the
-    // auto-advance after a snooze, so it consumes the request and clears it.
-    readerActionRequest: null,
   }),
 
   getters: {
@@ -518,20 +498,6 @@ export const useInboxStore = defineStore('inbox', {
     ...mailboxSearch,
     ...mailboxLabels,
     ...mailboxFolders,
-    requestCalendarNewEvent(draft = null) {
-      this.calendarNewEventDraft = draft
-      this.calendarNewEventPending = true
-      this.calendarNewEventRequestId++
-    },
-
-    requestCalendarAction(action) {
-      this.calendarActionRequest = { id: (this.calendarActionRequest?.id ?? 0) + 1, action }
-    },
-
-    requestReaderAction(action, payload = null) {
-      this.readerActionRequest = { id: (this.readerActionRequest?.id ?? 0) + 1, action, payload }
-    },
-
     // Bearer-token headers for API calls; Auth0 is absent in e2e/fixture mode.
     // Delegates so a dead session is recognised in one place: it sends the
     // person to sign in rather than letting each store report a generic
@@ -540,42 +506,29 @@ export const useInboxStore = defineStore('inbox', {
       return buildAuthHeaders(extra)
     },
 
-    notify(message, kind = 'info', action = null) {
-      const id = this.nextToastId++
-      const toast = { id, message, kind }
-      if (action) toast.action = action
-      this.toasts.push(toast)
-      setTimeout(() => this.dismissToast(id), 4000)
-      return id
+    // Toasts live in the toast store (stores/toasts.js), which everything
+    // outside mail uses directly. The mail actions spread above, the mail
+    // helpers handed this store, TraditionalInboxView (one store binding
+    // fewer against its bundle budget) and DocumentEditor.vue still report
+    // through this. Being an action, it reaches the toast store of this
+    // store's own Pinia.
+    notify(...args) {
+      return useToastStore().notify(...args)
     },
 
-    dismissToast(id) {
-      const index = this.toasts.findIndex((t) => t.id === id)
-      if (index > -1) {
-        this.toasts.splice(index, 1)
-      }
-    },
-
-    async runToastAction(id) {
-      const toast = this.toasts.find((item) => item.id === id)
-      if (!toast?.action) return
-      this.dismissToast(id)
-      await toast.action.run()
-    },
-
+    // Undo: a send still waiting out its delay comes first, then the newest
+    // toast that offers an undo.
     async undoLatestAction() {
       if (this.pendingSend) {
         this.undoPendingSend()
         return true
       }
-      for (let index = this.toasts.length - 1; index >= 0; index--) {
-        const toast = this.toasts[index]
-        // `undo: false` marks an action that undoes nothing (Open, say).
-        if (!toast.action || toast.action.undo === false) continue
-        await this.runToastAction(toast.id)
-        return true
-      }
-      return false
+      // `undo: false` marks an action that undoes nothing (Open, say).
+      const toasts = useToastStore()
+      const toast = toasts.toasts.findLast(({ action }) => action && action.undo !== false)
+      if (!toast) return false
+      await toasts.runToastAction(toast.id)
+      return true
     },
 
     setComposeOwner(sub) {
@@ -612,9 +565,10 @@ export const useInboxStore = defineStore('inbox', {
         'interests',
         'chatHistory',
         'chatMessages',
-        'toasts',
       ])
         this[key] = []
+      useToastStore().toasts = []
+      useAppBusStore().resetForAccount()
       for (const key of [
         'isInboxStateLoaded',
         'isInboxLoaded',
@@ -642,7 +596,6 @@ export const useInboxStore = defineStore('inbox', {
         'composerSnippetPreviewOpen',
         'composerAvailabilityPreviewOpen',
         'labelFolderKeepsDone',
-        'calendarNewEventPending',
       ])
         this[key] = false
       for (const key of [
@@ -668,8 +621,6 @@ export const useInboxStore = defineStore('inbox', {
         'tasksError',
         'digest',
         'news',
-        'readerActionRequest',
-        'calendarNewEventDraft',
         'replyDraftConflict',
         'unsubscribingId',
         'followUpDraftTaskId',

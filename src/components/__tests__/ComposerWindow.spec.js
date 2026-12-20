@@ -8,6 +8,7 @@ import ComposerWindow from '../ComposerWindow.vue'
 import ComposerEditor from '../ComposerEditor.vue'
 import ShareAvailability from '../ShareAvailability.vue'
 import { useInboxStore } from '../../stores/inbox'
+import { useToastStore } from '../../stores/toasts'
 
 describe('ComposerWindow emoji conversion', () => {
   beforeEach(() => {
@@ -398,7 +399,7 @@ describe('ComposerWindow draft conflict', () => {
 
   it('shows the adopted body in the editor even while the caret is in it', async () => {
     const store = useInboxStore()
-    vi.spyOn(store, 'notify').mockImplementation(() => {})
+    vi.spyOn(useToastStore(), 'notify').mockImplementation(() => {})
     store.isComposerActive = true
     store.composerDraftId = 'draft-1'
     store.composerHtml = '<p>Local words</p>'

@@ -1,9 +1,9 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import { fetchSubscriptions, isStillSending, unsubscribeFromSender } from '../lib/subscriptions'
-import { useInboxStore } from '../stores/inbox'
+import { useToastStore } from '../stores/toasts'
 
-const store = useInboxStore()
+const toasts = useToastStore()
 const subscriptions = ref([])
 const isLoading = ref(true)
 const loadError = ref('')
@@ -67,19 +67,19 @@ async function unsubscribe(subscription) {
     const outcome = await unsubscribeFromSender(subscription)
     if (outcome.status === 'unsubscribed') {
       subscriptions.value = subscriptions.value.filter((entry) => entry.address !== address)
-      store.notify(`Unsubscribed from ${senderName(subscription)}.`)
+      toasts.notify(`Unsubscribed from ${senderName(subscription)}.`)
     } else if (outcome.status === 'manual') {
       manualLinks.value = new Map(manualLinks.value).set(address, outcome.href)
-      store.notify(
+      toasts.notify(
         `Could not unsubscribe from ${senderName(subscription)} automatically. Open their unsubscribe page to finish.`,
         'error',
       )
     } else {
-      store.notify(`${senderName(subscription)} offers no way to unsubscribe from here.`, 'error')
+      toasts.notify(`${senderName(subscription)} offers no way to unsubscribe from here.`, 'error')
     }
   } catch (error) {
     console.error('Unsubscribe failed:', error)
-    store.notify(error.userMessage || 'Failed to unsubscribe. Please try again.', 'error')
+    toasts.notify(error.userMessage || 'Failed to unsubscribe. Please try again.', 'error')
   } finally {
     setPending(address, false)
   }

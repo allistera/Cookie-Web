@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import DocumentEditor from '../DocumentEditor.vue'
 import { setAuth0Client } from '../../auth0-client'
 import { useDocumentsStore } from '../../stores/documents'
-import { useInboxStore } from '../../stores/inbox'
+import { useToastStore } from '../../stores/toasts'
 
 beforeEach(() => {
   setActivePinia(createPinia())
@@ -341,7 +341,7 @@ describe('DocumentEditor', () => {
     }
 
     it('greys a deleted chip and shows a toast instead of opening it', async () => {
-      const notify = vi.spyOn(useInboxStore(), 'notify')
+      const notify = vi.spyOn(useToastStore(), 'notify')
       const { wrapper, router, chip } = await mountWithChips()
       await vi.waitFor(() => expect(chip('Old plan').classes()).toContain('cookie-link-missing'))
       expect(chip('Fix it').classes()).not.toContain('cookie-link-missing')

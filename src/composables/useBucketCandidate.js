@@ -1,7 +1,7 @@
 import { onScopeDispose, watch } from 'vue'
 
 import { useBucketsStore } from '../stores/buckets'
-import { useInboxStore } from '../stores/inbox'
+import { useToastStore } from '../stores/toasts'
 
 let nextToken = 0
 
@@ -27,13 +27,13 @@ export function useBucketCandidate(source) {
 // already in the bucket, and says so in a toast whose Undo reverses it.
 export function useBucketPin() {
   const store = useBucketsStore()
-  const inbox = useInboxStore()
+  const toasts = useToastStore()
   return function pin(item = store.candidate) {
     const result = store.togglePin(item)
     if (!result) return null
     const undo = { label: 'Undo', run: () => store.togglePin(item) }
-    if (result === 'pinned') inbox.notify('Pinned to the bucket.', 'success', undo)
-    else inbox.notify('Removed from the bucket.', 'info', undo)
+    if (result === 'pinned') toasts.notify('Pinned to the bucket.', 'success', undo)
+    else toasts.notify('Removed from the bucket.', 'info', undo)
     return result
   }
 }

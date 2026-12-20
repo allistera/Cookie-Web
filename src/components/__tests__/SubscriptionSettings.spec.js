@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { setAuth0Client } from '../../auth0-client'
 import { MESSAGES_API_URL } from '../../lib/apiWorkers'
-import { useInboxStore } from '../../stores/inbox'
+import { useToastStore } from '../../stores/toasts'
 import SubscriptionSettings from '../SubscriptionSettings.vue'
 
 const LIST_URL = `${MESSAGES_API_URL}/messages/subscriptions`
@@ -46,7 +46,7 @@ let notify
 beforeEach(() => {
   setActivePinia(createPinia())
   setAuth0Client(null)
-  notify = vi.spyOn(useInboxStore(), 'notify').mockImplementation(() => {})
+  notify = vi.spyOn(useToastStore(), 'notify').mockImplementation(() => {})
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 

@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 
 import { useInboxStore } from '../stores/inbox'
+import { useToastStore } from '../stores/toasts'
 
 // Settings > Notifications > ntfy. The person enters the ntfy server and
 // topic they subscribe to in the ntfy app (ntfy.sh or their own server) and,
@@ -10,6 +11,7 @@ import { useInboxStore } from '../stores/inbox'
 // settings kept. The token never comes back from the Worker, only its last
 // characters do.
 const store = useInboxStore()
+const toasts = useToastStore()
 
 const FALLBACK_SERVER_URL = 'https://ntfy.sh'
 // ntfy's own topic rule, mirrored so the form can say so before a round trip.
@@ -107,7 +109,7 @@ async function save() {
     else if (removeToken.value) payload.accessToken = null
     await store.saveNtfySubscription(payload)
     fillForm()
-    store.notify('ntfy notifications saved.')
+    toasts.notify('ntfy notifications saved.')
   } catch (saveError) {
     console.error('Failed to save ntfy settings:', saveError)
     error.value = saveErrorMessage(saveError)
@@ -144,7 +146,7 @@ async function toggle(event) {
 async function copyUrl() {
   if (!subscription.value?.subscribeUrl || !navigator.clipboard) return
   await navigator.clipboard.writeText(subscription.value.subscribeUrl)
-  store.notify('Topic URL copied.')
+  toasts.notify('Topic URL copied.')
 }
 
 async function sendTest() {
@@ -152,7 +154,7 @@ async function sendTest() {
   isTesting.value = true
   try {
     await store.sendNtfyTest()
-    store.notify('Test notification sent.')
+    toasts.notify('Test notification sent.')
   } catch (testError) {
     console.error('Failed to send ntfy test notification:', testError)
     const code = String(testError?.code ?? '')

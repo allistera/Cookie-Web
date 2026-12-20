@@ -3,10 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { AUTOMATIONS_API_URL } from '../../lib/apiWorkers'
 import { useAutomationsStore } from '../automations'
-import { useInboxStore } from '../inbox'
 import { useProjectsStore } from '../projects'
 import { useTaskItemsStore } from '../taskItems'
 import { useTaskLabelsStore } from '../taskLabels'
+import { useToastStore } from '../toasts'
 
 const TRIGGER = { type: 'cron', expression: '0 0 * * 1', timeZone: 'Europe/London' }
 const NEW = {
@@ -44,7 +44,7 @@ beforeEach(() => {
   setActivePinia(createPinia())
   store = useAutomationsStore()
   vi.spyOn(store, 'authHeaders').mockResolvedValue({})
-  notify = vi.spyOn(useInboxStore(), 'notify').mockImplementation(() => 1)
+  notify = vi.spyOn(useToastStore(), 'notify').mockImplementation(() => 1)
   vi.spyOn(console, 'error').mockImplementation(() => {})
   // The tasks store a run refreshes; its own requests are not under test.
   tasks = useTaskItemsStore()

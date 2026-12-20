@@ -5,7 +5,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 
 import NewDocumentDialog from '../NewDocumentDialog.vue'
 import { useDocumentsStore } from '../../stores/documents'
-import { useInboxStore } from '../../stores/inbox'
+import { useToastStore } from '../../stores/toasts'
 import { AI_API_URL } from '../../lib/apiWorkers'
 
 const GENERATED = {
@@ -38,7 +38,7 @@ beforeEach(async () => {
   store.newDocumentDialogOpen = true
   store.newDocumentFolderId = 'f-1'
   vi.spyOn(store, 'authHeaders').mockResolvedValue({})
-  vi.spyOn(useInboxStore(), 'notify').mockImplementation(() => {})
+  vi.spyOn(useToastStore(), 'notify').mockImplementation(() => {})
   fetchMock = vi.fn(async (url, options = {}) => {
     const method = options.method || 'GET'
     if (String(url).startsWith(AI_API_URL)) {

@@ -1,9 +1,11 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { useInboxStore } from '../stores/inbox'
+import { useToastStore } from '../stores/toasts'
 
 // SettingsView loads the stored value on open; this pane only edits it.
 const store = useInboxStore()
+const toasts = useToastStore()
 
 // The input is a local draft so a half-typed number never hits the server;
 // it re-syncs whenever the stored value changes (initial load, or a save
@@ -33,7 +35,7 @@ async function saveSpamRetention() {
   isSavingSpamRetention.value = true
   try {
     await store.saveSpamRetention(days)
-    store.notify(
+    toasts.notify(
       `Spam and blocked mail will be deleted after ${days} ${days === 1 ? 'day' : 'days'}.`,
     )
   } catch (error) {

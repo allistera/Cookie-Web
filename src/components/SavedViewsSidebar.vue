@@ -3,11 +3,11 @@ import { onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { savedViewMatchesRoute, savedViewRoute, SAVED_VIEW_FOLDERS } from '../lib/savedViews'
-import { useInboxStore } from '../stores/inbox'
+import { useToastStore } from '../stores/toasts'
 import { useSavedViewsStore } from '../stores/savedViews'
 
 const store = useSavedViewsStore()
-const inbox = useInboxStore()
+const toasts = useToastStore()
 // The view whose "⋯" menu is open, if any.
 const menuViewId = ref(null)
 const route = useRoute()
@@ -82,17 +82,17 @@ async function deleteView(view) {
   closeMenu()
   const removed = await store.deleteView(view.id)
   if (!removed) {
-    inbox.notify(store.error || 'Could not delete the view. Please try again.', 'error')
+    toasts.notify(store.error || 'Could not delete the view. Please try again.', 'error')
     return
   }
   if (route.query.view === view.id) {
     await router.replace({ name: 'search', query: { ...route.query, view: undefined } })
   }
-  inbox.notify(`Deleted saved view "${view.name}".`, 'info', {
+  toasts.notify(`Deleted saved view "${view.name}".`, 'info', {
     label: 'Undo',
     run: async () => {
       const restored = await store.restoreView(removed.view, removed.index)
-      if (!restored) inbox.notify(store.error || 'Could not restore the view.', 'error')
+      if (!restored) toasts.notify(store.error || 'Could not restore the view.', 'error')
     },
   })
 }

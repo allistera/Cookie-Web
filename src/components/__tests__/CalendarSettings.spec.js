@@ -4,6 +4,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import CalendarSettings from '../CalendarSettings.vue'
 import { useInboxStore } from '../../stores/inbox'
+import { useToastStore } from '../../stores/toasts'
 import { resetCalendarsStateForTests } from '../../composables/useCalendars'
 import { NAVIGATE_TO } from '../../lib/externalNavigation'
 import {
@@ -202,7 +203,7 @@ beforeEach(() => {
   setActivePinia(createPinia())
   const store = useInboxStore()
   vi.spyOn(store, 'authHeaders').mockResolvedValue({})
-  vi.spyOn(store, 'notify').mockImplementation(() => {})
+  vi.spyOn(useToastStore(), 'notify').mockImplementation(() => {})
   mockCalendarApi()
   resetCalendarsStateForTests()
 })
@@ -238,7 +239,7 @@ describe('CalendarSettings', () => {
       verifier: 'v'.repeat(43),
     })
     expect(router.currentRoute.value.hash).toBe('')
-    expect(useInboxStore().notify).toHaveBeenCalledWith(
+    expect(useToastStore().notify).toHaveBeenCalledWith(
       expect.stringContaining('Google Calendar connected'),
       'info',
     )
@@ -264,7 +265,7 @@ describe('CalendarSettings', () => {
     mount(CalendarSettings, { global: { plugins: [router] } })
     await flushPromises()
 
-    expect(useInboxStore().notify).toHaveBeenCalledWith(
+    expect(useToastStore().notify).toHaveBeenCalledWith(
       expect.stringContaining('Every calendar on the account is showing'),
       'info',
     )
@@ -301,7 +302,7 @@ describe('CalendarSettings', () => {
     await flushPromises()
     expect(googleCalls('POST')).toHaveLength(2)
     expect(googleCalls('POST')[1][1].body).toBe(googleCalls('POST')[0][1].body)
-    expect(useInboxStore().notify).toHaveBeenCalledWith(
+    expect(useToastStore().notify).toHaveBeenCalledWith(
       expect.stringContaining('Google Calendar connected'),
       'info',
     )
@@ -419,7 +420,6 @@ describe('CalendarSettings', () => {
 
   it('keeps a calendar with events and shows the backend error', async () => {
     const wrapper = await mountManager()
-    const store = useInboxStore()
 
     await wrapper.get('button[aria-label="Edit Work"]').trigger('click')
     await wrapper.get('button[aria-label="Delete Work"]').trigger('click')
@@ -428,7 +428,10 @@ describe('CalendarSettings', () => {
 
     expect(wrapper.get('[role="alert"]').text()).toContain('has 2 events')
     expect(wrapper.find('input[aria-label="Rename Work"]').exists()).toBe(true)
-    expect(store.notify).toHaveBeenCalledWith(expect.stringContaining('has 2 events'), 'error')
+    expect(useToastStore().notify).toHaveBeenCalledWith(
+      expect.stringContaining('has 2 events'),
+      'error',
+    )
   })
 })
 
@@ -722,7 +725,6 @@ describe('CalendarSettings Google Calendar', () => {
   })
 
   it('reports the outcome Google sent back and clears it from the URL', async () => {
-    const store = useInboxStore()
     const router = createRouter({
       history: createMemoryHistory(),
       routes: [{ path: '/settings/:section?', name: 'settings', component: CalendarSettings }],
@@ -734,7 +736,7 @@ describe('CalendarSettings Google Calendar', () => {
     })
     await flushPromises()
 
-    expect(store.notify).toHaveBeenCalledWith('Google sign-in was cancelled.', 'error')
+    expect(useToastStore().notify).toHaveBeenCalledWith('Google sign-in was cancelled.', 'error')
     expect(router.currentRoute.value.query).toEqual({ tab: 'x' })
     wrapper.unmount()
 
@@ -743,7 +745,7 @@ describe('CalendarSettings Google Calendar', () => {
       global: { plugins: [router], provide: { [NAVIGATE_TO]: navigateTo } },
     })
     await flushPromises()
-    expect(store.notify).toHaveBeenCalledWith(
+    expect(useToastStore().notify).toHaveBeenCalledWith(
       expect.stringContaining('Google Calendar connected'),
       'info',
     )

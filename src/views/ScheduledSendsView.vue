@@ -1,8 +1,10 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import { useInboxStore } from '../stores/inbox'
+import { useToastStore } from '../stores/toasts'
 
 const store = useInboxStore()
+const toasts = useToastStore()
 const cancellingIds = ref(new Set())
 
 const SCHEDULED_FMT = new Intl.DateTimeFormat('en-GB', {
@@ -43,7 +45,7 @@ async function cancel(scheduledSend) {
     await store.cancelScheduledSend(scheduledSend)
   } catch (error) {
     console.error('Failed to cancel scheduled send:', error)
-    store.notify('Failed to cancel scheduled send.', 'error')
+    toasts.notify('Failed to cancel scheduled send.', 'error')
   } finally {
     const next = new Set(cancellingIds.value)
     next.delete(scheduledSend.id)

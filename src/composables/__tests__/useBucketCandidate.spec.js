@@ -5,7 +5,7 @@ import { defineComponent, nextTick, ref } from 'vue'
 
 import { useBucketCandidate, useBucketPin } from '../useBucketCandidate'
 import { useBucketsStore } from '../../stores/buckets'
-import { useInboxStore } from '../../stores/inbox'
+import { useToastStore } from '../../stores/toasts'
 
 const email = { kind: 'email', id: 'msg-1', title: 'Re: Acme', meta: { sender: 'Jamie' } }
 const task = { kind: 'task', id: 't1', title: 'Send MSA', meta: { projectName: 'Work' } }
@@ -74,20 +74,22 @@ describe('useBucketCandidate', () => {
 
 describe('useBucketPin', () => {
   it('pins the candidate with an undo toast, and unpins it the same way', async () => {
-    const inbox = useInboxStore()
     const view = viewShowing(ref(email))
     const pin = pinner()
 
     expect(pin()).toBe('pinned')
     expect(store.items).toEqual([email])
-    expect(inbox.toasts.at(-1)).toMatchObject({ message: 'Pinned to the bucket.', kind: 'success' })
-    await inbox.runToastAction(inbox.toasts.at(-1).id)
+    expect(useToastStore().toasts.at(-1)).toMatchObject({
+      message: 'Pinned to the bucket.',
+      kind: 'success',
+    })
+    await useToastStore().runToastAction(useToastStore().toasts.at(-1).id)
     expect(store.items).toEqual([])
 
     pin()
     expect(pin()).toBe('unpinned')
-    expect(inbox.toasts.at(-1)).toMatchObject({ message: 'Removed from the bucket.' })
-    await inbox.runToastAction(inbox.toasts.at(-1).id)
+    expect(useToastStore().toasts.at(-1)).toMatchObject({ message: 'Removed from the bucket.' })
+    await useToastStore().runToastAction(useToastStore().toasts.at(-1).id)
     expect(store.items).toEqual([email])
 
     view.unmount()

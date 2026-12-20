@@ -4,12 +4,14 @@ import { useRouter } from 'vue-router'
 
 import { dockTabRoute, dockTabTitle, isDockTabOpen, isDockVisible } from '../lib/dockTabs'
 import { useInboxStore } from '../stores/inbox'
+import { useAppBusStore } from '../stores/appBus'
 
 // Tabs along the bottom of the screen, one for each message being written
 // and each email kept from the reader, titled by subject. Only one message
 // fits the composer and one email the reader, so the rest wait here:
 // clicking a tab brings it back, clicking the open one puts it away again.
 const store = useInboxStore()
+const appBus = useAppBusStore()
 const router = useRouter()
 
 const tabs = computed(() =>
@@ -35,7 +37,7 @@ function toggle({ tab, open }) {
   // The reader opens an email from the list that holds it, so the tab goes
   // back to that folder; the request count opens it even when the route is
   // already there.
-  store.emailOpenRequests += 1
+  appBus.emailOpenRequests += 1
   router.push(dockTabRoute(tab))
 }
 

@@ -2,6 +2,7 @@
 import { computed, getCurrentScope, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useInboxStore } from './stores/inbox'
+import { useToastStore } from './stores/toasts'
 import { useSearchStore } from './stores/search'
 import { useSavedViewsStore } from './stores/savedViews'
 import { useOutOfOfficeStore } from './stores/outOfOffice'
@@ -51,6 +52,7 @@ const CalendarRail = lazyComponent(() => import('./components/CalendarRail.vue')
 const TasksRail = lazyComponent(() => import('./components/TasksRail.vue'))
 
 const store = useInboxStore()
+const toastStore = useToastStore()
 const searchStore = useSearchStore()
 const savedViewsStore = useSavedViewsStore()
 const outOfOfficeStore = useOutOfOfficeStore()
@@ -191,7 +193,7 @@ function undoSend() {
 }
 
 function onUndoKeydown(event) {
-  const canUndo = store.pendingSend || store.toasts.some((toast) => toast.action)
+  const canUndo = store.pendingSend || toastStore.toasts.some((toast) => toast.action)
   if (
     event.key !== 'u' ||
     event.repeat ||
@@ -1161,7 +1163,7 @@ onUnmounted(() => {
       </Transition>
       <TransitionGroup name="toast">
         <div
-          v-for="toast in store.toasts"
+          v-for="toast in toastStore.toasts"
           :key="toast.id"
           class="toast"
           :class="`toast-${toast.kind}`"
@@ -1169,14 +1171,18 @@ onUnmounted(() => {
           :aria-live="toast.kind === 'error' ? 'assertive' : null"
         >
           <span class="toast-message">{{ toast.message }}</span>
-          <button v-if="toast.action" class="toast-action" @click="store.runToastAction(toast.id)">
+          <button
+            v-if="toast.action"
+            class="toast-action"
+            @click="toastStore.runToastAction(toast.id)"
+          >
             {{ toast.action.label }}
           </button>
           <button
             class="toast-close"
             title="Dismiss"
             aria-label="Dismiss notification"
-            @click="store.dismissToast(toast.id)"
+            @click="toastStore.dismissToast(toast.id)"
           >
             <span class="material-symbols-outlined">close</span>
           </button>

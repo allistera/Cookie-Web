@@ -6,7 +6,7 @@ import { authHeaders as buildAuthHeaders } from '../lib/authHeaders'
 import { jsonRequest } from '../lib/jsonRequest'
 import { createSharedLoad } from '../lib/sharedLoad'
 import { isQueryFilter, newFilterRule } from '../lib/taskFilters'
-import { useInboxStore } from './inbox'
+import { useToastStore } from './toasts'
 
 const filterLoads = createSharedLoad()
 const filterChanges = new WeakMap()
@@ -61,7 +61,7 @@ export const useTaskFiltersStore = defineStore('taskFilters', {
     },
 
     notify(message, kind = 'info', action = null) {
-      return useInboxStore().notify(message, kind, action)
+      return useToastStore().notify(message, kind, action)
     },
 
     async request(method, body) {

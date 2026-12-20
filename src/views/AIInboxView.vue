@@ -5,10 +5,12 @@ import { greetingNameOf } from '../lib/greetingName'
 import { useCalendars } from '../composables/useCalendars'
 import { useTodayCalendarEvents } from '../composables/useTodayCalendarEvents'
 import { useInboxStore } from '../stores/inbox'
+import { useToastStore } from '../stores/toasts'
 import ScheduleMenu from '../components/ScheduleMenu.vue'
 import { scheduleChoices } from '../utils/schedule'
 
 const store = useInboxStore()
+const toasts = useToastStore()
 const { user } = useAuth()
 
 // Today's calendar events open the day as a card above the to-dos, sharing
@@ -154,12 +156,12 @@ async function completeTask(task) {
   completingTaskIds.value = new Set(completingTaskIds.value).add(task.id)
   try {
     await store.completeTask(task.id)
-    store.notify(`Marked "${task.content}" done.`)
+    toasts.notify(`Marked "${task.content}" done.`)
   } catch {
     const next = new Set(completingTaskIds.value)
     next.delete(task.id)
     completingTaskIds.value = next
-    store.notify('Failed to mark task done.', 'error')
+    toasts.notify('Failed to mark task done.', 'error')
   }
 }
 
@@ -179,14 +181,14 @@ async function rescheduleTask(task, choice) {
   if (hidesToday) completingTaskIds.value = new Set(completingTaskIds.value).add(task.id)
   try {
     await store.rescheduleTask(task.id, dueDate)
-    store.notify(`Moved "${task.content}" to ${choice.label.toLowerCase()}.`)
+    toasts.notify(`Moved "${task.content}" to ${choice.label.toLowerCase()}.`)
   } catch {
     if (hidesToday) {
       const next = new Set(completingTaskIds.value)
       next.delete(task.id)
       completingTaskIds.value = next
     }
-    store.notify('Failed to reschedule task.', 'error')
+    toasts.notify('Failed to reschedule task.', 'error')
   }
 }
 
@@ -201,9 +203,9 @@ async function markTopicDone(topic) {
   try {
     const marked = await store.markTopicDone(topic)
     if (marked < wanted) {
-      store.notify('Some emails could not be marked done.', 'error')
+      toasts.notify('Some emails could not be marked done.', 'error')
     } else {
-      store.notify(`Marked ${marked} ${marked === 1 ? 'email' : 'emails'} done.`)
+      toasts.notify(`Marked ${marked} ${marked === 1 ? 'email' : 'emails'} done.`)
     }
   } finally {
     const next = new Set(completingItemIds.value)
@@ -218,12 +220,12 @@ async function completeTopicItem(item) {
   completingItemIds.value = new Set(completingItemIds.value).add(item.message_id)
   try {
     await store.completeTopicItem(item)
-    store.notify(`Marked "${item.headline}" done.`)
+    toasts.notify(`Marked "${item.headline}" done.`)
   } catch {
     const next = new Set(completingItemIds.value)
     next.delete(item.message_id)
     completingItemIds.value = next
-    store.notify('Failed to mark email done.', 'error')
+    toasts.notify('Failed to mark email done.', 'error')
   }
 }
 
@@ -234,12 +236,12 @@ async function rescheduleDigestItem(item, choice) {
   hiddenItemIds.value = new Set(hiddenItemIds.value).add(item.message_id)
   try {
     await store.rescheduleDigestItem(item, choice.date.toISOString())
-    store.notify(`Moved "${item.headline}" to ${choice.label.toLowerCase()}.`)
+    toasts.notify(`Moved "${item.headline}" to ${choice.label.toLowerCase()}.`)
   } catch {
     const next = new Set(hiddenItemIds.value)
     next.delete(item.message_id)
     hiddenItemIds.value = next
-    store.notify('Failed to reschedule email.', 'error')
+    toasts.notify('Failed to reschedule email.', 'error')
   }
 }
 
@@ -261,7 +263,7 @@ watch(
 
 async function draftFollowUp(task) {
   const generated = await store.draftFollowUp(task)
-  if (generated) store.notify('Follow-up draft ready to review.')
+  if (generated) toasts.notify('Follow-up draft ready to review.')
 }
 
 // External links (news from GitHub / Product Hunt / RSS feeds) are untrusted:

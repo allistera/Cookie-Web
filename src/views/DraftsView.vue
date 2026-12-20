@@ -2,8 +2,10 @@
 import { computed, onMounted, ref } from 'vue'
 import { DRAFT_RETENTION_DAYS, saveDraftStar } from '../lib/draftStar'
 import { formatEmailDate, useInboxStore } from '../stores/inbox'
+import { useToastStore } from '../stores/toasts'
 
 const store = useInboxStore()
+const toasts = useToastStore()
 const discardingIds = ref(new Set())
 const starringIds = ref(new Set())
 
@@ -82,10 +84,10 @@ async function toggleStar(draft) {
     console.error('Failed to star draft:', error)
     if (error.status === 404) {
       store.forgetDraft(draft.id)
-      store.notify('That draft no longer exists.', 'error')
+      toasts.notify('That draft no longer exists.', 'error')
     } else {
       showStar(draft.id, !starred)
-      store.notify(
+      toasts.notify(
         starred ? 'Failed to star draft.' : 'Failed to remove the star from the draft.',
         'error',
       )
@@ -109,7 +111,7 @@ async function discard(draft) {
     await store.discardDraft(draft.id)
   } catch (error) {
     console.error('Failed to discard draft:', error)
-    store.notify('Failed to discard draft.', 'error')
+    toasts.notify('Failed to discard draft.', 'error')
   } finally {
     const next = new Set(discardingIds.value)
     next.delete(draft.id)

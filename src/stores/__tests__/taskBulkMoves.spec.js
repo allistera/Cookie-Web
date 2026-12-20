@@ -2,10 +2,10 @@ import { IDBFactory } from 'fake-indexeddb'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useTaskItemsStore, TASK_PATCH } from '../taskItems'
-import { useInboxStore } from '../inbox'
 import { createOfflineDb, setOfflineDb } from '../../lib/offlineDb'
 import { setOfflineOwner } from '../../lib/offlineCache'
 import { pendingOutboxEntries, resetOutboxForTests } from '../../lib/outbox'
+import { useToastStore } from '../toasts'
 
 let store
 beforeEach(() => {
@@ -15,7 +15,7 @@ beforeEach(() => {
   resetOutboxForTests()
   store = useTaskItemsStore()
   vi.spyOn(store, 'authHeaders').mockResolvedValue({})
-  vi.spyOn(useInboxStore(), 'notify').mockImplementation(() => {})
+  vi.spyOn(useToastStore(), 'notify').mockImplementation(() => {})
   store.loadedProject = 'p1'
   store.items = ['a', 'b'].map((id) => ({ id, content: id, projectId: 'p1', parentId: null }))
 })

@@ -15,6 +15,7 @@ import { fileIcon, formatBytes } from '../lib/documentFiles'
 import { attachmentDate, attachmentSummary, fetchEmailAttachments } from '../lib/emailAttachments'
 import { useDocumentsStore } from '../stores/documents'
 import { useInboxStore } from '../stores/inbox'
+import { useToastStore } from '../stores/toasts'
 import DocumentIcon from './DocumentIcon.vue'
 
 // Attach from Cookie: the picker a message's Attach menu opens. Three tabs
@@ -30,6 +31,7 @@ const emit = defineEmits(['attach', 'close'])
 
 const documents = useDocumentsStore()
 const inbox = useInboxStore()
+const toasts = useToastStore()
 
 const TABS = [
   {
@@ -181,7 +183,7 @@ async function loadOlderEmail() {
   } catch (error) {
     console.error('Failed to load older email attachments:', error)
     if (generation === emailGeneration) {
-      inbox.notify('Could not load older attachments. Please try again.', 'error')
+      toasts.notify('Could not load older attachments. Please try again.', 'error')
     }
   } finally {
     emailLoadingOlder.value = false

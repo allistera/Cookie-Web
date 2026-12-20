@@ -2,8 +2,8 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useSearchStore } from '../search'
-import { useInboxStore } from '../inbox'
 import { SEARCH_API_URL } from '../../lib/apiWorkers'
+import { useToastStore } from '../toasts'
 
 function stubFetch(routes) {
   const fetchMock = vi.fn(async (url, options = {}) => {
@@ -25,7 +25,7 @@ beforeEach(() => {
   setActivePinia(createPinia())
   store = useSearchStore()
   vi.spyOn(store, 'authHeaders').mockResolvedValue({})
-  vi.spyOn(useInboxStore(), 'notify').mockImplementation(() => {})
+  vi.spyOn(useToastStore(), 'notify').mockImplementation(() => {})
 })
 
 afterEach(() => {

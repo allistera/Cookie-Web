@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import EmailExpirySettings from '../EmailExpirySettings.vue'
 import { setAuth0Client } from '../../auth0-client'
 import { EMAILS_API_URL } from '../../lib/apiWorkers'
-import { useInboxStore } from '../../stores/inbox'
+import { useToastStore } from '../../stores/toasts'
 
 const OFF = {
   code: { enabled: false, days: 1 },
@@ -67,7 +67,7 @@ describe('EmailExpirySettings', () => {
         body: JSON.stringify({ expiry: { promotion: { enabled: true, days: 30 } } }),
       }),
     )
-    expect(useInboxStore().toasts.at(-1).message).toBe('Email expiry settings saved.')
+    expect(useToastStore().toasts.at(-1).message).toBe('Email expiry settings saved.')
     expect(save().attributes('disabled')).toBeDefined()
   })
 
