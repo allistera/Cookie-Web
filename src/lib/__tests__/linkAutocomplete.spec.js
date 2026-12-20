@@ -142,7 +142,10 @@ describe('mergeSuggestions', () => {
 
   it('skips rows it cannot link to', () => {
     const items = mergeSuggestions({
-      search: [{ type: 'document', id: 'not-a-uuid', title: 'X' }, { type: 'contact', id: 'c' }],
+      search: [
+        { type: 'document', id: 'not-a-uuid', title: 'X' },
+        { type: 'contact', id: 'c' },
+      ],
       events: [{ id: 'bad', title: 'Doc', date: 'nope' }],
       query: 'do',
     })
@@ -205,7 +208,10 @@ describe('linkTriggerAt', () => {
       '<div class="kanban"><div class="kanban-task__title" contenteditable="true">[[pro</div><div class="ce-paragraph" contenteditable="true">[[pro</div></div>',
     ],
     ['excalidraw', '<div class="excalidraw-block"><div contenteditable="true">[[pro</div></div>'],
-    ['toc', '<div class="toc-block"><div class="ce-paragraph" contenteditable="true">[[pro</div></div>'],
+    [
+      'toc',
+      '<div class="toc-block"><div class="ce-paragraph" contenteditable="true">[[pro</div></div>',
+    ],
   ])('never opens inside a %s block', (_name, html) => {
     document.body.innerHTML = `<div class="ce-block"><div class="ce-block__content">${html}</div></div>`
     for (const editable of document.querySelectorAll('[contenteditable]')) {
@@ -342,7 +348,9 @@ describe('createLinkSuggester', () => {
 
     suggester.query('meet')
     await vi.advanceTimersByTimeAsync(150)
-    expect(fetch.mock.calls.filter(([url]) => String(url).includes('/calendar-events'))).toHaveLength(1)
+    expect(
+      fetch.mock.calls.filter(([url]) => String(url).includes('/calendar-events')),
+    ).toHaveLength(1)
     suggester.dispose()
   })
 

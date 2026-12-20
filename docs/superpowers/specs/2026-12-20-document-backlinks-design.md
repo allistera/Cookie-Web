@@ -4,7 +4,7 @@ Status: design, approved in conversation 2026-12-20.
 
 ## Intent
 
-A note in Cookie is usually *about* other things in Cookie: a meeting note is
+A note in Cookie is usually _about_ other things in Cookie: a meeting note is
 about a calendar event, the email thread that set it up and the tasks that
 came out of it. Today a document can't point at any of them. This feature
 lets the writer type `[[`, pick the thing, and get a link they can click; and
@@ -82,14 +82,14 @@ both ways.
 
 **Where the link index lives.**
 
-1. *Server-side link table, rebuilt on every document save* — **chosen.**
+1. _Server-side link table, rebuilt on every document save_ — **chosen.**
    `cookie-web-tasks` parses a document's links whenever it writes `blocks`
    and replaces that document's rows in a `document_links` table, in the same
    transaction. "Who mentions X?" is one indexed query. Correct for every
    writer and every client. Cost: a migration and a parser in the Worker.
-2. *Browser scans documents.* Rejected: list endpoints never load blocks, and
+2. _Browser scans documents._ Rejected: list endpoints never load blocks, and
    it degrades with document count.
-3. *Query the search index for the link URL.* Rejected: approximate, lags
+3. _Query the search index for the link URL._ Rejected: approximate, lags
    behind saves, and Meilisearch tokenisation of URLs is unreliable.
 
 (Within approach 1, a Postgres trigger parsing `blocks::text` with regex was
@@ -99,11 +99,11 @@ client. Builder's call if this turns out wrong.)
 
 **How events are found for the dropdown.**
 
-1. *Title match over a date window from the existing range endpoint* —
+1. _Title match over a date window from the existing range endpoint_ —
    **chosen.** On the first `[[` of an editing session, fetch events from 90
    days back to 90 days ahead (one request, cached for the session) and match
    titles in the browser. Covers Cookie, Google, feeds and recurring events.
-2. *New server-side event search.* Rejected: would only see Cookie's own
+2. _New server-side event search._ Rejected: would only see Cookie's own
    `calendar_events` rows, not Google or feed events.
 
 ## Design
@@ -113,12 +113,12 @@ client. Builder's call if this turns out wrong.)
 A link is a plain anchor whose `href` is the item's in-app URL, with the
 title as its text:
 
-| Type     | href                                             |
-|----------|--------------------------------------------------|
-| document | `/documents/<id>`                                |
-| email    | `/inbox?open=<message id>`                       |
-| task     | `/tasks?task=<task id>`                          |
-| event    | `/calendar?date=<YYYY-MM-DD>&event=<event id>`   |
+| Type     | href                                           |
+| -------- | ---------------------------------------------- |
+| document | `/documents/<id>`                              |
+| email    | `/inbox?open=<message id>`                     |
+| task     | `/tasks?task=<task id>`                        |
+| event    | `/calendar?date=<YYYY-MM-DD>&event=<event id>` |
 
 **Events link to one occurrence** (decided with the owner 2026-12-20): the
 `event` param is the occurrence id exactly as the calendar list returns it,
@@ -175,9 +175,9 @@ External `http(s)` links are untouched and not part of the feature.
 
 - Migration `0137_document_links.sql`:
   `document_links(user_id uuid FK users ON DELETE CASCADE,
-  source_document_id uuid FK documents ON DELETE CASCADE,
-  target_type text CHECK IN ('document','email','task','event'),
-  target_id text, target_date text NULL, created_at timestamptz)`,
+source_document_id uuid FK documents ON DELETE CASCADE,
+target_type text CHECK IN ('document','email','task','event'),
+target_id text, target_date text NULL, created_at timestamptz)`,
   where for events `target_id` is the occurrence id and `target_date` its
   date (null for other types); unique on
   `(source_document_id, target_type, target_id)`,

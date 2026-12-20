@@ -33,7 +33,8 @@ afterEach(() => {
 // documents linking here, by themselves each time they are shown.
 const bodyFetches = (fetchMock) =>
   fetchMock.mock.calls.filter(
-    ([url]) => !String(url).includes('/messages/expiry') && !String(url).includes('/documents/links'),
+    ([url]) =>
+      !String(url).includes('/messages/expiry') && !String(url).includes('/documents/links'),
   )
 
 describe('ThreadMessage', () => {

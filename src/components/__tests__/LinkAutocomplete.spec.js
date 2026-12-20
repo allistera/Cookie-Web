@@ -5,8 +5,22 @@ import LinkAutocomplete from '../LinkAutocomplete.vue'
 
 const items = [
   { type: 'document', id: 'd1', date: null, title: 'Plan', hint: '', projectId: null },
-  { type: 'email', id: 'm1', date: null, title: 'Notes', hint: 'Ana · Fri 18 Dec', projectId: null },
-  { type: 'event', id: 'e1', date: '2026-12-21', title: 'Standup', hint: 'Mon 21 Dec · 09:30', projectId: null },
+  {
+    type: 'email',
+    id: 'm1',
+    date: null,
+    title: 'Notes',
+    hint: 'Ana · Fri 18 Dec',
+    projectId: null,
+  },
+  {
+    type: 'event',
+    id: 'e1',
+    date: '2026-12-21',
+    title: 'Standup',
+    hint: 'Mon 21 Dec · 09:30',
+    projectId: null,
+  },
 ]
 
 const key = (name, extra = {}) => ({ key: name, isComposing: false, ...extra })

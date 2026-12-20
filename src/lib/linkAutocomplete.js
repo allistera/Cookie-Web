@@ -132,18 +132,25 @@ export function mergeSuggestions({
   const todayIso = toIso(today)
   const needle = String(query).trim().toLowerCase()
   const linkable = (item) =>
-    item && parseCookieLink(cookieLinkHref(item)) && !(item.type === 'document' && item.id === excludeDocumentId)
+    item &&
+    parseCookieLink(cookieLinkHref(item)) &&
+    !(item.type === 'document' && item.id === excludeDocumentId)
   const fromSearch = search.map((row) => searchSuggestion(row, todayIso, projectName))
   const seen = new Set()
   const fromEvents = events
-    .filter((event) => String(event?.title ?? '').toLowerCase().includes(needle))
+    .filter((event) =>
+      String(event?.title ?? '')
+        .toLowerCase()
+        .includes(needle),
+    )
     .filter((event) => !seen.has(event.id) && seen.add(event.id))
     .map((event) => eventSuggestion(event, todayIso))
     .filter(linkable)
     .sort(
       (left, right) =>
         Math.abs(dayNumber(left.date) - dayNumber(todayIso)) -
-          Math.abs(dayNumber(right.date) - dayNumber(todayIso)) || left.date.localeCompare(right.date),
+          Math.abs(dayNumber(right.date) - dayNumber(todayIso)) ||
+        left.date.localeCompare(right.date),
     )
   const groups = GROUP_ORDER.map((type) =>
     (type === 'event' ? fromEvents : fromSearch.filter((item) => item?.type === type))
@@ -151,7 +158,7 @@ export function mergeSuggestions({
       .map((item) => ({ projectId: null, ...item })),
   )
   const taken = groups.map(() => 0)
-  for (let total = 0, progress = true; total < MAX_SUGGESTIONS && progress; ) {
+  for (let total = 0, progress = true; total < MAX_SUGGESTIONS && progress;) {
     progress = false
     groups.forEach((group, index) => {
       if (total < MAX_SUGGESTIONS && taken[index] < group.length) {

@@ -53,11 +53,13 @@ Both on `TASKS_API_URL`, bearer auth like every other `cookie-web-tasks` route:
 ### Task W1: Link parser and sanitiser allowlist (Cookie-Worker)
 
 **Files:**
+
 - Create: `shared/documentLinks.js`, `shared/documentLinks.test.js`
 - Modify: `workers/cookie-web-tasks/src/inlineHtml.js` (`safeHref`)
 - Test: `workers/cookie-web-tasks/test/inlineHtml.test.js`
 
 **Interfaces:**
+
 - Produces: `parseCookieLink(href: string): { type: 'document'|'email'|'task'|'event', id: string, date: string|null } | null`; `extractDocumentLinks(blocks: unknown[]): Array<{ type, id, date }>` (deduped on type+id, order of first appearance, capped at 500); `MAX_DOCUMENT_LINKS = 500`.
 
 - [ ] **Step 1: Write failing tests** in `shared/documentLinks.test.js`:
@@ -73,16 +75,18 @@ Both on `TASKS_API_URL`, bearer auth like every other `cookie-web-tasks` route:
 ### Task W2: `document_links` table and indexing on every blocks write
 
 **Files:**
+
 - Create: `migrations/0137_document_links.sql`, `workers/cookie-web-tasks/src/documentLinkIndex.js`
 - Modify: `workers/cookie-web-tasks/src/documents.js` (every path that writes `blocks`: `createDocument`, both `normalizeBlocks` sites in `updateDocument`, and any duplicate/template/conflict-copy/daily-note path that inserts blocks — grep `blocks` in `documents.js` and `dailyNoteSeed.js`)
 - Test: `workers/cookie-web-tasks/test/documentLinkIndex.test.js`, additions to `test/documents.test.js`
 
 **Interfaces:**
+
 - Consumes: `extractDocumentLinks` (W1).
 - Produces: `replaceDocumentLinks(sql, userId: string, documentId: string, blocks: unknown[]): Promise<void>` — deletes the document's rows and inserts the new set, dropping self-links. Callers run it inside the same `sql.begin` transaction as the blocks write (open one where there isn't).
 
 - [ ] **Step 1: Migration** `0137_document_links.sql`, in the style of `0036_documents.sql` (BEGIN/COMMIT, RLS on, revoke from anon/authenticated):
-  `document_links(user_id uuid NOT NULL REFERENCES users ON DELETE CASCADE, source_document_id uuid NOT NULL REFERENCES documents ON DELETE CASCADE, target_type text NOT NULL CHECK (target_type IN ('document','email','task','event')), target_id text NOT NULL, target_date text CHECK (target_date IS NULL OR target_date ~ '^\d{4}-\d{2}-\d{2}$'), created_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (source_document_id, target_type, target_id))`; index `document_links_target_idx ON (user_id, target_type, target_id)`. Run the migrations test suite in `migrations/__tests__`.
+      `document_links(user_id uuid NOT NULL REFERENCES users ON DELETE CASCADE, source_document_id uuid NOT NULL REFERENCES documents ON DELETE CASCADE, target_type text NOT NULL CHECK (target_type IN ('document','email','task','event')), target_id text NOT NULL, target_date text CHECK (target_date IS NULL OR target_date ~ '^\d{4}-\d{2}-\d{2}$'), created_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (source_document_id, target_type, target_id))`; index `document_links_target_idx ON (user_id, target_type, target_id)`. Run the migrations test suite in `migrations/__tests__`.
 - [ ] **Step 2: Failing tests** (use `test/helpers.js`'s fake `sql` the way `documents.test.js` does): creating a document whose blocks contain two links writes two rows; PATCHing blocks to one link leaves one row; PATCHing with no `blocks` field leaves rows untouched; a self-link is not stored; 600 links store 500; a PATCH through the `expectedUpdatedAt` conflict-checked path also reindexes.
 - [ ] **Step 3: Implement** `replaceDocumentLinks` and call it from each write path.
 - [ ] **Step 4:** `npx vitest run workers/cookie-web-tasks` → PASS; lint + typecheck; commit "Index document links on save".
@@ -90,11 +94,13 @@ Both on `TASKS_API_URL`, bearer auth like every other `cookie-web-tasks` route:
 ### Task W3: Read endpoints
 
 **Files:**
+
 - Create: `workers/cookie-web-tasks/src/documentLinksApi.js`
 - Modify: `workers/cookie-web-tasks/src/worker.js` (route `documents/links` before the `segments.length > 1` 404)
 - Test: `workers/cookie-web-tasks/test/documentLinksApi.test.js`, `test/worker.test.js` routing case if one exists
 
 **Interfaces:**
+
 - Produces: the two endpoints in **Shared API contract**: `getDocumentMentions(sql, userId, url): Promise<Response>`, `getDocumentOutgoingLinks(sql, userId, url): Promise<Response>`.
 
 - [ ] **Step 1: Failing tests:** mentions owner-scoped (another user's links never appear), newest first, max 50, 400 on bad `type`/missing `id`; event mentions match the exact occurrence id only; outgoing links: `exists` false for a deleted document / message / task item / Cookie event, `true` for `google:`-prefixed and feed event ids, Cookie occurrence id `<uuid>:<date>` checks the base uuid, task `projectId` from `task_items`; 404 for a document the user doesn't own; non-GET → 405.
@@ -105,10 +111,12 @@ Both on `TASKS_API_URL`, bearer auth like every other `cookie-web-tasks` route:
 ### Task A1: Web link library and exports (Cookie-Web)
 
 **Files:**
+
 - Create: `src/lib/documentLinks.js`, `src/lib/__tests__/documentLinks.spec.js`
 - Modify: `src/lib/documentExport.js` (Markdown/HTML/PDF conversion)
 
 **Interfaces:**
+
 - Produces: `parseCookieLink(href)` (same contract and test vectors as W1 — copy the W1 vectors); `cookieLinkHref({ type, id, date }): string`; `cookieLinkType(anchor: Element): string|null`; `LINK_TYPES = ['document','email','task','event']`.
 
 - [ ] **Step 1:** Failing tests: W1's parse vectors; `cookieLinkHref` round-trips through `parseCookieLink` for all four types including an id containing `:`, `@`, `#`; export of a paragraph `Met <a href="/tasks?task=1">Ship it</a>` gives Markdown `Met Ship it` and HTML without the anchor, while `<a href="https://x.com">x</a>` stays a link.
@@ -119,10 +127,12 @@ Both on `TASKS_API_URL`, bearer auth like every other `cookie-web-tasks` route:
 ### Task B1: `[[` trigger, popup and insertion
 
 **Files:**
+
 - Create: `src/lib/linkAutocomplete.js` (pure: trigger detection, result merge, insertion), `src/lib/__tests__/linkAutocomplete.spec.js`, `src/components/LinkAutocomplete.vue`, `src/lib/linkSuggestions.js` (fetchers: search + events window)
 - Modify: `src/components/DocumentEditor.vue` (keydown/input listeners on the holder; async popup)
 
 **Interfaces:**
+
 - Consumes: `cookieLinkHref` (A1); `SEARCH_API_URL`, `authHeaders`; `calendarEventsUrl(from, to)` from `src/composables/useCalendars.js`.
 - Produces: `detectLinkTrigger(textBeforeCaret: string): { query: string, start: number } | null`; `mergeSuggestions({ search, events, query, excludeDocumentId }): Suggestion[]` where `Suggestion = { type, id, date: string|null, title, hint, projectId: string|null }`, grouped document → email → task → event, ≤ 8 total; `createLinkSuggester({ excludeDocumentId }) → { query(q): Promise<Suggestion[]>, dispose() }` (debounce 150 ms, aborts superseded fetches, events fetched once per suggester for today −90 … +90 days, title substring match, nearest-to-today first); `insertCookieLink(range: Range, trigger, suggestion): void` (replaces `[[query` with `<a href>title</a>` + a space, caret after).
 
@@ -134,10 +144,12 @@ Both on `TASKS_API_URL`, bearer auth like every other `cookie-web-tasks` route:
 ### Task B2: Chips, click navigation, deleted state, Linked from mount
 
 **Files:**
+
 - Create: `src/lib/documentLinkStatus.js`, `src/lib/__tests__/documentLinkStatus.spec.js`
 - Modify: `src/components/DocumentEditor.vue` (chip CSS, click handler, status fetch on load, mount `DocumentMentions` from M1 at the bottom with `type="document"`), `src/lib/documentExport.js` only if A1 left a gap
 
 **Interfaces:**
+
 - Consumes: `parseCookieLink` (A1); `GET /documents/links?document=` (contract); `DocumentMentions` (M1).
 - Produces: `fetchOutgoingLinks(documentId): Promise<Map<string, { exists: boolean, projectId: string|null }>>` keyed `${type}:${id}`; `cookieLinkRoute(parsed, status): string|object|null` (task → `{ path:'/tasks', query:{ project: projectId ?? 'inbox', task } }`; null when `exists === false`).
 
@@ -148,10 +160,12 @@ Both on `TASKS_API_URL`, bearer auth like every other `cookie-web-tasks` route:
 ### Task M1: `DocumentMentions` panel in reader, task panel and event dialog (worktree)
 
 **Files:**
+
 - Create: `src/components/DocumentMentions.vue`, `src/lib/documentMentions.js`, `src/lib/__tests__/documentMentions.spec.js`, `src/components/__tests__/DocumentMentions.spec.js`
 - Modify: `src/components/ThreadMessage.vue` (or the reader part of `TraditionalInboxView.vue` near `MessageAttachments`), `src/components/TaskDetailPanel.vue`, `src/views/CalendarView.vue` (existing-event dialog only)
 
 **Interfaces:**
+
 - Consumes: `GET /documents/links?type=&id=` (contract).
 - Produces: `fetchMentions(type, id): Promise<Array<{ documentId, title, emoji, updatedAt }>>` (returns `[]` on any failure, aborts on unmount); `<DocumentMentions :type :id :heading>` — heading defaults to "Mentioned in"; renders nothing when empty; each row is emoji + title, click → `/documents/<id>`.
 

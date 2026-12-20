@@ -1,15 +1,27 @@
 import { describe, expect, it } from 'vitest'
 
 import { LINK_TYPES, cookieLinkHref, cookieLinkType, parseCookieLink } from '../documentLinks'
-import { convertBlocksToHTML, convertBlocksToMarkdown, sanitizeEditorBlocks } from '../documentExport'
+import {
+  convertBlocksToHTML,
+  convertBlocksToMarkdown,
+  sanitizeEditorBlocks,
+} from '../documentExport'
 
 const UUID = '3f2b8c1e-9a4d-4e6f-8b7a-1c2d3e4f5a6b'
 
 describe('parseCookieLink', () => {
   it('parses the four link shapes', () => {
-    expect(parseCookieLink(`/documents/${UUID}`)).toEqual({ type: 'document', id: UUID, date: null })
+    expect(parseCookieLink(`/documents/${UUID}`)).toEqual({
+      type: 'document',
+      id: UUID,
+      date: null,
+    })
     expect(parseCookieLink(`/inbox?open=${UUID}`)).toEqual({ type: 'email', id: UUID, date: null })
-    expect(parseCookieLink('/tasks?task=abc123')).toEqual({ type: 'task', id: 'abc123', date: null })
+    expect(parseCookieLink('/tasks?task=abc123')).toEqual({
+      type: 'task',
+      id: 'abc123',
+      date: null,
+    })
     expect(
       parseCookieLink('/calendar?date=2026-12-18&event=google%3Awork%3Aabc%402026-12-18'),
     ).toEqual({ type: 'event', id: 'google:work:abc@2026-12-18', date: '2026-12-18' })

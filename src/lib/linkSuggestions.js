@@ -94,7 +94,13 @@ export function createLinkSuggester({ excludeDocumentId = null, projectName } = 
           ])
           resolve(
             current()
-              ? mergeSuggestions({ search: rows, events, query: text, excludeDocumentId, projectName })
+              ? mergeSuggestions({
+                  search: rows,
+                  events,
+                  query: text,
+                  excludeDocumentId,
+                  projectName,
+                })
               : null,
           )
         } catch {

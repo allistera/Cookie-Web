@@ -80,7 +80,11 @@ defineExpose({ handleKey })
   <div
     ref="root"
     class="link-autocomplete"
-    role="listbox" aria-label="Link to" :style="style" @mousedown.prevent>
+    role="listbox"
+    aria-label="Link to"
+    :style="style"
+    @mousedown.prevent
+  >
     <p v-if="loading && !items.length" class="link-autocomplete-status">Searching…</p>
     <p v-else-if="!items.length" class="link-autocomplete-status">No matches</p>
     <section v-for="group in groups" :key="group.type" class="link-autocomplete-group">

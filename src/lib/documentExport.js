@@ -200,7 +200,10 @@ function tablesHTML(data) {
         (name ? `<h3>${escapeHtml(name)}</h3>` : '') +
         '<table>' +
         rows
-          .map((row) => '<tr>' + row.map((cell) => `<td>${exportInline(cell)}</td>`).join('') + '</tr>')
+          .map(
+            (row) =>
+              '<tr>' + row.map((cell) => `<td>${exportInline(cell)}</td>`).join('') + '</tr>',
+          )
           .join('') +
         '</table>',
     )

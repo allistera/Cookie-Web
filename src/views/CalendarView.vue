@@ -2625,7 +2625,11 @@ onUnmounted(() => {
               </button>
             </div>
 
-            <DocumentMentions v-if="editingEventId && editingEvent" type="event" :id="String(editingEvent.id)" />
+            <DocumentMentions
+              v-if="editingEventId && editingEvent"
+              type="event"
+              :id="String(editingEvent.id)"
+            />
 
             <footer v-if="eventFormReadOnly" class="new-event-dialog-actions">
               <div class="new-event-dialog-actions-right">

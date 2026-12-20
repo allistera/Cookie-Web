@@ -50,7 +50,9 @@ export function cookieLinkRoute(parsed, status) {
   if (parsed.type === 'task') {
     // With no status (a chip inserted after the document opened) the task's
     // project is unknown: leave `project` off and let the tasks view resolve it.
-    const query = status ? { project: status.projectId ?? 'inbox', task: parsed.id } : { task: parsed.id }
+    const query = status
+      ? { project: status.projectId ?? 'inbox', task: parsed.id }
+      : { task: parsed.id }
     return { path: '/tasks', query }
   }
   return cookieLinkHref(parsed)
