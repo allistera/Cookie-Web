@@ -508,10 +508,9 @@ export const useInboxStore = defineStore('inbox', {
 
     // Toasts live in the toast store (stores/toasts.js), which everything
     // outside mail uses directly. The mail actions spread above, the mail
-    // helpers handed this store, TraditionalInboxView (one store binding
-    // fewer against its bundle budget) and DocumentEditor.vue still report
-    // through this. Being an action, it reaches the toast store of this
-    // store's own Pinia.
+    // helpers handed this store and TraditionalInboxView (one store binding
+    // fewer against its bundle budget) still report through this. Being an
+    // action, it reaches the toast store of this store's own Pinia.
     notify(...args) {
       return useToastStore().notify(...args)
     },
