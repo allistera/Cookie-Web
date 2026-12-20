@@ -348,11 +348,34 @@ describe('DocumentEditor', () => {
       expect(notify).toHaveBeenCalledWith('This item no longer exists')
       expect(router.push).not.toHaveBeenCalled()
 
+      // A plain click opens after the double-click window.
       await chip('Fix it').trigger('click')
-      expect(router.push).toHaveBeenCalledWith({
-        path: '/tasks',
-        query: { project: 'p3', task: 't1' },
-      })
+      await vi.waitFor(() =>
+        expect(router.push).toHaveBeenCalledWith({
+          path: '/tasks',
+          query: { project: 'p3', task: 't1' },
+        }),
+      )
+      wrapper.unmount()
+    })
+
+    it('greys a deleted chip again after undo re-renders its block', async () => {
+      const { wrapper, chip } = await mountWithChips()
+      await vi.waitFor(() => expect(chip('Old plan').classes()).toContain('cookie-link-missing'))
+      const before = chip('Old plan').element
+      const paragraph = wrapper.get('.ce-paragraph').element
+      paragraph.dispatchEvent(
+        new InputEvent('beforeinput', { bubbles: true, inputType: 'insertText' }),
+      )
+      paragraph.append(' more')
+      paragraph.dispatchEvent(new InputEvent('input', { bubbles: true }))
+      paragraph.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true }),
+      )
+      await vi.waitFor(() => expect(chip('Old plan').element).not.toBe(before))
+      expect(wrapper.get('.ce-paragraph').text()).not.toContain('more')
+      await vi.waitFor(() => expect(chip('Old plan').classes()).toContain('cookie-link-missing'))
+      expect(chip('Fix it').classes()).not.toContain('cookie-link-missing')
       wrapper.unmount()
     })
 
