@@ -8,6 +8,10 @@ import { deepEqual } from './deepEqual'
 export const TEXT_BLOCK_TYPES = ['paragraph', 'header', 'list', 'code']
 
 const WORD_CELL_CAP = 1_000_000
+// What one diffDocuments run may spend on word diffs altogether: each pair is
+// capped, but a document of many edited paragraphs would add up to seconds.
+// Past it, the remaining text blocks show as a whole-text replacement.
+const DOCUMENT_WORD_CELLS = 3_000_000
 const BLOCK_CELL_CAP = 4_000_000
 
 function htmlText(html) {
@@ -36,8 +40,9 @@ export function blockText(block) {
 
 // The longest common subsequence of a[from..] and b[from..] as a forward
 // walk: 'same' pairs, and the unmatched items between them, removals before
-// additions. Items are compared with ===. Returns null past `cap` cells.
-function lcsOps(a, b, cap) {
+// additions. Items are compared with ===. Returns null past `cap` cells, or
+// past what is left of `budget.cells`, which it spends.
+function lcsOps(a, b, cap, budget) {
   let start = 0
   while (start < a.length && start < b.length && a[start] === b[start]) start += 1
   let endA = a.length
@@ -48,7 +53,8 @@ function lcsOps(a, b, cap) {
   }
   const n = endA - start
   const m = endB - start
-  if (n * m > cap) return null
+  if (n * m > cap || (budget && n * m > budget.cells)) return null
+  if (budget) budget.cells -= n * m
   // table[i * (m + 1) + j]: the LCS length of the suffixes a[start + i..endA]
   // and b[start + j..endB].
   const width = m + 1
@@ -101,12 +107,12 @@ function pushPart(parts, op, text) {
  * Used through diffDocuments; exported for its tests.
  * @internal
  */
-export function wordDiff(before, after) {
+export function wordDiff(before, after, budget) {
   before = String(before ?? '')
   after = String(after ?? '')
   const a = tokens(before)
   const b = tokens(after)
-  const ops = lcsOps(a, b, WORD_CELL_CAP)
+  const ops = lcsOps(a, b, WORD_CELL_CAP, budget)
   const parts = []
   if (!ops) {
     pushPart(parts, 'del', before)
@@ -125,23 +131,23 @@ function isTextType(type) {
   return TEXT_BLOCK_TYPES.includes(type)
 }
 
-function pairRow(before, after) {
+function pairRow(before, after, budget) {
   if (deepEqual(before, after)) return { kind: 'unchanged', type: after.type, before, after }
   const row = { kind: 'changed', type: after.type, before, after }
   if (before.type === after.type && isTextType(after.type))
-    row.words = wordDiff(blockText(before), blockText(after))
+    row.words = wordDiff(blockText(before), blockText(after), budget)
   return row
 }
 
 // A run of unmatched blocks: removals, then additions. Same-type text
 // blocks at the same place in the run are one block edited, not a removal
 // plus an addition (legacy blocks without ids align by content).
-function pushUnmatched(rows, removed, added) {
+function pushUnmatched(rows, removed, added, budget) {
   for (let k = 0; k < Math.max(removed.length, added.length); k += 1) {
     const before = removed[k]
     const after = added[k]
     if (before && after && before.type === after.type && isTextType(after.type)) {
-      rows.push(pairRow(before, after))
+      rows.push(pairRow(before, after, budget))
       continue
     }
     if (before) rows.push({ kind: 'removed', type: before.type, before })
@@ -151,7 +157,7 @@ function pushUnmatched(rows, removed, added) {
   added.length = 0
 }
 
-function diffBlocks(before, after) {
+function diffBlocks(before, after, budget) {
   // Compare small integers, not long keys, in the LCS table.
   const ids = new Map()
   const intern = (block) => {
@@ -166,7 +172,7 @@ function diffBlocks(before, after) {
   if (!ops) {
     // Too many blocks to align: compare them by position.
     for (let k = 0; k < Math.max(before.length, after.length); k += 1) {
-      if (before[k] && after[k]) rows.push(pairRow(before[k], after[k]))
+      if (before[k] && after[k]) rows.push(pairRow(before[k], after[k], budget))
       else if (before[k]) rows.push({ kind: 'removed', type: before[k].type, before: before[k] })
       else rows.push({ kind: 'added', type: after[k].type, after: after[k] })
     }
@@ -176,33 +182,35 @@ function diffBlocks(before, after) {
   const added = []
   for (const [op, i, j] of ops) {
     if (op === 'del') {
-      if (added.length) pushUnmatched(rows, removed, added)
+      if (added.length) pushUnmatched(rows, removed, added, budget)
       removed.push(before[i])
     } else if (op === 'add') added.push(after[j])
     else {
-      pushUnmatched(rows, removed, added)
-      rows.push(pairRow(before[i], after[j]))
+      pushUnmatched(rows, removed, added, budget)
+      rows.push(pairRow(before[i], after[j], budget))
     }
   }
-  pushUnmatched(rows, removed, added)
+  pushUnmatched(rows, removed, added, budget)
   return rows
 }
 
 // What changed from `before` (the older state) to `after` (the newer).
 export function diffDocuments(before, after) {
+  const budget = { cells: DOCUMENT_WORD_CELLS }
   const titleBefore = String(before?.title ?? '')
   const titleAfter = String(after?.title ?? '')
   return {
     title: {
       before: titleBefore,
       after: titleAfter,
-      words: titleBefore === titleAfter ? null : wordDiff(titleBefore, titleAfter),
+      words: titleBefore === titleAfter ? null : wordDiff(titleBefore, titleAfter, budget),
     },
     emojiChanged: (before?.emoji || '') !== (after?.emoji || ''),
     colorChanged: (before?.color || null) !== (after?.color || null),
     blocks: diffBlocks(
       Array.isArray(before?.blocks) ? before.blocks : [],
       Array.isArray(after?.blocks) ? after.blocks : [],
+      budget,
     ),
   }
 }
