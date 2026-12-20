@@ -43,8 +43,8 @@ Both on `TASKS_API_URL`, bearer auth like every other `cookie-web-tasks` route:
 ## Lanes (parallel execution)
 
 - **Lane W (Cookie-Worker):** W1 → W2 → W3.
-- **Lane E (Cookie-Web editor, main worktree):** A → B1 → B2.
-- **Lane M (Cookie-Web mentions, separate git worktree of `feature/document-backlinks`):** M1. Independent of A; it uses only the API contract above. Merged into lane E's branch before B2's DocumentEditor mount.
+- **Lane E (Cookie-Web editor, main worktree):** A1 → B1 → B2.
+- **Lane M (Cookie-Web mentions, separate git worktree of `feature/document-backlinks`):** M1. Independent of A1; it uses only the API contract above. Merged into lane E's branch before B2's DocumentEditor mount.
 - **Lane D (Cookie-Docs):** D1, any time.
 - **Final:** F1 (e2e + whole-branch review) after all lanes.
 
@@ -102,7 +102,7 @@ Both on `TASKS_API_URL`, bearer auth like every other `cookie-web-tasks` route:
 - [ ] **Step 3:** tests, lint, typecheck pass; commit "Serve document mentions and outgoing links".
 - [ ] **Step 4:** push branch, open PR "Document backlinks: link index and endpoints".
 
-### Task A: Web link library and exports (Cookie-Web)
+### Task A1: Web link library and exports (Cookie-Web)
 
 **Files:**
 - Create: `src/lib/documentLinks.js`, `src/lib/__tests__/documentLinks.spec.js`
@@ -123,7 +123,7 @@ Both on `TASKS_API_URL`, bearer auth like every other `cookie-web-tasks` route:
 - Modify: `src/components/DocumentEditor.vue` (keydown/input listeners on the holder; async popup)
 
 **Interfaces:**
-- Consumes: `cookieLinkHref` (A); `SEARCH_API_URL`, `authHeaders`; `calendarEventsUrl(from, to)` from `src/composables/useCalendars.js`.
+- Consumes: `cookieLinkHref` (A1); `SEARCH_API_URL`, `authHeaders`; `calendarEventsUrl(from, to)` from `src/composables/useCalendars.js`.
 - Produces: `detectLinkTrigger(textBeforeCaret: string): { query: string, start: number } | null`; `mergeSuggestions({ search, events, query, excludeDocumentId }): Suggestion[]` where `Suggestion = { type, id, date: string|null, title, hint, projectId: string|null }`, grouped document → email → task → event, ≤ 8 total; `createLinkSuggester({ excludeDocumentId }) → { query(q): Promise<Suggestion[]>, dispose() }` (debounce 150 ms, aborts superseded fetches, events fetched once per suggester for today −90 … +90 days, title substring match, nearest-to-today first); `insertCookieLink(range: Range, trigger, suggestion): void` (replaces `[[query` with `<a href>title</a>` + a space, caret after).
 
 - [ ] **Step 1: Failing tests** (`linkAutocomplete.spec.js`): `detectLinkTrigger('see [[me')` → `{ query:'me', start:4 }`; `'[[m'` → null; `'[[me]]'` → null; `'[[a\nb'` → null; last `[[` wins in `'[[x]] and [[pro'`; `mergeSuggestions` grouping/order/cap/excludes current document and maps search rows (email: `subject`, hint `from_name · date`; task: `content`, `projectId`); suggester drops a slow `'me'` response that resolves after `'mee'`, and `dispose()` mid-request yields no results; Esc closing is component-level (Step 4).
@@ -135,10 +135,10 @@ Both on `TASKS_API_URL`, bearer auth like every other `cookie-web-tasks` route:
 
 **Files:**
 - Create: `src/lib/documentLinkStatus.js`, `src/lib/__tests__/documentLinkStatus.spec.js`
-- Modify: `src/components/DocumentEditor.vue` (chip CSS, click handler, status fetch on load, mount `DocumentMentions` from M1 at the bottom with `type="document"`), `src/lib/documentExport.js` only if A left a gap
+- Modify: `src/components/DocumentEditor.vue` (chip CSS, click handler, status fetch on load, mount `DocumentMentions` from M1 at the bottom with `type="document"`), `src/lib/documentExport.js` only if A1 left a gap
 
 **Interfaces:**
-- Consumes: `parseCookieLink` (A); `GET /documents/links?document=` (contract); `DocumentMentions` (M1).
+- Consumes: `parseCookieLink` (A1); `GET /documents/links?document=` (contract); `DocumentMentions` (M1).
 - Produces: `fetchOutgoingLinks(documentId): Promise<Map<string, { exists: boolean, projectId: string|null }>>` keyed `${type}:${id}`; `cookieLinkRoute(parsed, status): string|object|null` (task → `{ path:'/tasks', query:{ project: projectId ?? 'inbox', task } }`; null when `exists === false`).
 
 - [ ] **Step 1: Failing tests:** `cookieLinkRoute` for each type; task uses current `projectId`; deleted → null; `fetchOutgoingLinks` returns an empty map on failure (chips then behave as existing).
