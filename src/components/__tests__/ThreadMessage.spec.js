@@ -29,9 +29,12 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-// The expiry notice asks for the delete date by itself each time it is shown.
+// The expiry notice asks for the delete date, and the mentions panel for the
+// documents linking here, by themselves each time they are shown.
 const bodyFetches = (fetchMock) =>
-  fetchMock.mock.calls.filter(([url]) => !String(url).includes('/messages/expiry'))
+  fetchMock.mock.calls.filter(
+    ([url]) => !String(url).includes('/messages/expiry') && !String(url).includes('/documents/links'),
+  )
 
 describe('ThreadMessage', () => {
   it('collapsed: shows the sender and snippet and emits toggle on click, without fetching', async () => {
