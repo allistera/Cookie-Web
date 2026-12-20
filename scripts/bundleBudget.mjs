@@ -125,9 +125,11 @@ export function bundleBudgetPlugin() {
             // email, with the list of chunks its picker loads (1 KB, after
             // the reader's two copies of the attachment row became one
             // component). That found Vercel's build about 0.8 KB under and
-            // took it 0.1 KB over, so the view moved up by 1 KB.
+            // took it 0.1 KB over, so the view moved up by 1 KB. The two
+            // Mentioned-in panels then added 804 bytes, taking Vercel's build
+            // to 709,942, so it moved up by another 1 KB.
             id.endsWith('/views/TraditionalInboxView.vue')
-            ? 710_000
+            ? 711_000
             : // The editor carries the documents store. Document Properties
               // keeps its panel in a lazy chunk; its share of the store is
               // saving a tag's icon and colour without one save undoing
@@ -135,9 +137,14 @@ export function bundleBudgetPlugin() {
               // That put Vercel's build 485 bytes over the 1,000,000 the
               // editor had held since it was set, so it moved up by 1 KB.
               // Loading the tag-style save lazily instead cost more than it
-              // saved (631 bytes over).
+              // saved (631 bytes over). Document links then took Vercel's build
+              // to 1,003,040: the Cookie link parser the sanitiser keeps links
+              // with (765 bytes) and the `[[` autocomplete's hand-off to its
+              // lazy chunk (1.3 KB; popup, suggester and insertion load on the
+              // first `[[`), so it moved up to that plus about 0.5 KB. The
+              // link chips then took it to 1,003,242 against 1,003,500.
               id.endsWith('/components/DocumentEditor.vue') || chunk.name === 'DocumentEditor'
-              ? 1_001_000
+              ? 1_003_500
               : chunk.name === 'facade' &&
                   chunk.moduleIds?.some((module) => module.includes('/@univerjs/'))
                 ? 6_000_000

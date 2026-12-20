@@ -40,6 +40,11 @@ const DocumentMarkdownForm = defineAsyncComponent(() => import('./DocumentMarkdo
 // The Properties panel is its own chunk, fetched as the editor first renders,
 // so the editor's bundle stays inside its budget.
 const DocumentProperties = defineAsyncComponent(() => import('./DocumentProperties.vue'))
+// The `[[` link popup and its logic load on the first `[[` typed.
+const LinkAutocomplete = defineAsyncComponent(() => import('./LinkAutocomplete.vue'))
+// Link chips (deleted marks, clicks) and the Linked from list: one chunk,
+// loaded as the editor first renders.
+const DocumentLinks = defineAsyncComponent(() => import('./DocumentLinks.vue'))
 
 // "/" menu entry that stamps today's date ("Monday - 4th September") into the
 // document. It is not a real block type: on selection it swaps itself for a
@@ -285,6 +290,38 @@ function onBlocksChanged() {
   if (props.isDailyNote) highlightScheduleLines(holder.value)
 }
 
+// `[[` link autocomplete: lib/linkAutocompleteSession.js, loaded on the first
+// `[[` typed, handles the holder's events. linkPopup is the popup's
+// { items, loading, anchorRect }, or null while it is closed. linkMount
+// changes on every remount and unmount, so a session whose import finishes
+// after one is never created.
+const linkPopup = ref(null)
+const linkPopupEl = ref(null)
+let linkSession = null
+let linkMount = 0
+async function onLinkEvent(event) {
+  if (!linkSession) {
+    if (event.type !== 'input' || !document.getSelection()?.focusNode?.textContent?.includes('[['))
+      return
+    const mount = linkMount
+    const { createLinkAutocompleteSession } = await import('../lib/linkAutocompleteSession')
+    if (mount !== linkMount) return
+    linkSession ??= createLinkAutocompleteSession({
+      excludeDocumentId: props.doc.id,
+      popup: linkPopup,
+      popupEl: linkPopupEl,
+      onBeforeInsert: () => history?.checkpoint(),
+      onInsert: onBlocksChanged,
+    })
+  }
+  linkSession.handleEvent(event)
+}
+function closeLinkSession() {
+  linkMount++
+  linkSession?.dispose()
+  linkSession = null
+}
+
 function mountEditor() {
   if (!holder.value) return
   editorReady.value = false
@@ -300,6 +337,7 @@ function mountEditor() {
   color.value = props.doc.color ?? null
   headingCollapse?.destroy()
   headingCollapse = null
+  closeLinkSession()
   detachEditorListeners?.()
   detachEditorListeners = null
   editor?.destroy?.()
@@ -378,6 +416,8 @@ function onVisibilityChange() {
 
 onMounted(() => {
   mountEditor()
+  for (const type of ['input', 'keydown', 'keyup', 'click', 'focusout'])
+    holder.value?.addEventListener(type, onLinkEvent, true)
   window.addEventListener('pagehide', onPageHide)
   document.addEventListener('visibilitychange', onVisibilityChange)
 })
@@ -387,6 +427,7 @@ onBeforeUnmount(() => {
   const activeEditor = editor
   headingCollapse?.destroy()
   headingCollapse = null
+  closeLinkSession()
   detachEditorListeners?.()
   detachEditorListeners = null
   Promise.resolve(flushPendingBlocks()).finally(() => {
@@ -545,6 +586,14 @@ async function exportToPDF() {
     </div>
     <DocumentMarkdownForm v-if="markdownOpen" @insert="insertMarkdown" @cancel="cancelMarkdown" />
     <div ref="holder" class="document-blocks" :inert="!editorReady" :aria-busy="!editorReady"></div>
+    <DocumentLinks v-if="!compact" :id="doc.id" :holder="editorReady && holder" />
+    <LinkAutocomplete
+      v-if="linkPopup"
+      ref="linkPopupEl"
+      v-bind="linkPopup"
+      @pick="linkSession.pick($event)"
+      @close="linkSession.dismiss()"
+    />
   </div>
 </template>
 
@@ -1235,5 +1284,40 @@ async function exportToPDF() {
 .document-blocks :deep(.kanban-board__add-lane:hover) {
   border-color: var(--accent);
   color: var(--text-primary);
+}
+/* Cookie link chips (the hrefs lib/documentLinks.js parses), each with its
+   type's icon. A deleted target is marked at runtime only. */
+.document-blocks
+  :deep(
+    :is(
+      a[href^='/documents/'],
+      a[href^='/inbox?open='],
+      a[href^='/tasks?task='],
+      a[href^='/calendar?date=']
+    )
+  ) {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--bg-hover);
+  color: var(--text-primary);
+  text-decoration: none;
+  cursor: pointer;
+}
+.document-blocks :deep(a[href^='/documents/'])::before {
+  content: '📄 ' / '';
+}
+.document-blocks :deep(a[href^='/inbox?open='])::before {
+  content: '✉️ ' / '';
+}
+.document-blocks :deep(a[href^='/tasks?task='])::before {
+  content: '☑️ ' / '';
+}
+.document-blocks :deep(a[href^='/calendar?date='])::before {
+  content: '📅 ' / '';
+}
+.document-blocks :deep(a.cookie-link-missing) {
+  color: var(--text-secondary);
+  text-decoration: line-through;
+  opacity: 0.6;
 }
 </style>

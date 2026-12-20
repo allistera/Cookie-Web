@@ -35,10 +35,13 @@ import {
   taskToCalendarItems,
   taskCalendarWindows,
 } from '../lib/taskCalendarItems'
+import { lazyComponent } from '../router/chunkReload'
 import { subscribeTaskMutations } from '../lib/taskMutationRefresh'
 import { SOMEDAY } from '../lib/taskSomeday'
 import { useProjectsStore } from '../stores/projects'
 import { useTaskItemsStore } from '../stores/taskItems'
+
+const DocumentMentions = lazyComponent(() => import('../components/DocumentMentions.vue'))
 
 const store = useInboxStore()
 const buckets = useBucketsStore()
@@ -2621,6 +2624,12 @@ onUnmounted(() => {
                 {{ day.label }}
               </button>
             </div>
+
+            <DocumentMentions
+              v-if="editingEventId && editingEvent"
+              type="event"
+              :id="String(editingEvent.id)"
+            />
 
             <footer v-if="eventFormReadOnly" class="new-event-dialog-actions">
               <div class="new-event-dialog-actions-right">
