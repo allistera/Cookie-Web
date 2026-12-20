@@ -883,6 +883,11 @@ function onEditorSave(payload) {
 .editor-column {
   flex: 1;
   min-width: 0;
+  /* As tall as its content, and at least the pane: stretched, it would
+     stop at the pane's height and a background colour would end at the
+     first screen. */
+  align-self: flex-start;
+  min-height: 100%;
 }
 
 .editor-statusbar {
