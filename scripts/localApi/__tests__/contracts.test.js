@@ -78,9 +78,11 @@ afterAll(() => new Promise((resolve) => server.close(resolve)))
 function session() {
   const cookie = `cookie_fixture_session=contracts-${Math.random().toString(36).slice(2)}`
   const call = async (worker, method, path, body) => {
+    const headers = { cookie }
+    if (body !== undefined) headers['content-type'] = 'application/json'
     const response = await fetch(`${origin}${MOUNTS[worker]}${path}`, {
       method,
-      headers: { cookie, ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+      headers,
       body: body === undefined ? undefined : JSON.stringify(body),
     })
     const text = await response.text()
@@ -239,10 +241,13 @@ const CASES = {
     'every inbox and sent row': async (api) => {
       const inbox = (await api.get(EMAILS, '/emails')).body.emails
       const sent = (await api.get(EMAILS, '/emails?folder=sent')).body.emails
-      for (const { id } of [...inbox, ...sent].slice(1)) {
-        expectContract('messages.get', await api.get(MESSAGES, `/messages?id=${id}`))
+      // The first row the contract refuses, or the last one.
+      let answer
+      for (const { id } of [...inbox, ...sent]) {
+        answer = await api.get(MESSAGES, `/messages?id=${id}`)
+        if (contractProblems('messages.get', answer).length) break
       }
-      return api.get(MESSAGES, `/messages?id=${inbox[0].id}`)
+      return answer
     },
     'earlier message in a thread': async (api) => {
       const { FIXTURE_EARLIER_MESSAGE_ID } = await import('../fixtures/ids.js')
@@ -509,14 +514,27 @@ const ERROR_CASES = {
 const describeErrors = (errors) =>
   errors.map((error) => `${error.instancePath || '/'} ${error.message}`).join('\n')
 
-function expectContract(name, response) {
-  const route = bundle.routes[name]
+// What is wrong with `body` as the contract `name` sees it; '' when nothing.
+function contractErrors(name, body) {
   const validate = validator(name)
-  expect(response.method, `${name} is a ${route.method}`).toBe(route.method)
-  expect(response.worker, `${name} belongs to ${route.worker}`).toBe(route.worker)
-  expect(response.status, JSON.stringify(response.body)).toBe(route.status)
-  const valid = validate(response.body)
-  expect(valid, `${name}:\n${describeErrors(validate.errors ?? [])}`).toBe(true)
+  return validate(body) ? '' : describeErrors(validate.errors ?? [])
+}
+
+// What is wrong with a response as the contract `name` sees it: a line per
+// problem, none when it is the Worker's answer.
+function contractProblems(name, response) {
+  const route = bundle.routes[name]
+  const problems = []
+  if (response.method !== route.method) problems.push(`${name} is a ${route.method}`)
+  if (response.worker !== route.worker) problems.push(`${name} belongs to ${route.worker}`)
+  if (response.status !== route.status) {
+    problems.push(
+      `status ${response.status}, not ${route.status}: ${JSON.stringify(response.body)}`,
+    )
+  }
+  const errors = contractErrors(name, response.body)
+  if (errors) problems.push(errors)
+  return problems
 }
 
 describe('vendored contract bundle', () => {
@@ -529,13 +547,15 @@ describe('vendored contract bundle', () => {
   it('compiles, and every route points at a schema', () => {
     expect(bundle.$schema).toBe('https://json-schema.org/draft/2020-12/schema')
     expect(Object.keys(bundle.routes).length).toBeGreaterThan(0)
-    for (const [name, route] of Object.entries(bundle.routes)) {
+    const routes = Object.entries(bundle.routes)
+    for (const [name, route] of routes) {
       expect(route.$ref).toBe(`#/$defs/${name}`)
       expect(['request', 'response']).toContain(route.kind)
-      expect(typeof validator(name)).toBe('function')
-      if (route.worker !== '*')
-        expect(MOUNTS, `no e2e mount for ${route.worker}`).toHaveProperty(route.worker)
+      expect(validator(name)).toBeInstanceOf(Function)
     }
+    // Every Worker a contract names is one e2e routes to the fake API.
+    const workers = routes.map(([, route]) => route.worker).filter((worker) => worker !== '*')
+    expect(workers.filter((worker) => !Object.hasOwn(MOUNTS, worker))).toEqual([])
   })
 
   it('has a case, or a reason for none, for every response contract', () => {
@@ -553,15 +573,14 @@ describe('fake API responses', () => {
     Object.entries(byLabel).map(([label, run]) => [name, label, run]),
   )
   it.each(cases)('%s (%s)', async (name, _label, run) => {
-    expectContract(name, await run(session()))
+    expect(contractProblems(name, await run(session()))).toEqual([])
   })
 
   it.each(Object.entries(ERROR_CASES))('error body: %s', async (_label, run) => {
     const response = await run(session())
     expect(response.status).toBeGreaterThanOrEqual(400)
     expect(response.status).toBeLessThan(500)
-    const validate = validator('error')
-    expect(validate(response.body), describeErrors(validate.errors ?? [])).toBe(true)
+    expect(contractErrors('error', response.body)).toBe('')
   })
 
   // Runs after the cases, which recorded what they sent.
@@ -569,13 +588,15 @@ describe('fake API responses', () => {
     const requestContracts = Object.entries(bundle.routes)
       .filter(([, route]) => route.kind === 'request')
       .map(([name]) => name)
-    for (const name of requestContracts) {
-      const bodies = requests.get(name) ?? []
-      expect(bodies.length, `no case sends a ${name} body`).toBeGreaterThan(0)
-      const validate = validator(name)
-      for (const body of bodies) {
-        expect(validate(body), `${name}: ${describeErrors(validate.errors ?? [])}`).toBe(true)
-      }
-    }
+    // Every request contract has a case that sends such a body.
+    expect(requestContracts.filter((name) => !requests.get(name)?.length)).toEqual([])
+    const refused = requestContracts.flatMap((name) =>
+      requests
+        .get(name)
+        .map((body) => contractErrors(name, body))
+        .filter(Boolean)
+        .map((errors) => `${name}: ${errors}`),
+    )
+    expect(refused).toEqual([])
   })
 })

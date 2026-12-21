@@ -17,7 +17,8 @@ const byJsonbKeyOrder = (a, b) =>
  */
 export function jsonbOrder(value) {
   if (Array.isArray(value)) return value.map(jsonbOrder)
-  if (value === null || typeof value !== 'object') return value
+  // A string, number, boolean or null: nothing to order.
+  if (Object(value) !== value) return value
   return Object.fromEntries(
     Object.keys(value)
       .filter((key) => value[key] !== undefined)

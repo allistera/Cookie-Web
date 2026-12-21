@@ -3133,7 +3133,7 @@ export function localApiPlugin() {
           // New rows go last, as the column default does.
           position: Date.now() / 1000 + state.taskItems.length,
           // Never placed on Today until someone drags it there.
-          fooPosition: null,
+          todayPosition: null,
           completedAt: null,
           createdAt: new Date().toISOString(),
         }
@@ -3956,17 +3956,16 @@ export function localApiPlugin() {
       // The row as it now stands, as the Worker's UPDATE … RETURNING sends it.
       const { fixtureEmails, fixtureSentEmails } = await import('./fixtures/emails.js')
       const row = [...fixtureEmails(), ...fixtureSentEmails()].find((email) => email.id === body.id)
-      return json(res, {
-        message: {
-          id: body.id,
-          is_unread: body.is_unread ?? row?.is_unread ?? false,
-          is_starred: stars.get(body.id) ?? row?.is_starred ?? false,
-          is_archived: archived.has(body.id),
-          is_deleted: body.is_deleted ?? false,
-          scheduled_for: schedules.get(body.id) ?? null,
-          ...(Object.hasOwn(body, 'is_spam') ? { is_spam: Boolean(body.is_spam) } : {}),
-        },
-      })
+      const message = {
+        id: body.id,
+        is_unread: body.is_unread ?? row?.is_unread ?? false,
+        is_starred: stars.get(body.id) ?? row?.is_starred ?? false,
+        is_archived: archived.has(body.id),
+        is_deleted: body.is_deleted ?? false,
+        scheduled_for: schedules.get(body.id) ?? null,
+      }
+      if (Object.hasOwn(body, 'is_spam')) message.is_spam = Boolean(body.is_spam)
+      return json(res, { message })
     }
     return json(res, { ok: true })
   }
