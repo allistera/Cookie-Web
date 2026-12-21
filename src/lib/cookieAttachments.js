@@ -9,6 +9,7 @@ import { authHeaders } from './authHeaders'
 import { folderBreadcrumb } from './documentFiles'
 import { flattenDocumentsTree } from './documentsTree'
 import { jsonRequest, UNTRACKED } from './jsonRequest'
+import { loadCriticalChunk } from './staleChunkReload'
 
 const MAX_MB = MAX_ATTACHMENT_BYTES / 1024 / 1024
 
@@ -148,9 +149,34 @@ export function pdfFilename(title) {
   return `${name || 'Untitled'}.pdf`
 }
 
-async function renderDocumentPdf(blocks, title) {
-  const { convertBlocksToHTML, prepareExportBlocks, renderPDF } = await import('./documentExport')
-  return renderPDF(convertBlocksToHTML(await prepareExportBlocks(blocks), title))
+// The code that makes a document into a PDF, in chunks of its own: the
+// exporter, and html2pdf, which draws the page. In a tab opened before a
+// deploy those chunks are gone. Loaded as a critical chunk, that is an
+// APP_UPDATED error for the upload, which says so, rather than a stale-chunk
+// reload under the message being written (see lib/staleChunkReload).
+async function loadPdfCode() {
+  const [exporter, engine] = await Promise.all([import('./documentExport'), import('html2pdf.js')])
+  return { ...exporter, html2pdf: engine.default }
+}
+
+// Fetches that code ahead of Attach, as the picker shows its documents, so
+// attaching does not wait on it. Resolves to the load error, or null.
+export function warmDocumentPdf(load = loadPdfCode) {
+  return loadCriticalChunk(load).then(
+    () => null,
+    (error) => error,
+  )
+}
+
+// The whole render counts as the load: a drawing fetches its own code
+// part-way through (prepareExportBlocks).
+/** @internal */
+export function renderDocumentPdf(blocks, title, load = loadPdfCode) {
+  return loadCriticalChunk(async () => {
+    const { convertBlocksToHTML, prepareExportBlocks, renderPDF, html2pdf } = await load()
+    const html = convertBlocksToHTML(await prepareExportBlocks(blocks), title)
+    return renderPDF(html, async () => html2pdf)
+  })
 }
 
 // html2pdf lays the document out over the page to draw it, so PDFs are made

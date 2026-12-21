@@ -10,6 +10,7 @@ import {
   searchDocumentsByKeyword,
   searchUploadedFiles,
   selectionSummary,
+  warmDocumentPdf,
 } from '../lib/cookieAttachments'
 import { fileIcon, formatBytes } from '../lib/documentFiles'
 import { attachmentDate, attachmentSummary, fetchEmailAttachments } from '../lib/emailAttachments'
@@ -235,6 +236,10 @@ function refresh() {
   loadFolders(['root', ...expandedIds.value])
 }
 watch([tab, searchWords, emailDirection], refresh)
+// A document is attached as a PDF: fetch the code that makes one while the
+// documents are on screen, not when Attach is pressed. A failure is left to
+// the attach, which says why.
+watch(tab, (value) => value === 'documents' && warmDocumentPdf())
 
 async function loadWorkspace() {
   workspaceFailed.value = false

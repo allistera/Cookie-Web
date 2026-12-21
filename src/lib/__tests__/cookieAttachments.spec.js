@@ -13,10 +13,13 @@ import {
   pickKey,
   pickProblem,
   pickerTreeRows,
+  renderDocumentPdf,
   searchDocumentsByKeyword,
   searchUploadedFiles,
   selectionSummary,
+  warmDocumentPdf,
 } from '../cookieAttachments'
+import { APP_UPDATED, installStaleChunkReload } from '../staleChunkReload'
 
 const MB = 1024 * 1024
 
@@ -380,5 +383,84 @@ describe('cookieUploads', () => {
 
     await expect(first.load()).rejects.toThrow('render failed')
     expect((await second.load()).name).toBe('b.pdf')
+  })
+})
+
+// The PDF code is in chunks of its own. In a tab opened before a deploy they
+// are gone: that has to reach the upload as "Cookie was updated", and must
+// not reload the page under the message being written.
+describe('renderDocumentPdf', () => {
+  const blocks = [{ type: 'paragraph', data: { text: 'Hi' } }]
+  const staleChunk = () =>
+    new TypeError('Failed to fetch dynamically imported module: /assets/x.js')
+  const pdfCode = (overrides = {}) => ({
+    convertBlocksToHTML: vi.fn(() => '<p>Hi</p>'),
+    prepareExportBlocks: vi.fn(async (given) => given),
+    renderPDF: vi.fn(async (html, loadEngine) => new Blob([html, String(await loadEngine())])),
+    html2pdf: 'engine',
+    ...overrides,
+  })
+
+  it('renders with the code it was handed, engine included', async () => {
+    const code = pdfCode()
+    const blob = await renderDocumentPdf(blocks, 'Kitchen plan', async () => code)
+
+    expect(code.prepareExportBlocks).toHaveBeenCalledWith(blocks)
+    expect(code.convertBlocksToHTML).toHaveBeenCalledWith(blocks, 'Kitchen plan')
+    expect(await blob.text()).toBe('<p>Hi</p>engine')
+  })
+
+  it('says Cookie was updated when the PDF code is gone, and does not reload', async () => {
+    const target = new EventTarget()
+    const reload = vi.fn()
+    const uninstall = installStaleChunkReload({
+      target,
+      storage: { getItem: () => null, setItem: () => {} },
+      reload,
+    })
+    const rendering = renderDocumentPdf(blocks, 'Kitchen plan', async () => {
+      // What Vite raises as the import fails.
+      target.dispatchEvent(new Event('vite:preloadError', { cancelable: true }))
+      throw staleChunk()
+    })
+
+    await expect(rendering).rejects.toMatchObject({ code: APP_UPDATED })
+    expect(reload).not.toHaveBeenCalled()
+    uninstall()
+  })
+
+  it('says the same when a drawing’s code is gone part-way through', async () => {
+    const code = pdfCode({
+      prepareExportBlocks: vi.fn(async () => {
+        throw staleChunk()
+      }),
+    })
+
+    await expect(renderDocumentPdf(blocks, 'Plan', async () => code)).rejects.toMatchObject({
+      code: APP_UPDATED,
+    })
+  })
+
+  it('leaves any other failure as it is', async () => {
+    const code = pdfCode({
+      renderPDF: vi.fn(async () => {
+        throw new Error('Failed to generate PDF')
+      }),
+    })
+
+    const failure = await renderDocumentPdf(blocks, 'Plan', async () => code).catch((e) => e)
+
+    expect(failure.message).toBe('Failed to generate PDF')
+    expect(failure.code).toBeUndefined()
+  })
+})
+
+describe('warmDocumentPdf', () => {
+  it('resolves to null once the code is here, and to the error when it is not', async () => {
+    expect(await warmDocumentPdf(async () => ({}))).toBeNull()
+    const error = await warmDocumentPdf(async () => {
+      throw new TypeError('Failed to fetch dynamically imported module: /assets/x.js')
+    })
+    expect(error.code).toBe(APP_UPDATED)
   })
 })
