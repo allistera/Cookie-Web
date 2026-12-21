@@ -105,6 +105,9 @@ export class CodeBlockTool {
     editor.className = 'code-block__editor'
     this.preview = document.createElement('pre')
     this.preview.className = 'code-block__preview'
+    // A grammar may finish loading after Editor.js starts observing the
+    // document. Repainting the read-only mirror must not trigger autosave.
+    this.preview.dataset.mutationFree = 'true'
     this.preview.setAttribute('aria-hidden', 'true')
     this.textarea = document.createElement('textarea')
     this.textarea.className = 'code-block__textarea'
@@ -160,7 +163,8 @@ export class CodeBlockTool {
         ? escapeCode(code)
         : highlightCode(code, this.data.language)
     this.preview.innerHTML = `<code>${html}\n</code>`
-    this.wrapper.dataset.language = this.data.language
+    if (this.wrapper.dataset.language !== this.data.language)
+      this.wrapper.dataset.language = this.data.language
   }
 
   onKeydown(event) {
@@ -170,7 +174,7 @@ export class CodeBlockTool {
     const { selectionStart, selectionEnd, value } = this.textarea
     this.textarea.value = `${value.slice(0, selectionStart)}${INDENT}${value.slice(selectionEnd)}`
     this.textarea.selectionStart = this.textarea.selectionEnd = selectionStart + INDENT.length
-    this.textarea.dispatchEvent(new Event('input', { bubbles: true }))
+    this.textarea.dispatchEvent(new InputEvent('input', { bubbles: true }))
   }
 
   onPaste(event) {
