@@ -2,11 +2,12 @@ import { onUnmounted, ref } from 'vue'
 
 import { TASKS_API_URL } from '../lib/apiWorkers'
 import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
+import { pendingOutboxEntries } from '../lib/outbox'
 import { taskCalendarWindows, taskToCalendarItems } from '../lib/taskCalendarItems'
 import { subscribeTaskMutations } from '../lib/taskMutationRefresh'
 import { SOMEDAY } from '../lib/taskSomeday'
 import { useInboxStore } from '../stores/inbox'
-import { useTaskItemsStore } from '../stores/taskItems'
+import { overlayQueuedTaskChanges, TASK_PATCH, useTaskItemsStore } from '../stores/taskItems'
 import { browserTimeZone, calendarSession, isCalendarSessionCurrent } from './useCalendars'
 
 const somedayTask = ({ id, content, durationMinutes, priority }) => ({
@@ -27,6 +28,35 @@ export function useCalendarTasks(isUnmounted) {
   const store = useInboxStore()
   const taskItems = useTaskItemsStore()
   const stale = (session) => isUnmounted() || !isCalendarSessionCurrent(session)
+
+  // Every task row read here, by id, as the server sent it with the edits
+  // still queued for it laid over. An edit kept for later (offline) is not
+  // on the server yet, so a read in the meantime would put the task back
+  // where it was: each read lays the queued edits over what it gets, the
+  // way the Tasks app's cached lists do, and a task an edit has carried
+  // into what a read covers comes from here. Edits the server has refused
+  // are not laid over: it has said what is true.
+  const knownRows = new Map()
+
+  async function withQueuedEdits(items) {
+    let entries = []
+    try {
+      entries = (await pendingOutboxEntries(TASK_PATCH)).filter(
+        (entry) => entry.failure !== 'blocked',
+      )
+    } catch (error) {
+      console.error('Failed to read the task edits kept for later:', error)
+    }
+    const ids = new Set(items.map((item) => item.id))
+    const carried = entries
+      .map(({ payload }) => !ids.has(payload.id) && knownRows.get(payload.id))
+      .filter(Boolean)
+    const rows = overlayQueuedTaskChanges([...items, ...carried], entries)
+    for (const row of rows) knownRows.set(row.id, row)
+    // Only a row an edit changed may have left what the read covers.
+    const changed = new Set(entries.map(({ payload }) => payload.id))
+    return { rows, changed }
+  }
 
   // Tasks due inside the loaded window, done ones included, already shaped as
   // calendar items (lib/taskCalendarItems). Kept apart from events so nothing
@@ -55,7 +85,12 @@ export function useCalendarTasks(isUnmounted) {
         }),
       )
       if (stale(session) || seq !== tasksRequestSeq) return
-      calendarTasks.value = pages.flat().flatMap(taskToCalendarItems)
+      const { rows, changed } = await withQueuedEdits(pages.flat())
+      if (stale(session) || seq !== tasksRequestSeq) return
+      const inWindow = (row) => row.dueDate >= from && row.dueDate <= to && row.dueDate !== SOMEDAY
+      calendarTasks.value = rows
+        .filter((row) => !changed.has(row.id) || inWindow(row))
+        .flatMap(taskToCalendarItems)
     } catch (error) {
       if (stale(session) || seq !== tasksRequestSeq) return
       // Tasks are an overlay on the calendar: a failure keeps the events
@@ -83,11 +118,31 @@ export function useCalendarTasks(isUnmounted) {
         { ...UNTRACKED, headers },
       )
       if (stale(session) || seq !== somedayRequestSeq) return
+      const { rows, changed } = await withQueuedEdits(Array.isArray(items) ? items : [])
+      if (stale(session) || seq !== somedayRequestSeq) return
+      const stillSomeday = (row) => row.dueDate === SOMEDAY && !row.completedAt
+      // A task an edit kept for later moved onto a day in the loaded window
+      // is shown there, should the window's own read have come first (after
+      // a reload, say) without the task to carry.
+      const shown = new Set(calendarTasks.value.map((item) => item.taskId))
+      const placed = rows.filter(
+        (row) =>
+          changed.has(row.id) &&
+          !shown.has(row.id) &&
+          !stillSomeday(row) &&
+          tasksWindow &&
+          row.dueDate >= tasksWindow.from &&
+          row.dueDate <= tasksWindow.to,
+      )
+      if (placed.length) {
+        calendarTasks.value = [...calendarTasks.value, ...placed.flatMap(taskToCalendarItems)]
+      }
       // A reload after an edit in the task panel keeps the rows ticked here.
       const ticked = somedayTasks.value.filter((task) => task.done)
       somedayTasks.value = [
-        ...(Array.isArray(items) ? items : [])
-          .filter((item) => !ticked.some((task) => task.id === item.id))
+        ...rows
+          .filter((row) => !changed.has(row.id) || stillSomeday(row))
+          .filter((row) => !ticked.some((task) => task.id === row.id))
           .map(somedayTask),
         ...ticked,
       ]
@@ -107,37 +162,46 @@ export function useCalendarTasks(isUnmounted) {
   }
 
   // The calendar's own edits follow up on themselves (below), so the
-  // refresh above passes them over while they are in flight.
-  const ownWrites = new Map()
+  // refresh above passes over the requests they make, told apart by their
+  // origin: an edit to the same task from the panel meanwhile still counts.
+  const origin = Symbol('calendar task edit')
   const stopTaskMutations = subscribeTaskMutations(taskItems, reloadTasks, {
-    ignore: ([, options]) => ownWrites.has(options?.body?.id),
+    ignore: ([, options]) => options?.origin === origin,
   })
   onUnmounted(stopTaskMutations)
 
   // Resolves { item, queued } (item is the server's row unless queued), or
-  // null when the server refused; the store has then said so.
-  async function writeTask(id, localPatch, body, failureMessage) {
-    ownWrites.set(id, (ownWrites.get(id) ?? 0) + 1)
+  // null when the server refused; the store has then said so. `write` is a
+  // Tasks store action, given the options that mark the edit as this one's.
+  async function writeTask(write) {
     let queued = false
-    try {
-      const item = await taskItems.patchItem(id, localPatch, body, failureMessage, {
-        detached: true,
-        onQueued: () => {
-          queued = true
-        },
-      })
-      return item && { item, queued }
-    } finally {
-      const count = ownWrites.get(id) - 1
-      if (count) ownWrites.set(id, count)
-      else ownWrites.delete(id)
-    }
+    const item = await write({
+      origin,
+      onQueued: () => {
+        queued = true
+      },
+    })
+    return item && { item, queued }
   }
 
-  const completion = (done) => [
-    { completedAt: done ? new Date().toISOString() : null },
-    { completed: done },
-  ]
+  const patchTask = (id, fields, failureMessage) =>
+    writeTask((options) =>
+      taskItems.patchItem(id, fields, fields, failureMessage, { detached: true, ...options }),
+    )
+
+  // Ticking a task here is the Tasks app's own completion (setCompleted): a
+  // repeating task names the occurrence it completes (today and
+  // expectedDueDate), so a tick sent twice, or after another device's,
+  // cannot move it on twice.
+  const completeTask = (id, done) => {
+    const row = knownRows.get(id)
+    return writeTask((options) =>
+      taskItems.setCompleted(id, done, {
+        row: { id, recurrence: row?.recurrence ?? null, dueDate: row?.dueDate ?? null },
+        ...options,
+      }),
+    )
+  }
 
   async function toggleSomedayTask(task) {
     if (task.saving) return
@@ -146,7 +210,7 @@ export function useCalendarTasks(isUnmounted) {
     task.done = done
     task.saving = true
     try {
-      const saved = await writeTask(task.id, ...completion(done), 'Failed to update the task.')
+      const saved = await completeTask(task.id, done)
       if (stale(session)) return
       if (!saved) task.done = !done
     } finally {
@@ -173,7 +237,7 @@ export function useCalendarTasks(isUnmounted) {
     savingTaskIds.add(id)
     setDone(done)
     try {
-      const saved = await writeTask(id, ...completion(done), 'Failed to update the task.')
+      const saved = await completeTask(id, done)
       if (stale(session)) return
       if (!saved) setDone(!done)
       else if (!saved.queued && tasksWindow)
@@ -200,7 +264,7 @@ export function useCalendarTasks(isUnmounted) {
     calendarTasks.value = placed({ ...task, dueDate, dueTime })
     try {
       const fields = { dueDate, dueTime, timeZone: browserTimeZone() }
-      const saved = await writeTask(task.id, fields, fields, 'Failed to schedule the task.')
+      const saved = await patchTask(task.id, fields, 'Failed to schedule the task.')
       if (stale(session)) return
       if (saved && !saved.queued) calendarTasks.value = placed(saved.item)
       else if (!saved) {
@@ -221,7 +285,7 @@ export function useCalendarTasks(isUnmounted) {
       .filter((row) => row.taskId !== event.taskId || row.id === event.id)
       .map((row) => (row.id === event.id ? { ...row, start } : row))
     const fields = { dueTime: start, timeZone: browserTimeZone() }
-    const saved = await writeTask(event.taskId, fields, fields, 'Failed to move the task.')
+    const saved = await patchTask(event.taskId, fields, 'Failed to move the task.')
     if (stale(session)) return
     if (saved && !saved.queued) {
       calendarTasks.value = [
@@ -237,6 +301,7 @@ export function useCalendarTasks(isUnmounted) {
   }
 
   function resetTasks() {
+    knownRows.clear()
     calendarTasks.value = []
     somedayTasks.value = []
   }

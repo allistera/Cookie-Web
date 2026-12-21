@@ -4,10 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { resetConnectivityForTests } from '../../lib/connectivity'
 import { setOfflineOwner } from '../../lib/offlineCache'
 import { OUTBOX_STORE, createOfflineDb, setOfflineDb } from '../../lib/offlineDb'
-import { flushOutbox } from '../../lib/outbox'
+import { enqueueOutbox, flushOutbox } from '../../lib/outbox'
+import { localToday } from '../../lib/localDate'
 import { browserTimeZone } from '../../composables/useCalendars'
 import { useToastStore } from '../../stores/toasts'
-import { useTaskItemsStore } from '../../stores/taskItems'
+import { TASK_PATCH, useTaskItemsStore } from '../../stores/taskItems'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import {
   SEED_TASKS,
@@ -616,6 +617,45 @@ describe('CalendarView tasks offline', () => {
       .findAll('.day-event:not(.drag-preview)')
       .find((chip) => chip.get('strong').text() === title)
 
+  // Each read of the tasks lays the edits kept for later over what it gets,
+  // and IndexedDB answers in its own time: wait for the chips.
+  async function mountWithTasks(options) {
+    const wrapper = await mountCalendar(options)
+    await vi.waitFor(() => expect(wrapper.find('.task-event').exists()).toBe(true))
+    await flushPromises()
+    return wrapper
+  }
+
+  // Lets a read finish laying the kept edits over what it got.
+  async function settleReads() {
+    for (let turn = 0; turn < 5; turn++) {
+      await flushPromises()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    }
+  }
+
+  const REPEATING = {
+    id: 'task-r',
+    projectId: 'project-1',
+    parentId: null,
+    content: 'Water the plants',
+    dueDate: '2026-07-24',
+    dueTime: null,
+    timeZone: null,
+    priority: null,
+    recurrence: 'every week',
+  }
+  const allDayTask = (wrapper, title) =>
+    wrapper.findAll('.all-day-event.task-event').find((chip) => chip.text().includes(title))
+  const serverTask = async (id) =>
+    (await (await fetch(`${TASKS_ENDPOINT}?view=detail&id=${id}`)).json()).item
+  const repeatingTick = () => ({
+    id: 'task-r',
+    completed: true,
+    today: localToday(),
+    expectedDueDate: '2026-07-24',
+  })
+
   beforeEach(() => {
     db = createOfflineDb({ indexedDB: new IDBFactory() })
     setOfflineDb(db)
@@ -630,7 +670,8 @@ describe('CalendarView tasks offline', () => {
 
   it('keeps a Someday task dropped on a day there and sends it on reconnect', async () => {
     mockCalendarApi({ tasks: [...SEED_TASKS, ...SOMEDAY_TASKS] })
-    const wrapper = await mountCalendar({ attachTo: document.body })
+    const wrapper = await mountWithTasks({ attachTo: document.body })
+    await vi.waitFor(() => expect(wrapper.find('.someday-title').exists()).toBe(true))
     const lane = wrapper.get('.day-event-lane')
     mockDayLane(lane.element)
     const transfer = { effectAllowed: '', dropEffect: '', setData: vi.fn() }
@@ -663,6 +704,19 @@ describe('CalendarView tasks offline', () => {
     await flushPromises()
     expect(useToastStore().notify).not.toHaveBeenCalled()
 
+    // A read in the meantime (an edit in the task panel, say) still finds
+    // the task where it was dropped: the kept edit is laid over it.
+    const readsMeanwhile = taskReads()
+    useTaskItemsStore().invalidateHistory()
+    await vi.waitFor(() => expect(taskReads()).toBeGreaterThan(readsMeanwhile))
+    await settleReads()
+    expect(wrapper.findAll('.someday-title').map((button) => button.text())).toEqual([
+      'Sort the garage',
+    ])
+    expect(dayChip(wrapper, 'Learn to juggle').get('.day-event-time').text()).toBe(
+      '10:00 AM – 11:30 AM',
+    )
+
     online()
     const readsBefore = taskReads()
     expect(await flushOutbox()).toMatchObject({ replayed: 1, remaining: 0 })
@@ -679,7 +733,7 @@ describe('CalendarView tasks offline', () => {
   })
 
   it('keeps a timed task moved along the day lane at its new time until it is sent', async () => {
-    const wrapper = await mountCalendar({ attachTo: document.body })
+    const wrapper = await mountWithTasks({ attachTo: document.body })
     mockDayLane(wrapper.get('.day-event-lane').element)
     const online = offlineTaskWrites()
 
@@ -697,6 +751,14 @@ describe('CalendarView tasks offline', () => {
     await flushPromises()
     expect(useToastStore().notify).not.toHaveBeenCalled()
 
+    const readsMeanwhile = taskReads()
+    useTaskItemsStore().invalidateHistory()
+    await vi.waitFor(() => expect(taskReads()).toBeGreaterThan(readsMeanwhile))
+    await settleReads()
+    expect(dayChip(wrapper, 'Call the bank').get('.day-event-time').text()).toBe(
+      '1:30 PM – 3:00 PM',
+    )
+
     online()
     await flushOutbox()
     await flushPromises()
@@ -709,7 +771,7 @@ describe('CalendarView tasks offline', () => {
   })
 
   it('keeps a task ticked off offline ticked, without reading it back', async () => {
-    const wrapper = await mountCalendar()
+    const wrapper = await mountWithTasks()
     offlineTaskWrites()
     const readsBefore = taskReads()
 
@@ -723,6 +785,157 @@ describe('CalendarView tasks offline', () => {
     )
     await flushPromises()
     expect(taskReads()).toBe(readsBefore)
+    wrapper.unmount()
+  })
+
+  it('shows a Someday task dropped on a day before a reload there after it', async () => {
+    mockCalendarApi({ tasks: [...SEED_TASKS, ...SOMEDAY_TASKS] })
+    const scheduled = { id: 'task-someday-1', dueDate: '2026-07-24', dueTime: '10:00' }
+    await enqueueOutbox({ kind: TASK_PATCH, key: scheduled.id, payload: scheduled })
+    // The Someday row answers last, so the day's read has nothing to carry.
+    const respond = fetch.getMockImplementation()
+    fetch.mockImplementation(async (url, options) => {
+      if (String(url).includes('from=9999-12-31')) {
+        await new Promise((resolve) => setTimeout(resolve, 50))
+      }
+      return respond(url, options)
+    })
+
+    const wrapper = await mountWithTasks()
+    await vi.waitFor(() => expect(dayChip(wrapper, 'Learn to juggle')).toBeDefined())
+    await settleReads()
+
+    expect(dayChip(wrapper, 'Learn to juggle').get('.day-event-time').text()).toBe(
+      '10:00 AM – 11:30 AM',
+    )
+    expect(wrapper.findAll('.someday-title').map((button) => button.text())).toEqual([
+      'Sort the garage',
+    ])
+    wrapper.unmount()
+  })
+
+  it('ticks a repeating task off as the Tasks app does, naming the occurrence', async () => {
+    mockCalendarApi({ tasks: [...SEED_TASKS, REPEATING] })
+    const wrapper = await mountWithTasks()
+
+    await allDayTask(wrapper, 'Water the plants').get('[role="checkbox"]').trigger('click')
+
+    await vi.waitFor(() => expect(taskWrites()).toEqual([repeatingTick()]))
+    // Read back, it has moved on to next week, off this day.
+    await vi.waitFor(() => expect(allDayTask(wrapper, 'Water the plants')).toBeUndefined())
+    expect(await serverTask('task-r')).toMatchObject({ dueDate: '2026-07-31', completedAt: null })
+    wrapper.unmount()
+  })
+
+  it('does not tick a repeating task twice when the reply to its tick is lost', async () => {
+    mockCalendarApi({ tasks: [...SEED_TASKS, REPEATING] })
+    const wrapper = await mountWithTasks()
+    const respond = fetch.getMockImplementation()
+    // The tick reaches the server, which moves the task on, but its reply
+    // never comes back.
+    fetch.mockImplementation(async (url, options = {}) => {
+      if (url !== TASKS_ENDPOINT || options.method !== 'PATCH') return respond(url, options)
+      await respond(url, options)
+      throw new TypeError('Failed to fetch')
+    })
+
+    await allDayTask(wrapper, 'Water the plants').get('[role="checkbox"]').trigger('click')
+    await vi.waitFor(async () => expect(await outboxPayloads()).toEqual([repeatingTick()]))
+    await flushPromises()
+    expect(allDayTask(wrapper, 'Water the plants').classes()).toContain('task-done')
+
+    fetch.mockImplementation(respond)
+    const readsBefore = taskReads()
+    // Sent again, the server says that occurrence is gone; the store finds
+    // it was moved on, and lets the tick go rather than send it again.
+    expect(await flushOutbox()).toMatchObject({ replayed: 1, remaining: 0 })
+    await flushPromises()
+
+    expect(await outboxPayloads()).toEqual([])
+    expect(useToastStore().notify).not.toHaveBeenCalled()
+    await vi.waitFor(() => expect(allDayTask(wrapper, 'Water the plants')).toBeUndefined())
+    expect(taskReads()).toBeGreaterThan(readsBefore)
+    expect(await serverTask('task-r')).toMatchObject({ dueDate: '2026-07-31' })
+    wrapper.unmount()
+  })
+
+  it('does not tick a repeating task again after another device ticked it meanwhile', async () => {
+    mockCalendarApi({ tasks: [...SEED_TASKS, REPEATING] })
+    const wrapper = await mountWithTasks()
+    const online = offlineTaskWrites()
+
+    await allDayTask(wrapper, 'Water the plants').get('[role="checkbox"]').trigger('click')
+    await vi.waitFor(async () => expect(await outboxPayloads()).toEqual([repeatingTick()]))
+    await flushPromises()
+
+    online()
+    // Another device ticks the same occurrence off before this one is back.
+    await fetch(TASKS_ENDPOINT, { method: 'PATCH', body: JSON.stringify(repeatingTick()) })
+    const writesBefore = taskWrites().length
+    expect(await flushOutbox()).toMatchObject({ replayed: 1, remaining: 0 })
+    await flushPromises()
+
+    // The kept tick went once and was refused; nothing else was written.
+    expect(taskWrites()).toHaveLength(writesBefore + 1)
+    expect(await outboxPayloads()).toEqual([])
+    await vi.waitFor(() => expect(allDayTask(wrapper, 'Water the plants')).toBeUndefined())
+    expect(await serverTask('task-r')).toMatchObject({ dueDate: '2026-07-31' })
+    wrapper.unmount()
+  })
+
+  it('reads the tasks again when an edit kept for later is refused', async () => {
+    const wrapper = await mountWithTasks({ attachTo: document.body })
+    mockDayLane(wrapper.get('.day-event-lane').element)
+    offlineTaskWrites()
+
+    await dayChip(wrapper, 'Call the bank').trigger('mousedown', { clientX: 800, button: 0 })
+    await dayChip(wrapper, 'Call the bank').trigger('mousemove', { clientX: 650, button: 0 })
+    await dayChip(wrapper, 'Call the bank').trigger('mouseup', { clientX: 650, button: 0 })
+    await vi.waitFor(async () => expect(await outboxPayloads()).toHaveLength(1))
+    await flushPromises()
+
+    // Meanwhile the task was deleted on another device.
+    const respond = fetch.getMockImplementation()
+    fetch.mockImplementation(async (url, options = {}) => {
+      if (url === TASKS_ENDPOINT && options.method === 'PATCH') {
+        return { ok: false, status: 404, json: async () => ({ error: 'Task not found' }) }
+      }
+      const response = await respond(url, options)
+      if (!String(url).startsWith(`${TASKS_ENDPOINT}?`)) return response
+      const { items } = await response.json()
+      return { ok: true, json: async () => ({ items: items.filter(({ id }) => id !== 'task-2') }) }
+    })
+    const readsBefore = taskReads()
+    expect(await flushOutbox()).toMatchObject({ replayed: 0, remaining: 1 })
+
+    await vi.waitFor(() => expect(taskReads()).toBeGreaterThan(readsBefore))
+    await settleReads()
+    expect(dayChip(wrapper, 'Call the bank')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('reads the tasks again when the panel edits a task the calendar is saving', async () => {
+    const wrapper = await mountWithTasks()
+    const respond = fetch.getMockImplementation()
+    let release
+    fetch.mockImplementation((url, options = {}) =>
+      url === TASKS_ENDPOINT && options.method === 'PATCH' && options.body.includes('completed')
+        ? new Promise((resolve) => {
+            release = () => resolve(respond(url, options))
+          })
+        : respond(url, options),
+    )
+
+    await wrapper.get('.all-day-event.task-event [role="checkbox"]').trigger('click')
+    await vi.waitFor(() => expect(release).toBeDefined())
+    const readsBefore = taskReads()
+    await useTaskItemsStore().request('PATCH', {
+      body: { id: 'task-1', content: 'Renew the car insurance' },
+    })
+    await vi.waitFor(() => expect(taskReads()).toBeGreaterThan(readsBefore))
+
+    release()
+    await flushPromises()
     wrapper.unmount()
   })
 })

@@ -57,7 +57,6 @@ async function queueTaskPatch(id, payload, owner) {
 // Outbox kind for task edits made while the tasks Worker was unreachable.
 // The payload is the PATCH body itself ({ id, ...fields }), so later edits
 // to the same task coalesce over earlier ones.
-/** @internal */
 export const TASK_PATCH = 'task-patch'
 
 // Whether a task belongs on the list for `project` ('today', 'upcoming',
@@ -83,6 +82,25 @@ function belongsToList(item, project, items, today = localToday()) {
   return item.projectId === project
 }
 
+// The rows as the queued edits (outbox entries of TASK_PATCH) leave them,
+// each still where it was: which list a changed row now belongs on is the
+// caller's to decide. A recurring task's completion is left to the server.
+export function overlayQueuedTaskChanges(items, entries) {
+  if (!entries.length) return items
+  const changes = new Map(entries.map(({ payload }) => [payload.id, payload]))
+  return items.map((item) => {
+    const { id, completed, today, expectedDueDate, ...fields } = changes.get(item.id) ?? {}
+    if (!id) return item
+    const row = { ...item }
+    for (const [key, value] of Object.entries(fields)) if (key in item) row[key] = value
+    const recurring = today !== undefined || expectedDueDate !== undefined
+    if (completed !== undefined && !recurring) {
+      row.completedAt = completed ? new Date().toISOString() : null
+    }
+    return row
+  })
+}
+
 // Lays queued task edits over a cached list page, so an edit or completion
 // made offline survives a reload that hydrates from the cache. A task
 // completed or moved offline leaves the list the way the confirmed change
@@ -92,20 +110,8 @@ function belongsToList(item, project, items, today = localToday()) {
 /** @internal */
 export function applyQueuedTaskChanges(items, entries, project = null) {
   if (!entries.length) return items
-  const changes = new Map(entries.map(({ payload }) => [payload.id, payload]))
-  const changedIds = new Set()
-  const next = items.map((item) => {
-    const { id, completed, today, expectedDueDate, ...fields } = changes.get(item.id) ?? {}
-    if (!id) return item
-    const row = { ...item }
-    for (const [key, value] of Object.entries(fields)) if (key in item) row[key] = value
-    const recurring = today !== undefined || expectedDueDate !== undefined
-    if (completed !== undefined && !recurring) {
-      row.completedAt = completed ? new Date().toISOString() : null
-    }
-    changedIds.add(row.id)
-    return row
-  })
+  const next = overlayQueuedTaskChanges(items, entries)
+  const changedIds = new Set(entries.map(({ payload }) => payload.id))
   return next.filter((item) => {
     if (!changedIds.has(item.id)) return true
     if (!item.parentId && item.completedAt) return false
@@ -205,6 +211,7 @@ export const useTaskItemsStore = defineStore('taskItems', {
       if (projects.isLoaded || projects.isLoading) projects.loadProjects({ force: true })
     },
 
+    // `origin` is not read here: it tags the call for those watching it.
     async request(method, { params = '', body, owner = offlineOwner() } = {}) {
       const headers = await this.authHeaders(
         body !== undefined ? { 'Content-Type': 'application/json' } : {},
@@ -609,10 +616,13 @@ export const useTaskItemsStore = defineStore('taskItems', {
         onQueued = () => {},
         retainOpenDetail = true,
         detached = false,
+        origin,
       } = {},
     ) {
       // `detached`: a task the loaded list need not hold (the calendar's).
-      // The edit takes the same queue and outbox, against a stand-in row.
+      // The edit takes the same queue and outbox, against a stand-in row
+      // that never joins the list. `origin` rides along on the request, so a
+      // caller watching requests (subscribeTaskMutations) can tell its own.
       let item = this.items.find((row) => row.id === id) ?? (detached ? { id } : null)
       if (!item) {
         this.notify(failureMessage, 'error')
@@ -639,6 +649,7 @@ export const useTaskItemsStore = defineStore('taskItems', {
           if (owner !== offlineOwner()) return null
           const { item: updated } = await this.request('PATCH', {
             body: { ...queued?.payload, id, ...payload },
+            origin,
           })
           if (queued) await acknowledgeOutboxEntry(queued)
           if (owner !== offlineOwner()) return null
@@ -674,7 +685,9 @@ export const useTaskItemsStore = defineStore('taskItems', {
           if (owner !== offlineOwner()) return null
           if (isNetworkError(error) && (await queueTaskPatch(id, payload, owner))) {
             onQueued()
-            this.settleItemInList(item, { retainOpenDetail })
+            // A stand-in has no place in the list (nor parentId or project
+            // to judge one by), so only a listed row is settled.
+            if (this.items.includes(item)) this.settleItemInList(item, { retainOpenDetail })
             return item
           }
           console.error('Failed to update task:', error)
@@ -983,37 +996,60 @@ export const useTaskItemsStore = defineStore('taskItems', {
     },
 
     // Replays an edit queued while offline; see patchItem.
+    // A replay the server refuses (the task deleted elsewhere, an occurrence
+    // already moved on) or settles without a write of its own still changes
+    // what this device should show, so it calls invalidateHistory for those
+    // watching the tasks (subscribeTaskMutations) to read them again. A
+    // network failure changes nothing and is left to the next attempt.
     replayTaskPatch(payload, owner = offlineOwner(), entry, acknowledge) {
+      const refreshWatchers = () => {
+        if (owner === offlineOwner()) this.invalidateHistory()
+      }
       return serializeItem(this, payload.id, async () => {
-        if (entry && !(await stillQueued(entry))) return
-        let updated
         try {
-          const result = await this.request('PATCH', { body: payload, owner })
-          updated = result.item
+          await this.replayQueuedPatch(payload, owner, entry, acknowledge, refreshWatchers)
         } catch (error) {
-          if (error?.status !== 409 || !payload.completed || !payload.expectedDueDate) throw error
-          // A completion belongs to one occurrence. If another client already
-          // moved it on, only the independent edits still need to be sent.
-          const { id, completed: _completed, expectedDueDate, today: _today, ...edits } = payload
-          const params = new URLSearchParams({ view: 'detail', id })
-          const { item } = await this.request('GET', { params: `?${params}`, owner })
-          if (!item || (item.recurrence && item.dueDate === expectedDueDate && !item.completedAt))
-            throw error
-          if (entry && !(await stillQueued(entry))) return
-          updated = Object.keys(edits).length
-            ? (await this.request('PATCH', { body: { id, ...edits }, owner })).item
-            : item
+          if (!isNetworkError(error)) refreshWatchers()
+          throw error
         }
-        await acknowledge?.()
-        if (owner !== offlineOwner()) return
-        const item = this.items.find((row) => row.id === payload.id)
-        if (item) {
-          Object.assign(item, updated)
-          this.settleItemInList(item)
-        }
-        this.refreshProjectCounts()
-        if (Object.hasOwn(payload, 'labels')) this.refreshLabelCounts()
       })
+    },
+
+    // replayTaskPatch's work, inside the task's queue.
+    async replayQueuedPatch(payload, owner, entry, acknowledge, refreshWatchers) {
+      if (entry && !(await stillQueued(entry))) return
+      let updated
+      let wrote = true
+      try {
+        const result = await this.request('PATCH', { body: payload, owner })
+        updated = result.item
+      } catch (error) {
+        if (error?.status !== 409 || !payload.completed || !payload.expectedDueDate) throw error
+        // A completion belongs to one occurrence. If another client already
+        // moved it on, only the independent edits still need to be sent.
+        const { id, completed: _completed, expectedDueDate, today: _today, ...edits } = payload
+        const params = new URLSearchParams({ view: 'detail', id })
+        const { item } = await this.request('GET', { params: `?${params}`, owner })
+        if (!item || (item.recurrence && item.dueDate === expectedDueDate && !item.completedAt))
+          throw error
+        if (entry && !(await stillQueued(entry))) return
+        if (Object.keys(edits).length) {
+          updated = (await this.request('PATCH', { body: { id, ...edits }, owner })).item
+        } else {
+          updated = item
+          wrote = false
+        }
+      }
+      await acknowledge?.()
+      if (owner !== offlineOwner()) return
+      if (!wrote) refreshWatchers()
+      const item = this.items.find((row) => row.id === payload.id)
+      if (item) {
+        Object.assign(item, updated)
+        this.settleItemInList(item)
+      }
+      this.refreshProjectCounts()
+      if (Object.hasOwn(payload, 'labels')) this.refreshLabelCounts()
     },
 
     // A task that is done, or gone, holds nothing up: take it out of what
@@ -1050,9 +1086,12 @@ export const useTaskItemsStore = defineStore('taskItems', {
       }
     },
 
-    async setCompleted(id, completed, { refreshCounts = true } = {}) {
+    // `row`: a task the loaded list need not hold (the calendar's), given
+    // with its recurrence and dueDate so it completes as a listed one would.
+    // `onQueued` and `origin` are patchItem's.
+    async setCompleted(id, completed, { refreshCounts = true, row = null, onQueued, origin } = {}) {
       if (this.completingIds.includes(id)) return null
-      let item = this.itemById(id)
+      let item = this.itemById(id) ?? row
       // An Upcoming row is a summary that does not say whether the task
       // repeats, and a repeating task must move on to its next day rather
       // than close. Read the task in full first; without that answer the
@@ -1065,7 +1104,7 @@ export const useTaskItemsStore = defineStore('taskItems', {
         } finally {
           this.completingIds = this.completingIds.filter((pending) => pending !== id)
         }
-        item = this.itemById(id)
+        item = this.itemById(id) ?? row
         if (!item || repeatUnknown(item)) {
           if (item && !this.detailErrors[id]) this.notify('Failed to update the task.', 'error')
           return null
@@ -1085,6 +1124,9 @@ export const useTaskItemsStore = defineStore('taskItems', {
         const result = await this.patchItem(id, localPatch, body, 'Failed to update the task.', {
           refreshCounts,
           retainOpenDetail: false,
+          detached: Boolean(row),
+          onQueued,
+          origin,
         })
         if (result && completed) {
           this.releaseBlocker(id)

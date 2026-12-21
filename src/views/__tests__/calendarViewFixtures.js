@@ -9,6 +9,7 @@ import { useProjectsStore } from '../../stores/projects'
 import { useTaskItemsStore } from '../../stores/taskItems'
 import { resetCalendarsStateForTests } from '../../composables/useCalendars'
 import { CALENDAR_API_URL, TASKS_API_URL } from '../../lib/apiWorkers'
+import { addDays } from '../../lib/taskSchedule'
 
 export const SEED_EVENTS = [
   {
@@ -215,6 +216,7 @@ export const SOMEDAY_TASKS = [
   },
 ]
 
+const OCCURRENCE_CHANGED = 'This occurrence has already changed. Reload the tasks.'
 export const TASKS_ENDPOINT = `${TASKS_API_URL}/task-items`
 export const EVENTS_ENDPOINT = `${CALENDAR_API_URL}/calendar-events`
 export const CALENDARS_ENDPOINT = `${CALENDAR_API_URL}/calendars`
@@ -300,6 +302,10 @@ export function mockCalendarApi({
 
       if (url.startsWith(`${TASKS_ENDPOINT}?`) && method === 'GET') {
         const params = new URLSearchParams(url.split('?')[1] ?? '')
+        if (params.get('view') === 'detail') {
+          const item = taskRows.find((row) => row.id === params.get('id'))
+          return item ? { ok: true, json: async () => clone({ item }) } : { ok: false, status: 404 }
+        }
         const from = params.get('from')
         const to = params.get('to')
         if ((Date.parse(to) - Date.parse(from)) / 86400000 > 100) return { ok: false, status: 400 }
@@ -318,7 +324,17 @@ export function mockCalendarApi({
       if (url === TASKS_ENDPOINT && method === 'PATCH') {
         const task = taskRows.find((row) => row.id === body.id)
         if (!task) return { ok: false, status: 404 }
-        const { completed, ...changes } = body
+        const { completed, today: _today, expectedDueDate, ...changes } = body
+        // A repeating task's completion names the occurrence it completes
+        // and moves the task on a week, as the real Worker would.
+        if (completed && Object.hasOwn(body, 'expectedDueDate')) {
+          if (!task.recurrence || expectedDueDate !== task.dueDate) {
+            return { ok: false, status: 409, json: async () => ({ error: OCCURRENCE_CHANGED }) }
+          }
+          task.dueDate = addDays(task.dueDate, 7)
+          return { ok: true, json: async () => clone({ item: task }) }
+        }
+        if (completed && task.recurrence) return { ok: false, status: 400 }
         Object.assign(task, changes)
         if (Object.hasOwn(body, 'completed')) {
           task.completedAt = completed ? '2026-07-24T10:30:00.000Z' : null
