@@ -11,6 +11,7 @@ import {
   fixtureThreadId,
 } from './fixtures/ids.js'
 import { jsonbOrder } from './jsonb.js'
+import { relatedDocuments } from './relatedDocuments.js'
 
 import {
   outOfOfficeDefaults,
@@ -2342,6 +2343,15 @@ export function localApiPlugin() {
     const url = new URL(req.url, 'http://localhost')
     const segments = url.pathname.split('/').filter(Boolean)
     const state = fixtureMailboxState(req, res)
+    if (segments[0] === 'documents' && segments[1] === 'related') {
+      if (req.method !== 'GET') return json(res, { error: 'Method not allowed' }, 405)
+      const id = (url.searchParams.get('document') ?? '').toLowerCase()
+      if (!isTaskUuid(id)) return json(res, { error: 'A valid document id is required' }, 400)
+      await ensureStubDocuments(state)
+      const source = state.documents.find((doc) => doc.id === id)
+      if (!source) return json(res, { error: 'Document not found' }, 404)
+      return json(res, { suggestions: relatedDocuments(source, state.documents, documentLinks) })
+    }
     if (segments[0] === 'documents' && segments[1] === 'links') {
       await handleWorkerDocumentLinks(req, res, state, url)
       return

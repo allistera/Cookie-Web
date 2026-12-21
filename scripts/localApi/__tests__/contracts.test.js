@@ -471,6 +471,37 @@ const CASES = {
       return api.post(TASKS, '/documents/versions/restore', { id: version.id })
     },
   },
+  'documents.related': {
+    'shared tags': async (api) => {
+      const [source, target] = (await api.get(TASKS, '/documents')).body.documents
+      await api.patch(
+        TASKS,
+        '/documents',
+        send('documents.update.request', {
+          id: source.id,
+          tags: target.tags,
+        }),
+      )
+      const response = await api.get(TASKS, `/documents/related?document=${source.id}`)
+      expect(response.body.suggestions).toMatchObject([
+        { documentId: target.id, sharedTags: target.tags },
+      ])
+      return response
+    },
+    'already linked': async (api) => {
+      const { source, target } = await linkingDocument(api)
+      for (const { id } of [source, target]) {
+        await api.patch(
+          TASKS,
+          '/documents',
+          send('documents.update.request', { id, tags: ['same'] }),
+        )
+      }
+      const response = await api.get(TASKS, `/documents/related?document=${target.id}`)
+      expect(response.body.suggestions).toEqual([])
+      return response
+    },
+  },
   'documents.links.mentions': {
     none: async (api) => {
       const task = await newTask(api)

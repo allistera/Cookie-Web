@@ -3,6 +3,7 @@ import { onBeforeUnmount, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import DocumentMentions from './DocumentMentions.vue'
+import SuggestedConnections from './SuggestedConnections.vue'
 import { createLinkChips } from '../features/documents/documentLinkStatus'
 import { useToastStore } from '../stores/toasts'
 
@@ -12,8 +13,10 @@ import { useToastStore } from '../stores/toasts'
 // open, the chips' targets are checked again.
 const props = defineProps({
   id: { type: String, required: true },
+  updatedAt: { type: String, default: '' },
   holder: { type: null, default: null },
 })
+defineEmits(['append'])
 
 const router = useRouter()
 const toasts = useToastStore()
@@ -33,6 +36,14 @@ onBeforeUnmount(() => chips?.dispose())
 
 <template>
   <DocumentMentions class="document-linked-from" type="document" :id="id" heading="Linked from" />
+  <SuggestedConnections
+    v-if="holder"
+    :key="id"
+    :id="id"
+    :holder="holder"
+    :updated-at="updatedAt"
+    @append="$emit('append', $event)"
+  />
 </template>
 
 <style scoped>
