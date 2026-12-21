@@ -2,6 +2,7 @@ import { Buffer } from 'node:buffer'
 
 import { SEND_API_URL } from '../src/lib/apiWorkers.js'
 import { expect, test } from './workerFixtures.js'
+import { FIXTURE_PROJECTS_FOLDER_ID } from '../scripts/localApi/fixtures/documents.js'
 
 const UPLOADS = `${SEND_API_URL}/send/attachments`
 
@@ -30,7 +31,7 @@ test('The composer attaches a file, an email attachment and a document from Cook
   page,
 }) => {
   // A file kept in Documents, inside a folder.
-  await page.goto('/documents?folder=stub-folder-projects')
+  await page.goto(`/documents?folder=${FIXTURE_PROJECTS_FOLDER_ID}`)
   await page.locator('input[type="file"]').setInputFiles({
     name: 'brief.pdf',
     mimeType: 'application/pdf',

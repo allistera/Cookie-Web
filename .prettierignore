@@ -5,6 +5,9 @@ playwright-report
 test-results
 package-lock.json
 .superpowers/
+# Copied byte for byte from Cookie-Worker by `npm run contracts:sync`; its
+# sha256 is checked against contracts/api.schema.source.json.
+contracts/api.schema.json
 
 # src/ belongs to oxfmt (see .oxfmtrc.json and the "format" script). The two
 # formatters disagree on wrapping, so letting both near the same file would

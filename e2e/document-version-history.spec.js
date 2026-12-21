@@ -1,6 +1,7 @@
 import { expect, test } from './workerFixtures.js'
+import { FIXTURE_SCRATCHPAD_DOCUMENT_ID } from '../scripts/localApi/fixtures/documents.js'
 
-const DOC = 'stub-doc-scratchpad'
+const DOC = FIXTURE_SCRATCHPAD_DOCUMENT_ID
 const paragraph = (id, text) => ({ id, type: 'paragraph', data: { text } })
 
 async function seedDocument(page, blocks) {

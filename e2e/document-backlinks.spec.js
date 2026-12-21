@@ -1,7 +1,11 @@
 import { expect, test } from './workerFixtures.js'
+import {
+  FIXTURE_FLOOR_PLAN_DOCUMENT_ID,
+  FIXTURE_SCRATCHPAD_DOCUMENT_ID,
+} from '../scripts/localApi/fixtures/documents.js'
 import { CALENDAR_API_URL, SEARCH_API_URL, TASKS_API_URL } from '../src/lib/apiWorkers.js'
 
-const DOC = 'stub-doc-scratchpad'
+const DOC = FIXTURE_SCRATCHPAD_DOCUMENT_ID
 const OTHER_DOC = '4c1f2f3a-8f0e-4a39-9b6a-2a7d2b0c9e11'
 const GONE_DOC = '9d7e5a40-1b6f-4d0a-8c52-0f3e6a1b7c22'
 
@@ -121,7 +125,7 @@ test('a task shows the documents that mention it under "Mentioned in"', async ({
   await routeLinks(page, {
     mentions: [
       {
-        documentId: 'stub-doc-floor-plan',
+        documentId: FIXTURE_FLOOR_PLAN_DOCUMENT_ID,
         title: 'Offsite plan',
         emoji: '📍',
         updatedAt: '2026-12-19T10:00:00.000Z',
@@ -145,7 +149,7 @@ test('a task shows the documents that mention it under "Mentioned in"', async ({
   const row = section.getByRole('button', { name: /Offsite plan/ })
   await expect(row).toBeVisible()
   await row.click()
-  await expect(page).toHaveURL(/\/documents\/stub-doc-floor-plan$/)
+  await expect(page).toHaveURL(new RegExp(`/documents/${FIXTURE_FLOOR_PLAN_DOCUMENT_ID}$`))
 })
 
 test('a chip whose target was deleted toasts on click and does not navigate', async ({ page }) => {

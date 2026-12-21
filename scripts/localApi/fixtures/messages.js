@@ -1,5 +1,6 @@
 import { fixtureCommitments } from './commitments.js'
 import { fixtureEmails, fixtureSentEmails } from './emails.js'
+import { FIXTURE_EARLIER_MESSAGE_ID, fixtureAttachmentId, fixtureMessageId } from './ids.js'
 
 // Fixture body for GET /api/messages, served by the local Vite middleware in
 // e2e mode (and dev without DATABASE_URL). The first fixture message carries a
@@ -44,12 +45,12 @@ const HOSTILE_HTML = `<!doctype html>
 </html>`
 
 // The City Construction conversation: an earlier check-in, then the design
-// update (fixture-1) the inbox row opens. The reader expands the earlier
-// message through GET /messages?id=fixture-1-earlier, like any other message.
+// update (the first inbox row) the inbox row opens. The reader expands the
+// earlier message through GET /messages?id=, like any other message.
 function fixtureConversation() {
   return [
     {
-      id: 'fixture-1-earlier',
+      id: FIXTURE_EARLIER_MESSAGE_ID,
       from_name: 'City Construction',
       from_address: 'updates@cityconstruction.com',
       snippet: 'Quick check-in before we finalize the kitchen floor plan design.',
@@ -59,7 +60,7 @@ function fixtureConversation() {
       is_sent: false,
     },
     {
-      id: 'fixture-1',
+      id: fixtureMessageId(1),
       from_name: 'City Construction',
       from_address: 'updates@cityconstruction.com',
       snippet: 'Hi Allister, here is the updated design bringing more natural light...',
@@ -72,11 +73,11 @@ function fixtureConversation() {
 }
 
 export function fixtureMessageBody(id) {
-  if (id?.startsWith('promise-')) {
-    const item = fixtureCommitments().find((entry) => entry.message.id === id)
-    if (item) return { id, body_html: null, body_text: item.quote, thread: [], attachments: [] }
+  const promise = fixtureCommitments().find((entry) => entry.message.id === id)
+  if (promise) {
+    return { id, body_html: null, body_text: promise.quote, thread: [], attachments: [] }
   }
-  if (id === 'fixture-1') {
+  if (id === fixtureMessageId(1)) {
     return {
       id,
       body_html: HOSTILE_HTML,
@@ -86,7 +87,7 @@ export function fixtureMessageBody(id) {
       thread: fixtureConversation(),
       attachments: [
         {
-          id: 'fixture-1-attachment-1',
+          id: fixtureAttachmentId(1),
           filename: 'Revised-Floor-Plan.pdf',
           content_type: 'application/pdf',
           size_bytes: 2_415_820,
@@ -97,7 +98,7 @@ export function fixtureMessageBody(id) {
   }
   // The Daily Bites newsletter (see scripts/localApi/fixtures/emails.js) advertises
   // one-click unsubscribe, in the same parsed shape GET /api/messages returns.
-  if (id === 'fixture-15') {
+  if (id === fixtureMessageId(15)) {
     return {
       id,
       body_html: null,

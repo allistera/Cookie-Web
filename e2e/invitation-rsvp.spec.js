@@ -1,9 +1,13 @@
 import { expect, test } from './workerFixtures.js'
+import {
+  FIXTURE_INVITATION_ID,
+  FIXTURE_INVITATION_MESSAGE_ID,
+} from '../scripts/localApi/fixtures/invitations.js'
 
 // Sarah Miller's Block Party mail carries a calendar invitation to the
 // fixture mailbox (scripts/localApi/fixtures/invitations.js).
-const INVITATION_MAIL = '/inbox?open=fixture-7'
-const INVITATION_ID = 'fixture-invitation-block-party'
+const INVITATION_MAIL = `/inbox?open=${FIXTURE_INVITATION_MESSAGE_ID}`
+const INVITATION_ID = FIXTURE_INVITATION_ID
 
 // The calendar entries the answers below have left behind, read from the
 // same fixture session the page uses.

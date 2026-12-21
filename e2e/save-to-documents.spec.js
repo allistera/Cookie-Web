@@ -1,5 +1,10 @@
 import { TASKS_API_URL } from '../src/lib/apiWorkers.js'
 import { expect, test } from './workerFixtures.js'
+import {
+  FIXTURE_KITCHEN_FOLDER_ID,
+  FIXTURE_PROJECTS_FOLDER_ID,
+} from '../scripts/localApi/fixtures/documents.js'
+import { fixtureMessageId } from '../scripts/localApi/fixtures/ids.js'
 
 // Every file the page stores in Documents, as the stand-in answered.
 function watchSaves(page) {
@@ -50,16 +55,16 @@ test('An attachment of an open email is saved into a Documents folder and links 
   expect(saves[0].status).toBe(201)
   expect(saves[0].file).toMatchObject({
     name: 'Revised-Floor-Plan.pdf',
-    folder_id: 'stub-folder-kitchen',
+    folder_id: FIXTURE_KITCHEN_FOLDER_ID,
     mime_type: 'application/pdf',
-    source_email: { message_id: 'fixture-1' },
+    source_email: { message_id: fixtureMessageId(1) },
   })
   // The email keeps its file.
   await expect(reader.locator('.ni-attachment')).toContainText('Revised-Floor-Plan.pdf')
 
   // Open goes to the folder, where the copy is.
   await saved.getByRole('button', { name: 'Open' }).click()
-  await expect(page).toHaveURL(/\/documents\?folder=stub-folder-kitchen$/)
+  await expect(page).toHaveURL(new RegExp(`/documents\\?folder=${FIXTURE_KITCHEN_FOLDER_ID}$`))
   const file = page.locator('.browser-item[data-kind="file"]', {
     hasText: 'Revised-Floor-Plan.pdf',
   })
@@ -101,7 +106,7 @@ test('Saving the same attachment into the same folder again makes no second copy
   ).toBeVisible()
   expect(saves.map((entry) => entry.status)).toEqual([201, 409])
 
-  await page.goto('/documents?folder=stub-folder-projects')
+  await page.goto(`/documents?folder=${FIXTURE_PROJECTS_FOLDER_ID}`)
   const copies = page.locator('.browser-item[data-kind="file"]', {
     hasText: 'Revised-Floor-Plan.pdf',
   })

@@ -1,4 +1,5 @@
 import { expect, test } from './workerFixtures.js'
+import { fixtureMessageId } from '../scripts/localApi/fixtures/ids.js'
 import { MESSAGES_API_URL } from '../src/lib/apiWorkers.js'
 
 const SUBJECT = 'Revised Floor Plan - Natural Light adjustments'
@@ -13,7 +14,10 @@ test('a conversation read before opens on what arrived since', async ({ page }) 
     received_at: `2026-01-0${day}T09:00:00.000000Z`,
     is_sent: false,
   })
-  const thread = [message('earlier', 1, 'The first plan'), message('fixture-1', 2, 'The new plan')]
+  const thread = [
+    message('earlier', 1, 'The first plan'),
+    message(fixtureMessageId(1), 2, 'The new plan'),
+  ]
   let readThrough = null
   await page.route(`${MESSAGES_API_URL}/messages?*`, (route) => {
     const id = new URL(route.request().url()).searchParams.get('id')

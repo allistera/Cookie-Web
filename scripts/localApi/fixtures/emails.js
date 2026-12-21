@@ -1,3 +1,6 @@
+import { jsonbOrder } from '../jsonb.js'
+import { fixtureCategoryId, fixtureMessageId, fixtureSentMessageId } from './ids.js'
+
 // Fixture rows in the same shape as GET /api/emails. Served by the local
 // Vite middleware in e2e mode (and in dev when DATABASE_URL is unset) so the
 // app works without a database. Content mirrors the seed data in Neon.
@@ -61,13 +64,13 @@ const rows = [
     ageMs: 0.5 * HOUR,
     is_unread: true,
     is_starred: false,
-    // Matches scripts/localApi/fixtures/messages.js: fixture-1 (index 0) carries an HTML
+    // Matches scripts/localApi/fixtures/messages.js: the first row (index 0) carries an HTML
     // body, so the reader shows a spinner during the on-demand fetch. All other
     // fixture rows are text-only (has_html false) and render instantly.
     priority: 'high',
     has_html: true,
     has_attachments: true,
-    category: { id: 'stub-category-1', name: 'Projects', color: '#1a73e8' },
+    category: { id: fixtureCategoryId(1), name: 'Projects', color: '#1a73e8' },
     labels: [{ name: 'Home', color: '#e5484d' }],
   },
   {
@@ -237,7 +240,7 @@ const rows = [
   },
   {
     // Newsletter with a List-Unsubscribe header — scripts/localApi/fixtures/messages.js
-    // returns parsed unsubscribe info for this row (fixture-15) so the
+    // returns parsed unsubscribe info for this row (the fifteenth) so the
     // reader's Unsubscribe button is exercisable without a database.
     from_name: 'Daily Bites',
     from_address: 'newsletter@dailybites.example',
@@ -305,32 +308,59 @@ const sentRows = [
   },
 ]
 
+// Every column a mail row has (the emails.list contract), at the value a
+// row without one of its own has.
+const MAIL_ROW_DEFAULTS = {
+  // Who received mail is not modelled: with nobody listed, Reply all offers
+  // only the sender, as for mail sent to the signed-in owner alone.
+  recipients: { to: [], cc: [], bcc: [] },
+  is_sent: false,
+  is_archived: false,
+  scheduled_for: null,
+  follow_up_at: null,
+  spam_verdict: null,
+  expires_at: null,
+  has_html: false,
+  has_ai_summary: false,
+  has_attachments: false,
+  screening_status: 'allowed',
+  priority: 'normal',
+  ai_preview: null,
+  category: null,
+}
+
+// Labels on a row carry their kind, as the Worker's label join does.
+export const fixtureMailRow = (row) => ({
+  ...MAIL_ROW_DEFAULTS,
+  ...row,
+  recipients: jsonbOrder(row.recipients ?? MAIL_ROW_DEFAULTS.recipients),
+  labels: (row.labels ?? []).map((label) => ({ kind: 'user', ...label })),
+})
+
 export function fixtureEmails() {
   const now = fixtureNow()
   const tourDate = fixtureTourDateText()
-  return rows.map(({ ageMs, ...row }, index) => ({
-    id: `fixture-${index + 1}`,
-    has_html: false,
-    has_ai_summary: false,
-    priority: 'normal',
-    ...row,
-    subject: row.subject.replace(TOUR_DATE_TEXT, tourDate),
-    body_text: row.body_text.replace(TOUR_DATE_TEXT, tourDate),
-    sent_at: new Date(now - ageMs).toISOString(),
-  }))
+  return rows.map(({ ageMs, ...row }, index) =>
+    fixtureMailRow({
+      id: fixtureMessageId(index + 1),
+      ...row,
+      subject: row.subject.replace(TOUR_DATE_TEXT, tourDate),
+      body_text: row.body_text.replace(TOUR_DATE_TEXT, tourDate),
+      sent_at: new Date(now - ageMs).toISOString(),
+    }),
+  )
 }
 
 export function fixtureSentEmails() {
   const now = fixtureNow()
-  return sentRows.map(({ ageMs, ...row }, index) => ({
-    id: `fixture-sent-${index + 1}`,
-    has_html: false,
-    has_ai_summary: false,
-    priority: 'normal',
-    is_unread: false,
-    is_starred: false,
-    is_sent: true,
-    ...row,
-    sent_at: new Date(now - ageMs).toISOString(),
-  }))
+  return sentRows.map(({ ageMs, ...row }, index) =>
+    fixtureMailRow({
+      id: fixtureSentMessageId(index + 1),
+      is_unread: false,
+      is_starred: false,
+      is_sent: true,
+      ...row,
+      sent_at: new Date(now - ageMs).toISOString(),
+    }),
+  )
 }

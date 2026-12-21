@@ -1,9 +1,13 @@
 import { expect, test } from './workerFixtures.js'
+import {
+  FIXTURE_FLOOR_PLAN_DOCUMENT_ID as FLOOR_PLAN,
+  FIXTURE_KITCHEN_FOLDER_ID,
+} from '../scripts/localApi/fixtures/documents.js'
 
 test('Document properties: a custom property, a background and a tag colour are saved and survive a reload', async ({
   page,
 }) => {
-  await page.goto('/documents/stub-doc-floor-plan')
+  await page.goto(`/documents/${FLOOR_PLAN}`)
   await expect(page.locator('.document-title')).toHaveText('Floor plan notes')
 
   const panel = page.getByRole('region', { name: 'Properties' })
@@ -71,14 +75,14 @@ test('Document properties: a custom property, a background and a tag colour are 
   await expect(sidebarTag.locator('.document-tag-symbol')).toHaveCSS('color', 'rgb(47, 158, 68)')
 
   // The documents browser tints the document's card as well.
-  await page.goto('/documents?folder=stub-folder-kitchen')
-  await expect(page.locator('.browser-item[data-id="stub-doc-floor-plan"]')).toHaveClass(/tinted/)
+  await page.goto(`/documents?folder=${FIXTURE_KITCHEN_FOLDER_ID}`)
+  await expect(page.locator(`.browser-item[data-id="${FLOOR_PLAN}"]`)).toHaveClass(/tinted/)
 })
 
 test('A background colour fills the whole page, below the fold too', async ({ page }) => {
   // A short window, so the document scrolls.
   await page.setViewportSize({ width: 1200, height: 420 })
-  await page.goto('/documents/stub-doc-floor-plan')
+  await page.goto(`/documents/${FLOOR_PLAN}`)
   await expect(page.locator('.document-title')).toHaveText('Floor plan notes')
 
   await page
@@ -106,7 +110,7 @@ test('A background colour fills a short page to the bottom without making it scr
   page,
 }) => {
   await page.setViewportSize({ width: 1200, height: 1600 })
-  await page.goto('/documents/stub-doc-floor-plan')
+  await page.goto(`/documents/${FLOOR_PLAN}`)
   await expect(page.locator('.document-title')).toHaveText('Floor plan notes')
   await page
     .getByRole('region', { name: 'Properties' })

@@ -1,4 +1,5 @@
 import { expect, test } from './workerFixtures.js'
+import { FIXTURE_FLOOR_PLAN_DOCUMENT_ID as FLOOR_PLAN } from '../scripts/localApi/fixtures/documents.js'
 
 // The fixture's PATCH /documents mirrors the Worker's optimistic-concurrency
 // check, so an edit made elsewhere — a PATCH straight to the fixture that the
@@ -8,12 +9,12 @@ test('An autosave that conflicts with an edit made elsewhere is kept and saved a
 }) => {
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
-  await page.goto('/documents/stub-doc-floor-plan')
+  await page.goto(`/documents/${FLOOR_PLAN}`)
   await expect(page.locator('.document-title')).toHaveText('Floor plan notes')
 
   const fixtureDocuments = new URL('/__e2e__/tasks-api/documents', page.url()).toString()
   const elsewhere = await page.request.patch(fixtureDocuments, {
-    data: { id: 'stub-doc-floor-plan', tags: ['edited-elsewhere'] },
+    data: { id: FLOOR_PLAN, tags: ['edited-elsewhere'] },
   })
   expect(elsewhere.ok()).toBe(true)
 
@@ -32,14 +33,14 @@ test('An autosave that conflicts with an edit made elsewhere is kept and saved a
   await expect(page.getByRole('button', { name: 'Retry save' })).toHaveCount(0)
 
   await page.getByRole('button', { name: 'Save a copy' }).click()
-  await expect(page).not.toHaveURL(/stub-doc-floor-plan$/)
-  await expect(page).toHaveURL(/\/documents\/stub-doc-/)
+  await expect(page).not.toHaveURL(new RegExp(`${FLOOR_PLAN}$`))
+  await expect(page).toHaveURL(/\/documents\/[0-9a-f]{8}-[0-9a-f]{4}-/)
   await expect(page.locator('.document-title')).toHaveText('My conflicting edit (copy)')
   await expect(page.getByText('Bay window dimensions')).toBeVisible()
   await expect(page.locator('.save-status')).not.toContainText('Changed elsewhere')
 
   // The other edit won: the original keeps its title and the remote change.
-  const original = await page.request.get(`${fixtureDocuments}?id=stub-doc-floor-plan`)
+  const original = await page.request.get(`${fixtureDocuments}?id=${FLOOR_PLAN}`)
   const { document } = await original.json()
   expect(document.title).toBe('Floor plan notes')
   expect(document.tags).toEqual(['edited-elsewhere'])

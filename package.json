@@ -16,7 +16,8 @@
     "knip": "knip && knip --production",
     "lint:fix": "oxlint . --fix && eslint . --fix --cache",
     "format": "oxfmt --ignore-path .gitignore src/ && prettier --write .",
-    "format:check": "oxfmt --check --ignore-path .gitignore src/ && prettier --check ."
+    "format:check": "oxfmt --check --ignore-path .gitignore src/ && prettier --check .",
+    "contracts:sync": "node scripts/syncContracts.mjs"
   },
   "dependencies": {
     "@auth0/auth0-vue": "^2.15.0",
@@ -58,6 +59,7 @@
     "@vitest/eslint-plugin": "^1.6.28",
     "@vue/server-renderer": "3.5.47",
     "@vue/test-utils": "^2.6.0",
+    "ajv": "^8.20.0",
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",
     "eslint-plugin-oxlint": "^1.98.0",

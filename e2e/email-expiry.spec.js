@@ -1,4 +1,5 @@
 import { expect, test } from './workerFixtures.js'
+import { fixtureMessageId } from '../scripts/localApi/fixtures/ids.js'
 
 const SUBJECT = '20% Off Patio Furniture this weekend only'
 
@@ -40,7 +41,7 @@ test('an expiring email says when it will be deleted, until it is kept', async (
   await expect(row).toBeVisible()
   await expect(marker).toHaveCount(0)
 
-  await page.goto('/inbox?open=fixture-11')
+  await page.goto(`/inbox?open=${fixtureMessageId(11)}`)
   await expect(page.locator('.ni-reader-subject-text')).toHaveText(SUBJECT)
   await expect(notice).toHaveCount(0)
   await earlier.click()
@@ -64,7 +65,7 @@ test('search results mark it, and the banner links to the Email Expiry settings'
       .getByRole('img', { name: 'Will be deleted in 3 days' }),
   ).toBeVisible()
 
-  await page.goto('/inbox?open=fixture-11')
+  await page.goto(`/inbox?open=${fixtureMessageId(11)}`)
   await page.locator('.ni-reader .ni-expiry-notice').getByRole('link').click()
   await expect(page).toHaveURL(/\/settings\/email-expiry$/)
   await expect(page.getByTestId('email-expiry-section')).toBeVisible()

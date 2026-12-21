@@ -1,4 +1,5 @@
 import { expect, test } from './workerFixtures.js'
+import { fixtureMessageId } from '../scripts/localApi/fixtures/ids.js'
 
 test('the service worker keeps the shell and recently read mail available offline', async ({
   browserName,
@@ -52,10 +53,10 @@ test('the service worker keeps the shell and recently read mail available offlin
   // The reader frame's bridge is kept at the versioned URL it is loaded by.
   expect(shellUrls).toContainEqual(expect.stringMatching(/^\/email-body-bridge\.js\?v=\d+$/))
 
-  const onlineBody = await page.evaluate(async () => {
-    const response = await fetch('/api/messages?id=fixture-1')
+  const onlineBody = await page.evaluate(async (id) => {
+    const response = await fetch(`/api/messages?id=${id}`)
     return response.json()
-  })
+  }, fixtureMessageId(1))
   expect(onlineBody.body_text).toContain('updated design')
   expect(onlineBody.thread).toBeInstanceOf(Array)
 
@@ -91,10 +92,10 @@ test('the service worker keeps the shell and recently read mail available offlin
 
   await context.setOffline(true)
   try {
-    const offlineBody = await page.evaluate(async () => {
-      const response = await fetch('/api/messages?id=fixture-1')
+    const offlineBody = await page.evaluate(async (id) => {
+      const response = await fetch(`/api/messages?id=${id}`)
       return response.json()
-    })
+    }, fixtureMessageId(1))
     expect(offlineBody.body_text).toBe(onlineBody.body_text)
     expect(offlineBody.thread).toEqual(onlineBody.thread)
 

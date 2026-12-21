@@ -1,4 +1,5 @@
 import { expect, test } from './workerFixtures.js'
+import { FIXTURE_EARLIER_MESSAGE_ID } from '../scripts/localApi/fixtures/ids.js'
 import { SEND_API_URL } from '../src/lib/apiWorkers.js'
 
 const SUBJECT = 'Revised Floor Plan - Natural Light adjustments'
@@ -14,7 +15,7 @@ test('a private note stays with the conversation and out of a reply and a forwar
   await expect(input).toBeFocused()
   // Reader shortcuts must not fire while a note is being typed.
   await input.pressSequentially('Budget is 4k, do not mention it')
-  await notes.getByRole('combobox', { name: 'About' }).selectOption('fixture-1-earlier')
+  await notes.getByRole('combobox', { name: 'About' }).selectOption(FIXTURE_EARLIER_MESSAGE_ID)
   await input.press('Control+Enter')
   await expect(notes.getByRole('listitem')).toContainText('Budget is 4k, do not mention it')
 

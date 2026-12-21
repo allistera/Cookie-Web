@@ -1,4 +1,5 @@
 import { expect, test } from './workerFixtures.js'
+import { fixtureMessageId } from '../scripts/localApi/fixtures/ids.js'
 
 async function saveSender(page, action, interact) {
   const saved = page.waitForResponse(
@@ -58,7 +59,11 @@ test('settings block is recoverable and screening decisions stay explicit across
   // Unblock with screening on returns it to New senders, where opening it
   // offers Accept and Block in the reader.
   const held = await page.request.put('/__e2e__/emails-api/emails/senders', {
-    data: { action: 'block', address: 'updates@cityconstruction.com', messageId: 'fixture-1' },
+    data: {
+      action: 'block',
+      address: 'updates@cityconstruction.com',
+      messageId: fixtureMessageId(1),
+    },
   })
   expect(held.ok()).toBe(true)
   await saveSender(page, 'unblock', () =>
@@ -83,7 +88,7 @@ test('New senders restores one selected message without accepting the sender', a
   // Seed two held messages from the same unknown sender using fixture-only
   // actions. Unblock with screening enabled returns blocked mail to review.
   const address = 'no-reply@resalemarketplace.com'
-  for (const messageId of ['fixture-5', 'fixture-13']) {
+  for (const messageId of [fixtureMessageId(5), fixtureMessageId(13)]) {
     const result = await page.request.put('/__e2e__/emails-api/emails/senders', {
       data: { action: 'block', address, messageId },
     })

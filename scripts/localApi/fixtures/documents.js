@@ -1,12 +1,23 @@
 // Fixture rows in the same shape as /api/tasks?resource=documents. Served by
 // the local Vite middleware in e2e mode (and in dev when DATABASE_URL is
 // unset) so the Documents workspace works without a database.
+import { jsonbOrder } from '../jsonb.js'
+import { fixtureDocumentId, fixtureFolderId } from './ids.js'
+
+/** @internal */
+export const FIXTURE_PROJECTS_FOLDER_ID = fixtureFolderId(1)
+/** @internal */
+export const FIXTURE_KITCHEN_FOLDER_ID = fixtureFolderId(2)
+/** @internal */
+export const FIXTURE_FLOOR_PLAN_DOCUMENT_ID = fixtureDocumentId(1)
+/** @internal */
+export const FIXTURE_SCRATCHPAD_DOCUMENT_ID = fixtureDocumentId(2)
 
 const folders = [
-  { id: 'stub-folder-projects', parent_id: null, title: 'Projects', emoji: '📁' },
+  { id: FIXTURE_PROJECTS_FOLDER_ID, parent_id: null, title: 'Projects', emoji: '📁' },
   {
-    id: 'stub-folder-kitchen',
-    parent_id: 'stub-folder-projects',
+    id: FIXTURE_KITCHEN_FOLDER_ID,
+    parent_id: FIXTURE_PROJECTS_FOLDER_ID,
     title: 'Kitchen Renovation',
     emoji: '📁',
   },
@@ -14,8 +25,8 @@ const folders = [
 
 const documents = [
   {
-    id: 'stub-doc-floor-plan',
-    folder_id: 'stub-folder-kitchen',
+    id: FIXTURE_FLOOR_PLAN_DOCUMENT_ID,
+    folder_id: FIXTURE_KITCHEN_FOLDER_ID,
     title: 'Floor plan notes',
     emoji: '💡',
     starred: true,
@@ -35,7 +46,7 @@ const documents = [
     ],
   },
   {
-    id: 'stub-doc-scratchpad',
+    id: FIXTURE_SCRATCHPAD_DOCUMENT_ID,
     folder_id: null,
     title: 'Scratchpad',
     emoji: '🔹',
@@ -54,8 +65,10 @@ export function fixtureDocuments() {
   const createdAt = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString()
   const updatedAt = new Date(Date.now() - 4 * 60 * 60 * 1000).toISOString()
   return documents.map((row) => ({
+    color: null,
+    properties: [],
     ...row,
-    blocks: structuredClone(row.blocks),
+    blocks: jsonbOrder(row.blocks),
     created_at: createdAt,
     updated_at: updatedAt,
   }))
