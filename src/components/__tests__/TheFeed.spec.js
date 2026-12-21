@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import TheFeed from '../TheFeed.vue'
 import EmailBody from '../EmailBody.vue'
+import { useToastStore } from '../../stores/toasts'
 import { useInboxStore } from '../../stores/inbox'
 import { useSendersStore } from '../../stores/senders'
 import { setAuth0Client } from '../../auth0-client'
@@ -36,6 +37,10 @@ function mountFeed(emails, showsImages = () => false) {
 
 beforeEach(() => {
   setActivePinia(createPinia())
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => Response.json({ items: [], nextCursor: null })),
+  )
   store = useInboxStore()
   lookup = vi.spyOn(useSendersStore(), 'lookup').mockResolvedValue(true)
 })
@@ -171,5 +176,93 @@ describe('TheFeed', () => {
     expect(observer.observed.map((element) => element.dataset.postId)).toEqual(['two'])
     expect(wrapper.findAll('.feed-post')[0].text()).toContain('The whole of one')
     expect(wrapper.findAll('[role="status"]')).toHaveLength(1)
+  })
+})
+
+describe('Read Later', () => {
+  const item = {
+    id: 'save-1',
+    messageId: 'one',
+    url: '',
+    title: '',
+    sender: 'Daily Bites',
+    subject: 'Issue one',
+    savedAt: '2026-03-01T10:00:00Z',
+  }
+  beforeEach(() => {
+    vi.spyOn(store, 'fetchMessageBody').mockResolvedValue(body('This week'))
+  })
+
+  it('retries a failed list and leaves bookmarks untouched on a failed write', async () => {
+    fetch.mockResolvedValueOnce(new Response(null, { status: 503 }))
+    const wrapper = mountFeed([newsletter('one')])
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toContain('Couldn’t load Read Later')
+    await wrapper.get('[role="alert"] button').trigger('click')
+    await flushPromises()
+    const save = wrapper.get('.feed-bookmarks .save')
+    expect(save.attributes('disabled')).toBeUndefined()
+    fetch.mockResolvedValueOnce(new Response(null, { status: 500 }))
+    await save.trigger('click')
+    await flushPromises()
+    expect(save.attributes('aria-pressed')).toBe('false')
+    expect(useToastStore().toasts.at(-1).message).toContain('Could not save')
+    fetch.mockResolvedValueOnce(Response.json({ items: [item], nextCursor: null }))
+    await wrapper.setProps({ savedOnly: true })
+    await flushPromises()
+    fetch.mockResolvedValueOnce(new Response(null, { status: 500 }))
+    await wrapper.get('.reading-list .ni-reader-btn').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.reading-list').text()).toContain('Issue one')
+    expect(useToastStore().toasts.at(-1).message).toContain('Could not remove')
+    wrapper.unmount()
+  })
+
+  it('refreshes the new view after an in-flight save and never posts twice', async () => {
+    const wrapper = mountFeed([newsletter('one')])
+    await flushPromises()
+    const pending = Promise.withResolvers()
+    fetch
+      .mockReturnValueOnce(pending.promise)
+      .mockResolvedValueOnce(Response.json({ items: [item], nextCursor: null }))
+    const save = wrapper.get('.feed-bookmarks .save')
+    await save.trigger('click')
+    await save.trigger('click')
+    await wrapper.setProps({ savedOnly: true })
+    pending.resolve(Response.json({ item }))
+    await flushPromises()
+    expect(fetch.mock.calls.filter(([, init]) => init.method === 'POST')).toHaveLength(1)
+    expect(wrapper.findAll('.reading-list li')).toHaveLength(1)
+    expect(wrapper.get('.reading-list').text()).toContain('Issue one')
+    wrapper.unmount()
+  })
+
+  it('ignores a stale Today response, loads older saves, and aborts on leaving', async () => {
+    const pending = Promise.withResolvers()
+    fetch
+      .mockReturnValueOnce(pending.promise)
+      .mockResolvedValueOnce(Response.json({ items: [item], nextCursor: 'older' }))
+    const wrapper = mountFeed([newsletter('one')])
+    await flushPromises()
+    const firstSignal = fetch.mock.calls[0][1].signal
+    await wrapper.setProps({ savedOnly: true })
+    await flushPromises()
+    expect(firstSignal.aborted).toBe(true)
+    pending.resolve(Response.json({ items: [], nextCursor: null }))
+    await flushPromises()
+    expect(wrapper.get('.reading-list').text()).toContain('Issue one')
+    fetch.mockResolvedValueOnce(
+      Response.json({
+        items: [{ ...item, id: 'save-2', url: 'https://news.example/read', title: 'The article' }],
+        nextCursor: null,
+      }),
+    )
+    await wrapper.get('.ni-load-more').trigger('click')
+    await flushPromises()
+    expect(fetch.mock.calls.at(-1)[0]).toContain('cursor=older')
+    expect(wrapper.findAll('.reading-list li')).toHaveLength(2)
+    expect(wrapper.find('.ni-load-more').exists()).toBe(false)
+    wrapper.unmount()
+    expect(fetch.mock.calls.at(-1)[1].signal.aborted).toBe(true)
   })
 })

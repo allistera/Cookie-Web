@@ -2,6 +2,9 @@
 import { onBeforeUnmount, onMounted, reactive, ref, shallowReactive, watch } from 'vue'
 
 import EmailBody from './EmailBody.vue'
+import FeedReadingList from './FeedReadingList.vue'
+import FeedBookmarks from './FeedBookmarks.vue'
+import { useReadLater } from '../features/mail/useReadLater'
 import { useInboxStore } from '../stores/inbox'
 import { normalizeSender, useSendersStore } from '../stores/senders'
 
@@ -11,6 +14,7 @@ import { normalizeSender, useSendersStore } from '../stores/senders'
 const props = defineProps({
   // The Feed's list rows (see features/mail/theFeed.js).
   emails: { type: Array, required: true },
+  savedOnly: Boolean,
   // Whether an email's remote images load without asking: the reader's rule,
   // which the inbox view owns.
   showsImages: { type: Function, required: true },
@@ -21,6 +25,16 @@ const emit = defineEmits(['open', 'done', 'keydown'])
 const store = useInboxStore()
 const senders = useSendersStore()
 const scroller = ref(null)
+const {
+  items,
+  loading,
+  changing,
+  failed: listFailed,
+  nextCursor,
+  load: loadList,
+  saved,
+  toggle,
+} = useReadLater(props)
 
 // Bodies by email id, held here as well as in the store's cache: that cache
 // is bounded, and a post must keep its content once it has been shown.
@@ -74,78 +88,123 @@ onMounted(() => {
   loadNewPosts()
 })
 watch(() => props.emails, loadNewPosts, { flush: 'post' })
+watch(
+  () => props.savedOnly,
+  () => {
+    observer?.disconnect()
+    scroller.value.scrollTop = 0
+    loadNewPosts()
+  },
+  { flush: 'post' },
+)
 onBeforeUnmount(() => observer?.disconnect())
 </script>
 
 <template>
   <div ref="scroller" class="feed">
-    <article
-      v-for="email in emails"
-      :key="email.id"
-      class="feed-post"
-      :data-post-id="email.id"
-      :aria-labelledby="`feed-post-${email.id}`"
-    >
-      <header class="feed-post-header">
-        <div class="feed-post-heading">
-          <p class="feed-post-meta">
-            <span
-              v-if="email.unread"
-              class="feed-post-unread"
-              role="img"
-              aria-label="Unread"
-            ></span>
-            <span class="feed-post-sender">{{ email.sender }}</span>
-            <span>{{ email.date }}</span>
-            <span v-if="email.isArchived" class="feed-post-done">Done</span>
-          </p>
-          <h2 :id="`feed-post-${email.id}`" class="feed-post-title">
-            <!-- feed-post-open: the inbox view keeps the reader open on it. -->
-            <button
-              type="button"
-              class="feed-post-open"
-              title="Open in the reader"
-              @click="emit('open', email)"
-            >
-              {{ email.subject }}
-            </button>
-          </h2>
-        </div>
-        <button
-          v-if="!email.isArchived"
-          type="button"
-          class="ni-reader-btn"
-          title="Done"
-          :aria-label="`Mark ${email.subject} done`"
-          @click="emit('done', email)"
-        >
-          <span class="material-symbols-outlined">check_box</span>
-        </button>
-      </header>
-
-      <p v-if="failed.has(email.id)" class="feed-post-status">
-        Couldn't load this newsletter.
-        <button type="button" class="btn btn-text" @click="load(email)">Try again</button>
-      </p>
-      <div
-        v-else-if="!bodies.has(email.id)"
-        class="feed-post-loading"
-        role="status"
-        aria-label="Loading newsletter"
-      >
-        <div class="spinner feed-post-spinner" aria-hidden="true"></div>
-      </div>
-      <EmailBody
-        v-else
-        :html="bodies.get(email.id).html"
-        :text="bodies.get(email.id).text ?? email.body ?? email.snippet ?? ''"
-        :sender="email.sender"
-        body-resolved
-        :show-images="showsImages(email)"
-        @keydown="emit('keydown', $event)"
+    <p v-if="listFailed" class="feed-post-status" role="alert">
+      Couldn’t load Read Later.
+      <button type="button" class="btn btn-text" @click="loadList(nextCursor)">Try again</button>
+    </p>
+    <template v-if="savedOnly">
+      <FeedReadingList
+        v-if="items.length"
+        :items="items"
+        :busy="changing || loading"
+        @remove="toggle"
       />
-    </article>
-    <slot />
+      <div v-else-if="!listFailed && !loading && !changing" class="ni-empty">
+        <p>Nothing saved yet.</p>
+        <p>Choose Save newsletter or Save article in Today to read it here.</p>
+      </div>
+      <p v-if="loading || changing" class="feed-post-status" role="status">
+        {{ loading ? 'Loading Read Later…' : 'Updating Read Later…' }}
+      </p>
+      <button
+        v-else-if="nextCursor && !listFailed"
+        type="button"
+        class="ni-load-more"
+        @click="loadList(nextCursor)"
+      >
+        Load more
+      </button>
+    </template>
+    <template v-else>
+      <article
+        v-for="email in emails"
+        :key="email.id"
+        class="feed-post"
+        :data-post-id="email.id"
+        :aria-labelledby="`feed-post-${email.id}`"
+      >
+        <header class="feed-post-header">
+          <div class="feed-post-heading">
+            <p class="feed-post-meta">
+              <span
+                v-if="email.unread"
+                class="feed-post-unread"
+                role="img"
+                aria-label="Unread"
+              ></span>
+              <span class="feed-post-sender">{{ email.sender }}</span>
+              <span>{{ email.date }}</span>
+              <span v-if="email.isArchived" class="feed-post-done">Done</span>
+            </p>
+            <h2 :id="`feed-post-${email.id}`" class="feed-post-title">
+              <!-- feed-post-open: the inbox view keeps the reader open on it. -->
+              <button
+                type="button"
+                class="feed-post-open"
+                title="Open in the reader"
+                @click="emit('open', email)"
+              >
+                {{ email.subject }}
+              </button>
+            </h2>
+          </div>
+          <button
+            v-if="!email.isArchived"
+            type="button"
+            class="ni-reader-btn"
+            title="Done"
+            :aria-label="`Mark ${email.subject} done`"
+            @click="emit('done', email)"
+          >
+            <span class="material-symbols-outlined">check_box</span>
+          </button>
+        </header>
+        <FeedBookmarks
+          :email="email"
+          :body="bodies.get(email.id)"
+          :saved="saved"
+          :busy="changing || loading || listFailed"
+          @toggle="toggle"
+        />
+
+        <p v-if="failed.has(email.id)" class="feed-post-status">
+          Couldn't load this newsletter.
+          <button type="button" class="btn btn-text" @click="load(email)">Try again</button>
+        </p>
+        <div
+          v-else-if="!bodies.has(email.id)"
+          class="feed-post-loading"
+          role="status"
+          aria-label="Loading newsletter"
+        >
+          <div class="spinner feed-post-spinner" aria-hidden="true"></div>
+        </div>
+        <EmailBody
+          v-else
+          :html="bodies.get(email.id).html"
+          :text="bodies.get(email.id).text ?? email.body ?? email.snippet ?? ''"
+          :sender="email.sender"
+          body-resolved
+          :show-images="showsImages(email)"
+          @keydown="emit('keydown', $event)"
+        />
+      </article>
+      <slot />
+    </template>
   </div>
 </template>
 
