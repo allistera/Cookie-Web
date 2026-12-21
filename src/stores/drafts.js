@@ -530,18 +530,20 @@ export const drafts = {
       // means the id belongs to a message that is no longer the one on
       // screen. A send that took the message collects the id through
       // settleComposerHandoff; otherwise the row keeps its content in Drafts.
-      if (session !== this.composerSessionId || !this.isComposerActive) return
+      if (session !== this.composerSessionId || !this.isComposerActive) return true
       this.composerDraftId = draftId
+      return true
     } catch (error) {
       if (error instanceof DraftConflictError) {
         lastComposerSave = { session, draftId: rowId }
         this.adoptConflictingComposerDraft(session, error.draft, draft.closing)
-        return
+        return false
       }
       console.error('Draft autosave failed:', error)
       if (draft.closing && draft.owner === this.composeOwnerSub) {
         this.notify('Your draft could not sync. A recovery copy is available in Drafts.', 'error')
       }
+      return false
     }
   },
 
@@ -630,14 +632,15 @@ export const drafts = {
       const draftId = await this.persistDraft(rowId, draft)
       await this.acknowledgeDraftRecovery(draft)
       lastReplySave = { session, draftId }
-      if (session !== this.replySessionId) return
+      if (session !== this.replySessionId) return true
       this.replyDraftId = draftId
+      return true
     } catch (error) {
       if (error instanceof DraftConflictError) {
         lastReplySave = { session, draftId: rowId }
         if (draft.sendIdentity?.requestId) {
           this.notify('This draft changed elsewhere. Confirm its previous delivery before editing.')
-          return
+          return false
         }
         if (session === this.replySessionId && this.replyDraftId === error.draft.id) {
           replyAdoptions += 1
@@ -647,9 +650,10 @@ export const drafts = {
         } else {
           this.notify('This draft was changed in another tab, so your latest edits were not saved.')
         }
-        return
+        return false
       }
       console.error('Reply draft autosave failed:', error)
+      return false
     }
   },
 
@@ -680,6 +684,14 @@ export const drafts = {
     this.replyRecoveryId = snapshot.recoveryId ?? null
     clearTimeout(replyDraftTimer)
     replyDraftTimer = setTimeout(() => this.saveReplyDraft(draft, session), DRAFT_AUTOSAVE_DELAY_MS)
+  },
+
+  // Saves the reply now rather than when the queued autosave fires, which
+  // would otherwise supersede this save. Resolves to false when the row
+  // could not be written (writeReplyDraft).
+  flushReplyDraft(draft) {
+    clearTimeout(replyDraftTimer)
+    return this.saveReplyDraft(draft)
   },
 
   // Navigation captures the departing draft before the next reader adopts

@@ -1,14 +1,18 @@
 import { computed, ref, shallowRef, watch } from 'vue'
 
+import { loadCriticalChunk } from '../lib/staleChunkReload'
+
 const checks = shallowRef(null)
 
 // The checks are their own chunk, fetched while a message is being written so
 // they are ready by the time Send is pressed. If they cannot be had the
-// message still goes: they advise, they do not guard.
+// message still goes: they advise, they do not guard. A tab older than the
+// current deploy must not reload over a message being sent for them, so a
+// missing chunk is left to the send (see lib/sendingChunks).
 export async function loadSendChecks() {
   if (checks.value) return
   try {
-    checks.value = await import('../lib/sendChecks')
+    checks.value = await loadCriticalChunk(() => import('../lib/sendChecks'))
   } catch (error) {
     console.error('Failed to load the send checks:', error)
   }

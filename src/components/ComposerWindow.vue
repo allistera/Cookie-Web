@@ -2,6 +2,14 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 
 import { loadSendChecks, threadPeople, useSendChecks } from '../composables/useSendChecks'
+import {
+  forgetResume,
+  offerReload,
+  readResume,
+  rememberResume,
+  warmSending,
+} from '../lib/appUpdated'
+import { APP_UPDATED } from '../lib/staleChunkReload'
 import { useInboxStore } from '../stores/inbox'
 import { useToastStore } from '../stores/toasts'
 import { formatFileSize } from '../lib/attachments'
@@ -346,8 +354,71 @@ function onComposerFocusOut(event) {
   if (!event.currentTarget.contains(event.relatedTarget)) store.flushComposerRecovery()
 }
 
+// Saves the message to its draft row and marks it, with its recovery copy
+// and send identity, to be taken up again when its dock tab reopens that row
+// after the reload. Throws when the row could not be written: the Reload
+// then does not happen.
+async function keepComposerForReload() {
+  if (!store.isComposerActive) return
+  const saved = await store.flushComposerDraft()
+  if (saved === false || !store.composerDraftId) throw new Error('The email could not be saved.')
+  rememberResume('composer', {
+    owner: store.composeOwnerSub,
+    draftId: store.composerDraftId,
+    recoveryId: store.composerRecoveryId,
+    sendIdentity: store.composerSendIdentity,
+  })
+}
+
+// The send code is fetched as the composer opens, not when Send is pressed.
+// This window stays mounted once opened, so each opening asks. A message
+// kept across a Reload takes back its recovery copy and send identity here,
+// so sending it again is the same request.
+watch(
+  () => store.isComposerActive && store.composerDraftId,
+  (draftId) => {
+    const resume = draftId && readResume('composer', store.composeOwnerSub)
+    if (resume?.draftId !== draftId) return
+    forgetResume('composer')
+    store.composerRecoveryId = resume.recoveryId ?? null
+    store.composerSendIdentity = resume.sendIdentity ?? null
+  },
+  { immediate: true },
+)
+watch(
+  () => store.isComposerActive,
+  async (active) => {
+    if (!active) return
+    loadSendChecks()
+    const error = await warmSending()
+    if (error?.code === APP_UPDATED && store.isComposerActive) {
+      offerReload(
+        store,
+        'Cookie was updated. Reload before sending — your email will be kept.',
+        keepComposerForReload,
+        { quiet: true },
+      )
+    }
+  },
+  { immediate: true },
+)
+// A send or schedule handed the message back because this Cookie is out of
+// date (compose.commitPendingSend, scheduledEmails.sendEmailLater).
+watch(
+  () => store.composerAppUpdated,
+  (what) => {
+    if (!what) return
+    store.composerAppUpdated = null
+    offerReload(
+      store,
+      `Cookie was updated, so your email was not ${what}. Reload to try again — it is kept.`,
+      keepComposerForReload,
+    )
+  },
+  { immediate: true },
+)
+
 onMounted(() => {
-  loadSendChecks()
   document.addEventListener('click', onDocumentClick)
   document.addEventListener('visibilitychange', onVisibilityChange)
 })

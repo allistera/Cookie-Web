@@ -599,9 +599,11 @@ function onDocumentClick(e) {
     return
   // Clicks inside the panel keep it open; clicks on rows and on The Feed's
   // post titles are handled by openReader; the bulk bar acts on the list
-  // without dismissing the reader.
+  // without dismissing the reader, and so does a toast (its Reload saves the
+  // reply being written in it).
   if (
     clickedReader ||
+    within('toast') ||
     clickedAvailabilityDialog ||
     e.target.closest('.ni-reader') ||
     e.target.closest('.ni-row') ||

@@ -38,6 +38,61 @@ export function isReloadingForStaleChunk(storage = globalThis.sessionStorage, no
   }
 }
 
+// Chunks that a write needs (sending mail, uploading a file) are loaded
+// through loadCriticalChunk. While one loads, a failure is left to its caller
+// instead of reloading the page: a reload there would drop what the person
+// asked for — a reply that was never sent — without a word. The caller keeps
+// the message and says why it could not go (APP_UPDATED).
+let criticalLoads = 0
+
+export const APP_UPDATED = 'APP_UPDATED'
+
+// Offline the import fails with the same words, but nothing was updated: the
+// original error goes to the caller, which reports a failed send as usual.
+export async function loadCriticalChunk(
+  loader,
+  isOnline = () => globalThis.navigator?.onLine ?? true,
+) {
+  criticalLoads += 1
+  try {
+    return await loader()
+  } catch (failure) {
+    // A loader may wrap the browser's error (test runners do).
+    if (!isOnline() || (!isChunkLoadError(failure) && !isChunkLoadError(failure?.cause)))
+      throw failure
+    const error = new Error('Cookie was updated. Reload to continue.', { cause: failure })
+    error.code = APP_UPDATED
+    throw error
+  } finally {
+    criticalLoads -= 1
+  }
+}
+
+// Writes that a stale-chunk reload waits for (at most HOLD_LIMIT_MS), so a
+// lazy view failing elsewhere cannot cut a send off mid-flight.
+const heldWrites = new Set()
+const HOLD_LIMIT_MS = 30_000
+
+export function holdStaleReload(promise) {
+  heldWrites.add(promise)
+  const release = () => heldWrites.delete(promise)
+  promise.then(release, release)
+  return promise
+}
+
+// Runs `go` (the reload) now, or once the held writes have settled.
+export function afterHeldWrites(go, limitMs = HOLD_LIMIT_MS) {
+  if (!heldWrites.size) return void go()
+  let gone = false
+  const once = () => {
+    if (gone) return
+    gone = true
+    go()
+  }
+  Promise.allSettled(heldWrites).then(once)
+  setTimeout(once, limitMs)
+}
+
 export function recordStaleChunkReload(storage, now) {
   try {
     storage.setItem(RELOAD_KEY, String(now))
@@ -55,12 +110,12 @@ export function installStaleChunkReload({
   if (!target?.addEventListener) return () => {}
 
   const onPreloadError = (event) => {
-    if (!isOnline()) return
+    if (criticalLoads || !isOnline()) return
     const now = Date.now()
     if (isReloadingForStaleChunk(storage, now)) return
     recordStaleChunkReload(storage, now)
     event.preventDefault()
-    reload()
+    afterHeldWrites(reload)
   }
 
   target.addEventListener('vite:preloadError', onPreloadError)
