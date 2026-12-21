@@ -1,6 +1,8 @@
 // History observes successful writes, not list reads. A bulk operation emits
 // one refresh after all of its writes settle, including partial success.
-export function subscribeTaskMutations(store, refresh) {
+// `ignore(args)` passes over a request its subscriber made itself and follows
+// up on its own.
+export function subscribeTaskMutations(store, refresh, { ignore = () => false } = {}) {
   let batches = 0
   let dirty = false
   let queued = false
@@ -26,7 +28,9 @@ export function subscribeTaskMutations(store, refresh) {
       onError(finish)
     } else if (
       name === 'invalidateHistory' ||
-      (name === 'request' && !['GET', 'HEAD'].includes(String(args[0]).toUpperCase()))
+      (name === 'request' &&
+        !['GET', 'HEAD'].includes(String(args[0]).toUpperCase()) &&
+        !ignore(args))
     ) {
       after(() => {
         dirty = true

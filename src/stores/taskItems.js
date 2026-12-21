@@ -603,9 +603,17 @@ export const useTaskItemsStore = defineStore('taskItems', {
       localPatch,
       body,
       failureMessage,
-      { reload = true, refreshCounts = true, onQueued = () => {}, retainOpenDetail = true } = {},
+      {
+        reload = true,
+        refreshCounts = true,
+        onQueued = () => {},
+        retainOpenDetail = true,
+        detached = false,
+      } = {},
     ) {
-      let item = this.items.find((row) => row.id === id)
+      // `detached`: a task the loaded list need not hold (the calendar's).
+      // The edit takes the same queue and outbox, against a stand-in row.
+      let item = this.items.find((row) => row.id === id) ?? (detached ? { id } : null)
       if (!item) {
         this.notify(failureMessage, 'error')
         return Promise.resolve(null)
