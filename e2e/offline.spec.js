@@ -134,10 +134,13 @@ test('a repeating task rescheduled and ticked off offline moves on once from its
     .poll(() => readOfflineStore(page, 'cache'))
     .toContainEqual(expect.stringMatching(/:tasks:inbox$/))
 
-  await cutWorkersOff(page)
-  await page.reload()
+  // The panel is opened while the task can still be read in full: a list row
+  // is a summary, and its details cannot be fetched once the Worker is gone.
   await row.click()
-  await page.getByRole('button', { name: 'Move to today' }).click()
+  const moveToToday = page.getByRole('button', { name: 'Move to today' })
+  await expect(moveToToday).toBeVisible()
+  await cutWorkersOff(page)
+  await moveToToday.click()
   await expect.poll(() => readOfflineStore(page, 'outbox')).toHaveLength(1)
   // Ticked off from the panel the reschedule was made in.
   await page
