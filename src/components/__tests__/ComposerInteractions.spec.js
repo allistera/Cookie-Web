@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import ComposerWindow from '../ComposerWindow.vue'
 import ScheduleMenu from '../ScheduleMenu.vue'
+import { loadSendChecks } from '../../composables/useSendChecks'
 import { useInboxStore } from '../../stores/inbox'
 import { useToastStore } from '../../stores/toasts'
 
@@ -78,6 +79,11 @@ describe('composer interactions', () => {
     store.composerFollowUpAt = new Date(date.getTime() + (tooEarly ? 30000 : 120000)).toISOString()
     const send = vi.spyOn(store, 'sendEmailLater').mockResolvedValue(true)
     const notify = vi.spyOn(useToastStore(), 'notify').mockImplementation(() => {})
+    // The send checks are their own lazily imported chunk: until it has
+    // loaded, Send waits on that import (real I/O, as slow as a cold module
+    // transform), which one tick does not cover. Load it first, so the
+    // result does not depend on how fast the machine is.
+    await loadSendChecks()
     await wrapper.get('.composer-schedule-caret').trigger('click')
     wrapper.findComponent(ScheduleMenu).vm.$emit('select', { date, label: 'Tomorrow' })
     await nextTick()
