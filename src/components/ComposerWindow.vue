@@ -2,6 +2,8 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 
 import { loadSendChecks, threadPeople, useSendChecks } from '../composables/useSendChecks'
+import { notifyAppUpdated, warmSending } from '../lib/sendingChunks'
+import { APP_UPDATED } from '../lib/staleChunkReload'
 import { useInboxStore } from '../stores/inbox'
 import { useToastStore } from '../stores/toasts'
 import { formatFileSize } from '../lib/attachments'
@@ -346,8 +348,26 @@ function onComposerFocusOut(event) {
   if (!event.currentTarget.contains(event.relatedTarget)) store.flushComposerRecovery()
 }
 
+// The send code is fetched as the composer opens, not when Send is pressed.
+// This window stays mounted once opened, so each opening asks.
+watch(
+  () => store.isComposerActive,
+  async (active) => {
+    if (!active) return
+    loadSendChecks()
+    const error = await warmSending()
+    if (error?.code === APP_UPDATED && store.isComposerActive) {
+      notifyAppUpdated(
+        store,
+        'Cookie was updated. Reload before sending — your email will be kept in Drafts.',
+        () => store.flushComposerDraft(),
+      )
+    }
+  },
+  { immediate: true },
+)
+
 onMounted(() => {
-  loadSendChecks()
   document.addEventListener('click', onDocumentClick)
   document.addEventListener('visibilitychange', onVisibilityChange)
 })

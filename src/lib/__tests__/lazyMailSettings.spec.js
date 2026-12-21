@@ -30,4 +30,22 @@ describe('lazy mail settings', () => {
     expect(await pending).toBeNull()
     expect(store.authHeaders).not.toHaveBeenCalled()
   })
+
+  it('says a save could not happen in a tab older than the deploy, instead of reloading', async () => {
+    const store = { ...settingsStore(), notify: vi.fn() }
+    const gone = () =>
+      Promise.reject(new TypeError('Failed to fetch dynamically imported module: /assets/x.js'))
+    await expect(
+      invokeMailSettings(store, 'saveComposePreferences', [{}], gone),
+    ).resolves.toBeNull()
+    expect(store.notify).toHaveBeenCalledWith(
+      'Cookie was updated, so this was not saved. Reload and save it again.',
+      'error',
+      expect.objectContaining({ label: 'Reload' }),
+    )
+    // A load is not a write: it fails as before, for the stale-chunk reload.
+    await expect(invokeMailSettings(store, 'loadInterests', [], gone)).rejects.toThrow(
+      /dynamically imported/,
+    )
+  })
 })

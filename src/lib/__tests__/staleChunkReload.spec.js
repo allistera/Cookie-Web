@@ -1,6 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { RELOAD_KEY, installStaleChunkReload, isReloadingForStaleChunk } from '../staleChunkReload'
+import {
+  APP_UPDATED,
+  RELOAD_KEY,
+  afterHeldWrites,
+  holdStaleReload,
+  installStaleChunkReload,
+  isReloadingForStaleChunk,
+  loadCriticalChunk,
+} from '../staleChunkReload'
 
 function makeStorage(initial = {}) {
   const data = { ...initial }
@@ -124,5 +132,82 @@ describe('isReloadingForStaleChunk', () => {
     }
     expect(isReloadingForStaleChunk(storage)).toBe(false)
     expect(isReloadingForStaleChunk(undefined)).toBe(false)
+  })
+})
+
+describe('loadCriticalChunk', () => {
+  let target
+  let uninstall
+  afterEach(() => uninstall?.())
+
+  // Vite's preload helper: announce the failure, throw unless it was handled.
+  function viteImport(failure) {
+    return async () => {
+      const event = new Event('vite:preloadError', { cancelable: true })
+      event.payload = failure
+      target.dispatchEvent(event)
+      if (!event.defaultPrevented) throw failure
+      return undefined
+    }
+  }
+
+  it('leaves a missing chunk to its caller as APP_UPDATED instead of reloading', async () => {
+    target = new EventTarget()
+    const reload = vi.fn()
+    uninstall = installStaleChunkReload({ target, storage: makeStorage(), reload })
+    const failure = new TypeError('Failed to fetch dynamically imported module: /assets/a.js')
+
+    const error = await loadCriticalChunk(viteImport(failure)).catch((caught) => caught)
+
+    expect(error.code).toBe(APP_UPDATED)
+    expect(error.cause).toBe(failure)
+    expect(reload).not.toHaveBeenCalled()
+    // Once it has settled, a lazy view still reloads as before.
+    target.dispatchEvent(preloadError())
+    expect(reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('passes other errors through unchanged and resolves the module', async () => {
+    const boom = new Error('boom')
+    await expect(loadCriticalChunk(() => Promise.reject(boom))).rejects.toBe(boom)
+    await expect(loadCriticalChunk(async () => ({ ok: 1 }))).resolves.toEqual({ ok: 1 })
+  })
+})
+
+describe('holdStaleReload', () => {
+  it('reloads at once when nothing is held', () => {
+    const go = vi.fn()
+    afterHeldWrites(go)
+    expect(go).toHaveBeenCalledTimes(1)
+  })
+
+  it('waits for a held send before a stale-chunk reload', async () => {
+    let finish
+    const send = holdStaleReload(new Promise((resolve) => (finish = resolve)))
+    const reload = vi.fn()
+    const target = new EventTarget()
+    const uninstall = installStaleChunkReload({ target, storage: makeStorage(), reload })
+
+    const event = preloadError()
+    target.dispatchEvent(event)
+    expect(event.defaultPrevented).toBe(true)
+    expect(reload).not.toHaveBeenCalled()
+
+    finish('sent')
+    await send
+    await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1))
+    uninstall()
+  })
+
+  it('reloads anyway once the hold limit passes', () => {
+    vi.useFakeTimers()
+    holdStaleReload(new Promise(() => {}))
+    const go = vi.fn()
+    afterHeldWrites(go, 1_000)
+    vi.advanceTimersByTime(999)
+    expect(go).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1)
+    expect(go).toHaveBeenCalledTimes(1)
+    vi.useRealTimers()
   })
 })

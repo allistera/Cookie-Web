@@ -4,6 +4,8 @@ import { normalizeOutgoingDraft } from './compose'
 import { SEND_API_URL } from '../lib/apiWorkers'
 import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import { htmlToText, plainTextToHtml } from '../lib/composeHtml'
+import { notifyAppUpdated } from '../lib/sendingChunks'
+import { APP_UPDATED } from '../lib/staleChunkReload'
 
 let scheduledSendsLoadSeq = 0
 
@@ -94,12 +96,20 @@ export const scheduledEmails = {
       )
         return false
       console.error('Failed to schedule email:', error)
-      this.notify(
-        error.code === 'DELIVERY_CONFLICT'
-          ? 'Confirm the original schedule before sending an edited copy.'
-          : 'Scheduling was not confirmed. Retry the original schedule from this draft.',
-        'error',
-      )
+      if (error.code === APP_UPDATED) {
+        notifyAppUpdated(
+          this,
+          'Cookie was updated. Reload to finish scheduling — your email is saved in Drafts.',
+          () => this.flushComposerDraft(),
+        )
+      } else {
+        this.notify(
+          error.code === 'DELIVERY_CONFLICT'
+            ? 'Confirm the original schedule before sending an edited copy.'
+            : 'Scheduling was not confirmed. Retry the original schedule from this draft.',
+          'error',
+        )
+      }
       this.restoreComposerMessage(draft, draftId)
       return false
     } finally {

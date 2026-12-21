@@ -1,0 +1,126 @@
+// A tab older than the current deploy presses Send: the send code's chunk is
+// gone from the server (21 Dec 2026). Nothing may reload the page under the
+// message; the person is told, the message is kept, and the send that
+// follows goes once, with the identity it already had.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+
+import { useInboxStore } from '../inbox'
+import { useToastStore } from '../toasts'
+import { SEND_API_URL } from '../../lib/apiWorkers'
+import { APP_UPDATED, installStaleChunkReload } from '../../lib/staleChunkReload'
+import { replaceChunkLoader } from '../../lib/sendingChunks'
+
+// What Vite's preload helper does when a chunk is gone from the server:
+// announce it, then throw unless a handler took it over (the stale-chunk
+// reload does, and reloads).
+function goneChunk() {
+  const failure = new TypeError(
+    'Failed to fetch dynamically imported module: https://cookie.example/assets/mailSending-old.js',
+  )
+  const event = new Event('vite:preloadError', { cancelable: true })
+  event.payload = failure
+  window.dispatchEvent(event)
+  if (!event.defaultPrevented) return Promise.reject(failure)
+  return Promise.resolve(undefined)
+}
+
+const MESSAGE = {
+  to: 'alex@example.com',
+  subject: 'Hello',
+  text: 'Hi Alex',
+  html: '<p>Hi Alex</p>',
+}
+
+describe('sending from a tab older than the current deploy', () => {
+  let store
+  let reload
+  let uninstall
+  let posts
+  let restoreChunk
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    restoreChunk = replaceChunkLoader('mailSending', goneChunk)
+    store = useInboxStore()
+    vi.spyOn(store, 'authHeaders').mockResolvedValue({})
+    vi.spyOn(store, 'persistComposerRecovery').mockResolvedValue({ durable: true })
+    reload = vi.fn()
+    uninstall = installStaleChunkReload({ reload, storage: window.sessionStorage })
+    posts = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url, options) => {
+        if (url === `${SEND_API_URL}/send`) posts.push(JSON.parse(options.body))
+        return new Response(JSON.stringify({ id: 'sent-1' }), {
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }),
+    )
+  })
+
+  afterEach(() => {
+    restoreChunk()
+    uninstall()
+    window.sessionStorage.clear()
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it('saves the message before the Reload action reloads', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const order = []
+    vi.spyOn(store, 'flushComposerDraft').mockImplementation(async () => {
+      order.push('saved')
+    })
+    const locationReload = vi.fn(() => order.push('reloaded'))
+    vi.stubGlobal('location', { ...window.location, reload: locationReload })
+
+    store.pendingSend = { ...MESSAGE, secondsLeft: 0, paused: false }
+    await store.commitPendingSend()
+    const toasts = useToastStore()
+    await toasts.runToastAction(toasts.toasts.at(-1).id)
+
+    expect(order).toEqual(['saved', 'reloaded'])
+  })
+
+  it('fails loudly without reloading, then sends once with the same identity', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const identity = {
+      requestId: 'request-kept',
+      fingerprint: JSON.stringify(MESSAGE),
+      outgoing: { ...MESSAGE },
+    }
+    const draft = { ...MESSAGE, sendIdentity: identity, owner: undefined }
+
+    store.pendingSend = { ...draft, secondsLeft: 0, paused: false }
+    await store.commitPendingSend()
+
+    expect(reload).not.toHaveBeenCalled()
+    expect(posts).toHaveLength(0)
+    const toast = useToastStore().toasts.at(-1)
+    expect(toast.message).toBe(
+      'Cookie was updated. Reload to finish sending — your email is saved in Drafts.',
+    )
+    expect(toast.action).toMatchObject({ label: 'Reload', undo: false })
+    expect(consoleError).toHaveBeenCalledWith(
+      'Failed to send email:',
+      expect.objectContaining({ code: APP_UPDATED }),
+    )
+    // The message is back in the composer with the identity it had.
+    expect(store.isComposerActive).toBe(true)
+    expect(store.composerTextArea).toBe('Hi Alex')
+    expect(store.composerSendIdentity).toEqual(identity)
+
+    // The chunk can be had now (after the reload, or a retry once it is back).
+    restoreChunk()
+    await expect(
+      store.sendMail({ ...MESSAGE, sendIdentity: store.composerSendIdentity }),
+    ).resolves.toEqual({
+      id: 'sent-1',
+    })
+    expect(posts).toHaveLength(1)
+    expect(posts[0].requestId).toBe('request-kept')
+    expect(reload).not.toHaveBeenCalled()
+  })
+})

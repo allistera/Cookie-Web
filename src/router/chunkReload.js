@@ -10,6 +10,7 @@
 import { defineAsyncComponent } from 'vue'
 
 import {
+  afterHeldWrites,
   isChunkLoadError,
   isReloadingForStaleChunk,
   recordStaleChunkReload,
@@ -31,7 +32,7 @@ export function reloadForStaleChunk(
   // would only lose the page the person is on.
   if (!isOnline() || isReloadingForStaleChunk(storage, now)) return false
   recordStaleChunkReload(storage, now)
-  navigate(href)
+  afterHeldWrites(() => navigate(href))
   return true
 }
 

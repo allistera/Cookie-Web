@@ -25,6 +25,20 @@ import {
 } from '../lib/snippetVariables'
 import { FOLLOW_UP_FMT } from './useEmailDisplay'
 import { loadSendChecks, threadPeople, useSendChecks } from './useSendChecks'
+import { notifyAppUpdated, warmSending } from '../lib/sendingChunks'
+import { APP_UPDATED } from '../lib/staleChunkReload'
+
+// A reply that could not be sent because Cookie was updated, kept across the
+// reload that fixes it: the reply box reopens it from its draft row with the
+// send identity it had. Same tab only, so sessionStorage.
+const RESUME_KEY = 'cookie-resume-reply'
+function readReplyResume() {
+  try {
+    return JSON.parse(globalThis.sessionStorage.getItem(RESUME_KEY))
+  } catch {
+    return null
+  }
+}
 
 // An attachment of an earlier email, attached from Cookie where it is. It
 // belongs to that email: dropping it from a reply must reclaim nothing.
@@ -445,10 +459,12 @@ export function useReplyDraft(readerActions) {
     async () => {
       const id = store.openEmailId
       if (!id || isReplyOpen.value || isSendingReply.value) return
+      const resume = readReplyResume()
+      const resumeId = resume?.owner === store.composeOwnerSub ? resume.draftId : null
       let draft = store.drafts.find(
         (entry) =>
           entry.replyToMessageId === id &&
-          entry.isAiGenerated &&
+          (entry.isAiGenerated || (resumeId && entry.id === resumeId)) &&
           !handledReplyDrafts.has(entry.id) &&
           !(store.isComposerActive && store.composerDraftId === entry.id),
       )
@@ -479,7 +495,12 @@ export function useReplyDraft(readerActions) {
       replyTextPlain.value = draft.text || ''
       replyAttachments.value = draft.attachments || []
       replyFollowUpAt.value = draft.followUpAt || null
-      isAiReply.value = true
+      if (draft.id === resumeId) {
+        globalThis.sessionStorage.removeItem(RESUME_KEY)
+        store.replyRecoveryId = resume.recoveryId ?? null
+        store.replySendIdentity = resume.sendIdentity ?? null
+      }
+      isAiReply.value = Boolean(draft.isAiGenerated)
       isReplyOpen.value = true
       loadedReply = { session: store.replySessionId, key: draftContentKey(replyDraftPayload()) }
     },
@@ -557,7 +578,45 @@ export function useReplyDraft(readerActions) {
         store.notify('Reply not sent: you moved on before it was checked.', 'error'),
     },
   )
-  watch(isReplyOpen, (open) => open && loadSendChecks(), { immediate: true })
+  // Saves the open reply to its draft row and marks it to reopen, before the
+  // reload that brings in the current version of Cookie. The reload goes to
+  // the same page with this email open (?open=), where the reply comes back.
+  async function keepReplyForReload() {
+    const email = openEmail.value
+    if (!isReplyOpen.value || !email) return
+    await store.flushReplyDraft(replyDraftPayload())
+    if (!store.replyDraftId) return
+    globalThis.sessionStorage.setItem(
+      RESUME_KEY,
+      JSON.stringify({
+        owner: store.composeOwnerSub,
+        draftId: store.replyDraftId,
+        recoveryId: store.replyRecoveryId,
+        sendIdentity: store.replySendIdentity,
+      }),
+    )
+    const url = new URL(globalThis.location.href)
+    url.searchParams.set('open', email.id)
+    return url.href
+  }
+
+  // The send code is fetched as the reply opens, not when Send is pressed.
+  watch(
+    isReplyOpen,
+    async (open) => {
+      if (!open) return
+      loadSendChecks()
+      const error = await warmSending()
+      if (error?.code === APP_UPDATED && isReplyOpen.value) {
+        notifyAppUpdated(
+          store,
+          'Cookie was updated. Reload before sending — your reply will be kept.',
+          keepReplyForReload,
+        )
+      }
+    },
+    { immediate: true },
+  )
 
   async function sendReply() {
     if (
@@ -604,16 +663,26 @@ export function useReplyDraft(readerActions) {
       delivered = true
     } catch (error) {
       console.error('Failed to send reply:', error)
-      store.notify(
-        ['DELIVERY_UNCERTAIN', 'DELIVERY_CONFLICT'].includes(error.code)
-          ? 'Delivery needs confirmation before retrying. Your reply is kept in Drafts.'
-          : error.code === 'DELIVERY_PENDING'
-            ? 'Delivery is still being checked. Retry this unchanged reply to check its status.'
-            : error.code === 'DELIVERY_REJECTED'
-              ? 'The reply was rejected. Check the recipients, then send it again.'
-              : 'Failed to send reply. Please try again.',
-        'error',
-      )
+      if (error.code === APP_UPDATED) {
+        // Nothing was sent: the send code could not be fetched. The reply
+        // stays open and is saved; reloading brings it back ready to send.
+        notifyAppUpdated(
+          store,
+          'Cookie was updated. Reload to finish sending — your reply is saved.',
+          keepReplyForReload,
+        )
+      } else {
+        store.notify(
+          ['DELIVERY_UNCERTAIN', 'DELIVERY_CONFLICT'].includes(error.code)
+            ? 'Delivery needs confirmation before retrying. Your reply is kept in Drafts.'
+            : error.code === 'DELIVERY_PENDING'
+              ? 'Delivery is still being checked. Retry this unchanged reply to check its status.'
+              : error.code === 'DELIVERY_REJECTED'
+                ? 'The reply was rejected. Check the recipients, then send it again.'
+                : 'Failed to send reply. Please try again.',
+          'error',
+        )
+      }
       if (payload.owner !== store.composeOwnerSub) return
       // The recovery keeps the request identity when delivery is uncertain.
       handledReplyDrafts.delete(replyDraftId)

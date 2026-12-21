@@ -682,6 +682,13 @@ export const drafts = {
     replyDraftTimer = setTimeout(() => this.saveReplyDraft(draft, session), DRAFT_AUTOSAVE_DELAY_MS)
   },
 
+  // Saves the reply now rather than when the queued autosave fires, which
+  // would otherwise supersede this save.
+  flushReplyDraft(draft) {
+    clearTimeout(replyDraftTimer)
+    return this.saveReplyDraft(draft)
+  },
+
   // Navigation captures the departing draft before the next reader adopts
   // another row. Drain its autosaves, then persist the last edit to that row.
   async leaveReplyDraft(draft) {

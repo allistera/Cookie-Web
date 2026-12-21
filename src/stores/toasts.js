@@ -9,13 +9,14 @@ export const useToastStore = defineStore('toasts', () => {
   let nextToastId = 1
 
   // `action` is { label, run, undo? } for a toast with a button;
-  // `undo: false` marks one that undoes nothing (Open, say).
+  // `undo: false` marks one that undoes nothing (Open, say); `timeout` keeps
+  // a toast that asks for something up longer than the usual 4 seconds.
   const notify = (message, kind = 'info', action) => {
     const id = nextToastId++
     const toast = { id, message, kind }
     if (action) toast.action = action
     toasts.value.push(toast)
-    setTimeout(() => dismissToast(id), 4000)
+    setTimeout(() => dismissToast(id), action?.timeout ?? 4000)
     return id
   }
 
