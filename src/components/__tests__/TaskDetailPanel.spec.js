@@ -1,7 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { AUTH0_INJECTION_KEY } from '@auth0/auth0-vue'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { h, ref } from 'vue'
 import { createMemoryHistory, createRouter, RouterView, useRoute, useRouter } from 'vue-router'
 
@@ -94,6 +94,8 @@ beforeEach(async () => {
   projects.projects = [{ id: 'p1', parentId: null, name: 'Githup', description: null }]
   projects.isLoaded = true
 })
+
+afterEach(() => vi.useRealTimers())
 
 describe('TaskDetailPanel', () => {
   it('steps to the previous and next sibling from the header', async () => {
@@ -532,6 +534,8 @@ describe('TaskDetailPanel', () => {
   })
 
   it('shows when the task was added and by whom', async () => {
+    // The year is left out for the current year, so pin the clock inside 2026.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 1, 12) })
     seed([{ ...ITEMS[1], createdAt: '2026-10-16T14:11:00' }])
     const wrapper = await mountPanel()
     await flushPromises()
