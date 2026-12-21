@@ -326,6 +326,9 @@ export function convertBlocksToMarkdown(blocks, title = '') {
   const outline = headingOutline(blocks)
   for (const { type, data } of blocks) {
     switch (type) {
+      case 'taskList':
+        markdown += `**Live task list${data.label ? ' — ' + escapeHtml(data.label) : ''}**\n\n`
+        break
       case 'toc':
         markdown += tocMarkdown(outline)
         break
@@ -457,6 +460,9 @@ export function convertBlocksToHTML(blocks, title = '') {
   const outline = headingOutline(blocks)
   for (const [index, { type, data }] of blocks.entries()) {
     switch (type) {
+      case 'taskList':
+        html += `<p><strong>Live task list${data.label ? ' — ' + escapeHtml(data.label) : ''}</strong></p>`
+        break
       case 'toc':
         html += tocHTML(outline)
         break

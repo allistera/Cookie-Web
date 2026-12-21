@@ -1,5 +1,13 @@
 <script setup>
-import { defineAsyncComponent, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import {
+  defineAsyncComponent,
+  inject,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  shallowReactive,
+  watch,
+} from 'vue'
 
 import { useDocumentsStore } from '../stores/documents'
 import { useToastStore } from '../stores/toasts'
@@ -10,6 +18,7 @@ import { createDocumentSaveScheduler } from '../features/documents/documentSaveS
 import { CodeBlockTool } from '../features/documents/codeBlockTool'
 import { ExcalidrawBlockTool } from '../features/documents/excalidrawBlockTool'
 import { KanbanBlockTool } from '../features/documents/kanbanBlockTool'
+import { LiveTaskListTool } from '../features/documents/liveTaskListTool'
 import { TocBlockTool } from '../features/documents/tocBlockTool'
 import { createHeadingCollapse } from '../features/documents/headingCollapse'
 import { attachDocumentHistory } from '../features/documents/documentHistory'
@@ -28,6 +37,13 @@ import {
   sanitizeEditorBlocks,
   sanitizeFilename,
 } from '../features/documents/documentExport'
+
+const LiveTaskList = defineAsyncComponent(() => import('./LiveTaskList.vue'))
+const ChecklistTasks = defineAsyncComponent(() => import('./ChecklistTasks.vue'))
+const liveLists = shallowReactive(new Set())
+const checkpoint = () => history?.checkpoint()
+const checklistTasks = ref(null)
+const hasChecklist = ref(false)
 
 // The icon picker and its emoji list are a chunk of their own (the inbox view
 // uses them too). Its slot in the title row is sized, so the title does not
@@ -298,10 +314,18 @@ defineExpose({
   exportToMarkdown,
 })
 
+// Template drafts have no source document. Ordinary notes without any
+// checklists need neither the conversion UI nor its task subscriptions.
+function refreshChecklistTasks() {
+  hasChecklist.value = !props.compact && Boolean(holder.value?.querySelector('.cdx-list-checklist'))
+  if (hasChecklist.value) checklistTasks.value?.scan()
+}
+
 function onBlocksChanged() {
   scheduleBlocksSave()
   headingCollapse?.refresh()
   if (props.isDailyNote) highlightScheduleLines(holder.value)
+  refreshChecklistTasks()
 }
 
 // `[[` link autocomplete: features/documents/linkAutocompleteSession.js, loaded on the first
@@ -340,6 +364,7 @@ function closeLinkSession() {
 function mountEditor() {
   if (!holder.value) return
   editorReady.value = false
+  liveLists.clear()
   markdownOpen.value = false
   // The title is contenteditable, so it is filled imperatively — a template
   // text binding would re-render on the store's own save echo and throw the
@@ -415,6 +440,14 @@ function createEditor({ EditorJS, Header, List, Delimiter, ImageTool, DragDrop }
       date: InsertDateTool,
       excalidraw: { class: ExcalidrawBlockTool, config: { onChange: scheduleBlocksSave } },
       image: { class: ImageTool, config: { uploader: imageUploader } },
+      taskList: {
+        class: LiveTaskListTool,
+        config: {
+          connect: (tool) => liveLists.add(tool),
+          disconnect: (tool) => liveLists.delete(tool),
+          checkpoint,
+        },
+      },
       kanban: KanbanBlockTool,
       toc: TocBlockTool,
     },
@@ -443,6 +476,7 @@ function createEditor({ EditorJS, Header, List, Delimiter, ImageTool, DragDrop }
         docId: props.doc.id,
       })
       if (props.isDailyNote) highlightScheduleLines(holder.value)
+      refreshChecklistTasks()
     },
   })
 }
@@ -642,6 +676,18 @@ async function exportToPDF() {
     </div>
     <DocumentMarkdownForm v-if="markdownOpen" @insert="insertMarkdown" @cancel="cancelMarkdown" />
     <div ref="holder" class="document-blocks" :inert="!editorReady" :aria-busy="!editorReady"></div>
+    <Teleport v-for="tool in liveLists" :key="tool.key" :to="tool.root">
+      <LiveTaskList :initial="tool.data" @select="(source, label) => tool.select(source, label)" />
+    </Teleport>
+    <ChecklistTasks
+      ref="checklistTasks"
+      v-if="hasChecklist && editorReady && holder"
+      :key="doc.id"
+      :holder="holder"
+      :document-id="doc.id"
+      @checkpoint="checkpoint"
+      @changed="onBlocksChanged"
+    />
     <DocumentLinks
       v-if="!compact"
       :id="doc.id"

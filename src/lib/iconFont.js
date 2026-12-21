@@ -28,6 +28,8 @@ export const MATERIAL_SYMBOL_NAMES = [
   'check',
   'check_box',
   'check_box_outline_blank',
+  'check_circle',
+  'checklist',
   'circle',
   'close',
   'close_fullscreen',

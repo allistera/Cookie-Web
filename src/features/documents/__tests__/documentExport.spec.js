@@ -378,3 +378,11 @@ describe('sanitizeEditorBlocks', () => {
     expect(blocks[0].data.text).toBe('<a href="javascript:x()">x</a>')
   })
 })
+
+it('exports the live task list label without the private source id or task data', () => {
+  const blocks = [block('taskList', { source: 'filter:private', label: 'Studio <work> & travel' })]
+  for (const output of [convertBlocksToMarkdown(blocks), convertBlocksToHTML(blocks)]) {
+    expect(output).toContain('Live task list — Studio &lt;work&gt; &amp; travel')
+    expect(output).not.toContain('filter:private')
+  }
+})
