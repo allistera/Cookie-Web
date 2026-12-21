@@ -76,6 +76,14 @@ describe('EmailRow', () => {
     const NOW = Date.parse('2026-12-20T12:00:00Z')
     const at = (hours) => new Date(NOW + hours * 3_600_000).toISOString()
     const marker = (wrapper) => wrapper.find('.ni-row-expiry-icon')
+    // The shared clock is read at module load and re-read when the first row
+    // mounts, so a row's first render can carry the real time. Wait for that
+    // re-render, or the day counts depend on when the suite runs.
+    const mountSettled = async (props) => {
+      const wrapper = mountRow(props)
+      await nextTick()
+      return wrapper
+    }
 
     beforeEach(() =>
       vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: NOW }),
@@ -87,8 +95,8 @@ describe('EmailRow', () => {
       [25, 'Will be deleted in 2 days'],
       [24, 'Will be deleted today'],
       [-1, 'Will be deleted today'],
-    ])('with %s hours left says "%s"', (hours, text) => {
-      const icon = marker(mountRow({ email: { ...email, expiresAt: at(hours) } }))
+    ])('with %s hours left says "%s"', async (hours, text) => {
+      const icon = marker(await mountSettled({ email: { ...email, expiresAt: at(hours) } }))
       expect(icon.text()).toBe('schedule')
       expect(icon.attributes('title')).toBe(text)
       expect(icon.attributes('aria-label')).toBe(text)
@@ -99,13 +107,13 @@ describe('EmailRow', () => {
       ['without a date from an older Worker', { expiresAt: undefined }],
       ['with an unreadable date', { expiresAt: 'soon' }],
       ['when starred', { expiresAt: at(60), starred: true }],
-    ])('is not shown %s', (_name, values) => {
-      expect(marker(mountRow({ email: { ...email, ...values } })).exists()).toBe(false)
+    ])('is not shown %s', async (_name, values) => {
+      expect(marker(await mountSettled({ email: { ...email, ...values } })).exists()).toBe(false)
     })
 
     it('counts down while the list stays open', async () => {
+      const wrapper = await mountSettled({ email: { ...email, expiresAt: at(60) } })
       const icon = () => marker(mountRow({ email: { ...email, expiresAt: at(60) } }))
-      const wrapper = mountRow({ email: { ...email, expiresAt: at(60) } })
       expect(marker(wrapper).attributes('title')).toBe('Will be deleted in 3 days')
       await vi.advanceTimersByTimeAsync(13 * 3_600_000)
       expect(marker(wrapper).attributes('title')).toBe('Will be deleted in 2 days')
