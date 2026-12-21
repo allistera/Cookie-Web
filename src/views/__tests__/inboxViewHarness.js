@@ -76,6 +76,11 @@ export function makeEmail(id, sentAt) {
 // replace this stub with a purpose-built mock.
 export function setupInboxViewTests() {
   beforeEach(async () => {
+    // Fixtures are built from Date.now() (an hour ago, a day ago) and grouped
+    // by day, so on the real clock they fall into "Yesterday" during the first
+    // hour after midnight. Pin the date, at midday, so they never do. Only Date
+    // is faked: timers and promises run as normal.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 6, 14, 12) })
     // Reply Coverage asks Cookie AI before a reply goes; these tests are about
     // everything else a reply does (components/__tests__/SendChecks.spec.js
     // covers it).
@@ -94,6 +99,7 @@ export function setupInboxViewTests() {
   })
 
   afterEach(() => {
+    vi.useRealTimers()
     vi.unstubAllGlobals()
     // Mail-to-Calendar links are remembered in localStorage.
     localStorage.clear()
