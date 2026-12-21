@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { subscribeTaskMutations } from '../taskMutationRefresh'
 
-function harness() {
+function harness(options) {
   let listener
   const refresh = vi.fn()
   const stop = subscribeTaskMutations(
@@ -12,6 +12,7 @@ function harness() {
       },
     },
     refresh,
+    options,
   )
   function action(name, ...args) {
     let success = () => {}
@@ -64,5 +65,16 @@ describe('task history invalidation', () => {
     stop()
     await Promise.resolve()
     expect(refresh).not.toHaveBeenCalled()
+  })
+
+  it('passes over a write its subscriber made and follows up on itself', async () => {
+    const own = new Set(['t1'])
+    const { action, refresh } = harness({ ignore: ([, options]) => own.has(options?.body?.id) })
+    action('request', 'PATCH', { body: { id: 't1' } }).success()
+    await Promise.resolve()
+    expect(refresh).not.toHaveBeenCalled()
+    action('request', 'PATCH', { body: { id: 't2' } }).success()
+    await Promise.resolve()
+    expect(refresh).toHaveBeenCalledTimes(1)
   })
 })

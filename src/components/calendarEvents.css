@@ -1,0 +1,104 @@
+/* Event chips shared by the Calendar view's day, week and month grids. Each
+   grid includes this scoped, between its own rules where the order matters
+   (see CalendarDayGrid). */
+
+.calendar-event {
+  /* --event-color is set per-event from its owning calendar's color (see
+     eventColorVars in the script) so entries match the sidebar's calendar
+     list; status tones below override it for conflict/accepted/suggested. */
+  border: 1px solid var(--event-color, var(--calendar-event-line));
+  border-radius: 10px;
+  background: color-mix(
+    in srgb,
+    var(--event-color, var(--calendar-event-surface)) 16%,
+    var(--calendar-surface)
+  );
+  color: var(--event-color, var(--calendar-ink));
+  overflow: hidden;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: filter var(--transition-fast);
+}
+
+.calendar-event:hover,
+.calendar-event:focus-visible {
+  filter: brightness(0.97);
+  outline: none;
+}
+
+[data-theme='dark'] .calendar-event:hover,
+[data-theme='dark'] .calendar-event:focus-visible {
+  filter: brightness(1.15);
+}
+
+.calendar-event strong {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.all-day-row {
+  border-bottom: 1px solid var(--calendar-line);
+}
+
+.all-day-event {
+  padding: 4px 10px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tone-dark {
+  border-color: var(--calendar-emphasis);
+  background: var(--calendar-emphasis);
+  color: var(--calendar-on-emphasis);
+}
+
+.tone-conflict {
+  border-color: var(--calendar-conflict-line);
+  background: var(--calendar-conflict-surface);
+  color: var(--calendar-coral);
+}
+
+.tone-accepted {
+  border-color: var(--calendar-accepted-line);
+  background: var(--calendar-accepted-surface);
+  color: var(--calendar-accepted-ink);
+}
+
+.tone-suggested {
+  border: 2px dashed var(--calendar-suggested);
+  background: var(--calendar-surface);
+  color: var(--calendar-mint-strong);
+}
+
+.calendar-event.drag-preview {
+  z-index: var(--z-cal-drag);
+  border: 2px dashed var(--calendar-emphasis);
+  background: color-mix(in srgb, var(--calendar-emphasis) 14%, transparent);
+  pointer-events: none;
+}
+
+.current-time-line {
+  position: absolute;
+  z-index: var(--z-cal-now);
+  height: 2px;
+  background: var(--calendar-time-line);
+  pointer-events: none;
+}
+
+.current-time-line span {
+  position: absolute;
+  left: -7px;
+  top: -6px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--calendar-time-line);
+}

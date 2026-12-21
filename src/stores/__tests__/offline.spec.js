@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import DocumentEditor from '../../components/DocumentEditor.vue'
 import { isOnline, resetConnectivityForTests } from '../../lib/connectivity'
+import { localToday } from '../../lib/localDate'
 import { setOfflineOwner } from '../../lib/offlineCache'
 import { OUTBOX_STORE, createOfflineDb, setOfflineDb } from '../../lib/offlineDb'
 import {
@@ -16,7 +17,12 @@ import {
 import { DOCUMENT_PATCH, useDocumentsStore } from '../documents'
 import { MESSAGE_PATCH, applyQueuedMessageChanges, useInboxStore } from '../inbox'
 import { useProjectsStore } from '../projects'
-import { TASK_PATCH, applyQueuedTaskChanges, useTaskItemsStore } from '../taskItems'
+import {
+  TASK_PATCH,
+  applyQueuedTaskChanges,
+  overlayQueuedTaskChanges,
+  useTaskItemsStore,
+} from '../taskItems'
 import { useToastStore } from '../toasts'
 
 // The stores cache what the Workers last served and queue what they could
@@ -840,6 +846,77 @@ describe('task items store offline', () => {
     expect(notify).not.toHaveBeenCalled()
   })
 
+  it('has what shows the tasks read them again when a replay is refused, not when unreachable', async () => {
+    const store = prepare(useTaskItemsStore())
+    const invalidate = vi.spyOn(store, 'invalidateHistory')
+    await enqueueOutbox({ kind: TASK_PATCH, key: 't1', payload: { id: 't1', content: 'x' } })
+    const request = vi.spyOn(store, 'request').mockImplementationOnce(offline)
+
+    expect(await flushOutbox()).toMatchObject({ replayed: 0, remaining: 1 })
+    expect(invalidate).not.toHaveBeenCalled()
+
+    request.mockRejectedValueOnce(Object.assign(new Error('Task not found'), { status: 404 }))
+    expect(await flushOutbox()).toMatchObject({ replayed: 0, remaining: 1 })
+    expect(invalidate).toHaveBeenCalledTimes(1)
+  })
+
+  it('has what shows the tasks read them again when a conflict settles without a write', async () => {
+    const store = prepare(useTaskItemsStore())
+    const invalidate = vi.spyOn(store, 'invalidateHistory')
+    const payload = {
+      id: 't1',
+      completed: true,
+      today: '2026-10-13',
+      expectedDueDate: '2026-10-13',
+    }
+    await enqueueOutbox({ kind: TASK_PATCH, key: 't1', payload })
+    vi.spyOn(store, 'request')
+      .mockRejectedValueOnce(Object.assign(new Error('Changed'), { status: 409 }))
+      .mockResolvedValueOnce({ item: { ...TASK, recurrence: 'every day', dueDate: '2026-10-14' } })
+
+    expect(await flushOutbox()).toMatchObject({ replayed: 1, remaining: 0 })
+    expect(invalidate).toHaveBeenCalledTimes(1)
+    expect(await outboxPayloads()).toEqual([])
+  })
+
+  it('completes a repeating task the list does not hold as it would a listed one', async () => {
+    const store = prepare(useTaskItemsStore())
+    store.items = [{ ...TASK }]
+    vi.stubGlobal('fetch', vi.fn(offline))
+    const onQueued = vi.fn()
+
+    const result = await store.setCompleted('t9', true, {
+      row: { id: 't9', recurrence: 'every week', dueDate: '2026-10-13' },
+      onQueued,
+    })
+
+    expect(result).toMatchObject({ id: 't9' })
+    expect(result.completedAt).toBeUndefined()
+    expect(onQueued).toHaveBeenCalledTimes(1)
+    expect(await outboxPayloads()).toEqual([
+      { id: 't9', completed: true, today: localToday(), expectedDueDate: '2026-10-13' },
+    ])
+    expect(store.items).toEqual([TASK])
+  })
+
+  it('leaves the list and its selection alone when an edit to a task it does not hold is kept', async () => {
+    const store = prepare(useTaskItemsStore())
+    const sub = { ...TASK_2, id: 's1', parentId: 't1' }
+    store.items = [{ ...TASK }, { ...sub }]
+    store.loadedProject = 'p1'
+    store.selectedIds = ['t1']
+    vi.stubGlobal('fetch', vi.fn(offline))
+
+    await store.patchItem('t9', { completedAt: 'now' }, { completed: true }, 'Failed.', {
+      detached: true,
+    })
+
+    expect(await outboxPayloads()).toEqual([{ id: 't9', completed: true }])
+    expect(store.items).toEqual([TASK, sub])
+    expect(store.selectedIds).toEqual(['t1'])
+    expect(notify).not.toHaveBeenCalled()
+  })
+
   it('acknowledges an in-flight replay before a new task edit reads the queue', async () => {
     const store = prepare(useTaskItemsStore())
     store.items = [{ ...TASK }]
@@ -970,6 +1047,26 @@ describe('task items store offline', () => {
 
     expect(store.items).toEqual([])
     expect(notify).toHaveBeenCalledWith('Failed to load tasks.', 'error')
+  })
+})
+
+describe('overlayQueuedTaskChanges', () => {
+  it('lays the edits over each row and leaves every row where it was', () => {
+    const entries = [
+      { payload: { id: 't1', dueDate: '2026-10-20' } },
+      { payload: { id: 't2', completed: true } },
+    ]
+    const rows = overlayQueuedTaskChanges(
+      [
+        { ...TASK, dueDate: '2026-10-13' },
+        { ...TASK_2, dueDate: '2026-10-13' },
+      ],
+      entries,
+    )
+    expect(rows.map((row) => [row.id, row.dueDate, Boolean(row.completedAt)])).toEqual([
+      ['t1', '2026-10-20', false],
+      ['t2', '2026-10-13', true],
+    ])
   })
 })
 

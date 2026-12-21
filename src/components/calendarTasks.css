@@ -1,0 +1,47 @@
+/* Tasks on the Calendar view's grids; included last by each grid. */
+
+/* Tasks on the calendar: same tint pipeline as events (their pseudo-calendar
+   colour flows in through --event-color) but a dashed outline and a checkbox
+   glyph so a to-do is never mistaken for a meeting. */
+.task-event {
+  border-style: dashed;
+}
+
+/* A task completed on its day stays put, ticked, faded and struck through.
+   The glyph is an inline block so the line runs through the title alone. */
+.task-event.task-done {
+  opacity: 0.7;
+}
+
+.all-day-event.task-done,
+.month-event.task-done,
+.day-event.task-done strong,
+.week-event.task-done strong {
+  text-decoration: line-through;
+}
+
+.task-event-icon {
+  display: inline-block;
+  font-size: 15px;
+  vertical-align: -3px;
+  margin-right: 4px;
+}
+
+.task-event-check {
+  cursor: pointer;
+  border-radius: 3px;
+}
+
+.task-event-check:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 1px;
+}
+
+.day-event.task-event .task-event-icon {
+  margin: 0 0 4px;
+}
+
+.week-event.task-event .task-event-icon {
+  float: left;
+  margin-top: 1px;
+}

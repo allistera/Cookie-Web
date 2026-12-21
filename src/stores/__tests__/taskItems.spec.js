@@ -1705,3 +1705,44 @@ describe('the Upcoming list', () => {
     expect(store.items[0].completedAt).toBeNull()
   })
 })
+
+// The calendar edits tasks its own reads found, which the loaded list need
+// not hold.
+describe('editing a task the list does not hold', () => {
+  it('sends the edit and resolves the server row, leaving the list alone', async () => {
+    store.items = [{ ...ITEM }]
+    const saved = { ...ITEM, id: 't9', dueTime: '10:00' }
+    stubFetch(async () => ({ ok: true, json: async () => ({ item: saved }) }))
+
+    const item = await store.patchItem(
+      't9',
+      { dueTime: '10:00' },
+      { dueTime: '10:00' },
+      'Failed to move the task.',
+      { detached: true },
+    )
+
+    expect(item).toEqual(saved)
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ id: 't9', dueTime: '10:00' })
+    expect(store.items).toEqual([ITEM])
+  })
+
+  it('says so, and resolves null, when the server refuses it', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    stubFetch(async () => ({ ok: false, status: 500, json: async () => ({}) }))
+    expect(
+      await store.patchItem('t9', {}, { completed: true }, 'Failed to update the task.', {
+        detached: true,
+      }),
+    ).toBeNull()
+    expect(useToastStore().notify).toHaveBeenCalledWith('Failed to update the task.', 'error')
+  })
+
+  it('still refuses an edit to a missing row unless it is asked for detached', async () => {
+    stubFetch(async () => ({ ok: true, json: async () => ({ item: ITEM }) }))
+    expect(
+      await store.patchItem('t9', {}, { content: 'x' }, 'Failed to rename the task.'),
+    ).toBeNull()
+    expect(fetch).not.toHaveBeenCalled()
+  })
+})
