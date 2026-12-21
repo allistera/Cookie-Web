@@ -305,7 +305,8 @@ describe('DocumentEditor', () => {
       vi.stubGlobal(
         'fetch',
         vi.fn(async (url) => {
-          if (String(url).includes('?document=')) {
+          if (String(url).includes('/documents/related?')) return Response.json({ suggestions: [] })
+          if (String(url).includes('/documents/links?document=')) {
             return {
               ok: true,
               json: async () => ({
@@ -410,7 +411,8 @@ describe('DocumentEditor', () => {
 
     it('checks the links again when another document opens, not on every edit', async () => {
       const { wrapper, onSave } = await mountWithChips()
-      const statusCalls = () => fetch.mock.calls.filter(([url]) => url.includes('?document='))
+      const statusCalls = () =>
+        fetch.mock.calls.filter(([url]) => url.includes('/documents/links?document='))
       await vi.waitFor(() => expect(statusCalls()).toHaveLength(1))
 
       const paragraph = wrapper.get('.ce-paragraph').element

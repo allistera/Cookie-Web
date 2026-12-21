@@ -540,6 +540,11 @@ function toggleMarkdown() {
 }
 
 function insertMarkdown(blocks) {
+  appendBlocks(blocks)
+  markdownOpen.value = false
+}
+
+function appendBlocks(blocks) {
   if (!editorReady.value) return
   const count = editor.blocks.getBlocksCount()
   const last = count ? editor.blocks.getBlockByIndex(count - 1) : null
@@ -547,7 +552,6 @@ function insertMarkdown(blocks) {
   history.checkpoint()
   editor.blocks.insertMany(blocks, count)
   if (replaceEmpty) editor.blocks.delete(count - 1)
-  markdownOpen.value = false
   onBlocksChanged()
   editor.caret.setToLastBlock('end')
 }
@@ -638,7 +642,13 @@ async function exportToPDF() {
     </div>
     <DocumentMarkdownForm v-if="markdownOpen" @insert="insertMarkdown" @cancel="cancelMarkdown" />
     <div ref="holder" class="document-blocks" :inert="!editorReady" :aria-busy="!editorReady"></div>
-    <DocumentLinks v-if="!compact" :id="doc.id" :holder="editorReady && holder" />
+    <DocumentLinks
+      v-if="!compact"
+      :id="doc.id"
+      :updated-at="doc.updated_at"
+      :holder="editorReady && holder"
+      @append="appendBlocks"
+    />
     <LinkAutocomplete
       v-if="linkPopup"
       ref="linkPopupEl"
@@ -784,6 +794,12 @@ async function exportToPDF() {
 
 .document-blocks :deep(.codex-editor__redactor) {
   padding-bottom: 120px !important;
+}
+
+/* Leave room to click below the last block without pushing connections
+   past the bottom of the screen on short notes. */
+.document-blocks:has(~ .wiki) :deep(.codex-editor__redactor) {
+  padding-bottom: 48px !important;
 }
 
 .document-blocks :deep(.ce-paragraph[data-placeholder]:empty::before) {
