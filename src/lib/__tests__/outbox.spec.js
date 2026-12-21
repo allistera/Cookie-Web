@@ -186,6 +186,52 @@ describe('flushOutbox', () => {
     expect(handler.mock.calls.map(([payload]) => payload.id)).toEqual(['a', 'b', 'a'])
   })
 
+  it('sends the entries of one group in order and holds the rest behind a waiting one', async () => {
+    const refused = Object.assign(new Error('Refused'), { status: 400 })
+    const handler = vi
+      .fn()
+      .mockRejectedValueOnce(refused)
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValue(undefined)
+    registerOutboxHandler('task-patch', handler)
+    await enqueueOutbox({ kind: 'task-patch', key: 't1', payload: { id: 't1', dueDate: 'x' } })
+    await enqueueOutbox({ kind: 'task-patch', key: 't2', payload: { id: 't2' } })
+    await enqueueOutbox({
+      kind: 'task-patch',
+      key: 't1~1',
+      group: 't1',
+      payload: { id: 't1', completed: true },
+    })
+    // Without a group of its own the first entry's key is its group, so the
+    // second entry for t1 waits behind it; t2 is not held up.
+    expect(await flushOutbox()).toMatchObject({ replayed: 1, remaining: 2 })
+    expect(handler.mock.calls.map(([payload]) => payload)).toEqual([
+      { id: 't1', dueDate: 'x' },
+      { id: 't2' },
+    ])
+    expect((await db.getAll(OUTBOX_STORE)).map(({ key, group }) => [key, group])).toEqual([
+      ['t1', undefined],
+      ['t1~1', 't1'],
+    ])
+
+    // Cooling down after the refusal, it still holds the later entry back.
+    expect(await flushOutbox()).toMatchObject({ replayed: 0, remaining: 2 })
+    expect(handler).toHaveBeenCalledTimes(2)
+
+    // Unreachable on its next try: the later entry still waits.
+    const [first] = await db.getAll(OUTBOX_STORE)
+    vi.spyOn(Date, 'now').mockReturnValue(first.retryAt)
+    expect(await flushOutbox()).toMatchObject({ replayed: 0, remaining: 2 })
+    expect(handler).toHaveBeenCalledTimes(3)
+
+    expect(await flushOutbox()).toMatchObject({ replayed: 2, remaining: 0 })
+    expect(handler.mock.calls.slice(3).map(([payload]) => payload)).toEqual([
+      { id: 't1', dueDate: 'x' },
+      { id: 't1', completed: true },
+    ])
+  })
+
   it('continues syncing other resources during a partial outage', async () => {
     registerOutboxHandler(
       'message-patch',

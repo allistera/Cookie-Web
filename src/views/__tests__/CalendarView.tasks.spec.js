@@ -883,6 +883,58 @@ describe('CalendarView tasks offline', () => {
     wrapper.unmount()
   })
 
+  // Rescheduled in the task panel while the tasks Worker was unreachable:
+  // from the 23rd onto today, the 24th, where the calendar shows it.
+  const MOVED = { ...REPEATING, dueDate: '2026-07-23' }
+  const reschedule = { id: 'task-r', dueDate: '2026-07-24' }
+
+  it('ticks off a repeating task rescheduled offline once the new date is saved', async () => {
+    mockCalendarApi({ tasks: [...SEED_TASKS, MOVED] })
+    await enqueueOutbox({ kind: TASK_PATCH, key: 'task-r', payload: reschedule })
+    const wrapper = await mountWithTasks()
+    await vi.waitFor(() => expect(allDayTask(wrapper, 'Water the plants')).toBeDefined())
+    const online = offlineTaskWrites()
+
+    await allDayTask(wrapper, 'Water the plants').get('[role="checkbox"]').trigger('click')
+    // Two entries: the Worker refuses a new date and a completion in one
+    // request, so the tick waits behind the date, naming the new day.
+    await vi.waitFor(async () =>
+      expect(await outboxPayloads()).toEqual([reschedule, repeatingTick()]),
+    )
+    await flushPromises()
+    expect(useToastStore().notify).not.toHaveBeenCalled()
+
+    online()
+    const writesBefore = taskWrites().length
+    expect(await flushOutbox()).toMatchObject({ replayed: 2, remaining: 0 })
+    await flushPromises()
+
+    expect(taskWrites().slice(writesBefore)).toEqual([reschedule, repeatingTick()])
+    expect(await outboxPayloads()).toEqual([])
+    expect(useToastStore().notify).not.toHaveBeenCalled()
+    // One occurrence on from the new date, not from the old one.
+    expect(await serverTask('task-r')).toMatchObject({ dueDate: '2026-07-31', completedAt: null })
+    await vi.waitFor(() => expect(allDayTask(wrapper, 'Water the plants')).toBeUndefined())
+    wrapper.unmount()
+  })
+
+  it('sends a queued new date before a tick made once back online', async () => {
+    mockCalendarApi({ tasks: [...SEED_TASKS, MOVED] })
+    await enqueueOutbox({ kind: TASK_PATCH, key: 'task-r', payload: reschedule })
+    const wrapper = await mountWithTasks()
+    await vi.waitFor(() => expect(allDayTask(wrapper, 'Water the plants')).toBeDefined())
+
+    await allDayTask(wrapper, 'Water the plants').get('[role="checkbox"]').trigger('click')
+
+    await vi.waitFor(() => expect(taskWrites()).toEqual([reschedule, repeatingTick()]))
+    await flushPromises()
+    expect(await outboxPayloads()).toEqual([])
+    expect(useToastStore().notify).not.toHaveBeenCalled()
+    expect(await serverTask('task-r')).toMatchObject({ dueDate: '2026-07-31', completedAt: null })
+    await vi.waitFor(() => expect(allDayTask(wrapper, 'Water the plants')).toBeUndefined())
+    wrapper.unmount()
+  })
+
   it('reads the tasks again when an edit kept for later is refused', async () => {
     const wrapper = await mountWithTasks({ attachTo: document.body })
     mockDayLane(wrapper.get('.day-event-lane').element)
@@ -900,13 +952,18 @@ describe('CalendarView tasks offline', () => {
       if (url === TASKS_ENDPOINT && options.method === 'PATCH') {
         return { ok: false, status: 404, json: async () => ({ error: 'Task not found' }) }
       }
+      if (String(url).includes('view=detail&id=task-2')) {
+        return { ok: false, status: 404, json: async () => ({ error: 'Task not found' }) }
+      }
       const response = await respond(url, options)
       if (!String(url).startsWith(`${TASKS_ENDPOINT}?`)) return response
       const { items } = await response.json()
       return { ok: true, json: async () => ({ items: items.filter(({ id }) => id !== 'task-2') }) }
     })
     const readsBefore = taskReads()
-    expect(await flushOutbox()).toMatchObject({ replayed: 0, remaining: 1 })
+    // The task itself is gone, so the edit kept for it is let go.
+    expect(await flushOutbox()).toMatchObject({ replayed: 1, remaining: 0 })
+    expect(await outboxPayloads()).toEqual([])
 
     await vi.waitFor(() => expect(taskReads()).toBeGreaterThan(readsBefore))
     await settleReads()
