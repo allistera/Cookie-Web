@@ -19,6 +19,7 @@ import {
 } from '../../src/lib/outOfOffice.js'
 import { isQueryFilter, queryError, taskMatchesFilter } from '../../src/lib/taskFilters.js'
 import { parseCookieLink } from '../../src/lib/documentLinks.js'
+import { parseTaskRecurrence, taskOccurrence } from './taskRecurrence.js'
 
 // Mirrors the validation in cookie-web-tasks/src/taskItems.js so the /task-items
 // fixture rejects what the real Worker handler rejects. See cleanText/isUuid there.
@@ -3199,6 +3200,69 @@ export function localApiPlugin() {
           return json(res, { error: 'At least one change is required' }, 400)
         }
 
+        // A repeating task's schedule and completion, checked before anything
+        // is written, as the Worker's updateTaskItemUnlocked does: a
+        // completion names the occurrence it completes, and is refused beside
+        // a schedule change in the same request.
+        const clearsDueDate = hasDueDate && (body.dueDate === null || body.dueDate === '')
+        let recurrence = hasRecurrence ? body.recurrence || null : (item.recurrence ?? null)
+        if (recurrence !== null) {
+          const rule = parseTaskRecurrence(recurrence)
+          if (!rule) {
+            return json(
+              res,
+              {
+                error:
+                  'Use a repeat schedule such as every Monday, every 2nd Tuesday, or every 3 days',
+              },
+              400,
+            )
+          }
+          recurrence = rule.text
+        }
+        if (clearsDueDate) {
+          if (hasRecurrence && recurrence) {
+            return json(res, { error: 'A repeat schedule requires a due date' }, 400)
+          }
+          recurrence = null
+        }
+        const advances = body.completed === true && recurrence !== null && !item.completedAt
+        if (advances && (hasRecurrence || hasDueDate)) {
+          return json(res, { error: 'Save schedule changes before completing the task' }, 400)
+        }
+        if (
+          advances &&
+          (!isTaskCalendarDate(body.today) || !isTaskCalendarDate(body.expectedDueDate))
+        ) {
+          return json(
+            res,
+            {
+              error: 'Completing a recurring task requires today and expectedDueDate as YYYY-MM-DD',
+            },
+            400,
+          )
+        }
+        if (
+          body.completed === true &&
+          Object.hasOwn(body, 'expectedDueDate') &&
+          (recurrence === null || body.expectedDueDate !== item.dueDate)
+        ) {
+          return json(res, { error: 'This occurrence has already changed. Reload the tasks.' }, 409)
+        }
+        // The dates the schedule leads to, worked out before anything is
+        // written; a schedule past the supported dates is refused.
+        let scheduledDueDate
+        let nextDueDate
+        try {
+          if (hasRecurrence && recurrence !== null) {
+            const start = clearsDueDate ? null : hasDueDate ? String(body.dueDate) : item.dueDate
+            scheduledDueDate = taskOccurrence(recurrence, start ?? body.today)
+          }
+          if (advances) nextDueDate = taskOccurrence(recurrence, item.dueDate, body.today)
+        } catch {
+          return json(res, { error: 'Schedule exceeds supported dates' }, 400)
+        }
+
         if (hasContent) {
           const content = cleanTaskText(body.content, TASK_MAX_CONTENT_LENGTH)
           if (!content) return json(res, { error: 'Task content is required' }, 400)
@@ -3231,9 +3295,15 @@ export function localApiPlugin() {
         if (hasDuration) item.durationMinutes = body.durationMinutes
         if (hasLabels) item.labels = Array.isArray(body.labels) ? [...new Set(body.labels)] : []
         if (hasPriority) item.priority = body.priority ?? 4
-        if (hasRecurrence) item.recurrence = body.recurrence || null
-        // Completion stamps a time; it never deletes, matching the real handler.
-        if (hasCompleted) {
+        if (hasRecurrence || clearsDueDate) item.recurrence = recurrence
+        // A new repeat starts on its first day on or after the task's date.
+        if (scheduledDueDate) item.dueDate = scheduledDueDate
+        // Completion stamps a time; it never deletes, matching the real
+        // handler. A repeating task moves on to its next day instead.
+        if (advances) {
+          item.dueDate = nextDueDate
+          item.completedAt = null
+        } else if (hasCompleted) {
           item.completedAt = body.completed ? new Date().toISOString() : null
         }
         refreshTaskBlockers()

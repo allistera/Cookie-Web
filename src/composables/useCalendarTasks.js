@@ -48,8 +48,9 @@ export function useCalendarTasks(isUnmounted) {
       console.error('Failed to read the task edits kept for later:', error)
     }
     const ids = new Set(items.map((item) => item.id))
-    const carried = entries
-      .map(({ payload }) => !ids.has(payload.id) && knownRows.get(payload.id))
+    // One row per task, however many edits wait for it.
+    const carried = [...new Set(entries.map(({ payload }) => payload.id))]
+      .map((id) => !ids.has(id) && knownRows.get(id))
       .filter(Boolean)
     const rows = overlayQueuedTaskChanges([...items, ...carried], entries)
     for (const row of rows) knownRows.set(row.id, row)

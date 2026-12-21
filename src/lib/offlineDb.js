@@ -199,6 +199,11 @@ export function createOfflineDb({ indexedDB = globalThis.indexedDB ?? null, name
     outboxEntry: (owner, kind, key) =>
       indexedDB &&
       run(OUTBOX_STORE, 'readonly', (store) => store.index('resource').get([owner, kind, key])),
+    // Like outboxEntry, false at once without IndexedDB, so a caller that
+    // finds nothing queued does not wait a turn to learn it.
+    outboxOfKind: (owner, kind) =>
+      indexedDB &&
+      run(OUTBOX_STORE, 'readonly', (store) => store.index('kind').getAll([owner, kind])),
     mutate,
     delete: (storeName, key) => run(storeName, 'readwrite', (store) => store.delete(key)),
     clear,
