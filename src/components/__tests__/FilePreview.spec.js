@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
 import FilePreview from '../FilePreview.vue'
-import { useDocumentsStore } from '../../stores/documents'
+import { useDocumentFilesStore } from '../../stores/documentFiles'
 import { useInboxStore } from '../../stores/inbox'
 
 let router
@@ -20,7 +20,7 @@ beforeEach(async () => {
   await router.push('/documents')
   await router.isReady()
   setActivePinia(createPinia())
-  store = useDocumentsStore()
+  store = useDocumentFilesStore()
   vi.stubGlobal('URL', {
     ...URL,
     createObjectURL: vi.fn(() => 'blob:preview'),

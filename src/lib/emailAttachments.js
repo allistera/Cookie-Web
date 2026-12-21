@@ -172,37 +172,37 @@ const latestRead = new Map()
 // finished meanwhile stays, and a file deleted meanwhile is not brought back.
 // When the file cannot be read, what is known stands. Resolves to the file as
 // it is now.
-export async function refreshSavedFile(documents, file) {
+export async function refreshSavedFile(fileStore, file) {
   const read = Symbol('read')
   latestRead.set(file.id, read)
   let answer = null
   try {
-    answer = await documents.filesRequest('GET', `/${encodeURIComponent(file.id)}`)
+    answer = await fileStore.filesRequest('GET', `/${encodeURIComponent(file.id)}`)
   } catch {
     // Offline, or the request failed.
   }
   if (latestRead.get(file.id) === read) {
     latestRead.delete(file.id)
     if (answer) {
-      const current = documents.files[file.id]
+      const current = fileStore.files[file.id]
       const fresh = { ...(current ?? file), source_email: answer.file.source_email ?? null }
-      if (current) documents.files[file.id] = fresh
+      if (current) fileStore.files[file.id] = fresh
       return fresh
     }
   }
-  return documents.files[file.id] ?? file
+  return fileStore.files[file.id] ?? file
 }
 
 // Opens the email a saved file came from, after checking it is still there,
 // and says so when it is not. Reading takes a moment: someone who has gone
 // elsewhere by then is left where they are. Resolves to the file as it is now.
-export async function openSourceEmail({ documents, inbox, router }, file) {
+export async function openSourceEmail({ files, inbox, router }, file) {
   const from = router.currentRoute.value.fullPath
-  const fresh = await refreshSavedFile(documents, file)
+  const fresh = await refreshSavedFile(files, file)
   if (router.currentRoute.value.fullPath !== from) return fresh
   const source = fresh.source_email
   if (!source || source.deleted) {
-    documents.notify('The email this came from has been deleted.')
+    files.notify('The email this came from has been deleted.')
     return fresh
   }
   inbox.openEmailFromSearch(sourceEmailRow(source))

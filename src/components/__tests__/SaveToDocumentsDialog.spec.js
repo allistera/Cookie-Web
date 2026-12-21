@@ -6,6 +6,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { setAuth0Client } from '../../auth0-client'
 import { MESSAGES_API_URL, TASKS_API_URL } from '../../lib/apiWorkers'
 import { useDocumentsStore } from '../../stores/documents'
+import { useDocumentFilesStore } from '../../stores/documentFiles'
 import { useInboxStore } from '../../stores/inbox'
 import { useToastStore } from '../../stores/toasts'
 import SaveToDocumentsDialog from '../SaveToDocumentsDialog.vue'
@@ -38,6 +39,7 @@ let answerUpload
 let fetchMock
 let wrapper
 let documents
+let fileStore
 let inbox
 let router
 let push
@@ -81,6 +83,8 @@ beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock)
 
   documents = useDocumentsStore()
+
+  fileStore = useDocumentFilesStore()
   documents.folders = FOLDERS
   documents.isLoaded = true
   inbox = useInboxStore()
@@ -145,7 +149,7 @@ describe('SaveToDocumentsDialog', () => {
   })
 
   it('saves a copy to the top of Documents and says where it went', async () => {
-    documents.filePages = { root: { loaded: true, ids: [] } }
+    fileStore.filePages = { root: { loaded: true, ids: [] } }
     const dialog = await openDialog()
 
     await saveButton(dialog).trigger('click')
@@ -160,7 +164,7 @@ describe('SaveToDocumentsDialog', () => {
       // Not an undo: the U shortcut must leave it alone.
       undo: false,
     })
-    expect(documents.filePages.root.ids).toEqual(['file-1'])
+    expect(fileStore.filePages.root.ids).toEqual(['file-1'])
     expect(wrapper.emitted('close')).toHaveLength(1)
   })
 
@@ -279,7 +283,7 @@ describe('SaveToDocumentsDialog', () => {
     finish()
     await flushPromises()
 
-    expect(documents.files['file-1']).toBeDefined()
+    expect(fileStore.files['file-1']).toBeDefined()
     expect(useToastStore().notify).toHaveBeenCalledWith(
       'Saved to Documents',
       'info',
@@ -317,7 +321,7 @@ describe('SaveToDocumentsDialog', () => {
     await flushPromises()
 
     expect(wrapper.emitted('close')).toHaveLength(1)
-    expect(documents.files['file-1']).toBeUndefined()
+    expect(fileStore.files['file-1']).toBeUndefined()
     expect(useToastStore().notify).not.toHaveBeenCalled()
   })
 })

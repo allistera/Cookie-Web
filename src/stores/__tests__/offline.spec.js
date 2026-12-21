@@ -14,7 +14,8 @@ import {
   refreshOutboxPending,
   registerOutboxHandler,
 } from '../../lib/outbox'
-import { DOCUMENT_PATCH, useDocumentsStore } from '../documents'
+import { useDocumentsStore } from '../documents'
+import { DOCUMENT_PATCH } from '../openDocument'
 import { MESSAGE_PATCH, applyQueuedMessageChanges, useInboxStore } from '../inbox'
 import { useProjectsStore } from '../projects'
 import {

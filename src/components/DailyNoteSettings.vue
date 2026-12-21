@@ -2,12 +2,15 @@
 import { computed, onMounted, ref } from 'vue'
 
 import { lazyComponent } from '../router/chunkReload'
-import { DEFAULT_DAILY_NOTE_SEED_BLOCKS, useDocumentsStore } from '../stores/documents'
+import {
+  DEFAULT_DAILY_NOTE_SEED_BLOCKS,
+  useDocumentTemplatesStore,
+} from '../stores/documentTemplates'
 
 // Kept out of the Settings route chunk: Editor.js loads with this pane only.
 const DocumentEditor = lazyComponent(() => import('./DocumentEditor.vue'))
 
-const store = useDocumentsStore()
+const store = useDocumentTemplatesStore()
 
 const draft = ref(null)
 const isSaving = ref(false)

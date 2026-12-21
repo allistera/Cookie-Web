@@ -1,59 +1,43 @@
 import { toRaw } from 'vue'
 import { defineStore } from 'pinia'
-import { deepEqual } from '../lib/deepEqual'
-import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
-import {
-  CONTENT_FIELDS,
-  scheduleContentSave,
-  flushPendingSave,
-  mergeDocumentBlocks,
-  discardPendingSave,
-  restorePendingSave,
-  forgetDeletedDocument,
-} from '../lib/documentSaves'
+import { jsonRequest } from '../lib/jsonRequest'
+import { restorePendingSave, discardPendingSave, forgetDeletedDocument } from '../lib/documentSaves'
 
 import { authHeaders as buildAuthHeaders } from '../lib/authHeaders'
 import { AI_API_URL, TASKS_API_URL } from '../lib/apiWorkers'
 import { isNetworkError } from '../lib/connectivity'
-import { MAX_UPLOAD_BYTES, droppedFiles, fileFolderKey } from '../lib/documentFiles'
 import { readTagStyles, saveTagStyle, withPendingTagStyles } from '../lib/documentTagStyles'
 import {
   cacheDocumentUpdate,
   offlineOwner,
   readOfflineCache,
   writeOfflineCache,
-  writeRecentOfflineCache,
 } from '../lib/offlineCache'
-import { pendingOutboxEntries, registerOutboxHandler, stillQueued } from '../lib/outbox'
-import {
-  formatDailyMonthFolder,
-  formatDailyNoteTitle,
-  formatDailyYearFolder,
-  parseDailyNoteDate,
-} from '../lib/documentDates'
+import { registerOutboxHandler } from '../lib/outbox'
 import { createSharedLoad } from '../lib/sharedLoad'
+import {
+  DOCUMENT_PATCH,
+  openDocument,
+  openDocumentGetters,
+  openDocumentState,
+} from './openDocument'
 import { useToastStore } from './toasts'
 
 const workspaceLoads = createSharedLoad()
-const dailyNoteSeedLoads = createSharedLoad()
 const pageLoads = new WeakMap()
-// The in-flight openTodayNote per store: the palette and the sidebar can both
-// ask at once, and two runs would each create the Daily folders and the note.
-const todayNoteOpens = new WeakMap()
 // Latest updateDocumentMeta call per document id, per store; see there.
 const metaRequests = new WeakMap()
 /** @internal */
 export const documentPageKey = (scope = {}) =>
   JSON.stringify([scope.folder ?? null, Boolean(scope.starred), scope.tag || null])
 
-// Outbox kind for document edits made while the tasks Worker was
-// unreachable. The payload is the PATCH body ({ id, title?, blocks?, tags?,
-// emoji?, updatedAt }), so later edits to the same document coalesce.
-/** @internal */
-export const DOCUMENT_PATCH = 'document-patch'
-const RECENT_DOCUMENTS_INDEX = 'documents:recent'
-const MAX_CACHED_DOCUMENTS = 20
-const documentCacheKey = (id) => `document:${id}`
+// Run when folders are deleted. The files store registers here to drop its
+// cached folder pages rather than this store importing it, so the document
+// editor, which loads this store, does not load the files store too.
+const folderDeletionHandlers = new Set()
+export function onFoldersDeleted(handler) {
+  folderDeletionHandlers.add(handler)
+}
 
 // The workspace as last served, kept in memory so concurrent page loads
 // write one coherent snapshot rather than racing read-modify-writes. It
@@ -81,22 +65,12 @@ function samePageFields(document, previous) {
   )
 }
 
-// Search: mirrors inbox.js's searchAbortController, kept at module scope for
-// the same reason (an AbortController isn't reactive state).
-let documentSearchAbortController = null
-
-// The built-in seed for a brand-new daily note, used whenever the user
-// hasn't customized one (Settings > Documents > Time Management). Exported
-// so the settings pane can show/reset to the same content the store falls
-// back to in openTodayNote().
-export const DEFAULT_DAILY_NOTE_SEED_BLOCKS = [
-  { type: 'header', data: { text: 'Tasks', level: 2 } },
-]
-
 // The Documents workspace (paper-style notes): nested folders plus Editor.js
 // block documents, backed by /api/tasks?resource=documents. The sidebar tree
 // and dashboard read the blockless list rows; opening a document fetches its
-// blocks separately, like email bodies.
+// blocks separately, like email bodies. The open document and its saves are
+// in ./openDocument; uploaded files, templates and daily notes, and search
+// have stores of their own (documentFiles, documentTemplates, documentSearch).
 export const useDocumentsStore = defineStore('documents', {
   state: () => ({
     folders: [],
@@ -107,47 +81,13 @@ export const useDocumentsStore = defineStore('documents', {
     workspaceTags: [],
     // Each styled tag's icon and colour, by tag name (lib/documentTagStyles).
     tagStyles: {},
-    templates: [],
-    templatesLoaded: false,
-    templatesLoading: false,
     isLoaded: false,
     isLoading: false,
-    openDocId: null,
-    // The open document including its blocks; list rows never carry blocks.
-    openDoc: null,
-    openBlocksUpdatedAt: null,
-    editorRevision: 0,
-    isOpenDocLoading: false,
-    // null | 'saving' | 'saved' | 'error' — drives the editor's status line.
-    saveState: null,
-    saveConflict: false,
-    newDocumentDialogOpen: false,
-    newDocumentFolderId: null,
+    ...openDocumentState(),
     // Action asked for by the command palette: 'new-folder' (the sidebar
     // owns the inline folder row) or 'export-markdown' / 'export-pdf' (the
     // editor owns the open document's blocks). The owner consumes it.
     viewActionRequest: null,
-    // Search: unlike email's searchEmails (which overwrites the flat inbox
-    // list), search results live in their own array — DocumentsSidebar
-    // builds its persistent folder tree from `documents` continuously while
-    // the Documents app is open, and overwriting it during a search would
-    // collapse that tree to just the matched rows.
-    activeSearchQuery: '',
-    searchResults: [],
-    // Out-of-order guard for searchDocuments, mirroring inbox.js's listSeq.
-    searchSeq: 0,
-    // The user's customized daily-note seed, [] when not customized (use
-    // DEFAULT_DAILY_NOTE_SEED_BLOCKS instead — see openTodayNote).
-    dailyNoteSeed: [],
-    dailyNoteSeedLoaded: false,
-    dailyNoteSeedLoading: false,
-    // Uploaded files (document_files rows) by id, and per-folder pages keyed
-    // by fileFolderKey. They share the folder tree with documents but none of
-    // the document machinery (search, tags, revisions, AI).
-    files: {},
-    filePages: {},
-    // In-flight or failed uploads shown as placeholders in the browser.
-    uploads: [],
   }),
 
   getters: {
@@ -164,23 +104,11 @@ export const useDocumentsStore = defineStore('documents', {
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([name, count]) => ({ name, count }))
     },
-    // The date a daily note (Daily/<year>/<month>/DD-MM-YY, seeded by
-    // openTodayNote) represents, or null for any other open document - both
-    // the title shape and living under the root "Daily" folder must hold, so
-    // a regular note someone happens to title like a date doesn't match.
-    openDocDailyDate(state) {
-      const doc = state.openDoc
-      if (!doc) return null
-      const date = parseDailyNoteDate(doc.title)
-      if (!date) return null
-      const byId = new Map(state.folders.map((folder) => [folder.id, folder]))
-      let folder = byId.get(doc.folder_id)
-      while (folder?.parent_id) folder = byId.get(folder.parent_id)
-      return folder?.title === 'Daily' ? date : null
-    },
+    ...openDocumentGetters,
   },
 
   actions: {
+    ...openDocument,
     // Bearer-token headers for API calls; Auth0 is absent in e2e/fixture mode.
     // Delegates so a dead session is recognised in one place: it sends the
     // person to sign in rather than letting each store report a generic
@@ -205,200 +133,6 @@ export const useDocumentsStore = defineStore('documents', {
       })
       if (owner !== offlineOwner()) throw new Error('The signed-in account changed')
       return result
-    },
-
-    async filesRequest(method, path = '', { body } = {}) {
-      const headers = await this.authHeaders(
-        body !== undefined ? { 'Content-Type': 'application/json' } : {},
-      )
-      return jsonRequest(`${TASKS_API_URL}/files${path}`, { method, headers, body })
-    },
-
-    filesForFolder(folderId) {
-      const page = this.filePages[fileFolderKey(folderId)]
-      if (!page) return []
-      return page.ids.map((id) => this.files[id]).filter(Boolean)
-    },
-
-    async loadFiles(folderId = null, { force = false } = {}) {
-      const key = fileFolderKey(folderId)
-      this.filePages[key] ??= { ids: [], loaded: false, loading: false, error: null }
-      const page = this.filePages[key]
-      if ((page.loaded && !force) || page.loading) return
-      const owner = offlineOwner()
-      page.loading = true
-      page.error = null
-      try {
-        const { files } = await this.filesRequest('GET', `?folder=${encodeURIComponent(key)}`)
-        if (owner !== offlineOwner() || this.filePages[key] !== page) return
-        for (const file of files) this.files[file.id] = file
-        page.ids = files.map((file) => file.id)
-        page.loaded = true
-      } catch (error) {
-        if (owner !== offlineOwner()) return
-        page.error = error.userMessage || 'Failed to load files.'
-        this.notify(page.error, 'error')
-      } finally {
-        page.loading = false
-      }
-    },
-
-    async loadFile(id) {
-      if (this.files[id]) return this.files[id]
-      const { file } = await this.filesRequest('GET', `/${encodeURIComponent(id)}`)
-      this.files[file.id] = file
-      return file
-    },
-
-    // The target can be a folder that is not on screen (a drop onto a folder
-    // card or the sidebar), so the outcome is announced as well as shown.
-    async uploadFiles(fileList, folderId = null) {
-      const stored = await Promise.all(
-        Array.from(fileList).map((file) => this.uploadFile(file, folderId)),
-      )
-      const failed = stored.filter((file) => !file).length
-      const count = (n) => `${n} ${n === 1 ? 'file' : 'files'}`
-      const where = this.folders.find((folder) => folder.id === folderId)?.title ?? 'Documents'
-      if (failed) {
-        this.notify(
-          `${failed} of ${count(stored.length)} could not be uploaded to ${where}.`,
-          'error',
-        )
-      } else if (stored.length) {
-        this.notify(`Uploaded ${count(stored.length)} to ${where}.`)
-      }
-    },
-
-    // Files dropped from outside the page. Folders in the drop are skipped.
-    async uploadDropped(dataTransfer, folderId = null) {
-      const { files, folders } = droppedFiles(dataTransfer)
-      if (folders) {
-        this.notify('Folders cannot be uploaded. Drop the files inside them instead.', 'error')
-      }
-      await this.uploadFiles(files, folderId)
-    },
-
-    // One request per file so a single failure cannot sink the batch; the
-    // placeholder stays visible with its error until dismissed.
-    async uploadFile(file, folderId = null) {
-      this.uploads.push({
-        id: `upload-${crypto.randomUUID()}`,
-        name: file.name,
-        folder_id: folderId,
-        size_bytes: file.size,
-        status: 'uploading',
-        error: null,
-      })
-      // Work with the reactive entry, not the raw literal, so status changes
-      // render and the identity check below holds.
-      const placeholder = this.uploads[this.uploads.length - 1]
-      if (file.size > MAX_UPLOAD_BYTES) {
-        placeholder.status = 'error'
-        placeholder.error = 'File is larger than 25 MB.'
-        return null
-      }
-      try {
-        const owner = offlineOwner()
-        const form = new FormData()
-        form.append('file', file)
-        if (folderId) form.append('folder', folderId)
-        const headers = await this.authHeaders()
-        if (owner !== offlineOwner()) {
-          this.uploads = this.uploads.filter((upload) => upload.id !== placeholder.id)
-          return null
-        }
-        const { file: stored } = await jsonRequest(`${TASKS_API_URL}/files`, {
-          ...UNTRACKED,
-          method: 'POST',
-          headers,
-          body: form,
-        }).catch((error) => {
-          if (!error.status) throw error
-          throw new Error(error.userMessage || `Upload failed (${error.status})`)
-        })
-        if (owner !== offlineOwner()) {
-          this.uploads = this.uploads.filter((upload) => upload.id !== placeholder.id)
-          return null
-        }
-        this.files[stored.id] = stored
-        const page = this.filePages[fileFolderKey(stored.folder_id)]
-        if (page?.loaded && !page.ids.includes(stored.id)) page.ids.unshift(stored.id)
-        this.uploads = this.uploads.filter((upload) => upload.id !== placeholder.id)
-        return stored
-      } catch (error) {
-        placeholder.status = 'error'
-        placeholder.error = error.message || 'Upload failed.'
-        return null
-      }
-    },
-
-    dismissUpload(id) {
-      this.uploads = this.uploads.filter((upload) => upload.id !== id)
-    },
-
-    async renameFile(id, name) {
-      const file = this.files[id]
-      if (!file) return
-      const previous = file.name
-      file.name = name
-      try {
-        const { file: updated } = await this.filesRequest('PATCH', `/${encodeURIComponent(id)}`, {
-          body: { name },
-        })
-        Object.assign(file, updated)
-      } catch (error) {
-        file.name = previous
-        this.notify(error.userMessage || 'Failed to rename the file.', 'error')
-      }
-    },
-
-    async moveFile(id, folderId) {
-      const file = this.files[id]
-      if (!file || (file.folder_id ?? null) === (folderId ?? null)) return
-      const previousFolder = file.folder_id ?? null
-      const place = (from, to) => {
-        const fromPage = this.filePages[fileFolderKey(from)]
-        if (fromPage) fromPage.ids = fromPage.ids.filter((existing) => existing !== id)
-        const toPage = this.filePages[fileFolderKey(to)]
-        if (toPage?.loaded && !toPage.ids.includes(id)) toPage.ids.unshift(id)
-        file.folder_id = to
-      }
-      place(previousFolder, folderId)
-      try {
-        const { file: updated } = await this.filesRequest('PATCH', `/${encodeURIComponent(id)}`, {
-          body: { folder: folderId },
-        })
-        Object.assign(file, updated)
-      } catch (error) {
-        place(folderId, previousFolder)
-        this.notify(error.userMessage || 'Failed to move the file.', 'error')
-      }
-    },
-
-    async deleteFile(id) {
-      const file = this.files[id]
-      if (!file) return
-      const page = this.filePages[fileFolderKey(file.folder_id)]
-      const index = page?.ids.indexOf(id) ?? -1
-      if (page) page.ids = page.ids.filter((existing) => existing !== id)
-      delete this.files[id]
-      try {
-        await this.filesRequest('DELETE', `/${encodeURIComponent(id)}`)
-        this.notify('File deleted.')
-      } catch (error) {
-        this.files[id] = file
-        if (page && index >= 0) page.ids.splice(index, 0, id)
-        this.notify(error.userMessage || 'Failed to delete the file.', 'error')
-      }
-    },
-
-    async fetchFileBlob(id) {
-      const headers = await this.authHeaders()
-      return jsonRequest(`${TASKS_API_URL}/files/${encodeURIComponent(id)}/content`, {
-        ...UNTRACKED,
-        headers,
-        responseType: 'blob',
-      })
     },
 
     // Resolves true once the folders and the default pages are loaded, false
@@ -599,8 +333,6 @@ export const useDocumentsStore = defineStore('documents', {
       return request
     },
 
-    // Opening a new document flushes any edit still waiting on the debounce
-    // timer so switching documents never drops the tail of the last one.
     syncDocumentPages(document, previous = null) {
       this.syncDocumentPagesBatch([{ document, previous }])
     },
@@ -660,116 +392,6 @@ export const useDocumentsStore = defineStore('documents', {
       }
     },
 
-    async openDocument(id) {
-      if (!(await this.flushPendingSave())) return false
-      this.openDocId = id
-      this.openDoc = null
-      this.openBlocksUpdatedAt = null
-      this.saveState = null
-      this.saveConflict = false
-      if (!id) return
-      const owner = offlineOwner()
-      this.isOpenDocLoading = true
-      try {
-        const { document } = await this.request('GET', {
-          params: `?id=${encodeURIComponent(id)}`,
-          owner,
-        })
-        if (owner !== offlineOwner()) return
-        // Ignore a fetch that resolves after the user has moved on.
-        if (this.openDocId === id) {
-          this.openDoc = document
-          this.openBlocksUpdatedAt = document.updated_at
-        }
-        writeRecentOfflineCache(
-          RECENT_DOCUMENTS_INDEX,
-          documentCacheKey(id),
-          document,
-          MAX_CACHED_DOCUMENTS,
-          owner,
-        )
-      } catch (error) {
-        if (owner !== offlineOwner()) return
-        if (isNetworkError(error) && (await this.applyCachedDocument(id))) return
-        console.error('Failed to load document:', error)
-        this.notify('Failed to load the document.', 'error')
-        if (this.openDocId === id) this.openDocId = null
-      } finally {
-        if (this.openDocId === id || this.openDocId === null) this.isOpenDocLoading = false
-      }
-    },
-
-    // The document as last opened, with edits queued offline laid over it,
-    // in place of one the tasks Worker could not serve.
-    async applyCachedDocument(id) {
-      const cached = await readOfflineCache(documentCacheKey(id))
-      if (!cached) return false
-      const queued = await pendingOutboxEntries(DOCUMENT_PATCH)
-      if (this.openDocId !== id) return true
-      const payload = queued.find((entry) => entry.key === id)?.payload ?? {}
-      const edits = Object.fromEntries(
-        CONTENT_FIELDS.filter((field) => payload[field] !== undefined).map((field) => [
-          field,
-          payload[field],
-        ]),
-      )
-      this.openDoc = { ...cached.value, ...edits }
-      this.openBlocksUpdatedAt = cached.blocksUpdatedAt ?? cached.value.updated_at
-      return true
-    },
-
-    async replayDocumentPatch(payload, owner = offlineOwner(), entry) {
-      if (entry && !(await stillQueued(entry))) return
-      let body = payload
-      let latestBlocks
-      let result
-      try {
-        result = await this.request('PATCH', { body, owner })
-      } catch (error) {
-        if (error?.status !== 409 || !payload.updatedAt) throw error
-        // Rebase only the queued fields. Keep the version guard so another
-        // concurrent edit sends us through reconciliation again on retry.
-        const { document: latest } = await this.request('GET', {
-          params: `?id=${encodeURIComponent(payload.id)}`,
-          owner,
-        })
-        if (!latest?.updated_at) throw error
-        if (entry && !(await stillQueued(entry))) return
-        latestBlocks = latest.blocks
-        body = { ...payload, updatedAt: latest.updated_at }
-        if (payload.blocks)
-          body.blocks = mergeDocumentBlocks(entry?.baseBlocks, payload.blocks, latest.blocks)
-        result = await this.request('PATCH', { body, owner })
-      }
-      if (entry && !(await stillQueued(entry))) return
-      const { blocks: returnedBlocks, ...document } = result.document
-      const blocks = body.blocks ?? returnedBlocks ?? latestBlocks
-      const row = this.documents.find((doc) => doc.id === payload.id)
-      if (row && !(row.updated_at > document.updated_at)) {
-        const previous = { ...row }
-        Object.assign(row, document)
-        this.syncDocumentPages(row, previous)
-      }
-      if (
-        this.openDoc?.id === payload.id &&
-        this.saveState !== 'saving' &&
-        this.saveState !== 'error'
-      ) {
-        if (!(this.openDoc.updated_at > document.updated_at)) Object.assign(this.openDoc, document)
-        // Metadata can be newer even when the editor still has the pre-merge
-        // body. Editor.js reads blocks on mount, so refresh only changed bodies.
-        if (blocks && !(this.openBlocksUpdatedAt > document.updated_at)) {
-          this.openBlocksUpdatedAt = document.updated_at
-          if (!deepEqual(this.openDoc.blocks, blocks)) {
-            this.openDoc.blocks = blocks
-            this.editorRevision++
-          }
-        }
-        if (this.saveState === 'offline') this.saveState = 'saved'
-      }
-      await cacheDocumentUpdate(payload.id, { ...document, blocks }, owner)
-    },
-
     async createDocument({
       folderId = null,
       title,
@@ -824,148 +446,8 @@ export const useDocumentsStore = defineStore('documents', {
       return document
     },
 
-    async loadTemplates({ force = false } = {}) {
-      if ((this.templatesLoaded && !force) || this.templatesLoading) return
-      this.templatesLoading = true
-      try {
-        const { templates } = await this.request('GET', { params: '?templates' })
-        this.templates = templates ?? []
-        this.templatesLoaded = true
-      } catch (error) {
-        console.error('Failed to load document templates:', error)
-        this.notify('Failed to load document templates.', 'error')
-      } finally {
-        this.templatesLoading = false
-      }
-    },
-
-    async loadTemplate(id) {
-      try {
-        const { template } = await this.request('GET', {
-          params: `?templateId=${encodeURIComponent(id)}`,
-        })
-        return template
-      } catch (error) {
-        console.error('Failed to load document template:', error)
-        this.notify('Failed to load the document template.', 'error')
-        return null
-      }
-    },
-
-    async createTemplate({ title, blocks }) {
-      try {
-        const { template } = await this.request('POST', {
-          body: { kind: 'template', title, blocks },
-        })
-        const { blocks: _blocks, ...row } = template
-        this.templates.unshift(row)
-        this.templatesLoaded = true
-        return template
-      } catch (error) {
-        console.error('Failed to create document template:', error)
-        this.notify('Failed to create the document template.', 'error')
-        return null
-      }
-    },
-
-    async updateTemplate(id, { title, blocks }) {
-      try {
-        const { template } = await this.request('PATCH', {
-          body: { kind: 'template', id, title, blocks },
-        })
-        const index = this.templates.findIndex((item) => item.id === id)
-        if (index !== -1) {
-          const { blocks: _blocks, ...row } = template
-          this.templates[index] = row
-        }
-        return template
-      } catch (error) {
-        console.error('Failed to update document template:', error)
-        this.notify('Failed to update the document template.', 'error')
-        return null
-      }
-    },
-
-    async deleteTemplate(id) {
-      try {
-        await this.request('DELETE', { body: { kind: 'template', id } })
-        this.templates = this.templates.filter((template) => template.id !== id)
-        return true
-      } catch (error) {
-        console.error('Failed to delete document template:', error)
-        this.notify('Failed to delete the document template.', 'error')
-        return false
-      }
-    },
-
-    // The user's customized default content for new daily notes (Settings >
-    // Documents > Time Management). [] means "not customized" — callers fall
-    // back to DEFAULT_DAILY_NOTE_SEED_BLOCKS themselves.
-    // Resolves true once the seed is known, false when the load failed (it
-    // has already told the person). Concurrent calls share one request, so
-    // openTodayNote never reads the seed while the settings pane loads it.
-    loadDailyNoteSeed({ force = false } = {}) {
-      if (this.dailyNoteSeedLoaded && !force) return Promise.resolve(true)
-      return dailyNoteSeedLoads(
-        toRaw(this),
-        async () => {
-          this.dailyNoteSeedLoading = true
-          const owner = offlineOwner()
-          try {
-            const headers = await this.authHeaders()
-            if (owner !== offlineOwner()) return false
-            const { blocks } = await jsonRequest(`${TASKS_API_URL}/tasks/daily-note-seed`, {
-              ...UNTRACKED,
-              headers,
-            })
-            if (owner !== offlineOwner()) return false
-            this.dailyNoteSeed = blocks
-            this.dailyNoteSeedLoaded = true
-            return true
-          } catch (error) {
-            console.error('Failed to load the daily note default:', error)
-            this.notify('Failed to load the daily note default.', 'error')
-            return false
-          } finally {
-            this.dailyNoteSeedLoading = false
-          }
-        },
-        { force },
-      )
-    },
-
-    async saveDailyNoteSeed(blocks) {
-      try {
-        const headers = await this.authHeaders({ 'Content-Type': 'application/json' })
-        const { blocks: saved } = await jsonRequest(`${TASKS_API_URL}/tasks/daily-note-seed`, {
-          ...UNTRACKED,
-          method: 'PUT',
-          headers,
-          body: { blocks },
-        })
-        this.dailyNoteSeed = saved
-        this.dailyNoteSeedLoaded = true
-        return true
-      } catch (error) {
-        console.error('Failed to save the daily note default:', error)
-        this.notify('Failed to save the daily note default.', 'error')
-        return false
-      }
-    },
-
     requestViewAction(action) {
       this.viewActionRequest = { id: (this.viewActionRequest?.id ?? 0) + 1, action }
-    },
-
-    openNewDocumentDialog(folderId = null) {
-      this.newDocumentFolderId = folderId
-      this.newDocumentDialogOpen = true
-      this.loadTemplates()
-    },
-
-    closeNewDocumentDialog() {
-      this.newDocumentDialogOpen = false
-      this.newDocumentFolderId = null
     },
 
     async createFolder({ title, parentId = null }) {
@@ -1003,68 +485,6 @@ export const useDocumentsStore = defineStore('documents', {
       const existing = this.folders.find((f) => f.parent_id === parentId && f.title === title)
       if (existing) return existing
       return await this.createFolder({ title, parentId })
-    },
-
-    // The "Today" sidebar shortcut: finds (or creates) today's note inside
-    // Daily/<year>/<month> (e.g. Daily/2026/Aug), seeding a fresh note with
-    // the user's customized daily-note default (or DEFAULT_DAILY_NOTE_SEED_BLOCKS
-    // if they haven't customized one) so it isn't blank the first time it's
-    // opened. Concurrent calls share one run.
-    openTodayNote() {
-      const store = toRaw(this)
-      const inFlight = todayNoteOpens.get(store)
-      if (inFlight) return inFlight
-      const open = this.findOrCreateTodayNote().finally(() => {
-        if (todayNoteOpens.get(store) === open) todayNoteOpens.delete(store)
-      })
-      todayNoteOpens.set(store, open)
-      return open
-    },
-
-    async findOrCreateTodayNote() {
-      // loadWorkspace and loadDailyNoteSeed are independent — run them
-      // concurrently instead of sequentially to halve the waterfall depth.
-      // Either failing stops here (each has already said so): without the
-      // folders every Daily folder looks missing and gets created again, and
-      // without the seed the note would be filled with the wrong content.
-      const [workspaceLoaded, seedLoaded] = await Promise.all([
-        this.loadWorkspace(),
-        this.loadDailyNoteSeed(),
-      ])
-      if (!workspaceLoaded || !seedLoaded) return null
-      const now = new Date()
-      const title = formatDailyNoteTitle(now)
-
-      const daily = await this.findOrCreateFolder('Daily', null)
-      if (!daily) return null
-      const year = await this.findOrCreateFolder(formatDailyYearFolder(now), daily.id)
-      if (!year) return null
-      const month = await this.findOrCreateFolder(formatDailyMonthFolder(now), year.id)
-      if (!month) return null
-      // Likewise today's note only counts as missing once the month's page
-      // has really loaded.
-      if (!(await this.loadDocumentPage({ folder: month.id }))) return null
-
-      const existing = this.documents.find((d) => d.folder_id === month.id && d.title === title)
-      if (existing) return existing
-
-      const document = await this.createDocument({ folderId: month.id, title })
-      if (!document) return null
-      const seedBlocks = this.dailyNoteSeed.length
-        ? this.dailyNoteSeed
-        : DEFAULT_DAILY_NOTE_SEED_BLOCKS
-      try {
-        await this.request('PATCH', {
-          body: { id: document.id, blocks: seedBlocks },
-        })
-      } catch (error) {
-        console.error('Failed to seed the daily note:', error)
-        this.notify(
-          'The daily note was created but its default content could not be saved.',
-          'error',
-        )
-      }
-      return document
     },
 
     // Keep a confirmed baseline separate from pending optimistic patches.
@@ -1163,56 +583,6 @@ export const useDocumentsStore = defineStore('documents', {
       return this.updateDocumentMeta(id, { folderId })
     },
 
-    // The editor debounces block serialization before it hands anything to
-    // scheduleContentSave, so between an edit and that handoff the store still
-    // holds the previous save's state. Called on every editor change to close
-    // that window — otherwise the status line claims "All changes saved" while
-    // an edit is still queued upstream.
-    markContentDirty() {
-      this.saveState = 'saving'
-    },
-
-    scheduleContentSave,
-    flushPendingSave,
-
-    async saveConflictAsCopy() {
-      if (!this.openDoc) return null
-      const original = JSON.parse(JSON.stringify(this.openDoc))
-      const copy = await this.createDocument({
-        folderId: original.folder_id,
-        title: `${original.title || 'Untitled'} (copy)`,
-      })
-      if (!copy) return null
-      try {
-        const { document } = await this.request('PATCH', {
-          body: {
-            id: copy.id,
-            blocks: original.blocks,
-            tags: original.tags ?? [],
-            emoji: original.emoji,
-            properties: original.properties ?? [],
-            color: original.color ?? null,
-          },
-        })
-        Object.assign(copy, document)
-        if (
-          CONTENT_FIELDS.some(
-            (field) => JSON.stringify(this.openDoc?.[field]) !== JSON.stringify(original[field]),
-          )
-        ) {
-          this.notify('Copy saved. Your newer edits are still open.')
-          return null
-        }
-        discardPendingSave.call(this, original.id)
-        this.saveState = 'saved'
-        this.saveConflict = false
-        return copy
-      } catch {
-        this.notify('Could not save the copy. Your edits are still open.', 'error')
-        return null
-      }
-    },
-
     // A queued edit for the document is dropped first so a later flush does
     // not PATCH a deleted row; it goes back to the queue if the delete fails.
     async deleteDocument(id) {
@@ -1240,47 +610,6 @@ export const useDocumentsStore = defineStore('documents', {
       }
     },
 
-    // Search results populate a separate array from the sidebar's `documents`
-    // — see the activeSearchQuery/searchResults state comment. Mirrors
-    // inbox.js's searchEmails: AbortController cancellation plus searchSeq as
-    // an ordering backstop for the runtime that doesn't honor cancellation.
-    async searchDocuments(query, { semantic = true } = {}) {
-      const q = query.trim()
-      if (!q) return
-      documentSearchAbortController?.abort()
-      const controller = new AbortController()
-      documentSearchAbortController = controller
-      const seq = ++this.searchSeq
-      try {
-        const headers = await this.authHeaders()
-        const mode = semantic ? '' : '&mode=keyword'
-        const { documents } = await jsonRequest(
-          `${TASKS_API_URL}/documents?q=${encodeURIComponent(q)}${mode}`,
-          { ...UNTRACKED, headers, signal: controller.signal },
-        )
-        if (seq !== this.searchSeq) return
-        this.activeSearchQuery = q
-        this.searchResults = documents
-      } catch (error) {
-        if (seq !== this.searchSeq) return
-        if (error?.name === 'AbortError') return
-        console.error('Document search failed:', error)
-        this.notify('Search failed. Please try again.', 'error')
-      } finally {
-        if (documentSearchAbortController === controller) documentSearchAbortController = null
-      }
-    },
-
-    // Leaves search mode. Cheaper than email's clearSearch: `documents` was
-    // never touched by the search, so there's nothing to reload.
-    clearSearch() {
-      documentSearchAbortController?.abort()
-      documentSearchAbortController = null
-      this.searchSeq++
-      this.activeSearchQuery = ''
-      this.searchResults = []
-    },
-
     // Matches the schema's behavior so the tree is correct without a refetch:
     // sub-folders go with the folder, their documents drop back to the root.
     async deleteFolder(id) {
@@ -1298,9 +627,7 @@ export const useDocumentsStore = defineStore('documents', {
           }
         }
         this.folders = this.folders.filter((folder) => !doomed.has(folder.id))
-        // Files in a deleted folder fall back to the root on the server; drop
-        // the cached pages so the next visit reloads them.
-        this.filePages = {}
+        for (const handler of folderDeletionHandlers) handler()
         const moved = []
         for (const doc of this.documents) {
           if (!doomed.has(doc.folder_id)) continue

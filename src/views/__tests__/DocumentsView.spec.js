@@ -5,9 +5,11 @@ import { RouterView, createMemoryHistory, createRouter } from 'vue-router'
 
 import DocumentsView from '../DocumentsView.vue'
 import { useDocumentsStore } from '../../stores/documents'
+import { useDocumentFilesStore } from '../../stores/documentFiles'
 
 let router
 let store
+let fileStore
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -17,6 +19,7 @@ afterEach(() => {
 beforeEach(() => {
   setActivePinia(createPinia())
   store = useDocumentsStore()
+  fileStore = useDocumentFilesStore()
   vi.spyOn(store, 'openDocument').mockResolvedValue()
   vi.spyOn(store, 'loadDocumentPage').mockResolvedValue()
   vi.spyOn(store, 'flushPendingSave').mockResolvedValue(true)
@@ -292,7 +295,7 @@ describe('DocumentsView', () => {
   })
 
   it('uploads files dropped anywhere on the dashboard into the open folder', async () => {
-    const upload = vi.spyOn(store, 'uploadDropped').mockResolvedValue()
+    const upload = vi.spyOn(fileStore, 'uploadDropped').mockResolvedValue()
     store.folders = [{ id: 'f-1', parent_id: null, title: 'Projects' }]
     store.isLoaded = true
     const wrapper = await mountAt('/documents?folder=f-1')
@@ -324,7 +327,7 @@ describe('DocumentsView', () => {
   })
 
   it('shows the Email attachments folder in place of the folder browser', async () => {
-    const upload = vi.spyOn(store, 'uploadDropped').mockResolvedValue()
+    const upload = vi.spyOn(fileStore, 'uploadDropped').mockResolvedValue()
     const wrapper = await mountAt('/documents?folder=email-attachments')
     expect(wrapper.find('email-attachments-folder-stub').exists()).toBe(true)
     expect(wrapper.find('documents-browser-stub').exists()).toBe(false)
@@ -345,7 +348,7 @@ describe('DocumentsView', () => {
   })
 
   it('leaves files dropped on an open document to the editor', async () => {
-    const upload = vi.spyOn(store, 'uploadDropped').mockResolvedValue()
+    const upload = vi.spyOn(fileStore, 'uploadDropped').mockResolvedValue()
     const wrapper = await mountAt('/documents/doc-a')
     const view = wrapper.get('.documents-view')
     const dataTransfer = { types: ['Files'], files: [new File(['x'], 'a.txt')] }

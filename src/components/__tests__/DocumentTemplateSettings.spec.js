@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { defineComponent, nextTick } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import DocumentTemplateSettings from '../DocumentTemplateSettings.vue'
-import { useDocumentsStore } from '../../stores/documents'
+import { useDocumentTemplatesStore } from '../../stores/documentTemplates'
 
 let wrapper
 let store
@@ -18,7 +18,7 @@ const Editor = defineComponent({
 })
 beforeEach(() => {
   setActivePinia(createPinia())
-  store = useDocumentsStore()
+  store = useDocumentTemplatesStore()
   vi.spyOn(store, 'loadTemplates').mockResolvedValue(true)
   vi.spyOn(store, 'notify').mockImplementation(() => {})
   snapshot = vi.fn().mockResolvedValue({

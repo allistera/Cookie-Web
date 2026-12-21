@@ -5,6 +5,8 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 
 import DocumentsSidebar from '../DocumentsSidebar.vue'
 import { useDocumentsStore } from '../../stores/documents'
+import { useDocumentFilesStore } from '../../stores/documentFiles'
+import { useDocumentTemplatesStore } from '../../stores/documentTemplates'
 import { useToastStore } from '../../stores/toasts'
 
 let router
@@ -306,7 +308,8 @@ describe('DocumentsSidebar', () => {
     const wrapper = mountSidebar()
     await flushPromises()
     const store = useDocumentsStore()
-    const upload = vi.spyOn(store, 'uploadDropped').mockResolvedValue()
+    const fileStore = useDocumentFilesStore()
+    const upload = vi.spyOn(fileStore, 'uploadDropped').mockResolvedValue()
     const move = vi.spyOn(store, 'moveDocument').mockResolvedValue()
     const dataTransfer = { types: ['Files'], files: [new File(['x'], 'a.txt')], getData: () => '' }
     const projects = wrapper
@@ -340,7 +343,7 @@ describe('DocumentsSidebar', () => {
     await wrapper.find('.compose-btn').trigger('click')
     await flushPromises()
 
-    expect(useDocumentsStore().newDocumentDialogOpen).toBe(true)
+    expect(useDocumentTemplatesStore().newDocumentDialogOpen).toBe(true)
     expect(push).not.toHaveBeenCalled()
   })
 
@@ -423,8 +426,8 @@ describe('DocumentsSidebar', () => {
   it('accepts a file dragged from the browser onto a folder row', async () => {
     const wrapper = mountSidebar()
     await flushPromises()
-    const store = useDocumentsStore()
-    const moveFile = vi.spyOn(store, 'moveFile').mockResolvedValue()
+    const fileStore = useDocumentFilesStore()
+    const moveFile = vi.spyOn(fileStore, 'moveFile').mockResolvedValue()
     await wrapper.find('.folder-item').trigger('drop', {
       dataTransfer: { types: ['text/plain'], getData: () => 'file:x-1' },
     })
@@ -575,7 +578,7 @@ describe('DocumentsSidebar drag and loading states', () => {
     const wrapper = mountSidebar()
     await flushPromises()
     let finish
-    const open = vi.spyOn(useDocumentsStore(), 'openTodayNote').mockImplementation(
+    const open = vi.spyOn(useDocumentTemplatesStore(), 'openTodayNote').mockImplementation(
       () =>
         new Promise((resolve) => {
           finish = resolve

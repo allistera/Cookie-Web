@@ -5,6 +5,8 @@ import { useRoute, useRouter } from 'vue-router'
 import DocumentIcon from './DocumentIcon.vue'
 import VirtualList from './VirtualList.vue'
 import { useDocumentsStore } from '../stores/documents'
+import { useDocumentTemplatesStore } from '../stores/documentTemplates'
+import { useDocumentFilesStore } from '../stores/documentFiles'
 import { confirmDocumentDelete, confirmFolderDelete } from '../lib/documentDeleteConfirmation'
 import { folderBreadcrumb, hasDraggedFiles } from '../lib/documentFiles'
 import { flattenDocumentsTree } from '../lib/documentsTree'
@@ -16,6 +18,8 @@ import {
 import { getStoredExpandedFolderIds, saveExpandedFolderIds } from '../lib/documentsSidebarFolders'
 
 const store = useDocumentsStore()
+const templates = useDocumentTemplatesStore()
+const fileStore = useDocumentFilesStore()
 const route = useRoute()
 const router = useRouter()
 
@@ -82,7 +86,7 @@ function toggleFolder(id) {
 }
 
 function newDocument(folderId = null) {
-  store.openNewDocumentDialog(folderId)
+  templates.openNewDocumentDialog(folderId)
 }
 
 const openingToday = ref(false)
@@ -90,7 +94,7 @@ const openingToday = ref(false)
 async function openToday() {
   if (openingToday.value) return
   openingToday.value = true
-  const document = await store.openTodayNote()
+  const document = await templates.openTodayNote()
   openingToday.value = false
   if (document) router.push(`/documents/${document.id}`)
 }
@@ -222,7 +226,7 @@ function onDrop(folderId, event) {
   if (hasDraggedFiles(event)) {
     // Without this the browser opens the dropped file in place of the app.
     event.preventDefault()
-    void store.uploadDropped(event.dataTransfer, folderId)
+    void fileStore.uploadDropped(event.dataTransfer, folderId)
     return
   }
   // Items dragged in from the browser pane carry "<kind>:<id>"; the tree's
@@ -230,7 +234,7 @@ function onDrop(folderId, event) {
   const data = ownDocId ? '' : String(event?.dataTransfer?.getData?.('text/plain') ?? '')
   const [kind, draggedId] = data.includes(':') ? data.split(':') : ['document', data]
   if (kind === 'file' && draggedId) {
-    void store.moveFile(draggedId, folderId)
+    void fileStore.moveFile(draggedId, folderId)
     return
   }
   const docId = ownDocId || (kind === 'document' ? draggedId : null)

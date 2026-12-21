@@ -9,6 +9,7 @@ import {
   savedWhere,
 } from '../lib/saveToDocuments'
 import { useDocumentsStore } from '../stores/documents'
+import { useDocumentFilesStore } from '../stores/documentFiles'
 import { useInboxStore } from '../stores/inbox'
 import { useToastStore } from '../stores/toasts'
 
@@ -22,6 +23,7 @@ const props = defineProps({
 const emit = defineEmits(['close'])
 
 const documents = useDocumentsStore()
+const fileStore = useDocumentFilesStore()
 const inbox = useInboxStore()
 const toasts = useToastStore()
 const router = useRouter()
@@ -66,7 +68,7 @@ async function save() {
     // Someone else signed in meanwhile: the copy is not theirs to see. A copy
     // the Worker stored as the dialog was closed is still reported.
     if (ownerChanged) return
-    rememberSavedFile(documents, file)
+    rememberSavedFile(fileStore, file)
     const where = savedWhere(documents.folders, file.folder_id ?? null)
     toasts.notify(saved ? `Saved to ${where}` : `Already saved in ${where}`, 'info', {
       label: 'Open',
