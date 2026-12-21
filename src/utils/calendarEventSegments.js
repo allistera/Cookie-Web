@@ -1,4 +1,4 @@
-import { addDays } from '../lib/taskSchedule'
+import { addDays } from '../features/tasks/taskSchedule'
 
 const DAY_MINUTES = 24 * 60
 // A runaway duration must not turn into thousands of rows.

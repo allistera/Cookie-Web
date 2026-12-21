@@ -1,18 +1,20 @@
 // Fixture senders for GET /messages/subscriptions (cookie-web-messages), in
 // the shape that Worker returns. Daily Bites is the newsletter in
-// fixtures/emails.js (fixture-15); the others exist only here.
+// fixtures/emails.js (the fifteenth inbox row); the others exist only here.
+import { fixtureMessageId, fixtureOtherMessageId } from './ids.js'
+
 const DAY = 24 * 60 * 60 * 1000
 
 // A sender that cannot be unsubscribed automatically: the unsubscribe action
 // answers ai_failed with this page for the person to finish on.
-export const FIXTURE_MANUAL_SUBSCRIPTION_ID = 'fixture-subscription-manual'
+export const FIXTURE_MANUAL_SUBSCRIPTION_ID = fixtureOtherMessageId(7)
 export const FIXTURE_MANUAL_UNSUBSCRIBE_URL = 'https://account.gadgetweekly.example/preferences'
 
 const senders = [
   {
     address: 'newsletter@dailybites.example',
     name: 'Daily Bites',
-    messageId: 'fixture-15',
+    messageId: fixtureMessageId(15),
     messageCount: 12,
     ageMs: 3 * DAY,
   },
@@ -26,14 +28,14 @@ const senders = [
   {
     address: 'updates@cityrunners.example',
     name: null,
-    messageId: 'fixture-subscription-runners',
+    messageId: fixtureOtherMessageId(8),
     messageCount: 1,
     ageMs: 40 * DAY,
   },
   {
     address: 'digest@oldforum.example',
     name: 'Old Forum Digest',
-    messageId: 'fixture-subscription-forum',
+    messageId: fixtureOtherMessageId(9),
     messageCount: 27,
     ageMs: 200 * DAY,
     unsubscribedAgeMs: 180 * DAY,

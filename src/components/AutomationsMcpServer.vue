@@ -10,7 +10,7 @@ import {
   CODEX_LOGIN_COMMAND,
   MCP_CLIENT_ID,
   MCP_ENDPOINT,
-} from '../lib/mcpClients'
+} from '../features/automations/mcpClients'
 import SendConfirmation from './SendConfirmation.vue'
 
 // The text most recently copied, so its button can say so for a moment.

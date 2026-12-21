@@ -1,15 +1,24 @@
 import { toRaw } from 'vue'
-import { defineStore } from 'pinia'
+import { defineStore, getActivePinia } from 'pinia'
 import { jsonRequest } from '../lib/jsonRequest'
-import { restorePendingSave, discardPendingSave, forgetDeletedDocument } from '../lib/documentSaves'
+import {
+  restorePendingSave,
+  discardPendingSave,
+  forgetDeletedDocument,
+} from '../features/documents/documentSaves'
 
 import { authHeaders as buildAuthHeaders } from '../lib/authHeaders'
 import { AI_API_URL, TASKS_API_URL } from '../lib/apiWorkers'
 import { isNetworkError } from '../lib/connectivity'
-import { readTagStyles, saveTagStyle, withPendingTagStyles } from '../lib/documentTagStyles'
+import {
+  readTagStyles,
+  saveTagStyle,
+  withPendingTagStyles,
+} from '../features/documents/documentTagStyles'
 import {
   cacheDocumentUpdate,
   offlineOwner,
+  onOfflineOwnerChange,
   readOfflineCache,
   writeOfflineCache,
 } from '../lib/offlineCache'
@@ -69,8 +78,8 @@ function samePageFields(document, previous) {
 // block documents, backed by /api/tasks?resource=documents. The sidebar tree
 // and dashboard read the blockless list rows; opening a document fetches its
 // blocks separately, like email bodies. The open document and its saves are
-// in ./openDocument; uploaded files, templates and daily notes, and search
-// have stores of their own (documentFiles, documentTemplates, documentSearch).
+// in ./openDocument; uploaded files, and templates and daily notes, have
+// stores of their own (documentFiles, documentTemplates).
 export const useDocumentsStore = defineStore('documents', {
   state: () => ({
     folders: [],
@@ -79,7 +88,7 @@ export const useDocumentsStore = defineStore('documents', {
     workspaceVersion: null,
     workspacePaged: false,
     workspaceTags: [],
-    // Each styled tag's icon and colour, by tag name (lib/documentTagStyles).
+    // Each styled tag's icon and colour, by tag name (features/documents/documentTagStyles).
     tagStyles: {},
     isLoaded: false,
     isLoading: false,
@@ -119,6 +128,31 @@ export const useDocumentsStore = defineStore('documents', {
 
     notify(message, kind = 'info') {
       useToastStore().notify(message, kind)
+    },
+
+    // Another account signed in: none of this one's folders, documents, tags
+    // or open document may show for it, and it must not join a load begun
+    // for this one. Loads still in flight notice the change themselves.
+    resetForAccount() {
+      const store = toRaw(this)
+      workspaceLoads.reset(store)
+      pageLoads.delete(store)
+      metaRequests.delete(store)
+      offlineWorkspace = null
+      offlineWorkspaceOwner = null
+      Object.assign(this, {
+        folders: [],
+        documents: [],
+        pages: {},
+        workspaceVersion: null,
+        workspacePaged: false,
+        workspaceTags: [],
+        tagStyles: {},
+        isLoaded: false,
+        isLoading: false,
+        ...openDocumentState(),
+        viewActionRequest: null,
+      })
     },
 
     async request(method, { params = '', body, owner = offlineOwner() } = {}) {
@@ -206,16 +240,21 @@ export const useDocumentsStore = defineStore('documents', {
             ]),
           )
           await Promise.all([...scopes.values()].map((scope) => this.loadDocumentPage(scope)))
+          // Another account signed in while the pages were on their way: the
+          // store is theirs now, and still unloaded.
+          if (owner !== offlineOwner()) return false
         }
         this.isLoaded = true
         return true
       } catch (error) {
+        // Another account signed in meanwhile: its own load reports for it.
+        if (owner !== offlineOwner()) return false
         if (isNetworkError(error) && (await this.applyCachedWorkspace())) return true
         console.error('Failed to load documents:', error)
         this.notify('Failed to load documents.', 'error')
         return false
       } finally {
-        this.isLoading = false
+        if (owner === offlineOwner()) this.isLoading = false
       }
     },
 
@@ -224,12 +263,13 @@ export const useDocumentsStore = defineStore('documents', {
     // Worker is a full one rather than an "unchanged" answer against a
     // snapshot that may be days old.
     async applyCachedWorkspace() {
+      const owner = offlineOwner()
       const cached = await readOfflineCache('documents:workspace')
-      if (!cached) return false
+      if (!cached || owner !== offlineOwner()) return false
       const workspace = cached.value
       // Later changes, such as a tag style, are written back into this copy.
       offlineWorkspace = workspace
-      offlineWorkspaceOwner = offlineOwner()
+      offlineWorkspaceOwner = owner
       this.folders = workspace.folders
       this.tagStyles = readTagStyles(workspace.tagStyles)
       this.workspaceVersion = null
@@ -288,6 +328,7 @@ export const useDocumentsStore = defineStore('documents', {
       const old = this.pages[key]
       if (old?.loaded && !more && !force) return true
       if (more && !old?.nextCursor) return Boolean(old?.loaded)
+      const owner = offlineOwner()
       const pending = pageLoads.get(toRaw(this)) ?? new Map()
       pageLoads.set(toRaw(this), pending)
       if (pending.has(key)) return pending.get(key)
@@ -322,6 +363,7 @@ export const useDocumentsStore = defineStore('documents', {
           }
           return true
         } catch (error) {
+          if (owner !== offlineOwner()) return false
           this.notify(error.userMessage || 'Failed to load documents.', 'error')
           return false
         } finally {
@@ -661,3 +703,8 @@ export const useDocumentsStore = defineStore('documents', {
 registerOutboxHandler(DOCUMENT_PATCH, (payload, { owner, entry } = {}) =>
   useDocumentsStore().replayDocumentPatch(payload, owner, entry),
 )
+
+onOfflineOwnerChange(() => {
+  const pinia = getActivePinia()
+  if (pinia?.state.value.documents) useDocumentsStore(pinia).resetForAccount()
+})

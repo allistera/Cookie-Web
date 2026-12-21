@@ -1,7 +1,11 @@
 <script setup>
 import { computed } from 'vue'
 
-import { TEXT_BLOCK_TYPES, blockText, diffDocuments } from '../lib/documentVersionDiff'
+import {
+  TEXT_BLOCK_TYPES,
+  blockText,
+  diffDocuments,
+} from '../features/documents/documentVersionDiff'
 
 // A version shown read-only in place of the editor, with what changed from
 // the older state to the newer one: added blocks highlighted, removed ones

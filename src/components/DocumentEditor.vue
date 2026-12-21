@@ -5,20 +5,20 @@ import { useDocumentsStore } from '../stores/documents'
 import { useToastStore } from '../stores/toasts'
 import { TASKS_API_URL } from '../lib/apiWorkers'
 import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
-import { formatInsertedDate } from '../lib/documentDates'
-import { createDocumentSaveScheduler } from '../lib/documentSaveScheduler'
-import { CodeBlockTool } from '../lib/codeBlockTool'
-import { ExcalidrawBlockTool } from '../lib/excalidrawBlockTool'
-import { KanbanBlockTool } from '../lib/kanbanBlockTool'
-import { TocBlockTool } from '../lib/tocBlockTool'
-import { createHeadingCollapse } from '../lib/headingCollapse'
-import { attachDocumentHistory } from '../lib/documentHistory'
-import { attachCodePaste } from '../lib/codePaste'
-import { attachTablePaste } from '../lib/tablePaste'
-import { LOAD_EDITOR_JS, loadEditorJs } from '../lib/editorJs'
-import { highlightScheduleLines } from '../lib/documentScheduleHighlight'
-import { UniverSheetTool } from '../lib/univerSheetTool'
-import { createImageUploader } from '../lib/documentImageUploader'
+import { formatInsertedDate } from '../features/documents/documentDates'
+import { createDocumentSaveScheduler } from '../features/documents/documentSaveScheduler'
+import { CodeBlockTool } from '../features/documents/codeBlockTool'
+import { ExcalidrawBlockTool } from '../features/documents/excalidrawBlockTool'
+import { KanbanBlockTool } from '../features/documents/kanbanBlockTool'
+import { TocBlockTool } from '../features/documents/tocBlockTool'
+import { createHeadingCollapse } from '../features/documents/headingCollapse'
+import { attachDocumentHistory } from '../features/documents/documentHistory'
+import { attachCodePaste } from '../features/documents/codePaste'
+import { attachTablePaste } from '../features/documents/tablePaste'
+import { LOAD_EDITOR_JS, loadEditorJs } from '../features/documents/editorJs'
+import { highlightScheduleLines } from '../features/documents/documentScheduleHighlight'
+import { UniverSheetTool } from '../features/documents/univerSheetTool'
+import { createImageUploader } from '../features/documents/documentImageUploader'
 import {
   prepareExportBlocks,
   convertBlocksToMarkdown,
@@ -27,7 +27,7 @@ import {
   downloadMarkdown,
   sanitizeEditorBlocks,
   sanitizeFilename,
-} from '../lib/documentExport'
+} from '../features/documents/documentExport'
 
 // The icon picker and its emoji list are a chunk of their own (the inbox view
 // uses them too). Its slot in the title row is sized, so the title does not
@@ -125,7 +125,7 @@ let editor = null
 // Collapsed-heading view state for the mounted editor (headingCollapse.js).
 let headingCollapse = null
 let detachEditorListeners = null
-// Editor.js loads on the first mount (lib/editorJs.js). editorMount changes
+// Editor.js loads on the first mount (features/documents/editorJs.js). editorMount changes
 // on every mount and on unmount, so an instance whose load finishes after
 // either is never created. editorLoad settles once the current mount has its
 // instance, or has given up on it.
@@ -304,7 +304,7 @@ function onBlocksChanged() {
   if (props.isDailyNote) highlightScheduleLines(holder.value)
 }
 
-// `[[` link autocomplete: lib/linkAutocompleteSession.js, loaded on the first
+// `[[` link autocomplete: features/documents/linkAutocompleteSession.js, loaded on the first
 // `[[` typed, handles the holder's events. linkPopup is the popup's
 // { items, loading, anchorRect }, or null while it is closed. linkMount
 // changes on every remount and unmount, so a session whose import finishes
@@ -318,7 +318,8 @@ async function onLinkEvent(event) {
     if (event.type !== 'input' || !document.getSelection()?.focusNode?.textContent?.includes('[['))
       return
     const mount = linkMount
-    const { createLinkAutocompleteSession } = await import('../lib/linkAutocompleteSession')
+    const { createLinkAutocompleteSession } =
+      await import('../features/documents/linkAutocompleteSession')
     if (mount !== linkMount) return
     linkSession ??= createLinkAutocompleteSession({
       excludeDocumentId: props.doc.id,
@@ -1339,7 +1340,7 @@ async function exportToPDF() {
   border-color: var(--accent);
   color: var(--text-primary);
 }
-/* Cookie link chips (the hrefs lib/documentLinks.js parses), each with its
+/* Cookie link chips (the hrefs features/documents/documentLinks.js parses), each with its
    type's icon. A deleted target is marked at runtime only. The plain
    `content` before each alt-text one is for engines without alt text. */
 .document-blocks

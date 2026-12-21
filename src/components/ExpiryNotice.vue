@@ -7,7 +7,7 @@ import {
   isKept,
   keepMessage,
   refreshExpiry,
-} from '../lib/emailExpiry'
+} from '../features/mail/emailExpiry'
 import { useInboxStore } from '../stores/inbox'
 
 // Says when Email Expiry will delete a message, and offers to keep it. The

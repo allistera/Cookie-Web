@@ -4,7 +4,7 @@ import { describe, beforeEach, afterEach, it, expect, vi } from 'vitest'
 
 import { useAppBadge } from '../useAppBadge'
 import { useInboxStore } from '../../stores/inbox'
-import { pauseInbox, resumeInbox } from '../../lib/inboxPause'
+import { pauseInbox, resumeInbox } from '../../features/mail/inboxPause'
 
 describe('useAppBadge', () => {
   let store

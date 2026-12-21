@@ -5,7 +5,7 @@ import { TASKS_API_URL } from '../lib/apiWorkers'
 import { authHeaders as buildAuthHeaders } from '../lib/authHeaders'
 import { jsonRequest } from '../lib/jsonRequest'
 import { createSharedLoad } from '../lib/sharedLoad'
-import { isQueryFilter, newFilterRule } from '../lib/taskFilters'
+import { isQueryFilter, newFilterRule } from '../features/tasks/taskFilters'
 import { useToastStore } from './toasts'
 
 const filterLoads = createSharedLoad()

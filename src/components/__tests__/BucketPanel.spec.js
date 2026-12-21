@@ -101,6 +101,9 @@ describe('BucketPanel', () => {
   it('changes the icon from the picker', async () => {
     await render()
     await wrapper.get('button[aria-label="Change bucket icon"]').trigger('click')
+    // The emoji list is a chunk of its own, fetched on the first open.
+    await vi.dynamicImportSettled()
+    await flushPromises()
     await wrapper.get('[role="tab"][aria-controls]:nth-child(2)').trigger('click')
     const smile = wrapper.findAll('.composer-emoji-item').find((button) => button.text() === '😀')
     await smile.trigger('click')
@@ -172,6 +175,9 @@ describe('BucketPanel', () => {
 
     // The icon picker's popover closes on its own Escape; the panel stays.
     await wrapper.get('button[aria-label="Change bucket icon"]').trigger('click')
+    // The emoji list is a chunk of its own, fetched on the first open.
+    await vi.dynamicImportSettled()
+    await flushPromises()
     expect(wrapper.find('.composer-emoji-popover').exists()).toBe(true)
     await wrapper.get('.composer-emoji-popover input').trigger('keydown', { key: 'Escape' })
     expect(wrapper.find('.composer-emoji-popover').exists()).toBe(false)

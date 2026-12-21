@@ -13,7 +13,7 @@ import {
   snapMinutes,
   timeStringToMinutes,
 } from '../utils/calendarTime'
-import { TIMED_TASK_MINUTES } from '../lib/taskCalendarItems'
+import { TIMED_TASK_MINUTES } from '../features/calendar/taskCalendarItems'
 
 // The pointer on the Calendar view's grids: a range dragged out for a new
 // event (day lane or week column), an event or task carried along the day

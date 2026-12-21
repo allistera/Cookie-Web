@@ -2,8 +2,8 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import { useDocumentFilesStore } from '../stores/documentFiles'
-import { fileIcon } from '../lib/documentFiles'
-import { hasThumbnail, thumbnailCache } from '../lib/fileThumbnails'
+import { fileIcon } from '../features/documents/documentFiles'
+import { hasThumbnail, thumbnailCache } from '../features/documents/fileThumbnails'
 
 // The icon slot of a file entry in the folder browser. Image files load
 // their bytes once scrolled into view and show them in place of the icon;

@@ -1,10 +1,21 @@
-import { beforeEach, describe, expect, it } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
 
 import EmojiPicker from '../EmojiPicker.vue'
 
 function mountPicker(props = {}) {
   return mount(EmojiPicker, { attachTo: document.body, props })
+}
+
+// The popover and the button's document icon are chunks of their own.
+async function chunksLoaded() {
+  await vi.dynamicImportSettled()
+  await flushPromises()
+}
+
+async function toggle(wrapper) {
+  await wrapper.get('.composer-emoji-btn').trigger('click')
+  await chunksLoaded()
 }
 
 describe('EmojiPicker', () => {
@@ -14,7 +25,7 @@ describe('EmojiPicker', () => {
     const wrapper = mountPicker()
     expect(wrapper.find('.composer-emoji-popover').exists()).toBe(false)
 
-    await wrapper.get('.composer-emoji-btn').trigger('click')
+    await toggle(wrapper)
 
     expect(wrapper.get('.composer-emoji-btn').attributes('aria-expanded')).toBe('true')
     expect(wrapper.find('.composer-emoji-popover').exists()).toBe(true)
@@ -25,14 +36,14 @@ describe('EmojiPicker', () => {
 
   it('emits the chosen emoji, closes, and lists it under recently used next time', async () => {
     const wrapper = mountPicker()
-    await wrapper.get('.composer-emoji-btn').trigger('click')
+    await toggle(wrapper)
 
     await wrapper.get('.composer-emoji-item[aria-label="party popper"]').trigger('click')
 
     expect(wrapper.emitted('select')).toEqual([['🎉']])
     expect(wrapper.find('.composer-emoji-popover').exists()).toBe(false)
 
-    await wrapper.get('.composer-emoji-btn').trigger('click')
+    await toggle(wrapper)
     const firstGroup = wrapper.findAll('.composer-emoji-group')[0]
     expect(firstGroup.find('.composer-emoji-group-title').text()).toBe('Recently used')
     expect(firstGroup.findAll('.composer-emoji-item').map((item) => item.text())).toEqual(['🎉'])
@@ -41,7 +52,7 @@ describe('EmojiPicker', () => {
 
   it('filters the grid by the search query and shows an empty state', async () => {
     const wrapper = mountPicker()
-    await wrapper.get('.composer-emoji-btn').trigger('click')
+    await toggle(wrapper)
 
     await wrapper.get('.composer-emoji-search').setValue('thumbs')
     const labels = wrapper.findAll('.composer-emoji-item').map((item) => item.attributes('title'))
@@ -55,11 +66,11 @@ describe('EmojiPicker', () => {
 
   it('closes on Escape and on clicks outside the picker', async () => {
     const wrapper = mountPicker()
-    await wrapper.get('.composer-emoji-btn').trigger('click')
+    await toggle(wrapper)
     await wrapper.get('.composer-emoji-search').trigger('keydown', { key: 'Escape' })
     expect(wrapper.find('.composer-emoji-popover').exists()).toBe(false)
 
-    await wrapper.get('.composer-emoji-btn').trigger('click')
+    await toggle(wrapper)
     expect(wrapper.find('.composer-emoji-popover').exists()).toBe(true)
     document.body.click()
     await wrapper.vm.$nextTick()
@@ -70,14 +81,14 @@ describe('EmojiPicker', () => {
   it('does not open while disabled', async () => {
     const wrapper = mountPicker({ disabled: true })
     expect(wrapper.get('.composer-emoji-btn').attributes('disabled')).toBeDefined()
-    await wrapper.get('.composer-emoji-btn').trigger('click')
+    await toggle(wrapper)
     expect(wrapper.find('.composer-emoji-popover').exists()).toBe(false)
     wrapper.unmount()
   })
 
   it('shows no tabs and inserts plain emoji without the icons prop', async () => {
     const wrapper = mountPicker()
-    await wrapper.get('.composer-emoji-btn').trigger('click')
+    await toggle(wrapper)
     expect(wrapper.find('[role="tablist"]').exists()).toBe(false)
     expect(wrapper.get('.composer-emoji-popover').attributes('aria-label')).toBe('Emoji picker')
     wrapper.unmount()
@@ -86,10 +97,11 @@ describe('EmojiPicker', () => {
   describe('with the icons prop', () => {
     it('opens on the Icons tab and emits an ms: value', async () => {
       const wrapper = mountPicker({ icons: true, emoji: 'ms:description' })
+      await chunksLoaded()
       expect(wrapper.get('.composer-emoji-btn .material-symbols-outlined').text()).toBe(
         'description',
       )
-      await wrapper.get('.composer-emoji-btn').trigger('click')
+      await toggle(wrapper)
 
       const tabs = wrapper.findAll('[role="tab"]')
       expect(tabs.map((tab) => tab.text())).toEqual(['Icons', 'Emoji'])
@@ -111,7 +123,7 @@ describe('EmojiPicker', () => {
 
     it('switches to the Emoji tab by click or arrow key', async () => {
       const wrapper = mountPicker({ icons: true })
-      await wrapper.get('.composer-emoji-btn').trigger('click')
+      await toggle(wrapper)
 
       await wrapper.get('[role="tablist"]').trigger('keydown', { key: 'ArrowRight' })
       let tabs = wrapper.findAll('[role="tab"]')
@@ -122,7 +134,7 @@ describe('EmojiPicker', () => {
       await wrapper.get('.composer-emoji-item[aria-label="party popper"]').trigger('click')
       expect(wrapper.emitted('select')).toEqual([['🎉']])
 
-      await wrapper.get('.composer-emoji-btn').trigger('click')
+      await toggle(wrapper)
       tabs = wrapper.findAll('[role="tab"]')
       expect(tabs[0].attributes('aria-selected')).toBe('true')
       await tabs[1].trigger('click')
@@ -132,7 +144,7 @@ describe('EmojiPicker', () => {
 
     it('shows an icon-specific empty state', async () => {
       const wrapper = mountPicker({ icons: true })
-      await wrapper.get('.composer-emoji-btn').trigger('click')
+      await toggle(wrapper)
       await wrapper.get('.composer-emoji-search').setValue('no such icon')
       expect(wrapper.findAll('.composer-emoji-item')).toHaveLength(0)
       expect(wrapper.get('.composer-emoji-empty').text()).toBe('No icons found')

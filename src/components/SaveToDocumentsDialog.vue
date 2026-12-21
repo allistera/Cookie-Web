@@ -7,7 +7,7 @@ import {
   rememberSavedFile,
   saveAttachmentToFolder,
   savedWhere,
-} from '../lib/saveToDocuments'
+} from '../features/documents/saveToDocuments'
 import { useDocumentsStore } from '../stores/documents'
 import { useDocumentFilesStore } from '../stores/documentFiles'
 import { useInboxStore } from '../stores/inbox'

@@ -3,7 +3,7 @@
 // (cookie-web-tasks/src/documentText.js); this one serves only the one-off
 // scripts/migrate-table-blocks-to-univer.js backfill.
 
-import { flattenWorkbookCellText } from '../src/lib/univerTableData.js'
+import { flattenWorkbookCellText } from '../src/features/documents/univerTableData.js'
 
 // Editor.js paragraph/header/list-item text is HTML (inline bold/italic/link
 // markup from the toolbar) — strip tags so formatting can't leak into search

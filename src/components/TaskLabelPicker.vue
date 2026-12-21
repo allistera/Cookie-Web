@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 
-import { labelChipStyle, normalizeLabelName } from '../lib/taskLabels'
+import { labelChipStyle, normalizeLabelName } from '../features/tasks/taskLabels'
 import { useTaskLabelsStore } from '../stores/taskLabels'
 
 // Chips for the labels on a task, and an input that suggests the person's

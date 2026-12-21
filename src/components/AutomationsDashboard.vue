@@ -4,12 +4,12 @@ import { computed, onMounted, ref } from 'vue'
 import AutomationRunDetails from './AutomationRunDetails.vue'
 import { useAuth } from '../composables/useAuth'
 import { chatGptUrl } from '../lib/askChatGpt'
-import { automationWhen, formatMoment } from '../lib/automationJobs'
+import { automationWhen, formatMoment } from '../features/automations/automationJobs'
 import {
   NEW_AUTOMATION_SECTION,
   automationRoute,
   automationSettingsRoute,
-} from '../lib/automations'
+} from '../features/automations/automations'
 import { greetingNameOf } from '../lib/greetingName'
 import { useAutomationsStore } from '../stores/automations'
 

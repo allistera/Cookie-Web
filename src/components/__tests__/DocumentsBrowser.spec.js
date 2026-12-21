@@ -8,7 +8,7 @@ import { documentPageKey, useDocumentsStore } from '../../stores/documents'
 import { useDocumentFilesStore } from '../../stores/documentFiles'
 import { useInboxStore } from '../../stores/inbox'
 import { useToastStore } from '../../stores/toasts'
-import { thumbnailCache } from '../../lib/fileThumbnails'
+import { thumbnailCache } from '../../features/documents/fileThumbnails'
 
 let router
 let push

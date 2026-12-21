@@ -8,8 +8,8 @@ import EmailRow from '../../components/EmailRow.vue'
 import { useSearchStore } from '../../stores/search'
 import { useInboxStore } from '../../stores/inbox'
 import { useSavedViewsStore } from '../../stores/savedViews'
-import { savedViewRoute } from '../../lib/savedViews'
-import { keepMessage } from '../../lib/emailExpiry'
+import { savedViewRoute } from '../../features/mail/savedViews'
+import { keepMessage } from '../../features/mail/emailExpiry'
 
 let store
 let savedViews

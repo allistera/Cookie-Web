@@ -9,7 +9,7 @@ import {
   MATERIAL_SYMBOL_NAMES,
   MATERIAL_SYMBOLS_STYLESHEET_URL,
 } from '../iconFont'
-import { DOCUMENT_ICON_NAMES } from '../documentIcons'
+import { DOCUMENT_ICON_NAMES } from '../../features/documents/documentIcons'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 

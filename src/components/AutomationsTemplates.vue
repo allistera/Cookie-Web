@@ -2,8 +2,8 @@
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
-import { NEW_AUTOMATION_SECTION, automationRoute } from '../lib/automations'
-import { TEMPLATE_APPS, searchTemplateGroups } from '../lib/automationTemplates'
+import { NEW_AUTOMATION_SECTION, automationRoute } from '../features/automations/automations'
+import { TEMPLATE_APPS, searchTemplateGroups } from '../features/automations/automationTemplates'
 import AutomationsGallery from './AutomationsGallery.vue'
 
 // A gallery of automation ideas. The list is hard-coded: a card, the

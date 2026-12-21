@@ -7,7 +7,7 @@ import { createMemoryHistory, createRouter, RouterView, useRoute, useRouter } fr
 
 import TaskDetailPanel from '../TaskDetailPanel.vue'
 import { localToday } from '../../lib/localDate'
-import { addDays } from '../../lib/taskSchedule'
+import { addDays } from '../../features/tasks/taskSchedule'
 import { useProjectsStore } from '../../stores/projects'
 import { useTaskCommentsStore } from '../../stores/taskComments'
 import { useTaskItemsStore } from '../../stores/taskItems'

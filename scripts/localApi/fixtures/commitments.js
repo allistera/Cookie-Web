@@ -1,3 +1,9 @@
+import { fixtureMailRow } from './emails.js'
+import { fixtureOtherMessageId } from './ids.js'
+
+// The mail each promise was made in; it is in no mailbox list.
+const MESSAGE_IDS = { refund: 11, proposal: 12, travel: 13 }
+
 export function fixtureCommitments() {
   const day = (offset) => new Date(Date.now() + offset * 86400000).toISOString()
   function promise(id, name, address, subject, quote, due, sent = false) {
@@ -6,8 +12,8 @@ export function fixtureCommitments() {
       status: 'open',
       quote,
       dueOn: due === null ? null : day(due).slice(0, 10),
-      message: {
-        id: 'promise-' + id,
+      message: fixtureMailRow({
+        id: fixtureOtherMessageId(MESSAGE_IDS[id]),
         subject,
         snippet: quote,
         sent_at: day(-3),
@@ -17,7 +23,7 @@ export function fixtureCommitments() {
         recipients: { to: sent ? [{ name, address }] : [] },
         is_unread: false,
         is_starred: false,
-      },
+      }),
     }
   }
   return [

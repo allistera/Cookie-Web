@@ -4,7 +4,7 @@ import { describe, beforeEach, afterEach, it, expect } from 'vitest'
 
 import { useTitleUnreadBadge } from '../useTitleUnreadBadge'
 import { useInboxStore } from '../../stores/inbox'
-import { pauseInbox, resumeInbox } from '../../lib/inboxPause'
+import { pauseInbox, resumeInbox } from '../../features/mail/inboxPause'
 
 const BASE_TITLE = 'Cookie AI Inbox - Workspace Intelligence'
 

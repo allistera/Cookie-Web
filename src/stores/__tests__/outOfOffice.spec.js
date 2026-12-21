@@ -2,7 +2,11 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setAuth0Client } from '../../auth0-client'
 import { useOutOfOfficeStore } from '../outOfOffice'
-import { outOfOfficeDefaults, outOfOfficeError, outOfOfficeStatus } from '../../lib/outOfOffice'
+import {
+  outOfOfficeDefaults,
+  outOfOfficeError,
+  outOfOfficeStatus,
+} from '../../features/mail/outOfOffice'
 
 const document = {
   ...outOfOfficeDefaults(),

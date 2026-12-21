@@ -1,7 +1,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useInboxStore } from '../stores/inbox'
 import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
-import { addDays } from '../lib/taskSchedule'
+import { addDays } from '../features/tasks/taskSchedule'
 import { dateKey, normalizeCalendarEvent } from '../utils/calendarDates'
 import { eventDaySegments } from '../utils/calendarEventSegments'
 import { calendarEventsUrl, calendarSession, isCalendarSessionCurrent } from './useCalendars'

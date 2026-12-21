@@ -105,3 +105,57 @@ test('the inbox and a star made offline survive the Workers being unreachable', 
   await expect(page.locator('.ni-row', { hasText: "Homeowner's Insurance" })).toBeVisible()
   await expect(row).toBeVisible()
 })
+
+// The tasks fixture refuses a repeating task's completion next to a schedule
+// change in one request, as the Worker does ("Save schedule changes before
+// completing the task"). Rescheduled and then ticked off while offline, the
+// two edits wait apart and reach it one after the other once it is back.
+test('a repeating task rescheduled and ticked off offline moves on once from its new date', async ({
+  page,
+}) => {
+  const localDate = (offset) =>
+    page.evaluate((days) => {
+      const date = new Date()
+      date.setDate(date.getDate() + days)
+      const pad = (value) => String(value).padStart(2, '0')
+      return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+    }, offset)
+  await page.goto('/tasks?project=inbox')
+  const [yesterday, today, tomorrow] = [await localDate(-1), await localDate(0), await localDate(1)]
+  const { item } = await (
+    await page.request.post('/__e2e__/tasks-api/task-items', {
+      data: { content: 'Water the plants', dueDate: yesterday, recurrence: 'every day' },
+    })
+  ).json()
+  await page.reload()
+  const row = page.locator('.task-open', { hasText: 'Water the plants' })
+  await expect(row).toBeVisible()
+  await expect
+    .poll(() => readOfflineStore(page, 'cache'))
+    .toContainEqual(expect.stringMatching(/:tasks:inbox$/))
+
+  // The panel is opened while the task can still be read in full: a list row
+  // is a summary, and its details cannot be fetched once the Worker is gone.
+  await row.click()
+  const moveToToday = page.getByRole('button', { name: 'Move to today' })
+  await expect(moveToToday).toBeVisible()
+  await cutWorkersOff(page)
+  await moveToToday.click()
+  await expect.poll(() => readOfflineStore(page, 'outbox')).toHaveLength(1)
+  // Ticked off from the panel the reschedule was made in.
+  await page
+    .getByRole('dialog', { name: 'Water the plants' })
+    .getByRole('button', { name: 'Complete Water the plants' })
+    .click()
+  await expect.poll(() => readOfflineStore(page, 'outbox')).toHaveLength(2)
+
+  await restoreWorkers(page)
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await expect.poll(() => readOfflineStore(page, 'outbox')).toHaveLength(0)
+
+  const detail = await (
+    await page.request.get(`/__e2e__/tasks-api/task-items?view=detail&id=${item.id}`)
+  ).json()
+  expect(today).not.toBe(tomorrow)
+  expect(detail.item).toMatchObject({ dueDate: tomorrow, completedAt: null })
+})

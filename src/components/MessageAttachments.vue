@@ -1,6 +1,6 @@
 <script setup>
 import SaveToDocumentsButton from './SaveToDocumentsButton.vue'
-import { attachmentIcon, formatFileSize } from '../lib/attachments'
+import { attachmentIcon, formatFileSize } from '../features/mail/attachments'
 import { useInboxStore } from '../stores/inbox'
 
 // The files of an email, shown above its body so they are found without

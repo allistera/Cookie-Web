@@ -179,7 +179,7 @@ export const useAutomationsStore = defineStore('automations', {
     // run moves dates, a Todoist sync also brings projects and labels. What
     // those stores have loaded is read again, so going back to Tasks shows
     // the result rather than the cached rows, and whatever else shows tasks
-    // is told (lib/taskMutationRefresh.js), as after a sync from Settings.
+    // is told (features/tasks/taskMutationRefresh.js), as after a sync from Settings.
     async refreshTasks() {
       const items = useTaskItemsStore()
       const projects = useProjectsStore()

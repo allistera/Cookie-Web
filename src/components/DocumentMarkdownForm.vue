@@ -1,7 +1,7 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 
-import { markdownToDocumentBlocks } from '../lib/documentMarkdown'
+import { markdownToDocumentBlocks } from '../features/documents/documentMarkdown'
 import { useToastStore } from '../stores/toasts'
 
 const emit = defineEmits(['insert', 'cancel'])

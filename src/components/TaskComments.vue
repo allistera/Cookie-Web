@@ -2,15 +2,15 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 
 import EmojiPicker from './EmojiPicker.vue'
-import { fileIcon, formatBytes, isPreviewable } from '../lib/documentFiles'
-import { userInitial } from '../lib/taskDetail'
+import { fileIcon, formatBytes, isPreviewable } from '../features/documents/documentFiles'
+import { userInitial } from '../features/tasks/taskDetail'
 import {
   canRemoveAttachment,
   canSubmitComment,
   commentAuthorLabel,
   commentDraftProblem,
   formatCommentTime,
-} from '../lib/taskComments'
+} from '../features/tasks/taskComments'
 import { useTaskCommentsStore } from '../stores/taskComments'
 
 // The discussion thread under a task in the detail panel: entries oldest

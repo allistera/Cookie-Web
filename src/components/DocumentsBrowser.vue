@@ -6,7 +6,10 @@ import DocumentIcon from './DocumentIcon.vue'
 import FileThumbnail from './FileThumbnail.vue'
 import { useDocumentsStore } from '../stores/documents'
 import { useDocumentFilesStore } from '../stores/documentFiles'
-import { confirmDocumentDelete, confirmFolderDelete } from '../lib/documentDeleteConfirmation'
+import {
+  confirmDocumentDelete,
+  confirmFolderDelete,
+} from '../features/documents/documentDeleteConfirmation'
 import {
   fileKind,
   folderBreadcrumb,
@@ -14,13 +17,13 @@ import {
   formatBytes,
   hasDraggedFiles,
   isPreviewable,
-} from '../lib/documentFiles'
-import { getStoredLayout, saveLayout } from '../lib/documentsLayout'
+} from '../features/documents/documentFiles'
+import { getStoredLayout, saveLayout } from '../features/documents/documentsLayout'
 import {
   EMAIL_ATTACHMENTS_ROUTE,
   EMAIL_ATTACHMENTS_TITLE,
   openSourceEmail,
-} from '../lib/emailAttachments'
+} from '../features/mail/emailAttachments'
 import { useInboxStore } from '../stores/inbox'
 
 // One folder at a time: its subfolders, documents and uploaded files as

@@ -3,7 +3,6 @@ import { computed, getCurrentScope, onMounted, onUnmounted, ref, shallowRef, wat
 import { useRoute, useRouter } from 'vue-router'
 import { useInboxStore } from './stores/inbox'
 import { useToastStore } from './stores/toasts'
-import { useSearchStore } from './stores/search'
 import { useSavedViewsStore } from './stores/savedViews'
 import { useOutOfOfficeStore } from './stores/outOfOffice'
 import { useSendersStore } from './stores/senders'
@@ -12,13 +11,13 @@ import { useSidebarWidth } from './composables/useSidebarWidth'
 import { useContactInsightsStore } from './stores/contactInsights'
 import { clearOfflineData, setOfflineOwner } from './lib/offlineCache'
 import { createCollapsedSection } from './lib/collapsedSection'
-import { drainDraftRecoveryWrites } from './lib/draftRecovery'
+import { drainDraftRecoveryWrites } from './features/mail/draftRecovery'
 import { installOutboxSync, outboxPending, refreshOutboxPending, syncOutbox } from './lib/outbox'
 import { isOnline } from './lib/connectivity'
 import { clearCachedMail } from './lib/serviceWorker'
 import { loadMaterialSymbols } from './lib/iconFont'
-import { PAPER_TRAIL_LABEL, PAPER_TRAIL_ROUTE } from './lib/paperTrail'
-import { FEED_ROUTE, isFeedQuery } from './lib/theFeed'
+import { PAPER_TRAIL_LABEL, PAPER_TRAIL_ROUTE } from './features/mail/paperTrail'
+import { FEED_ROUTE, isFeedQuery } from './features/mail/theFeed'
 import { scheduleIdleTask } from './lib/scheduleIdleTask'
 import LoadingBar from './components/LoadingBar.vue'
 import { useAuth } from './composables/useAuth'
@@ -53,7 +52,6 @@ const TasksRail = lazyComponent(() => import('./components/TasksRail.vue'))
 
 const store = useInboxStore()
 const toastStore = useToastStore()
-const searchStore = useSearchStore()
 const savedViewsStore = useSavedViewsStore()
 const outOfOfficeStore = useOutOfOfficeStore()
 const sendersStore = useSendersStore()
@@ -333,7 +331,7 @@ function onGlobalKeydown(event) {
 const expireBucket = () => bucketsStore.expireIfDue()
 let bucketExpiryPoll
 
-// The bucket's icon is stored like a document's (lib/documentIcons.js): an
+// The bucket's icon is stored like a document's (features/documents/documentIcons.js): an
 // emoji, or `ms:<name>` for a Material Symbols glyph. Read here by hand so
 // the header does not pull that module's whole catalogue into the entry.
 const bucketIcon = computed(() => {
@@ -376,7 +374,7 @@ async function handleLogout() {
   store.setComposeOwner(null)
   // The dock's stored tabs name this account's subjects and senders; with no
   // owner set any more, nothing writes them back.
-  await import('./lib/dockTabStorage.js')
+  await import('./features/mail/dockTabStorage.js')
     .then(({ writeDockTabs }) => writeDockTabs(owner, []))
     .catch(() => {})
   savedViewsStore.setOwner(null)
@@ -384,11 +382,10 @@ async function handleLogout() {
   sendersStore.setOwner(null)
   bucketsStore.setOwner(null)
   contactInsightsStore.setOwner?.(null)
-  searchStore.clear()
   clearCachedMail()
   // Mail, tasks and documents cached for offline use belong to the account
   // signing out; the logout redirect waits for the delete to land.
-  await import('./lib/googleCalendarAuth')
+  await import('./features/calendar/googleCalendarAuth')
     .then(({ clearGoogleAuthorization }) => clearGoogleAuthorization())
     .catch(() => {})
   await drainDraftRecoveryWrites()
@@ -511,7 +508,6 @@ watch(
     if (sub) syncOutbox({ prepare: loadOfflineStores }).catch(onOutboxSyncError)
     setCalendarsOwner(sub)
     store.setComposeOwner(sub)
-    if (savedViewsStore.ownerSub !== (sub || null)) searchStore.clear()
     savedViewsStore.setOwner(sub)
     outOfOfficeStore.setOwner(sub)
     sendersStore.setOwner(sub)
@@ -650,11 +646,11 @@ async function refreshAfterReconnect() {
 }
 
 // The window dock's tabs are stored for an hour and come back after a
-// refresh (lib/dockTabStorage.js). It loads as its own chunk to stay off the
+// refresh (features/mail/dockTabStorage.js). It loads as its own chunk to stay off the
 // entry bundle, and runs in this component's scope so it stops with it;
 // without the chunk the tabs are simply not restored.
 const appScope = getCurrentScope()
-import('./lib/dockTabStorage.js')
+import('./features/mail/dockTabStorage.js')
   .then(({ keepDockTabs }) => {
     if (appScope?.active) appScope.run(() => keepDockTabs(store))
   })

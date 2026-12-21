@@ -3,7 +3,7 @@ import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import { mapEmailRow } from './mailboxModel'
 import { markRaw } from 'vue'
 import { startTiming } from '../lib/performance'
-import { invokeMailSettings } from '../lib/lazyMailSettings'
+import { invokeMailSettings } from '../features/mail/lazyMailSettings'
 import { isWithheld } from './messageUpdates'
 
 // Bounds on the in-memory caches below, so a long-lived tab reading many
@@ -401,8 +401,8 @@ export const mailReader = {
     this.unsubscribingId = email.id
     try {
       const [{ isSafeUnsubscribeUrl }, { parseMailto }] = await Promise.all([
-        import('../lib/isSafeUnsubscribeUrl'),
-        import('../lib/unsubscribeContent'),
+        import('../features/mail/isSafeUnsubscribeUrl'),
+        import('../features/mail/unsubscribeContent'),
       ])
       const headers = await this.authHeaders({ 'Content-Type': 'application/json' })
       if (generation !== this.composeGeneration) return

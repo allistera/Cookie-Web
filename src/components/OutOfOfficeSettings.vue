@@ -6,7 +6,7 @@ import {
   outOfOfficeDraft,
   outOfOfficeError,
   outOfOfficeStatus,
-} from '../lib/outOfOffice'
+} from '../features/mail/outOfOffice'
 
 const store = useOutOfOfficeStore()
 const draft = reactive(outOfOfficeDraft(store.document))

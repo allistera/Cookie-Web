@@ -2,7 +2,7 @@
 import { computed, ref, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useInboxStore } from '../stores/inbox'
-import { messageLines, sourceIcon } from '../lib/assistantChat'
+import { messageLines, sourceIcon } from '../features/mail/assistantChat'
 
 const store = useInboxStore()
 const router = useRouter()

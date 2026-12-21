@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useInboxStore } from '../inbox'
 import { createOfflineDb, getOfflineDb, setOfflineDb } from '../../lib/offlineDb'
-import { drainDraftRecoveryWrites, loadDraftRecoveries } from '../../lib/draftRecovery'
+import { drainDraftRecoveryWrites, loadDraftRecoveries } from '../../features/mail/draftRecovery'
 import { useToastStore } from '../toasts'
 
 let store

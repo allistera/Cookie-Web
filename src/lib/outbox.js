@@ -18,6 +18,13 @@ import { OUTBOX_STORE, getOfflineDb } from './offlineDb'
 // document travel together. Payloads are therefore flat objects of the
 // request's own fields. Each merge bumps the entry's revision, which is how
 // replay tells that an entry changed while its request was in flight.
+//
+// A store that must keep two changes to one resource apart (the server
+// refuses them in one request) gives the second its own key and the same
+// `group`, the resource's key. Replay sends a group's entries one after
+// another in the order they were queued, and holds the rest of a group back
+// while an earlier entry of it is still waiting. Without a group an entry is
+// a group of its own (its key), so the default is unchanged.
 const handlers = new Map()
 const pending = ref(0)
 let flushing = null
@@ -64,7 +71,7 @@ export async function enqueueOutboxBatch(entries, owner = offlineOwner()) {
         .map((entry) => [`${entry.kind}\0${entry.key}`, entry]),
     )
     const writes = new Map()
-    for (const { kind, key, payload, baseBlocks } of entries) {
+    for (const { kind, key, group, payload, baseBlocks } of entries) {
       const compoundKey = `${kind}\0${key}`
       const existing = writes.get(compoundKey) ?? byKey.get(compoundKey)
       const revision = existing ? (existing.revision ?? 1) + 1 : 1
@@ -88,6 +95,7 @@ export async function enqueueOutboxBatch(entries, owner = offlineOwner()) {
               key,
               owner,
               payload,
+              ...(group !== undefined && group !== key && { group }),
               ...(baseBlocks && { baseBlocks }),
               revision: 1,
               createdAt: Date.now(),
@@ -138,7 +146,7 @@ export function flushOutbox() {
   if (flushing && flushingOwner === owner) return flushing
   const previous = flushing
   const next = (previous ? previous.catch(() => {}) : Promise.resolve())
-    .then(() => replay())
+    .then(() => withReplayLock(replay))
     .finally(() => {
       if (flushing === next) {
         flushing = null
@@ -150,10 +158,20 @@ export function flushOutbox() {
   return next
 }
 
+// Two tabs of one browser share the outbox. Where the browser offers Web
+// Locks, one tab replays at a time, so neither sends a later entry of a
+// group while the other is still sending the one before it.
+function withReplayLock(run) {
+  const locks = globalThis.navigator?.locks
+  return locks?.request ? locks.request('cookie-outbox-replay', run) : run()
+}
+
 // Bounds the passes a stream of edits during replay can cause; whatever is
 // still queued after that goes out on the next sync.
 const MAX_REPLAY_PASSES = 5
 const REFUSAL_DELAY = 60 * 60 * 1000
+
+const groupOf = (entry) => `${entry.kind}\0${entry.group ?? entry.key}`
 
 async function replay() {
   const result = { replayed: 0, dropped: 0, remaining: 0 }
@@ -171,6 +189,8 @@ async function replayPass(result) {
   const entries = await ownEntries(owner)
   result.remaining = 0
   const unavailable = new Set()
+  // Groups with an entry still waiting: their later entries wait behind it.
+  const held = new Set()
   let revised = 0
   for (const [index, entry] of entries.entries()) {
     if (owner !== offlineOwner()) {
@@ -178,9 +198,11 @@ async function replayPass(result) {
       return { stopped: true, revised }
     }
     const handler = handlers.get(entry.kind)
+    const group = groupOf(entry)
     // Older blocked entries have no retry time. Give them another chance
     // now that replay can resolve conflicts without user intervention.
-    if (!handler || unavailable.has(entry.kind) || entry.retryAt > Date.now()) {
+    if (!handler || unavailable.has(entry.kind) || held.has(group) || entry.retryAt > Date.now()) {
+      held.add(group)
       result.remaining++
       continue
     }
@@ -198,8 +220,12 @@ async function replayPass(result) {
       if (owner !== offlineOwner()) return { stopped: true, revised }
       noteNetworkSuccess()
       result.replayed++
-      if (!deleted) revised++
+      if (!deleted) {
+        revised++
+        held.add(group)
+      }
     } catch (error) {
+      held.add(group)
       const network = isNetworkError(error)
       if (network) noteNetworkFailure()
       const authentication = isDeadSession(error) || error?.status === 401

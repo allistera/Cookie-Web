@@ -9,7 +9,7 @@ import { useProjectsStore } from '../../stores/projects'
 import { useTaskItemsStore } from '../../stores/taskItems'
 import { resetCalendarsStateForTests } from '../../composables/useCalendars'
 import { CALENDAR_API_URL, TASKS_API_URL } from '../../lib/apiWorkers'
-import { addDays } from '../../lib/taskSchedule'
+import { addDays } from '../../features/tasks/taskSchedule'
 
 export const SEED_EVENTS = [
   {
@@ -328,6 +328,14 @@ export function mockCalendarApi({
         // A repeating task's completion names the occurrence it completes
         // and moves the task on a week, as the real Worker would.
         if (completed && Object.hasOwn(body, 'expectedDueDate')) {
+          // Nor beside a schedule change in the same request.
+          if (task.recurrence && ('dueDate' in body || 'recurrence' in body)) {
+            return {
+              ok: false,
+              status: 400,
+              json: async () => ({ error: 'Save schedule changes before completing the task' }),
+            }
+          }
           if (!task.recurrence || expectedDueDate !== task.dueDate) {
             return { ok: false, status: 409, json: async () => ({ error: OCCURRENCE_CHANGED }) }
           }

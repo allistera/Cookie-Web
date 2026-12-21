@@ -602,6 +602,9 @@ describe('TraditionalInboxView reply send button', () => {
     const sendButton = await openReplyBox()
 
     await wrapper.get('.ni-reply-footer .composer-emoji-btn').trigger('click')
+    // The emoji list is a chunk of its own, fetched on the first open.
+    await vi.dynamicImportSettled()
+    await flushPromises()
     await wrapper.get('.composer-emoji-item[aria-label="thumbs up"]').trigger('click')
 
     expect(wrapper.find('.composer-emoji-popover').exists()).toBe(false)

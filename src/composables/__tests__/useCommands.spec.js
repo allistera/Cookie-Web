@@ -14,7 +14,7 @@ import { useDocumentTemplatesStore } from '../../stores/documentTemplates'
 import { useSavedViewsStore } from '../../stores/savedViews'
 import { setAuth0Client } from '../../auth0-client'
 import { setTheme } from '../../lib/theme'
-import { pauseInbox, resumeInbox } from '../../lib/inboxPause'
+import { pauseInbox, resumeInbox } from '../../features/mail/inboxPause'
 
 enableAutoUnmount(afterEach)
 

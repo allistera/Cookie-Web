@@ -3,7 +3,7 @@ import {
   browserNotificationPermission,
   browserNotificationsEnabled,
   showNewEmailNotification,
-} from '../lib/browserNotifications'
+} from '../features/mail/browserNotifications'
 import { NOTIFICATIONS_API_URL } from '../lib/apiWorkers'
 import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import { mapEmailRow } from '../stores/mailboxModel'

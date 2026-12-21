@@ -7,7 +7,7 @@ import {
   NEW_AUTOMATION_SECTION,
   automationRoute,
   automationSection,
-} from '../lib/automations'
+} from '../features/automations/automations'
 
 const route = useRoute()
 // A connection's details belong to Connections, so that row stays lit.

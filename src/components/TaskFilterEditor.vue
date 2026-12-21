@@ -14,10 +14,10 @@ import {
   newFilterRule,
   queryError,
   queryHints,
-} from '../lib/taskFilters'
-import { MAX_QUERY_LENGTH } from '../lib/taskFilterQuery'
-import { PRIORITIES } from '../lib/taskPriority'
-import { flattenProjectTree } from '../lib/taskProjectsTree'
+} from '../features/tasks/taskFilters'
+import { MAX_QUERY_LENGTH } from '../features/tasks/taskFilterQuery'
+import { PRIORITIES } from '../features/tasks/taskPriority'
+import { flattenProjectTree } from '../features/tasks/taskProjectsTree'
 import { useProjectsStore } from '../stores/projects'
 import { useTaskFiltersStore } from '../stores/taskFilters'
 import { useTaskItemsStore } from '../stores/taskItems'

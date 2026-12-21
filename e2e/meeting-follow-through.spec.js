@@ -9,7 +9,7 @@ test('notes become tasks, decisions and a draft email, only as each is accepted'
     .getByRole('button', { name: 'New doc', exact: true })
     .click()
   await page.getByRole('button', { name: /Blank document/ }).click()
-  await expect(page).toHaveURL(/\/documents\/stub-doc-/)
+  await expect(page).toHaveURL(/\/documents\/[0-9a-f]{8}-[0-9a-f]{4}-/)
   const notesUrl = page.url()
   const title = page.locator('.document-title')
   await title.click()

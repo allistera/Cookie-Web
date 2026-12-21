@@ -1,8 +1,8 @@
 <script setup>
 import { computed, ref } from 'vue'
 
-import { CONNECTION_GROUPS } from '../lib/automationConnections'
-import { searchTemplateGroups } from '../lib/automationTemplates'
+import { CONNECTION_GROUPS } from '../features/automations/automationConnections'
+import { searchTemplateGroups } from '../features/automations/automationTemplates'
 import AutomationsGallery from './AutomationsGallery.vue'
 
 // A directory of the services Cookie connects to, laid out as the Templates

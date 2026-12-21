@@ -3,13 +3,27 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { Buffer } from 'node:buffer'
 import { URL } from 'node:url'
 import { fixtureSubscriptionUrl } from './fixtures/calendars.js'
+import {
+  FIXTURE_EARLIER_MESSAGE_ID,
+  fixtureAttachmentId,
+  fixtureCategoryId,
+  fixtureMessageId,
+  fixtureThreadId,
+} from './fixtures/ids.js'
+import { jsonbOrder } from './jsonb.js'
 
 import {
   outOfOfficeDefaults,
   outOfOfficeError,
   outOfOfficeStatus,
-} from '../../src/lib/outOfOffice.js'
-import { isQueryFilter, queryError, taskMatchesFilter } from '../../src/lib/taskFilters.js'
+} from '../../src/features/mail/outOfOffice.js'
+import {
+  isQueryFilter,
+  queryError,
+  taskMatchesFilter,
+} from '../../src/features/tasks/taskFilters.js'
+import { parseCookieLink } from '../../src/features/documents/documentLinks.js'
+import { parseTaskRecurrence, taskOccurrence } from './taskRecurrence.js'
 
 // Mirrors the validation in cookie-web-tasks/src/taskItems.js so the /task-items
 // fixture rejects what the real Worker handler rejects. See cleanText/isUuid there.
@@ -38,17 +52,11 @@ function cleanTaskText(value, max) {
 // Serves the local fixture API and the /__e2e__/* Worker fixtures, answered
 // from per-session fixture state.
 export function localApiPlugin() {
-  const fixtureThreadId = (messageId) =>
-    // fixture-1 and its earlier messages, but not fixture-10 and up.
-    /^fixture-1(?!\d)/.test(String(messageId ?? ''))
-      ? 'fixture-thread-1'
-      : `fixture-thread-${messageId}`
-
   // The patio furniture sale expires whenever promotions are set to. The
   // messages Worker sends this with the body and from /messages/expiry, the
   // emails Worker sends the date on each /emails row.
   const fixtureExpiry = (state, id) =>
-    id === 'fixture-11' && state.emailExpiry.promotion.enabled
+    id === fixtureMessageId(11) && state.emailExpiry.promotion.enabled
       ? {
           expiry_type: 'promotion',
           expires_at: state.keptMessages.has(id)
@@ -353,6 +361,7 @@ export function localApiPlugin() {
     // the static row, so a list reflects what the test just did to it.
     const withState = (email) => ({
       ...email,
+      is_archived: archived.has(email.id),
       screening_status: state.screeningStates.get(email.id) || 'allowed',
       is_starred: stars.get(email.id) ?? email.is_starred,
       labels: messageLabels.get(email.id) ?? email.labels,
@@ -418,6 +427,8 @@ export function localApiPlugin() {
     // both counts ride along with the state and first-page payloads exactly
     // as the Worker sends them. Spam has no fixture mail (see selectFolder).
     const spamCount = 0
+    // Mail the classifier has not finished with; fixture mail never waits.
+    const processingCount = 0
     const snoozedCount = inbox.filter(
       (email) => !archived.has(email.id) && Date.parse(email.scheduled_for) > now,
     ).length
@@ -435,6 +446,7 @@ export function localApiPlugin() {
           unreadCount: inbox.filter((email) => email.is_unread).length,
           spamCount,
           snoozedCount,
+          processingCount,
           scheduledCount,
           ...presenceCounts,
           userId: '11111111-1111-4111-8111-111111111111',
@@ -450,6 +462,7 @@ export function localApiPlugin() {
         unreadCount: emails.filter((e) => e.is_unread).length,
         spamCount,
         snoozedCount,
+        processingCount,
         scheduledCount,
         ...presenceCounts,
         userId: '11111111-1111-4111-8111-111111111111',
@@ -719,6 +732,8 @@ export function localApiPlugin() {
       }).map((email) => ({
         type: 'email',
         ...email,
+        is_archived: archived.has(email.id),
+        scheduled_for: schedules.get(email.id) ?? null,
         has_ai_summary: email.has_ai_summary || summaries.has(fixtureThreadId(email.id)),
         follow_up_at: followUps.get(email.id) ?? email.follow_up_at ?? null,
         // As on /emails rows: message_expires_at() is null for starred mail.
@@ -754,7 +769,7 @@ export function localApiPlugin() {
           title: doc.title,
           tags: doc.tags,
           starred: doc.starred,
-          updated_at: Date.parse(doc.updated_at),
+          updated_at: doc.updated_at,
         }))
     }
 
@@ -852,7 +867,7 @@ export function localApiPlugin() {
           'Here is a summary of your Kitchen Renovation updates:\n\n1. **City Construction**: Sent a revised floor plan this morning.\n2. **Insurance Claim**: Your claim has been processed.',
         sources: [
           {
-            id: 'fixture-1',
+            id: fixtureMessageId(1),
             subject: 'Revised Floor Plan - Natural Light adjustments',
             from_name: 'City Construction',
           },
@@ -1006,7 +1021,7 @@ export function localApiPlugin() {
       // runs across an <em> in the email's HTML.
       const reply = String(body.text ?? '')
       const open =
-        body.replyToMessageId === 'fixture-1' &&
+        body.replyToMessageId === fixtureMessageId(1) &&
         reply.startsWith('Thanks, this looks great.') &&
         !/placement/i.test(reply)
       res.end(
@@ -1055,14 +1070,15 @@ export function localApiPlugin() {
         'City Construction shared a revised kitchen plan and needs approval for the updated room dimensions.'
       const { summaries } = fixtureMailboxState(req, res)
       const threadId = fixtureThreadId(body.id)
-      const latestMessageId = String(body.id).startsWith('fixture-1') ? 'fixture-1' : body.id
+      const inFirstThread = [fixtureMessageId(1), FIXTURE_EARLIER_MESSAGE_ID].includes(body.id)
+      const latestMessageId = inFirstThread ? fixtureMessageId(1) : body.id
       summaries.set(threadId, summary)
       res.end(
         JSON.stringify({
           summary,
           threadId,
           latestMessageId,
-          messageCount: String(body.id).startsWith('fixture-1') ? 2 : 1,
+          messageCount: inFirstThread ? 2 : 1,
           model: 'fixture',
         }),
       )
@@ -1134,9 +1150,21 @@ export function localApiPlugin() {
           : []
         const { range, error } = parseRangeParams(params)
         if (error) return json(res, { error: 'Invalid calendar range' }, 400)
-        const stored = state.calendarEvents.filter(
-          (event) => event.recurrenceRule || (event.date >= range.from && event.date <= range.to),
-        )
+        // A stored event is a database row on the Worker, so each one has
+        // every column, null or false where the fixture leaves it out.
+        const stored = state.calendarEvents
+          .filter(
+            (event) => event.recurrenceRule || (event.date >= range.from && event.date <= range.to),
+          )
+          .map((event) => ({
+            description: null,
+            location: null,
+            tone: null,
+            recurrenceRule: null,
+            allDay: false,
+            autoScheduled: false,
+            ...event,
+          }))
         const page = expandEventsPage(stored, new Date(), range)
         res.end(
           JSON.stringify({ events: [...page.events, ...googleRows], truncated: page.truncated }),
@@ -1677,7 +1705,7 @@ export function localApiPlugin() {
     if (!state.categories) {
       state.categories = [
         {
-          id: 'stub-category-1',
+          id: fixtureCategoryId(1),
           name: 'Projects',
           color: '#1a73e8',
           description: 'Active project mail',
@@ -1685,7 +1713,7 @@ export function localApiPlugin() {
           message_count: 1,
         },
         {
-          id: 'stub-category-2',
+          id: fixtureCategoryId(2),
           name: 'Personal',
           color: '#7048e8',
           description: null,
@@ -1710,6 +1738,14 @@ export function localApiPlugin() {
     }
   }
 
+  // The workspace revision GET /documents?view=meta reports. The Worker bumps
+  // it on every change to documents, folders or tag styles; so does this.
+  const bumpWorkspace = (state) => {
+    state.docRevision = (state.docRevision ?? 0) + 1
+  }
+  const byUpdatedDesc = (a, b) =>
+    b.updated_at.localeCompare(a.updated_at) || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0)
+
   const handleWorkerDocuments = async (req, res, state, url) => {
     await ensureStubDocuments(state)
     const stripBlocks = ({ blocks: _blocks, ...doc }) => doc
@@ -1719,7 +1755,8 @@ export function localApiPlugin() {
       ...doc,
       color: doc.color ?? null,
     })
-    const withProperties = (doc) => ({
+    // content_source decides version snapshots on the Worker; it is not sent.
+    const withProperties = ({ content_source: _source, ...doc }) => ({
       ...doc,
       color: doc.color ?? null,
       properties: doc.properties ?? [],
@@ -1762,6 +1799,72 @@ export function localApiPlugin() {
       if (url.searchParams.has('templates')) {
         return json(res, { templates: state.docTemplates.map(stripBlocks) })
       }
+      const view = url.searchParams.get('view')
+      // Mirrors getDocumentMetadata: navigation metadata and the revision it
+      // belongs to, or `unchanged` when the client already holds that one.
+      if (view === 'meta') {
+        const version = String(state.docRevision ?? 0)
+        if (url.searchParams.get('version') === version) {
+          return json(res, { unchanged: true, version })
+        }
+        const counts = new Map()
+        for (const doc of state.documents) {
+          for (const tag of doc.tags ?? []) counts.set(tag, (counts.get(tag) ?? 0) + 1)
+        }
+        const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
+        return json(res, {
+          folders: [...state.docFolders].sort(
+            (a, b) =>
+              byText(a.title, b.title) || byText(a.created_at, b.created_at) || byText(a.id, b.id),
+          ),
+          tags: [...counts]
+            .sort(([a], [b]) => byText(a, b))
+            .map(([name, count]) => ({ name, count })),
+          tagStyles: [...state.docTagStyles]
+            .sort(([a], [b]) => byText(a, b))
+            .map(([name, style]) => ({ name, icon: null, color: null, ...style })),
+          counts: {
+            total: state.documents.length,
+            starred: state.documents.filter((doc) => doc.starred).length,
+          },
+          version,
+        })
+      }
+      // Mirrors getDocumentPage: one folder's (or the starred, or one tag's)
+      // documents, most recently updated first, 100 a page.
+      if (view === 'page') {
+        const folder = url.searchParams.get('folder')
+        const starred = url.searchParams.get('starred') === '1'
+        const tag = url.searchParams.get('tag')
+        if ((folder && folder !== 'root' && !isTaskUuid(folder)) || (tag && tag.length > 100)) {
+          return json(res, { error: 'Invalid document filter' }, 400)
+        }
+        let before = null
+        try {
+          const raw = url.searchParams.get('before')
+          before = raw ? JSON.parse(Buffer.from(raw, 'base64url').toString()) : null
+        } catch {
+          return json(res, { error: 'Invalid document cursor' }, 400)
+        }
+        const rows = state.documents
+          .filter(
+            (doc) =>
+              (folder === 'root' ? doc.folder_id === null : !folder || doc.folder_id === folder) &&
+              (!starred || doc.starred) &&
+              (!tag || (doc.tags ?? []).includes(tag)) &&
+              (!before || byUpdatedDesc(doc, { updated_at: before[0], id: before[1] }) > 0),
+          )
+          .sort(byUpdatedDesc)
+        const documents = rows.slice(0, 100).map(listRow)
+        const last = documents.at(-1)
+        return json(res, {
+          documents,
+          nextCursor:
+            rows.length > 100
+              ? Buffer.from(JSON.stringify([last.updated_at, last.id])).toString('base64url')
+              : null,
+        })
+      }
       const id = url.searchParams.get('id')
       if (id) {
         const document = state.documents.find((doc) => doc.id === id)
@@ -1776,10 +1879,11 @@ export function localApiPlugin() {
     }
     const body = await readBody(req)
     const now = () => new Date().toISOString()
+    if (['POST', 'PATCH', 'DELETE'].includes(req.method)) bumpWorkspace(state)
     if (req.method === 'POST') {
       if (body.kind === 'folder') {
         const folder = {
-          id: `stub-folder-${randomUUID()}`,
+          id: randomUUID(),
           parent_id: body.parentId ?? null,
           title: body.title,
           emoji: body.emoji || '📁',
@@ -1790,10 +1894,10 @@ export function localApiPlugin() {
       }
       if (body.kind === 'template') {
         const template = {
-          id: `stub-template-${randomUUID()}`,
+          id: randomUUID(),
           title: body.title,
           emoji: body.emoji || '📄',
-          blocks: structuredClone(body.blocks || []),
+          blocks: jsonbOrder(body.blocks || []),
           created_at: now(),
           updated_at: now(),
         }
@@ -1805,7 +1909,7 @@ export function localApiPlugin() {
         : null
       if (body.templateId && !template) return json(res, { error: 'Template not found' }, 400)
       const document = {
-        id: `stub-doc-${randomUUID()}`,
+        id: randomUUID(),
         folder_id: body.folderId ?? null,
         title: Object.hasOwn(body, 'title') ? body.title : (template?.title ?? ''),
         emoji: template?.emoji ?? '🔹',
@@ -1831,7 +1935,7 @@ export function localApiPlugin() {
         const template = state.docTemplates.find((item) => item.id === body.id)
         if (!template) return json(res, { error: 'Template not found' }, 404)
         template.title = body.title
-        template.blocks = structuredClone(body.blocks)
+        template.blocks = jsonbOrder(body.blocks)
         template.updated_at = now()
         return json(res, { template })
       }
@@ -1857,9 +1961,10 @@ export function localApiPlugin() {
       if (Object.hasOwn(body, 'emoji')) document.emoji = body.emoji
       if (Object.hasOwn(body, 'starred')) document.starred = body.starred
       if (Object.hasOwn(body, 'folderId')) document.folder_id = body.folderId
-      if (Object.hasOwn(body, 'blocks')) document.blocks = body.blocks
+      // blocks and properties are jsonb columns: they come back in its key order.
+      if (Object.hasOwn(body, 'blocks')) document.blocks = jsonbOrder(body.blocks)
       if (Object.hasOwn(body, 'tags')) document.tags = [...new Set(body.tags)]
-      if (Object.hasOwn(body, 'properties')) document.properties = structuredClone(body.properties)
+      if (Object.hasOwn(body, 'properties')) document.properties = jsonbOrder(body.properties)
       if (Object.hasOwn(body, 'color')) document.color = body.color
       // Version history labels a version by who wrote it. Unlike the Worker,
       // a save here never snapshots: e2e seeds versions through
@@ -1926,7 +2031,7 @@ export function localApiPlugin() {
         source: document.content_source ?? 'you',
         name,
         edited_at: document.updated_at,
-        blocks: structuredClone(document.blocks ?? []),
+        blocks: jsonbOrder(document.blocks ?? []),
       }
       state.docVersions.unshift(version)
       return version
@@ -1946,12 +2051,14 @@ export function localApiPlugin() {
       document.title = version.title
       document.emoji = version.emoji
       document.color = version.color
-      document.blocks = structuredClone(version.blocks)
+      document.blocks = jsonbOrder(version.blocks)
       document.content_source = 'restore'
       document.updated_at = new Date().toISOString()
+      bumpWorkspace(state)
+      const { content_source: _source, ...restored } = document
       return json(res, {
         document: {
-          ...document,
+          ...restored,
           color: document.color ?? null,
           properties: document.properties ?? [],
         },
@@ -2000,6 +2107,91 @@ export function localApiPlugin() {
     return json(res, { error: 'Method not allowed' }, 405)
   }
 
+  // GET /documents/links — mirrors documentLinksApi.js. The Worker keeps an
+  // index of the Cookie links in each document's blocks; this reads them from
+  // the blocks on every request, which gives the same answer.
+  const LINK_TYPES = ['document', 'email', 'task', 'event']
+  const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
+  const documentLinks = (document) => {
+    const links = new Map()
+    const add = (text) => {
+      if (String(text) !== text) return
+      for (const [, raw] of text.matchAll(/<a\b[^>]*?\shref="([^"]*)"/gi)) {
+        const href = raw.replace(/&(amp|lt|gt|quot|apos);/g, (_, name) => ENTITIES[name])
+        const link = parseCookieLink(href)
+        if (!link || (link.type === 'document' && link.id === document.id)) continue
+        links.set(`${link.type}\u0000${link.id}`, links.get(`${link.type}\u0000${link.id}`) ?? link)
+      }
+    }
+    for (const block of document.blocks ?? []) {
+      const data = block?.data
+      if (Object(data) !== data) continue
+      if (block.type === 'paragraph' || block.type === 'header') add(data.text)
+      else if (block.type === 'list' && Array.isArray(data.items)) {
+        const stack = [...data.items].reverse()
+        while (stack.length) {
+          const item = stack.pop()
+          if (String(item) === item) add(item)
+          else if (Object(item) === item) {
+            add(item.content)
+            add(item.text)
+            if (Array.isArray(item.items)) stack.push(...[...item.items].reverse())
+          }
+        }
+      }
+    }
+    return [...links.values()]
+  }
+  const handleWorkerDocumentLinks = async (req, res, state, url) => {
+    await ensureStubDocuments(state)
+    if (req.method !== 'GET') return json(res, { error: 'Method not allowed' }, 405)
+    if (url.searchParams.has('document')) {
+      const documentId = (url.searchParams.get('document') ?? '').toLowerCase()
+      if (!isTaskUuid(documentId))
+        return json(res, { error: 'A valid document id is required' }, 400)
+      const document = state.documents.find((doc) => doc.id === documentId)
+      if (!document) return json(res, { error: 'Document not found' }, 404)
+      const { fixtureEmails, fixtureSentEmails } = await import('./fixtures/emails.js')
+      const emails = new Set([...fixtureEmails(), ...fixtureSentEmails()].map((row) => row.id))
+      const { calendarEvents: events } = await ensureCalendarEvents(state)
+      const links = documentLinks(document).map(({ type, id, date }) => {
+        const task = type === 'task' ? state.taskItems.find((row) => row.id === id) : null
+        const exists =
+          type === 'document'
+            ? state.documents.some((doc) => doc.id === id)
+            : type === 'email'
+              ? emails.has(id)
+              : type === 'task'
+                ? Boolean(task)
+                : id.startsWith('google:') ||
+                  events.some((event) => event.id.toLowerCase() === id.split(':')[0].toLowerCase())
+        return { type, id, date: date ?? null, exists, projectId: task?.projectId ?? null }
+      })
+      return json(res, { links })
+    }
+    const type = url.searchParams.get('type') ?? ''
+    let id = url.searchParams.get('id') ?? ''
+    if (!LINK_TYPES.includes(type)) {
+      return json(res, { error: 'type must be document, email, task or event' }, 400)
+    }
+    if (!id || id.length > 512) return json(res, { error: 'id is required' }, 400)
+    if (type === 'document' || type === 'email') {
+      if (!isTaskUuid(id)) return json(res, { error: 'A valid id is required' }, 400)
+      id = id.toLowerCase()
+    }
+    const mentions = state.documents
+      .filter((doc) => documentLinks(doc).some((link) => link.type === type && link.id === id))
+      .sort(byUpdatedDesc)
+      .slice(0, 50)
+      .map((doc) => ({
+        documentId: doc.id,
+        title: doc.title,
+        emoji: doc.emoji,
+        updatedAt: doc.updated_at,
+      }))
+    return json(res, { mentions })
+  }
+
   // Held three hours back so AI Today's staleness line is deterministic. Built-in
   // task rows carry no gathered_at (the Worker sends null for them), so the
   // staleness comes from the email task, digest and news.
@@ -2037,7 +2229,7 @@ export function localApiPlugin() {
           due_date: null,
           priority: 3,
           url: null,
-          message_id: 'fixture-1',
+          message_id: fixtureMessageId(1),
           reply_to: 'updates@cityconstruction.com',
           message_subject: 'Revised Floor Plan - Natural Light adjustments',
           gathered_at: gatheredAt,
@@ -2052,14 +2244,14 @@ export function localApiPlugin() {
             title: 'Reply Needed',
             items: [
               {
-                message_id: 'fixture-1',
+                message_id: fixtureMessageId(1),
                 headline: 'Contractor needs the floor-plan choice',
                 note: 'The bay-window option needs a decision. Suggested: confirm the revised plan.',
                 unread: true,
                 done: false,
               },
               {
-                message_id: 'fixture-3',
+                message_id: fixtureMessageId(3),
                 headline: 'Marketplace buyer is waiting',
                 note: 'The coat bundle sold. Suggested: contact the buyer within three days.',
                 unread: true,
@@ -2072,7 +2264,7 @@ export function localApiPlugin() {
             title: 'Review',
             items: [
               {
-                message_id: 'fixture-2',
+                message_id: fixtureMessageId(2),
                 headline: 'Insurance claim was processed',
                 note: 'The carrier expects to send the outcome within a week.',
                 unread: false,
@@ -2081,7 +2273,7 @@ export function localApiPlugin() {
               // Marked done within the last 24 hours: the Worker keeps it,
               // flagged, rather than dropping it.
               {
-                message_id: 'fixture-4',
+                message_id: fixtureMessageId(4),
                 headline: 'Parcel delivered',
                 note: 'The courier left it in the porch.',
                 unread: false,
@@ -2150,6 +2342,10 @@ export function localApiPlugin() {
     const url = new URL(req.url, 'http://localhost')
     const segments = url.pathname.split('/').filter(Boolean)
     const state = fixtureMailboxState(req, res)
+    if (segments[0] === 'documents' && segments[1] === 'links') {
+      await handleWorkerDocumentLinks(req, res, state, url)
+      return
+    }
     if (segments[0] === 'documents' && segments[1] === 'versions') {
       await handleWorkerDocumentVersions(req, res, state, url, segments)
       return
@@ -2633,11 +2829,14 @@ export function localApiPlugin() {
         if (!isTaskUuid(id)) return json(res, { error: 'Invalid task id' }, 400)
         const item = state.taskItems.find((row) => row.id === id)
         if (!item) return json(res, { error: 'Task not found' }, 404)
+        // A detail read is the one that names the source document, or null.
+        const detailed = (row) => ({ ...row, sourceDocument: row.sourceDocument ?? null })
         const subtasks = state.taskItems
           .filter((row) => row.parentId === id)
           .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
+          .map(detailed)
         return json(res, {
-          item: { ...item, summary: false },
+          item: { ...detailed(item), summary: false },
           subtasks,
           counts: {
             total: subtasks.length,
@@ -2681,8 +2880,10 @@ export function localApiPlugin() {
               timeZone,
               durationMinutes,
               priority,
+              recurrence,
               completedAt,
               blockedBy,
+              isBlocking,
             }) => ({
               id,
               projectId,
@@ -2693,12 +2894,25 @@ export function localApiPlugin() {
               durationMinutes: durationMinutes ?? null,
               timeZone,
               priority,
+              recurrence: recurrence ?? null,
               completedAt: completedAt ?? null,
               blockedBy: blockedBy ?? [],
+              isBlocking: Boolean(isBlocking),
             }),
           )
         return json(res, { items })
       }
+      // view=page (getTaskPage): the same rows as summaries, descriptions cut
+      // to 240 characters. The fixture never holds more than one page.
+      const page = url.searchParams.get('view') === 'page'
+      const summaries = (items) => ({
+        items: items.map((row) => ({
+          ...row,
+          description: row.description?.slice(0, 240) ?? null,
+          summary: true,
+        })),
+        nextCursor: null,
+      })
       if (req.method === 'GET' && (url.searchParams.get('project') ?? '').startsWith('filter:')) {
         // Mirrors getTaskPage with a saved filter: the open tasks its rules
         // fit, across every project, by due date with undated rows last,
@@ -2725,6 +2939,13 @@ export function localApiPlugin() {
               String(a.dueDate ?? '9999-12-31').localeCompare(String(b.dueDate ?? '9999-12-31')) ||
               (a.position ?? 0) - (b.position ?? 0),
           )
+        if (page) {
+          // A page lists sub-tasks only for a query filter, as the Worker does.
+          return json(
+            res,
+            summaries(items.filter((item) => isQueryFilter(filter) || item.parentId === null)),
+          )
+        }
         return json(res, { items })
       }
       if (req.method === 'GET') {
@@ -2768,6 +2989,17 @@ export function localApiPlugin() {
             }
             return (a.position ?? 0) - (b.position ?? 0)
           })
+        // A page is top-level rows only; sub-tasks come with a detail read.
+        if (page) {
+          return json(
+            res,
+            summaries(
+              items.filter(
+                (item) => item.parentId === null && (includeCompleted || !item.completedAt),
+              ),
+            ),
+          )
+        }
         return json(res, { items })
       }
       const body = await readBody(req)
@@ -2903,7 +3135,8 @@ export function localApiPlugin() {
           content,
           description: body.description ?? null,
           dueDate: hasDue ? String(body.dueDate) : null,
-          dueTime: body.dueTime ?? null,
+          // '' clears the time, as null does.
+          dueTime: body.dueTime || null,
           // As the real handler: 30 minutes unless the body mentions an estimate.
           durationMinutes:
             kind === 'task' && !Object.hasOwn(body, 'durationMinutes')
@@ -2915,6 +3148,8 @@ export function localApiPlugin() {
           recurrence: body.recurrence ?? null,
           // New rows go last, as the column default does.
           position: Date.now() / 1000 + state.taskItems.length,
+          // Never placed on Today until someone drags it there.
+          todayPosition: null,
           completedAt: null,
           createdAt: new Date().toISOString(),
         }
@@ -2981,6 +3216,69 @@ export function localApiPlugin() {
           return json(res, { error: 'At least one change is required' }, 400)
         }
 
+        // A repeating task's schedule and completion, checked before anything
+        // is written, as the Worker's updateTaskItemUnlocked does: a
+        // completion names the occurrence it completes, and is refused beside
+        // a schedule change in the same request.
+        const clearsDueDate = hasDueDate && (body.dueDate === null || body.dueDate === '')
+        let recurrence = hasRecurrence ? body.recurrence || null : (item.recurrence ?? null)
+        if (recurrence !== null) {
+          const rule = parseTaskRecurrence(recurrence)
+          if (!rule) {
+            return json(
+              res,
+              {
+                error:
+                  'Use a repeat schedule such as every Monday, every 2nd Tuesday, or every 3 days',
+              },
+              400,
+            )
+          }
+          recurrence = rule.text
+        }
+        if (clearsDueDate) {
+          if (hasRecurrence && recurrence) {
+            return json(res, { error: 'A repeat schedule requires a due date' }, 400)
+          }
+          recurrence = null
+        }
+        const advances = body.completed === true && recurrence !== null && !item.completedAt
+        if (advances && (hasRecurrence || hasDueDate)) {
+          return json(res, { error: 'Save schedule changes before completing the task' }, 400)
+        }
+        if (
+          advances &&
+          (!isTaskCalendarDate(body.today) || !isTaskCalendarDate(body.expectedDueDate))
+        ) {
+          return json(
+            res,
+            {
+              error: 'Completing a recurring task requires today and expectedDueDate as YYYY-MM-DD',
+            },
+            400,
+          )
+        }
+        if (
+          body.completed === true &&
+          Object.hasOwn(body, 'expectedDueDate') &&
+          (recurrence === null || body.expectedDueDate !== item.dueDate)
+        ) {
+          return json(res, { error: 'This occurrence has already changed. Reload the tasks.' }, 409)
+        }
+        // The dates the schedule leads to, worked out before anything is
+        // written; a schedule past the supported dates is refused.
+        let scheduledDueDate
+        let nextDueDate
+        try {
+          if (hasRecurrence && recurrence !== null) {
+            const start = clearsDueDate ? null : hasDueDate ? String(body.dueDate) : item.dueDate
+            scheduledDueDate = taskOccurrence(recurrence, start ?? body.today)
+          }
+          if (advances) nextDueDate = taskOccurrence(recurrence, item.dueDate, body.today)
+        } catch {
+          return json(res, { error: 'Schedule exceeds supported dates' }, 400)
+        }
+
         if (hasContent) {
           const content = cleanTaskText(body.content, TASK_MAX_CONTENT_LENGTH)
           if (!content) return json(res, { error: 'Task content is required' }, 400)
@@ -3007,15 +3305,21 @@ export function localApiPlugin() {
           }
         }
         if (hasTime) {
-          item.dueTime = body.dueTime ?? null
+          item.dueTime = body.dueTime || null
           item.timeZone = item.dueTime ? (body.timeZone ?? item.timeZone ?? null) : null
         }
         if (hasDuration) item.durationMinutes = body.durationMinutes
         if (hasLabels) item.labels = Array.isArray(body.labels) ? [...new Set(body.labels)] : []
         if (hasPriority) item.priority = body.priority ?? 4
-        if (hasRecurrence) item.recurrence = body.recurrence || null
-        // Completion stamps a time; it never deletes, matching the real handler.
-        if (hasCompleted) {
+        if (hasRecurrence || clearsDueDate) item.recurrence = recurrence
+        // A new repeat starts on its first day on or after the task's date.
+        if (scheduledDueDate) item.dueDate = scheduledDueDate
+        // Completion stamps a time; it never deletes, matching the real
+        // handler. A repeating task moves on to its next day instead.
+        if (advances) {
+          item.dueDate = nextDueDate
+          item.completedAt = null
+        } else if (hasCompleted) {
           item.completedAt = body.completed ? new Date().toISOString() : null
         }
         refreshTaskBlockers()
@@ -3270,7 +3574,7 @@ export function localApiPlugin() {
       const body = await readBody(req)
       if (req.method === 'POST') {
         const category = {
-          id: `stub-category-${randomUUID()}`,
+          id: randomUUID(),
           name: body.name,
           color: body.color,
           description: body.description || null,
@@ -3538,7 +3842,7 @@ export function localApiPlugin() {
     }
     if (sub === 'attachment-content') {
       const id = url.searchParams.get('id')
-      if (id !== 'fixture-1-attachment-1') {
+      if (id !== fixtureAttachmentId(1)) {
         return json(res, { error: 'Attachment is not available' }, 404)
       }
       // No Content-Disposition, unlike the production Worker: the saved name
@@ -3562,11 +3866,29 @@ export function localApiPlugin() {
       const { FIXTURE_INVITATION_MESSAGE_ID } = await import('./fixtures/invitations.js')
       // The reader asks /messages/calendar-invite only when told to.
       if (id === FIXTURE_INVITATION_MESSAGE_ID) body.calendar_invite_pending = true
-      const thread = body.thread.map(({ body_text: _bodyText, ...message }) => message)
+      // received_at is when the message arrived; fixture mail arrives as sent.
+      const thread = body.thread.map(({ body_text: _bodyText, ...message }) => ({
+        received_at: message.sent_at,
+        ...message,
+      }))
       const threadId = fixtureThreadId(id)
       const latestMessageId = thread.at(-1)?.id ?? id
       Object.assign(body, fixtureExpiry(state, id))
+      const { fixtureEmails, fixtureSentEmails } = await import('./fixtures/emails.js')
+      const { fixtureCommitments } = await import('./fixtures/commitments.js')
+      const row = [
+        ...fixtureEmails(),
+        ...fixtureSentEmails(),
+        ...fixtureCommitments().map((entry) => entry.message),
+      ].find((email) => email.id === id)
       return json(res, {
+        subject: row?.subject ?? null,
+        screening_status: state.screeningStates.get(id) || 'allowed',
+        // Neither is ever set in the fixture: no thread is muted or read through.
+        thread_muted: false,
+        thread_read_through: null,
+        unsubscribe: null,
+        calendar_invite: null,
         ...body,
         thread,
         thread_id: threadId,
@@ -3628,24 +3950,38 @@ export function localApiPlugin() {
     }
     if (req.method === 'PATCH') {
       const body = await readBody(req)
-      if (Object.hasOwn(body, 'scheduled_for')) {
-        const { schedules } = fixtureMailboxState(req, res)
-        if (body.scheduled_for === null) schedules.delete(body.id)
-        else schedules.set(body.id, body.scheduled_for)
+      const state = fixtureMailboxState(req, res)
+      const { schedules, archived, stars } = state
+      // One message by id, or up to 100 by ids, as the Worker takes them.
+      const ids = Array.isArray(body.ids) ? body.ids : [body.id]
+      for (const id of ids) {
+        if (Object.hasOwn(body, 'scheduled_for')) {
+          if (body.scheduled_for === null) schedules.delete(id)
+          else schedules.set(id, body.scheduled_for)
+        }
+        if (Object.hasOwn(body, 'is_archived')) {
+          if (body.is_archived) archived.add(id)
+          else archived.delete(id)
+        }
+        // Starred is a server-side folder now, so a star has to outlive the
+        // store's optimistic update — the next ?folder=starred re-reads it here.
+        if (Object.hasOwn(body, 'is_starred')) stars.set(id, Boolean(body.is_starred))
+        if (body.is_kept) state.keptMessages.add(id)
       }
-      if (Object.hasOwn(body, 'is_archived')) {
-        const { archived } = fixtureMailboxState(req, res)
-        if (body.is_archived) archived.add(body.id)
-        else archived.delete(body.id)
+      if (Array.isArray(body.ids)) return json(res, { updated: ids.length, ids })
+      // The row as it now stands, as the Worker's UPDATE … RETURNING sends it.
+      const { fixtureEmails, fixtureSentEmails } = await import('./fixtures/emails.js')
+      const row = [...fixtureEmails(), ...fixtureSentEmails()].find((email) => email.id === body.id)
+      const message = {
+        id: body.id,
+        is_unread: body.is_unread ?? row?.is_unread ?? false,
+        is_starred: stars.get(body.id) ?? row?.is_starred ?? false,
+        is_archived: archived.has(body.id),
+        is_deleted: body.is_deleted ?? false,
+        scheduled_for: schedules.get(body.id) ?? null,
       }
-      // Starred is a server-side folder now, so a star has to outlive the
-      // store's optimistic update — the next ?folder=starred re-reads it here.
-      if (Object.hasOwn(body, 'is_starred')) {
-        const { stars } = fixtureMailboxState(req, res)
-        stars.set(body.id, Boolean(body.is_starred))
-      }
-      if (body.is_kept) fixtureMailboxState(req, res).keptMessages.add(body.id)
-      return json(res, { message: body })
+      if (Object.hasOwn(body, 'is_spam')) message.is_spam = Boolean(body.is_spam)
+      return json(res, { message })
     }
     return json(res, { ok: true })
   }
@@ -3721,23 +4057,21 @@ export function localApiPlugin() {
 
     if (req.method === 'GET') {
       if (!id) {
-        if (url.searchParams.get('view') === 'summary') {
-          return json(res, {
-            drafts: drafts.map((draft) => ({
-              id: draft.id,
-              to: draft.to.slice(0, 512),
-              subject: draft.subject,
-              preview: draft.text.slice(0, 141),
-              replyToMessageId: draft.replyToMessageId,
-              updatedAt: draft.updatedAt,
-              isAiGenerated: draft.isAiGenerated ?? false,
-              isStarred: draft.isStarred ?? false,
-              isSummary: true,
-              attachmentCount: draft.attachments.length,
-            })),
-          })
-        }
-        return json(res, { drafts })
+        // Summaries only, whatever the query says: the Worker never lists bodies.
+        return json(res, {
+          drafts: drafts.map((draft) => ({
+            id: draft.id,
+            to: draft.to.slice(0, 512),
+            subject: draft.subject,
+            preview: draft.text.slice(0, 141),
+            replyToMessageId: draft.replyToMessageId,
+            updatedAt: draft.updatedAt,
+            isAiGenerated: draft.isAiGenerated ?? false,
+            isStarred: draft.isStarred ?? false,
+            isSummary: true,
+            attachmentCount: draft.attachments.length,
+          })),
+        })
       }
       const draft = drafts.find((entry) => entry.id === id)
       return draft ? json(res, { draft }) : json(res, { error: 'Draft not found' }, 404)
@@ -3752,20 +4086,40 @@ export function localApiPlugin() {
     if (req.method === 'POST' && !id) {
       const draft = fromBody(await readBody(req))
       if (isEmpty(draft)) return json(res, { error: 'Draft is empty' }, 400)
-      const saved = { id: randomUUID(), ...draft, updatedAt: new Date().toISOString() }
+      const saved = {
+        id: randomUUID(),
+        ...draft,
+        updatedAt: new Date().toISOString(),
+        isAiGenerated: false,
+        isStarred: false,
+      }
       drafts.unshift(saved)
       return json(res, { draft: { id: saved.id, updatedAt: saved.updatedAt } }, 201)
     }
     if (req.method === 'PATCH' && id) {
       const index = drafts.findIndex((entry) => entry.id === id)
       if (index === -1) return json(res, { error: 'Draft not found' }, 404)
-      const draft = fromBody(await readBody(req))
+      const body = await readBody(req)
+      // expectedUpdatedAt makes the save conditional, compared to the
+      // millisecond, as updateDraft does: a draft saved since by another tab
+      // is left alone and comes back with the 409.
+      if (body.expectedUpdatedAt != null) {
+        const expected = Date.parse(body.expectedUpdatedAt)
+        if (!Number.isFinite(expected)) {
+          return json(res, { error: 'expectedUpdatedAt must be an ISO timestamp' }, 400)
+        }
+        if (expected !== Date.parse(drafts[index].updatedAt)) {
+          return json(res, { error: 'Draft changed elsewhere', draft: drafts[index] }, 409)
+        }
+      }
+      const draft = fromBody(body)
       const [previous] = drafts.splice(index, 1)
       if (isEmpty(draft)) return noContent()
       const saved = {
         id,
         ...draft,
         isStarred: previous.isStarred ?? false,
+        isAiGenerated: previous.isAiGenerated ?? false,
         updatedAt: new Date().toISOString(),
       }
       drafts.unshift(saved)
@@ -3807,7 +4161,7 @@ export function localApiPlugin() {
           return json(res, { error: 'Attachments are limited to 20MB' }, 413)
         }
         const row = {
-          id: `stub-upload-${randomUUID()}`,
+          id: randomUUID(),
           filename: file.name,
           content_type: file.type || 'application/octet-stream',
           size_bytes: file.size,

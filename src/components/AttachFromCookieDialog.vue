@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, toRaw, watch } from 'vue'
 
-import { MAX_ATTACHMENT_BYTES } from '../lib/attachmentLimits'
+import { MAX_ATTACHMENT_BYTES } from '../features/mail/attachmentLimits'
 import {
   folderPath,
   pickKey,
@@ -10,9 +10,14 @@ import {
   searchDocumentsByKeyword,
   searchUploadedFiles,
   selectionSummary,
-} from '../lib/cookieAttachments'
-import { fileIcon, formatBytes } from '../lib/documentFiles'
-import { attachmentDate, attachmentSummary, fetchEmailAttachments } from '../lib/emailAttachments'
+  warmDocumentPdf,
+} from '../features/mail/cookieAttachments'
+import { fileIcon, formatBytes } from '../features/documents/documentFiles'
+import {
+  attachmentDate,
+  attachmentSummary,
+  fetchEmailAttachments,
+} from '../features/mail/emailAttachments'
 import { useDocumentsStore } from '../stores/documents'
 import { useDocumentFilesStore } from '../stores/documentFiles'
 import { useInboxStore } from '../stores/inbox'
@@ -235,6 +240,10 @@ function refresh() {
   loadFolders(['root', ...expandedIds.value])
 }
 watch([tab, searchWords, emailDirection], refresh)
+// A document is attached as a PDF: fetch the code that makes one while the
+// documents are on screen, not when Attach is pressed. A failure is left to
+// the attach, which says why.
+watch(tab, (value) => value === 'documents' && warmDocumentPdf())
 
 async function loadWorkspace() {
   workspaceFailed.value = false

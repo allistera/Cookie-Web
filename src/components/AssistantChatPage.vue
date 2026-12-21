@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
-import { messageLines, sourceIcon } from '../lib/assistantChat'
+import { messageLines, sourceIcon } from '../features/mail/assistantChat'
 import { useInboxStore } from '../stores/inbox'
 
 // Cookie Assistant on a page of its own: the conversation down the middle and

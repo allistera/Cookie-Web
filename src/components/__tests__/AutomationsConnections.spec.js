@@ -3,7 +3,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { describe, expect, it } from 'vitest'
 
 import AutomationsConnections from '../AutomationsConnections.vue'
-import { CONNECTION_GROUPS } from '../../lib/automationConnections'
+import { CONNECTION_GROUPS } from '../../features/automations/automationConnections'
 import { MATERIAL_SYMBOL_NAMES } from '../../lib/iconFont'
 
 function mountDirectory() {

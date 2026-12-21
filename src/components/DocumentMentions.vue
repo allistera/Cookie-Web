@@ -2,7 +2,7 @@
 import { onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
-import { fetchMentions } from '../lib/documentMentions'
+import { fetchMentions } from '../features/documents/documentMentions'
 
 // The documents that link to this email, task or event. Nothing renders while
 // loading, when the list is empty or when the request fails.

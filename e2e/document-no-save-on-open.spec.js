@@ -1,23 +1,22 @@
 import { expect, test } from './workerFixtures.js'
+import {
+  FIXTURE_FLOOR_PLAN_DOCUMENT_ID,
+  FIXTURE_SCRATCHPAD_DOCUMENT_ID,
+} from '../scripts/localApi/fixtures/documents.js'
 
 // Opening a document and looking around it is not an edit. Every content
 // PATCH bumps "last edited", restarts the Worker's 10-minute version session
 // and can conflict with another device, so reading must send none.
 
-const DOC = 'stub-doc-scratchpad'
-const LINKED = '7f0c2a4e-1b3d-4c5e-8f9a-0b1c2d3e4f5a'
+const DOC = FIXTURE_SCRATCHPAD_DOCUMENT_ID
+// A link to a document that exists. (One to a deleted document is marked
+// missing on open, and that mark is itself seen as an edit; not covered here.)
+const LINKED = FIXTURE_FLOOR_PLAN_DOCUMENT_ID
 
-// Postgres stores blocks as jsonb, which keeps no key order: objects come
-// back with their keys sorted shortest first, then bytewise. Editor.js writes
-// its own order ({ style, meta, items }), so the two differ for the same
-// content. The fixture API keeps whatever it is sent, so the seed is put in
-// jsonb's order here to match what production serves.
-function jsonbOrder(value) {
-  if (Array.isArray(value)) return value.map(jsonbOrder)
-  if (Object(value) !== value) return value
-  const keys = Object.keys(value).sort((a, b) => a.length - b.length || (a < b ? -1 : a > b))
-  return Object.fromEntries(keys.map((key) => [key, jsonbOrder(value[key])]))
-}
+// The seed is written in Editor.js's own key order ({ style, meta, items }).
+// The fixture API stores blocks as Postgres jsonb does and serves them back
+// with keys sorted shortest first (scripts/localApi/jsonb.js), so the page
+// opens on the same content in a different key order, as in production.
 
 const item = (content, items = []) => ({ content, meta: {}, items })
 const check = (content, checked) => ({ content, meta: { checked }, items: [] })
@@ -76,7 +75,7 @@ function realisticBlocks() {
         : { id: `x${index}`, type: 'paragraph', data: { text: `Line ${index} of the plan.` } },
     )
   }
-  return blocks.map(jsonbOrder)
+  return blocks
 }
 
 async function seed(page) {

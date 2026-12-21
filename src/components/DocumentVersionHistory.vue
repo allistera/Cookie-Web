@@ -1,7 +1,12 @@
 <script setup>
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 
-import { SOURCE_LABELS, getVersion, listVersions, renameVersion } from '../lib/documentVersions'
+import {
+  SOURCE_LABELS,
+  getVersion,
+  listVersions,
+  renameVersion,
+} from '../features/documents/documentVersions'
 import { useDocumentsStore } from '../stores/documents'
 
 // The Version history side panel: "Current version", then the document's

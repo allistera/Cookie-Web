@@ -8,8 +8,9 @@ import { CACHE_STORE, getOfflineDb } from './offlineDb'
 let owner = null
 
 // Run when the signed-in account changes. Stores that load with their app
-// (the Documents files, templates and search stores) register here to drop
-// the previous account's state, so the entry need not import them.
+// (the Documents store and its files and templates stores, and the search
+// page's) register here to drop the previous account's state, so the entry
+// need not import them.
 const ownerChangeHandlers = new Set()
 export function onOfflineOwnerChange(handler) {
   ownerChangeHandlers.add(handler)

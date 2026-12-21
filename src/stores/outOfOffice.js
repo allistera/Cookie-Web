@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { EMAILS_API_URL } from '../lib/apiWorkers'
 import { authHeaders } from '../lib/authHeaders'
 import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
-import { outOfOfficeDefaults } from '../lib/outOfOffice'
+import { outOfOfficeDefaults } from '../features/mail/outOfOffice'
 
 const conflictMessage =
   'Settings changed in another browser. Your edits are still here. Load the latest settings before saving.'

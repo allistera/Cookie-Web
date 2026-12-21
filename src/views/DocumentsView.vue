@@ -12,7 +12,6 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vu
 
 import { useDocumentsStore } from '../stores/documents'
 import { useDocumentFilesStore } from '../stores/documentFiles'
-import { useDocumentSearchStore } from '../stores/documentSearch'
 import { useDocumentTemplatesStore } from '../stores/documentTemplates'
 import NewDocumentDialog from '../components/NewDocumentDialog.vue'
 import DocumentCalendarSidebar from '../components/DocumentCalendarSidebar.vue'
@@ -25,11 +24,11 @@ import FilePreview from '../components/FilePreview.vue'
 import MeetingFollowThrough from '../components/MeetingFollowThrough.vue'
 import { useBucketCandidate } from '../composables/useBucketCandidate'
 import { documentBucketItem } from '../lib/bucketItems'
-import { documentContentKey, requestDocumentChat } from '../lib/documentAi'
-import { confirmDocumentDelete } from '../lib/documentDeleteConfirmation'
-import { hasDraggedFiles } from '../lib/documentFiles'
-import { withDecisions } from '../lib/meetingFollowThrough'
-import { EMAIL_ATTACHMENTS_FOLDER } from '../lib/emailAttachments'
+import { documentContentKey, requestDocumentChat } from '../features/documents/documentAi'
+import { confirmDocumentDelete } from '../features/documents/documentDeleteConfirmation'
+import { hasDraggedFiles } from '../features/documents/documentFiles'
+import { withDecisions } from '../features/documents/meetingFollowThrough'
+import { EMAIL_ATTACHMENTS_FOLDER } from '../features/mail/emailAttachments'
 
 // The dashboard only needs document metadata. Keep Editor.js and its tools out
 // of that route payload until a specific document is actually opened.
@@ -45,7 +44,6 @@ const DocumentVersionView = defineAsyncComponent(
 
 const store = useDocumentsStore()
 const files = useDocumentFilesStore()
-const search = useDocumentSearchStore()
 const templates = useDocumentTemplatesStore()
 const { isOpen: calendarRailOpen } = useCalendarRail()
 const route = useRoute()
@@ -355,7 +353,8 @@ async function restoreFromHistory(version) {
       historyError.value = SYNC_FIRST
       return
     }
-    const { applyRestoredDocument, restoreVersion } = await import('../lib/documentVersions')
+    const { applyRestoredDocument, restoreVersion } =
+      await import('../features/documents/documentVersions')
     const document = await restoreVersion(store, version.id)
     await applyRestoredDocument(store, document)
     versionView.value = null
@@ -377,7 +376,7 @@ async function nameCurrent(name) {
       historyError.value = 'Save your current changes before naming this version.'
       return
     }
-    const { nameCurrentVersion } = await import('../lib/documentVersions')
+    const { nameCurrentVersion } = await import('../features/documents/documentVersions')
     await nameCurrentVersion(store, store.openDoc.id, name)
     await historyPanel.value?.reload()
   } catch (error) {
@@ -470,21 +469,19 @@ const currentFolderId = computed(() => {
   if (store.isLoaded && !store.folders.some((folder) => folder.id === id)) return null
   return id
 })
-// The folder browser is the default; starred, tag and search cut across
-// folders and keep the flat table.
-const showBrowser = computed(
-  () => !starredOnly.value && !activeTag.value && !search.activeSearchQuery,
-)
+// The folder browser is the default; starred and tag cut across folders and
+// keep the flat table.
+const showBrowser = computed(() => !starredOnly.value && !activeTag.value)
 
 // Files dragged in from outside the page upload into the open folder (the
-// root for the starred, tag and search lists) wherever on the dashboard they
+// root for the starred and tag lists) wherever on the dashboard they
 // land. A folder card takes its own drop and marks it defaultPrevented. An
 // open document is left alone: the editor handles what is dropped into it.
 const fileDropActive = ref(false)
 function acceptsFileDrop(event) {
   if (route.params.id || route.params.fileId) return false
-  // Starred, tag and search lists replace the folder browser, Email
-  // attachments included, and upload into the root.
+  // Starred and tag lists replace the folder browser, Email attachments
+  // included, and upload into the root.
   if (showEmailAttachments.value && showBrowser.value) return false
   return hasDraggedFiles(event)
 }
@@ -536,18 +533,14 @@ async function nextDashboardPage() {
     dashboardOffset.value += 100
 }
 
-// A search in the header replaces the dashboard list with its results (the
-// sidebar's folder tree is unaffected — see stores/documentSearch.js's
-// store comment); star/tag filters still apply on top of whichever
-// list is showing.
+// The starred or tag list; on a legacy, unpaged workspace the filters run
+// over every document.
 const dashboardDocs = computed(() => {
-  let documents = search.activeSearchQuery
-    ? search.searchResults
-    : store.workspacePaged
-      ? store
-          .documentsForPage(dashboardScope.value)
-          .slice(dashboardOffset.value, dashboardOffset.value + 100)
-      : store.documents
+  let documents = store.workspacePaged
+    ? store
+        .documentsForPage(dashboardScope.value)
+        .slice(dashboardOffset.value, dashboardOffset.value + 100)
+    : store.documents
   if (starredOnly.value) documents = documents.filter((doc) => doc.starred)
   if (activeTag.value) documents = documents.filter((doc) => doc.tags?.includes(activeTag.value))
   return documents
@@ -969,10 +962,7 @@ function onEditorSave(payload) {
         </div>
 
         <div v-else-if="!dashboardDocs.length" class="documents-empty empty-state">
-          <p v-if="search.activeSearchQuery">
-            No documents match “{{ search.activeSearchQuery }}”.
-          </p>
-          <p v-else-if="activeTag">No documents tagged #{{ activeTag }}.</p>
+          <p v-if="activeTag">No documents tagged #{{ activeTag }}.</p>
           <p v-else-if="starredOnly">
             No starred documents yet — star one from the list or the sidebar.
           </p>
@@ -1027,7 +1017,7 @@ function onEditorSave(payload) {
             </tr>
           </tbody>
         </table>
-        <div v-if="store.workspacePaged && !search.activeSearchQuery" class="document-pagination">
+        <div v-if="store.workspacePaged" class="document-pagination">
           <button
             v-if="dashboardOffset > 0"
             class="btn btn-secondary"

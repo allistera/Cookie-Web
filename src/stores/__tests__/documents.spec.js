@@ -5,6 +5,7 @@ import { useDocumentsStore } from '../documents'
 import { useToastStore } from '../toasts'
 import { DOCS, FOLDERS, fail, ok, stubFetch } from './documentsFixtures'
 import { AI_API_URL, TASKS_API_URL } from '../../lib/apiWorkers'
+import { setOfflineOwner } from '../../lib/offlineCache'
 
 let store
 
@@ -642,4 +643,114 @@ describe('overlapping metadata failures', () => {
       expect(store.documents[0].folder_id).toBe(before.folder_id)
     },
   )
+})
+
+describe('documents across an account switch', () => {
+  afterEach(() => setOfflineOwner(null))
+
+  it('drops account A’s folders, documents, pages, tags and open document when B signs in', () => {
+    setOfflineOwner('user-a')
+    store.$patch({
+      folders: FOLDERS,
+      documents: DOCS,
+      pages: { '[null,false,null]': { ids: ['d-1'], nextCursor: 'c', loaded: true } },
+      workspaceVersion: 'v-a',
+      workspacePaged: true,
+      workspaceTags: [{ name: 'home', count: 2 }],
+      tagStyles: { home: { icon: 'home', color: 'blue' } },
+      isLoaded: true,
+      openDocId: 'd-1',
+      openDoc: { ...DOCS[0], blocks: [] },
+      openBlocksUpdatedAt: DOCS[0].updated_at,
+      saveState: 'saved',
+      viewActionRequest: 'new-folder',
+    })
+
+    setOfflineOwner('user-b')
+
+    expect(store.$state).toMatchObject({
+      folders: [],
+      documents: [],
+      pages: {},
+      workspaceVersion: null,
+      workspacePaged: false,
+      workspaceTags: [],
+      tagStyles: {},
+      isLoaded: false,
+      isLoading: false,
+      openDocId: null,
+      openDoc: null,
+      openBlocksUpdatedAt: null,
+      saveState: null,
+      saveConflict: false,
+      viewActionRequest: null,
+    })
+  })
+
+  it('loads B’s workspace rather than joining the load begun for A, and stays quiet about A’s', async () => {
+    const answers = []
+    stubFetch({ GET: () => new Promise((resolve) => answers.push(resolve)) })
+    setOfflineOwner('user-a')
+    const forA = store.loadWorkspace()
+    await vi.waitFor(() => expect(answers).toHaveLength(1))
+
+    setOfflineOwner('user-b')
+    const forB = store.loadWorkspace()
+    await vi.waitFor(() => expect(answers).toHaveLength(2))
+    expect(store.isLoading).toBe(true)
+
+    answers[0](ok({ folders: FOLDERS, documents: DOCS }))
+    expect(await forA).toBe(false)
+    expect(store.documents).toEqual([])
+    expect(store.isLoaded).toBe(false)
+    // B's load is still in flight: A's ending must not end its spinner.
+    expect(store.isLoading).toBe(true)
+    expect(useToastStore().notify).not.toHaveBeenCalled()
+
+    answers[1](ok({ folders: [], documents: [{ id: 'd-b', title: 'B’s note' }] }))
+    expect(await forB).toBe(true)
+    expect(store.documents.map((doc) => doc.id)).toEqual(['d-b'])
+    expect(store.isLoading).toBe(false)
+  })
+
+  it('stays quiet about a page of A’s that answers after B signed in', async () => {
+    const answers = []
+    stubFetch({ GET: () => new Promise((resolve) => answers.push(resolve)) })
+    setOfflineOwner('user-a')
+    store.$patch({ isLoaded: true, workspacePaged: true, workspaceVersion: 'v-a' })
+    const page = store.loadDocumentPage({ folder: 'f-1' })
+    await vi.waitFor(() => expect(answers).toHaveLength(1))
+
+    setOfflineOwner('user-b')
+    answers[0](ok({ documents: DOCS, nextCursor: null }))
+
+    expect(await page).toBe(false)
+    expect(store.documents).toEqual([])
+    expect(store.pages).toEqual({})
+    expect(useToastStore().notify).not.toHaveBeenCalled()
+  })
+
+  it('does not call B’s workspace loaded when A’s pages answer after B signed in', async () => {
+    const answers = []
+    stubFetch({ GET: () => new Promise((resolve) => answers.push(resolve)) })
+    setOfflineOwner('user-a')
+    const forA = store.loadWorkspace()
+    await vi.waitFor(() => expect(answers).toHaveLength(1))
+    // A's paged workspace answers and its three default pages go out.
+    answers[0](ok({ folders: FOLDERS, version: 'v-a', tags: [], tagStyles: [] }))
+    await vi.waitFor(() => expect(answers).toHaveLength(4))
+
+    setOfflineOwner('user-b')
+    for (const answer of answers.slice(1)) answer(ok({ documents: DOCS, nextCursor: null }))
+
+    expect(await forA).toBe(false)
+    expect(store.isLoaded).toBe(false)
+    expect(store.documents).toEqual([])
+    // B's own load asks the Worker; it does not take A's for done.
+    const forB = store.loadWorkspace()
+    await vi.waitFor(() => expect(answers).toHaveLength(5))
+    answers[4](ok({ folders: [], documents: [{ id: 'd-b', title: 'B’s note' }] }))
+    expect(await forB).toBe(true)
+    expect(store.documents.map((doc) => doc.id)).toEqual(['d-b'])
+  })
 })

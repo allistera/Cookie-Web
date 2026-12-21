@@ -4,10 +4,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import AutomationsConnection from '../AutomationsConnection.vue'
 import { NAVIGATE_TO } from '../../lib/externalNavigation'
-import { MCP_CONNECTIONS } from '../../lib/mcpConnections'
+import { MCP_CONNECTIONS } from '../../features/automations/mcpConnections'
 
 // A stand-in for the Worker's connection routes, provided to the page in
-// place of lib/mcpConnections.js.
+// place of features/automations/mcpConnections.js.
 const api = {
   listConnections: vi.fn(),
   deleteConnection: vi.fn(),

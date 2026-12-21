@@ -9,15 +9,15 @@ import {
   browserNotificationsSupported,
   requestBrowserNotificationPermission,
   saveBrowserNotificationsEnabled,
-} from '../lib/browserNotifications'
+} from '../features/mail/browserNotifications'
 import { settingsSectionGroups, settingsSections } from '../lib/settingsSections'
 import { getStoredTheme, setTheme } from '../lib/theme'
-import { plainTextToHtml } from '../lib/composeHtml'
-import { normalizeSnippetName, snippetNameIsReserved } from '../lib/snippets'
-import { getLegacySignature, clearLegacySignature } from '../lib/signature'
-import { getLegacySnippets, clearLegacySnippets } from '../lib/snippets'
-import { replyCoverageEnabled, setReplyCoverageEnabled } from '../lib/replyCoverage'
-import { setSmartComposeEnabled, smartComposeEnabled } from '../lib/smartCompose'
+import { plainTextToHtml } from '../features/mail/composeHtml'
+import { normalizeSnippetName, snippetNameIsReserved } from '../features/mail/snippets'
+import { getLegacySignature, clearLegacySignature } from '../features/mail/signature'
+import { getLegacySnippets, clearLegacySnippets } from '../features/mail/snippets'
+import { replyCoverageEnabled, setReplyCoverageEnabled } from '../features/mail/replyCoverage'
+import { setSmartComposeEnabled, smartComposeEnabled } from '../features/mail/smartCompose'
 import ComposerEditor from '../components/ComposerEditor.vue'
 import { lazyComponent } from '../router/chunkReload'
 
@@ -43,7 +43,7 @@ const route = useRoute()
 const router = useRouter()
 
 // Writing suggestions in the message editor; the choice is kept in this
-// browser (lib/smartCompose.js).
+// browser (features/mail/smartCompose.js).
 const writingSuggestionsOn = ref(smartComposeEnabled())
 
 function toggleWritingSuggestions(event) {
@@ -51,7 +51,7 @@ function toggleWritingSuggestions(event) {
   setSmartComposeEnabled(writingSuggestionsOn.value)
 }
 
-// Reply coverage is likewise kept in this browser (lib/replyCoverage.js).
+// Reply coverage is likewise kept in this browser (features/mail/replyCoverage.js).
 const replyCoverageOn = ref(replyCoverageEnabled())
 
 function toggleReplyCoverage(event) {

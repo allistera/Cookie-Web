@@ -12,20 +12,20 @@ import {
   filterIdOf,
   isFilterProject,
   isQueryFilter,
-} from '../lib/taskFilters'
+} from '../features/tasks/taskFilters'
 import {
   DIVIDER_DRAG_TYPE,
   TASK_DRAG_TYPE,
   TASKS_DRAG_TYPE,
   orderAfterDrop,
-} from '../lib/taskOrder'
-import { blockedLine, isBlocked } from '../lib/taskDependencies'
-import { PRIORITIES, priorityOf } from '../lib/taskPriority'
-import { SOMEDAY, isSomeday } from '../lib/taskSomeday'
-import { UPCOMING, upcomingDayAfterStep, upcomingGroups } from '../lib/taskUpcoming'
+} from '../features/tasks/taskOrder'
+import { blockedLine, isBlocked } from '../features/tasks/taskDependencies'
+import { PRIORITIES, priorityOf } from '../features/tasks/taskPriority'
+import { SOMEDAY, isSomeday } from '../features/tasks/taskSomeday'
+import { UPCOMING, upcomingDayAfterStep, upcomingGroups } from '../features/tasks/taskUpcoming'
 import { useInlineEdit } from '../composables/useInlineEdit'
 import { useLocalToday } from '../composables/useLocalToday'
-import { labelChipStyle } from '../lib/taskLabels'
+import { labelChipStyle } from '../features/tasks/taskLabels'
 import { useProjectsStore } from '../stores/projects'
 import { useTaskFiltersStore } from '../stores/taskFilters'
 import { useTaskLabelsStore } from '../stores/taskLabels'
@@ -1988,7 +1988,7 @@ async function submitDraft() {
   border-color: var(--text-primary);
 }
 
-/* Todoist's colours, shared with the detail panel's flags (lib/taskPriority).
+/* Todoist's colours, shared with the detail panel's flags (features/tasks/taskPriority).
    P4 keeps the plain circle. */
 .task-check.priority-1 {
   border-color: #d1453b;

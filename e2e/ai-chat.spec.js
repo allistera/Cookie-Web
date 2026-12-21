@@ -1,4 +1,5 @@
 import { expect, test } from './workerFixtures.js'
+import { fixtureMessageId } from '../scripts/localApi/fixtures/ids.js'
 import { SEARCH_API_URL } from '../src/lib/apiWorkers.js'
 
 // The chat Worker's stream, as the drawer consumes it (stores/inbox.js
@@ -36,8 +37,13 @@ const LIST_ANSWER = [
   {
     type: 'sources',
     sources: [
-      { index: 'messages', id: 'fixture-2', title: 'Claim #99281', subtitle: 'Insurance' },
-      { index: 'messages', id: 'fixture-3', title: 'Soccer Snacks', subtitle: 'Coach Mike' },
+      { index: 'messages', id: fixtureMessageId(2), title: 'Claim #99281', subtitle: 'Insurance' },
+      {
+        index: 'messages',
+        id: fixtureMessageId(3),
+        title: 'Soccer Snacks',
+        subtitle: 'Coach Mike',
+      },
     ],
   },
   {

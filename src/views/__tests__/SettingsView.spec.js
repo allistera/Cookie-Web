@@ -10,8 +10,8 @@ import { useInboxStore } from '../../stores/inbox'
 import { useToastStore } from '../../stores/toasts'
 import { setAuth0Client } from '../../auth0-client'
 import { AI_API_URL, EMAILS_API_URL, LABELS_API_URL, TASKS_API_URL } from '../../lib/apiWorkers'
-import { SMART_COMPOSE_STORAGE_KEY } from '../../lib/smartCompose'
-import { REPLY_COVERAGE_STORAGE_KEY } from '../../lib/replyCoverage'
+import { SMART_COMPOSE_STORAGE_KEY } from '../../features/mail/smartCompose'
+import { REPLY_COVERAGE_STORAGE_KEY } from '../../features/mail/replyCoverage'
 
 enableAutoUnmount(afterEach)
 

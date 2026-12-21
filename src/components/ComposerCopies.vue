@@ -5,8 +5,12 @@
 // the "to" field, with the same contact suggestions.
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 
-import { filterContacts } from '../lib/contactSuggest'
-import { appendRecipient, completedRecipients, currentRecipientToken } from '../lib/recipients'
+import { filterContacts } from '../features/mail/contactSuggest'
+import {
+  appendRecipient,
+  completedRecipients,
+  currentRecipientToken,
+} from '../features/mail/recipients'
 
 const props = defineProps({
   cc: { type: String, default: '' },

@@ -5,7 +5,7 @@
 // task again.
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 
-import { dependenciesApi } from '../lib/taskDependencies'
+import { dependenciesApi } from '../features/tasks/taskDependencies'
 import { useTaskItemsStore } from '../stores/taskItems'
 
 const props = defineProps({ taskId: { type: String, required: true } })

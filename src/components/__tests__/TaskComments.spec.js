@@ -95,6 +95,9 @@ describe('TaskComments', () => {
     textarea.element.setSelectionRange(1, 1)
 
     await wrapper.get('button[aria-label="Add emoji"]').trigger('click')
+    // The emoji list is a chunk of its own, fetched on the first open.
+    await vi.dynamicImportSettled()
+    await flushPromises()
     await wrapper.get('.composer-emoji-popover .composer-emoji-item').trigger('click')
     await flushPromises()
 

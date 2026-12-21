@@ -18,14 +18,17 @@ import {
 import { defineStore } from 'pinia'
 import { useToastStore } from './toasts'
 import { useAppBusStore } from './appBus'
-import { parseEnrichmentSettings, defaultEnrichmentSettings } from '../lib/enrichmentSettings'
-import { htmlToText } from '../lib/composeHtml'
+import {
+  parseEnrichmentSettings,
+  defaultEnrichmentSettings,
+} from '../features/mail/enrichmentSettings'
+import { htmlToText } from '../features/mail/composeHtml'
 import { authHeaders as buildAuthHeaders } from '../lib/authHeaders'
 import { TASKS_API_URL } from '../lib/apiWorkers'
 import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import { localToday } from '../lib/localDate'
-import { invokeMailSettings } from '../lib/lazyMailSettings'
-import { inboxPauseOf } from '../lib/inboxPause'
+import { invokeMailSettings } from '../features/mail/lazyMailSettings'
+import { inboxPauseOf } from '../features/mail/inboxPause'
 import { isDueNow, isImportantCategory, matchingEmailCopies, MESSAGE_PATCH } from './mailboxModel'
 import { registerOutboxHandler } from '../lib/outbox'
 let tasksLoadSeq = 0
@@ -133,7 +136,7 @@ export const useInboxStore = defineStore('inbox', {
     // Assistant drawer. chatHistory is what the drawer shows; chatMessages is
     // the conversation the model sees, kept separately because it also holds
     // the search tool calls and results the chat Worker hands back to be
-    // replayed next turn (lib/assistantChat.js). chatStatus is what the
+    // replayed next turn (features/mail/assistantChat.js). chatStatus is what the
     // assistant is doing while an answer is on its way ("Searching mail…").
     chatHistory: [],
     chatMessages: [],
@@ -156,6 +159,9 @@ export const useInboxStore = defineStore('inbox', {
     composerFollowUpAt: null,
     composerRecoveryId: null,
     composerSendIdentity: null,
+    // 'sent' or 'scheduled' when the message just given back to the composer
+    // could not go because this tab's Cookie is out of date (ComposerWindow).
+    composerAppUpdated: null,
     composerSaveState: 'saved',
     draftRecoveries: [],
     settledRecoveryRevisions: new Map(),
@@ -190,7 +196,7 @@ export const useInboxStore = defineStore('inbox', {
     // { key, kind: 'email', item } for emails kept from the reader. A
     // minimised message is also saved to Drafts, so a refresh brings it back
     // as { snapshot: null, stored: { draftId, subject } }, a tab that opens
-    // that draft (lib/dockTabStorage.js).
+    // that draft (features/mail/dockTabStorage.js).
     dockTabs: [],
     composerTabKey: null,
     replySessionId: 0,
@@ -289,7 +295,7 @@ export const useInboxStore = defineStore('inbox', {
     mutingThreadIds: new Set(),
     // Emails kept from Email Expiry this session: the reader's notice and the
     // list's marker hide for these whatever a cached body or a list refresh
-    // already under way says (see lib/emailExpiry.js keepMessage).
+    // already under way says (see features/mail/emailExpiry.js keepMessage).
     keptMessageIds: new Set(),
 
     // Full message bodies fetched on demand (GET /api/messages), keyed by
@@ -483,7 +489,7 @@ export const useInboxStore = defineStore('inbox', {
     },
     // The Worker's account of the invitation the open message carries (who
     // invited, the answer on record), as received: the reader parses it
-    // (lib/calendarInvitation.js). Null for mail that is not an invitation.
+    // (features/calendar/calendarInvitation.js). Null for mail that is not an invitation.
     openEmailCalendarInvitation(state) {
       const cached = state.openEmailId ? state.messageBodies.get(state.openEmailId) : null
       return cached?.calendarInvitation ?? null

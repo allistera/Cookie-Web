@@ -1,4 +1,6 @@
 import { expect, test } from './workerFixtures.js'
+import { FIXTURE_FLOOR_PLAN_DOCUMENT_ID } from '../scripts/localApi/fixtures/documents.js'
+import { fixtureMessageId, fixtureThreadId } from '../scripts/localApi/fixtures/ids.js'
 
 import {
   AI_API_URL,
@@ -670,7 +672,7 @@ test('AI Inbox: a triage row links through to its own email', async ({ page }) =
   const firstRow = page.getByTestId('topic-sections').locator('.topic-email-row').first()
   await firstRow.locator('.email-link').click()
 
-  await expect(page).toHaveURL(/\/inbox\?open=fixture-1/)
+  await expect(page).toHaveURL(new RegExp(`/inbox\\?open=${fixtureMessageId(1)}`))
   const reader = page.locator('.ni-reader')
   await expect(reader).toBeVisible()
   await expect(reader.locator('.ni-reader-subject-text')).toHaveText(
@@ -698,8 +700,8 @@ test('Marking a triage group Done archives its emails and removes the group', as
   await expect(page.locator('.topic-title', { hasText: 'Reply Needed' })).toHaveCount(0)
   await expect(page.locator('.toast', { hasText: 'Marked 2 emails done.' })).toBeVisible()
   expect(reads).toEqual([
-    { id: 'fixture-1', is_archived: true, is_unread: false },
-    { id: 'fixture-3', is_archived: true, is_unread: false },
+    { id: fixtureMessageId(1), is_archived: true, is_unread: false },
+    { id: fixtureMessageId(3), is_archived: true, is_unread: false },
   ])
 })
 
@@ -1009,7 +1011,7 @@ test('The reply box takes a Cc line beside its heading', async ({ page }) => {
     })
   })
 
-  await page.goto('/inbox?open=fixture-1')
+  await page.goto(`/inbox?open=${fixtureMessageId(1)}`)
   await page.locator('.ni-email-card [title="Reply"]').click()
   const reply = page.locator('.ni-reply-box')
   await reply.getByRole('button', { name: 'Add Cc' }).click()
@@ -1355,7 +1357,7 @@ test("Pressing 'd' after opening an email link marks it Done", async ({ page }) 
           return false
         }
         const body = candidate.request().postDataJSON()
-        return body.id === 'fixture-1' && body.is_archived === true
+        return body.id === fixtureMessageId(1) && body.is_archived === true
       },
       { timeout: 5000 },
     ),
@@ -1393,8 +1395,8 @@ test('Reader automatically shows a loading indicator and wraps the full thread s
       contentType: 'application/json',
       body: JSON.stringify({
         summary: 'City Construction shared a revised plan and needs approval for the dimensions.',
-        threadId: 'fixture-thread-1',
-        latestMessageId: 'fixture-1',
+        threadId: fixtureThreadId(fixtureMessageId(1)),
+        latestMessageId: fixtureMessageId(1),
       }),
     })
   })
@@ -1407,7 +1409,7 @@ test('Reader automatically shows a loading indicator and wraps the full thread s
   await requestStarted
 
   expect(summaryRequestCount).toBe(1)
-  expect(requestBody).toEqual({ id: 'fixture-1' })
+  expect(requestBody).toEqual({ id: fixtureMessageId(1) })
   const summary = reader.locator('.ni-reader-subject + .ni-thread-summary')
   await expect(summary).toContainText('Summarizing thread…')
   await expect(summary.locator('.ni-summary-spinner')).toBeVisible()
@@ -1871,7 +1873,7 @@ for (const width of [1280, 390]) {
     page.on('request', (request) => {
       if (request.method() === 'POST' && request.url() === `${SEND_API_URL}/send`) sends++
     })
-    await page.goto('/inbox?open=fixture-1')
+    await page.goto(`/inbox?open=${fixtureMessageId(1)}`)
     await page.locator('.ni-email-card [title="Reply"]').click()
     const reply = page.locator('.ni-reply-box')
     const editor = reply.locator('.composer-editor')
@@ -1883,7 +1885,7 @@ for (const width of [1280, 390]) {
     releaseGeneration()
     await expect(editor).toHaveText('Could you confirm the updated dimensions and price?')
     expect(aiRequest).toMatchObject({
-      replyToMessageId: 'fixture-1',
+      replyToMessageId: fixtureMessageId(1),
       existingText: 'Ask about the dimensions and price.',
     })
     await expect
@@ -1906,7 +1908,7 @@ test('Important reply draft is ready above the email, keeps edits on reload, and
 }) => {
   let draft = {
     id: 'auto-priority-draft',
-    replyToMessageId: 'fixture-1',
+    replyToMessageId: fixtureMessageId(1),
     isAiGenerated: true,
     to: 'updates@cityconstruction.com',
     subject: 'Re: Revised Floor Plan - Natural Light adjustments',
@@ -2273,7 +2275,7 @@ test('Clicking a document result in search results opens the document', async ({
 
   await page.locator('.search-result-doc', { hasText: 'Floor plan notes' }).click()
 
-  await expect(page).toHaveURL(/\/documents\/stub-doc-floor-plan$/)
+  await expect(page).toHaveURL(new RegExp(`/documents/${FIXTURE_FLOOR_PLAN_DOCUMENT_ID}$`))
 })
 
 test('Search: task names, descriptions and sub-task titles match, and open the panel', async ({
@@ -3089,7 +3091,7 @@ test('Tags can be added to and removed from an email in the reader', async ({ pa
   page.on('pageerror', (err) => pageErrors.push(err.message))
 
   await page.goto('/inbox')
-  // Open a known email (fixture-1 carries the "Home" label, not "Finance").
+  // Open a known email (the first row carries the "Home" label, not "Finance").
   await page.locator('.ni-row', { hasText: 'Revised Floor Plan' }).click()
   const reader = page.locator('.ni-reader')
   await expect(reader).toBeVisible()

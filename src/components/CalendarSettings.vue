@@ -16,7 +16,7 @@ import {
   clearGoogleAuthorization,
   pendingGoogleAuthorization,
   rememberGoogleAuthorization,
-} from '../lib/googleCalendarAuth'
+} from '../features/calendar/googleCalendarAuth'
 import CalendarFeeds from './CalendarFeeds.vue'
 
 const store = useInboxStore()

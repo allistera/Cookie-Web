@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import DocumentEditor from '../DocumentEditor.vue'
-import { LOAD_EDITOR_JS, loadEditorJs } from '../../lib/editorJs'
+import { LOAD_EDITOR_JS, loadEditorJs } from '../../features/documents/editorJs'
 import { useToastStore } from '../../stores/toasts'
 
 // The real Editor.js, but each load is held until the test lets it through,

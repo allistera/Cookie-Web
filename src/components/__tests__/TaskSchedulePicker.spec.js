@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import TaskSchedulePicker from '../TaskSchedulePicker.vue'
-import { SOMEDAY } from '../../lib/taskSomeday'
+import { SOMEDAY } from '../../features/tasks/taskSomeday'
 
 // A Friday, so the shortcuts have known answers.
 const TODAY = new Date(2026, 9, 16, 10, 0, 0)

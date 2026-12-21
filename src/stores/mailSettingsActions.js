@@ -1,6 +1,6 @@
-import { convertEmojiToEmoticons } from '../lib/emoticons'
-import { sanitizeEmailHtml } from '../lib/sanitizeEmailHtml'
-import { sanitizeStoredSnippets } from '../lib/snippets'
+import { convertEmojiToEmoticons } from '../features/mail/emoticons'
+import { sanitizeEmailHtml } from '../features/mail/sanitizeEmailHtml'
+import { sanitizeStoredSnippets } from '../features/mail/snippets'
 // Optional mail settings and contact suggestions load only when requested.
 import {
   AI_API_URL,
@@ -12,7 +12,7 @@ import {
   NOTIFICATIONS_API_URL,
   SEND_API_URL,
 } from '../lib/apiWorkers'
-import { parseEnrichmentSettings } from '../lib/enrichmentSettings'
+import { parseEnrichmentSettings } from '../features/mail/enrichmentSettings'
 import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 
 const STALE = Symbol('stale')

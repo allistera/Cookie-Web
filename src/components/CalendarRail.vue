@@ -21,9 +21,9 @@ import {
   TASKS_CALENDAR_ID,
   TASKS_CALENDAR_NAME,
   taskToCalendarItems,
-} from '../lib/taskCalendarItems'
-import { subscribeTaskMutations } from '../lib/taskMutationRefresh'
-import { addDays } from '../lib/taskSchedule'
+} from '../features/calendar/taskCalendarItems'
+import { subscribeTaskMutations } from '../features/tasks/taskMutationRefresh'
+import { addDays } from '../features/tasks/taskSchedule'
 
 // Read-only day calendar docked on the right of Mail, Documents and Tasks,
 // toggled from the header (useCalendarRail). Shows one day: a mini month to

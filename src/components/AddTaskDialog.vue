@@ -6,9 +6,9 @@ import TaskRepeatInput from './TaskRepeatInput.vue'
 import TaskDurationInput from './TaskDurationInput.vue'
 import { useTaskItemsStore } from '../stores/taskItems'
 import { useProjectsStore } from '../stores/projects'
-import { flattenProjectTree } from '../lib/taskProjectsTree'
-import { PRIORITIES } from '../lib/taskPriority'
-import { SOMEDAY, isSomeday } from '../lib/taskSomeday'
+import { flattenProjectTree } from '../features/tasks/taskProjectsTree'
+import { PRIORITIES } from '../features/tasks/taskPriority'
+import { SOMEDAY, isSomeday } from '../features/tasks/taskSomeday'
 import { useModalFocus } from '../composables/useModalFocus'
 
 // Matches DEFAULT_DURATION_MINUTES in the task Worker.

@@ -1,22 +1,42 @@
-import { htmlToText, plainTextToHtml } from '../lib/composeHtml'
-import { convertEmojiToEmoticons, convertEmojiInHtml } from '../lib/emoticons'
-import { sanitizeEmailHtml } from '../lib/sanitizeEmailHtml'
+import { htmlToText, plainTextToHtml } from '../features/mail/composeHtml'
+import { convertEmojiToEmoticons, convertEmojiInHtml } from '../features/mail/emoticons'
+import { sanitizeEmailHtml } from '../features/mail/sanitizeEmailHtml'
 import { SEND_API_URL, EMAILS_API_URL, AI_API_URL } from '../lib/apiWorkers'
 import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import { matchingEmailCopies } from './mailboxModel'
-import { parseComposePreferences } from '../lib/composePreferences'
+import { parseComposePreferences } from '../features/mail/composePreferences'
 import { createSharedLoad } from '../lib/sharedLoad'
-import { invokeMailSettings } from '../lib/lazyMailSettings'
+import { invokeMailSettings } from '../features/mail/lazyMailSettings'
 import { cancelComposerAutosave } from './drafts'
-import { MAX_ATTACHMENTS } from '../lib/attachmentLimits'
-import { messageRecipientsValid } from '../lib/recipients'
-import { unresolvedSnippetFields, unresolvedSnippetWarning } from '../lib/snippetVariables'
+import { MAX_ATTACHMENTS } from '../features/mail/attachmentLimits'
+import { messageRecipientsValid } from '../features/mail/recipients'
+import {
+  unresolvedSnippetFields,
+  unresolvedSnippetWarning,
+} from '../features/mail/snippetVariables'
+import { loadAttachmentUpload, loadMailSending } from '../features/mail/sendingChunks'
+import { APP_UPDATED, holdStaleReload } from '../lib/staleChunkReload'
 
 // Undo-send: the message waits this many (cancellable) seconds before it is
 // actually sent. sendCountdownTimer is the interval driving that countdown; it
 // lives at module scope so it stays out of reactive state.
 const UNDO_SEND_SECONDS = 5
 let sendCountdownTimer = null
+// A send counting down to Undo is as much in flight as one being sent: a
+// stale view opened in those seconds must not reload the page under it, so
+// the stale-chunk reload waits (holdStaleReload) until it has gone or been
+// undone.
+let releaseCountdownHold = null
+
+function holdReloadForCountdown() {
+  releaseCountdownHold?.()
+  holdStaleReload(new Promise((resolve) => (releaseCountdownHold = resolve)))
+}
+
+function endCountdownHold() {
+  releaseCountdownHold?.()
+  releaseCountdownHold = null
+}
 
 // AI compose should draft the message body only. The personal signature is
 // boilerplate the user pre-configured (and we prefill it into fresh drafts), so
@@ -56,14 +76,18 @@ export function resetComposeRequests(store) {
   sharedPreferencesLoad.reset(store)
   aiDraftRequestSeq++
   clearInterval(sendCountdownTimer)
+  endCountdownHold()
 }
 
 export const compose = {
   // replyToMessageId (optional) threads the stored sent copy with the
   // message being replied to.
+  // The send code is normally here already (warmed as the message opened);
+  // if it cannot be fetched now this rejects with APP_UPDATED and nothing is
+  // sent. A stale-chunk reload elsewhere waits for a send in flight.
   async sendMail(message) {
-    const { sendMail } = await import('../lib/mailSending')
-    return sendMail.call(this, message)
+    const { sendMail } = await loadMailSending()
+    return holdStaleReload(sendMail.call(this, message))
   },
 
   async setMessageFollowUp(email, followUpAt) {
@@ -346,7 +370,12 @@ export const compose = {
         } catch (error) {
           if (generation !== this.composeGeneration) return
           console.error('Attachment upload failed:', error)
-          this.notify(`Could not attach ${source.name}.`, 'error')
+          this.notify(
+            error.code === APP_UPDATED
+              ? `Cookie was updated, so ${source.name} was not attached. Reload and attach it again.`
+              : `Could not attach ${source.name}.`,
+            'error',
+          )
         } finally {
           if (generation === this.composeGeneration) {
             this.pendingAttachmentUploads = Math.max(0, this.pendingAttachmentUploads - 1)
@@ -362,7 +391,7 @@ export const compose = {
 
   // One file to storage; the stored attachment row.
   async uploadAttachmentFile(file) {
-    const { uploadAttachment } = await import('../lib/attachmentUpload')
+    const { uploadAttachment } = await loadAttachmentUpload()
     return uploadAttachment(file, { authHeaders: (extra) => this.authHeaders(extra) })
   },
 
@@ -571,6 +600,7 @@ export const compose = {
   // (pause/resumePendingSend); the Undo button cancels it (undoPendingSend).
   startPendingSend(draft) {
     this.pendingSend = { ...draft, secondsLeft: UNDO_SEND_SECONDS, paused: false }
+    holdReloadForCountdown()
     clearInterval(sendCountdownTimer)
     sendCountdownTimer = setInterval(() => {
       if (!this.pendingSend || this.pendingSend.paused) return
@@ -597,6 +627,7 @@ export const compose = {
     pending.outcome = 'undone'
     // Keep writing into the same row the composer was autosaving before.
     pending.restoredSession = this.restoreComposerMessage(pending, pending.draftId)
+    endCountdownHold()
   },
 
   // Fires when the countdown reaches zero: performs the real send. On failure
@@ -635,21 +666,28 @@ export const compose = {
       )
         return
       console.error('Failed to send email:', error)
-      this.notify(
-        error.code === 'DELIVERY_UNCERTAIN' || error.code === 'DELIVERY_CONFLICT'
-          ? 'Delivery needs confirmation. Check with the recipient before sending another copy.'
-          : error.code === 'DELIVERY_PENDING'
-            ? 'Delivery is being confirmed. Retry this unchanged draft shortly.'
-            : error.code === 'DELIVERY_REJECTED'
-              ? 'The email was rejected. Check the recipients, then send it again.'
-              : error.released
-                ? 'The email was not sent. Check it, then send it again.'
-                : 'Sending was not confirmed. Retry this unchanged draft.',
-        'error',
-      )
+      // Nothing went: the send code could not be fetched. The composer,
+      // given the message back below, offers the Reload (ComposerWindow).
+      if (error.code === APP_UPDATED) {
+        this.composerAppUpdated = 'sent'
+      } else {
+        this.notify(
+          error.code === 'DELIVERY_UNCERTAIN' || error.code === 'DELIVERY_CONFLICT'
+            ? 'Delivery needs confirmation. Check with the recipient before sending another copy.'
+            : error.code === 'DELIVERY_PENDING'
+              ? 'Delivery is being confirmed. Retry this unchanged draft shortly.'
+              : error.code === 'DELIVERY_REJECTED'
+                ? 'The email was rejected. Check the recipients, then send it again.'
+                : error.released
+                  ? 'The email was not sent. Check it, then send it again.'
+                  : 'Sending was not confirmed. Retry this unchanged draft.',
+          'error',
+        )
+      }
       draft.restoredSession = this.restoreComposerMessage(draft, draft.draftId)
     } finally {
       if (generation === this.composeGeneration) this.isSendingEmail = false
+      endCountdownHold()
     }
   },
 }

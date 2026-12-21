@@ -1,8 +1,8 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 
-import { userInitial } from '../lib/taskDetail'
-import { projectPickerRows } from '../lib/taskProjectsTree'
+import { userInitial } from '../features/tasks/taskDetail'
+import { projectPickerRows } from '../features/tasks/taskProjectsTree'
 import { useProjectsStore } from '../stores/projects'
 
 // The task panel's project chip and the list it drops: a search box, the

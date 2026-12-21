@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import FileThumbnail from '../FileThumbnail.vue'
-import { thumbnailCache } from '../../lib/fileThumbnails'
+import { thumbnailCache } from '../../features/documents/fileThumbnails'
 import { useDocumentFilesStore } from '../../stores/documentFiles'
 
 let store

@@ -10,7 +10,10 @@ import {
   isGoogleCalendarId,
 } from '../composables/useCalendars'
 import { CALENDAR_API_URL } from '../lib/apiWorkers'
-import { relinkEmailCalendarEvent, rememberEmailCalendarEvent } from '../lib/emailCalendarEvents'
+import {
+  relinkEmailCalendarEvent,
+  rememberEmailCalendarEvent,
+} from '../features/calendar/emailCalendarEvents'
 import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import { addDays } from '../utils/calendarTime'
 import { dateKey, normalizeCalendarEvent } from '../utils/calendarDates'

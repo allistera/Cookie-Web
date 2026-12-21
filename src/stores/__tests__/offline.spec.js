@@ -22,9 +22,11 @@ import {
   TASK_PATCH,
   applyQueuedTaskChanges,
   overlayQueuedTaskChanges,
+  splitConflictingEdit,
   useTaskItemsStore,
 } from '../taskItems'
 import { useToastStore } from '../toasts'
+import { taskOccurrence } from '../../../scripts/localApi/taskRecurrence.js'
 
 // The stores cache what the Workers last served and queue what they could
 // not send, both in one IndexedDB (fake-indexeddb here); a fresh Pinia with
@@ -856,7 +858,10 @@ describe('task items store offline', () => {
     expect(await flushOutbox()).toMatchObject({ replayed: 0, remaining: 1 })
     expect(invalidate).not.toHaveBeenCalled()
 
-    request.mockRejectedValueOnce(Object.assign(new Error('Task not found'), { status: 404 }))
+    // Refused for something the edit names (the task itself is still there).
+    request
+      .mockRejectedValueOnce(Object.assign(new Error('Project not found'), { status: 404 }))
+      .mockResolvedValueOnce({ item: TASK })
     expect(await flushOutbox()).toMatchObject({ replayed: 0, remaining: 1 })
     expect(invalidate).toHaveBeenCalledTimes(1)
   })
@@ -1048,6 +1053,388 @@ describe('task items store offline', () => {
 
     expect(store.items).toEqual([])
     expect(notify).toHaveBeenCalledWith('Failed to load tasks.', 'error')
+  })
+})
+
+// A repeating task rescheduled and ticked off while the tasks Worker was
+// unreachable. The Worker refuses a new date (or repeat) and a completion in
+// one request, so the two must reach it one after the other, in the order
+// they were made.
+describe('a repeating task ticked next to a schedule change', () => {
+  const OLD_DATE = '2030-01-05'
+  const NEW_DATE = '2030-01-10'
+  const REPEATING = { ...TASK, recurrence: 'every day', dueDate: OLD_DATE }
+  const tick = (expectedDueDate) => ({
+    id: 't1',
+    completed: true,
+    today: localToday(),
+    expectedDueDate,
+  })
+
+  // The tasks Worker's PATCH and detail read for one list of rows, with the
+  // rules updateTaskItemUnlocked applies to a repeating task's completion.
+  function tasksWorker(rows) {
+    const respond = (status, payload) => ({ ok: status < 400, status, json: async () => payload })
+    const requests = []
+    const handle = async (url, options = {}) => {
+      const method = options.method ?? 'GET'
+      const body = options.body ? JSON.parse(options.body) : undefined
+      requests.push(body ? [method, body] : [method, url.slice(url.indexOf('?'))])
+      const query = new URLSearchParams(url.split('?')[1] ?? '')
+      if (method === 'GET' && query.get('view') === 'detail') {
+        const item = rows.find((row) => row.id === query.get('id'))
+        return item
+          ? respond(200, { item: { ...item } })
+          : respond(404, { error: 'Task not found' })
+      }
+      if (method === 'GET') return respond(200, { items: rows.map((row) => ({ ...row })) })
+      const item = rows.find((row) => row.id === body.id)
+      if (!item) return respond(404, { error: 'Task not found' })
+      const schedules = 'dueDate' in body || 'recurrence' in body
+      const recurrence = 'recurrence' in body ? body.recurrence || null : item.recurrence
+      const advances = body.completed === true && recurrence && !item.completedAt
+      if (advances && schedules) {
+        return respond(400, { error: 'Save schedule changes before completing the task' })
+      }
+      if (body.completed === true && 'expectedDueDate' in body) {
+        if (!recurrence || body.expectedDueDate !== item.dueDate) {
+          return respond(409, { error: 'This occurrence has already changed. Reload the tasks.' })
+        }
+      }
+      const { completed, today, expectedDueDate: _expected, id: _id, ...fields } = body
+      Object.assign(item, fields)
+      // A new repeat starts on its first day on or after the task's date.
+      if (recurrence && 'recurrence' in body)
+        item.dueDate = taskOccurrence(recurrence, item.dueDate)
+      if (advances) item.dueDate = taskOccurrence(recurrence, item.dueDate, today)
+      else if (completed !== undefined) item.completedAt = completed ? SENT_AT : null
+      return respond(200, { item: { ...item } })
+    }
+    vi.stubGlobal('fetch', vi.fn(handle))
+    return requests
+  }
+
+  it('sends a tick made offline after a reschedule once the new date is saved', async () => {
+    const server = [{ ...REPEATING }]
+    tasksWorker(server)
+    const first = prepare(useTaskItemsStore())
+    await first.loadItems('p1')
+    await vi.waitFor(async () => expect(await db.getAll('cache')).toHaveLength(1))
+
+    vi.stubGlobal('fetch', vi.fn(offline))
+    expect(await first.setDueDate('t1', NEW_DATE)).toBeTruthy()
+    expect(await first.setCompleted('t1', true)).toBeTruthy()
+    expect(notify).not.toHaveBeenCalled()
+    // The tick names the occurrence the new date gives, and waits behind it.
+    expect(await outboxPayloads()).toEqual([{ id: 't1', dueDate: NEW_DATE }, tick(NEW_DATE)])
+
+    // A reload before the Worker is back keeps both, in order, and shows
+    // the task on its new date, still open.
+    freshPinia()
+    const store = prepare(useTaskItemsStore())
+    await store.loadItems('p1')
+    expect(store.items).toEqual([expect.objectContaining({ dueDate: NEW_DATE, completedAt: null })])
+
+    const requests = tasksWorker(server)
+    expect(await flushOutbox()).toMatchObject({ replayed: 2, remaining: 0 })
+
+    expect(requests.filter(([method]) => method === 'PATCH')).toEqual([
+      ['PATCH', { id: 't1', dueDate: NEW_DATE }],
+      ['PATCH', tick(NEW_DATE)],
+    ])
+    expect(await outboxPayloads()).toEqual([])
+    // Exactly one occurrence on, counted from the new date.
+    expect(server[0]).toMatchObject({ dueDate: '2030-01-11', completedAt: null })
+    expect(store.items[0]).toMatchObject({ dueDate: '2030-01-11', completedAt: null })
+    expect(notify).not.toHaveBeenCalled()
+  })
+
+  it('sends a reschedule made offline after a tick once the tick is saved', async () => {
+    const server = [{ ...REPEATING }]
+    const store = prepare(useTaskItemsStore())
+    store.items = [{ ...REPEATING }]
+    vi.stubGlobal('fetch', vi.fn(offline))
+
+    await store.setCompleted('t1', true)
+    await store.setDueDate('t1', NEW_DATE)
+    expect(await outboxPayloads()).toEqual([tick(OLD_DATE), { id: 't1', dueDate: NEW_DATE }])
+
+    const requests = tasksWorker(server)
+    expect(await flushOutbox()).toMatchObject({ replayed: 2, remaining: 0 })
+    expect(requests).toEqual([
+      ['PATCH', tick(OLD_DATE)],
+      ['PATCH', { id: 't1', dueDate: NEW_DATE }],
+    ])
+    expect(server[0]).toMatchObject({ dueDate: NEW_DATE, completedAt: null })
+    expect(notify).not.toHaveBeenCalled()
+  })
+
+  it('sends a queued reschedule before a tick made online, naming the new occurrence', async () => {
+    const server = [{ ...REPEATING }]
+    const store = prepare(useTaskItemsStore())
+    store.items = [{ ...REPEATING }]
+    vi.stubGlobal('fetch', vi.fn(offline))
+    await store.setDueDate('t1', NEW_DATE)
+
+    const requests = tasksWorker(server)
+    expect(await store.setCompleted('t1', true)).toMatchObject({ dueDate: '2030-01-11' })
+
+    expect(requests).toEqual([
+      ['PATCH', { id: 't1', dueDate: NEW_DATE }],
+      ['PATCH', tick(NEW_DATE)],
+    ])
+    expect(await outboxPayloads()).toEqual([])
+    expect(server[0]).toMatchObject({ dueDate: '2030-01-11', completedAt: null })
+    expect(notify).not.toHaveBeenCalled()
+  })
+
+  it('waits for a reschedule still on its way before naming the occurrence a tick completes', async () => {
+    const server = [{ ...REPEATING }]
+    const requests = tasksWorker(server)
+    const store = prepare(useTaskItemsStore())
+    store.items = [{ ...REPEATING }]
+
+    const rescheduled = store.setDueDate('t1', NEW_DATE)
+    const ticked = store.setCompleted('t1', true)
+    await Promise.all([rescheduled, ticked])
+
+    expect(requests).toEqual([
+      ['PATCH', { id: 't1', dueDate: NEW_DATE }],
+      ['PATCH', tick(NEW_DATE)],
+    ])
+    expect(server[0]).toMatchObject({ dueDate: '2030-01-11' })
+    expect(notify).not.toHaveBeenCalled()
+  })
+
+  it('lets both go when the task was deleted elsewhere, and has the tasks read again', async () => {
+    const store = prepare(useTaskItemsStore())
+    const invalidate = vi.spyOn(store, 'invalidateHistory')
+    store.items = [{ ...REPEATING }]
+    vi.stubGlobal('fetch', vi.fn(offline))
+    await store.setDueDate('t1', NEW_DATE)
+    await store.setCompleted('t1', true)
+    expect(await outboxPayloads()).toHaveLength(2)
+
+    const requests = tasksWorker([])
+    expect(await flushOutbox()).toMatchObject({ replayed: 2, remaining: 0 })
+
+    expect(await outboxPayloads()).toEqual([])
+    expect(requests.filter(([method]) => method === 'PATCH')).toEqual([
+      ['PATCH', { id: 't1', dueDate: NEW_DATE }],
+      ['PATCH', tick(NEW_DATE)],
+    ])
+    expect(invalidate).toHaveBeenCalled()
+    expect(notify).not.toHaveBeenCalled()
+  })
+
+  it('never sends the tick while the reschedule before it is refused', async () => {
+    const server = [{ ...REPEATING }]
+    const store = prepare(useTaskItemsStore())
+    store.items = [{ ...REPEATING }]
+    vi.stubGlobal('fetch', vi.fn(offline))
+    await store.setDueDate('t1', NEW_DATE)
+    await store.setCompleted('t1', true)
+
+    const requests = tasksWorker(server)
+    fetch.mockImplementationOnce(async () => ({
+      ok: false,
+      status: 400,
+      json: async () => ({ error: 'dueDate must be a YYYY-MM-DD date' }),
+    }))
+    expect(await flushOutbox()).toMatchObject({ replayed: 0, remaining: 2 })
+    expect(requests).toEqual([])
+    expect(server[0]).toMatchObject({ dueDate: OLD_DATE, completedAt: null })
+    expect((await db.getAll(OUTBOX_STORE)).map((entry) => entry.failure ?? null)).toEqual([
+      'blocked',
+      null,
+    ])
+  })
+
+  // Due on a Wednesday, weekly; changed offline to repeat on Mondays. The
+  // Worker moves it to the first Monday on or after its date.
+  const WEEKLY = { ...TASK, recurrence: 'every week', dueDate: '2030-01-09' }
+  const MONDAY = '2030-01-14'
+  const newRepeat = () => ({ id: 't1', recurrence: 'every monday', today: localToday() })
+
+  it('names the date the Worker gives a new repeat when ticked once back online', async () => {
+    const server = [{ ...WEEKLY }]
+    const store = prepare(useTaskItemsStore())
+    store.items = [{ ...WEEKLY }]
+    vi.stubGlobal('fetch', vi.fn(offline))
+    await store.setRecurrence('t1', 'every monday')
+
+    const requests = tasksWorker(server)
+    expect(await store.setCompleted('t1', true)).toMatchObject({ dueDate: '2030-01-21' })
+
+    expect(requests).toEqual([
+      ['PATCH', newRepeat()],
+      ['PATCH', tick(MONDAY)],
+    ])
+    expect(await outboxPayloads()).toEqual([])
+    expect(server[0]).toMatchObject({ recurrence: 'every monday', dueDate: '2030-01-21' })
+    expect(notify).not.toHaveBeenCalled()
+  })
+
+  it('keeps a tick that lost the network after the new repeat was saved, naming its date', async () => {
+    const server = [{ ...WEEKLY }]
+    const store = prepare(useTaskItemsStore())
+    store.items = [{ ...WEEKLY }]
+    vi.stubGlobal('fetch', vi.fn(offline))
+    await store.setRecurrence('t1', 'every monday')
+
+    const requests = tasksWorker(server)
+    // The repeat lands; the connection drops before the tick goes.
+    const worker = fetch.getMockImplementation()
+    fetch.mockImplementationOnce(worker).mockImplementationOnce(offline)
+    expect(await store.setCompleted('t1', true)).toBeTruthy()
+    expect(server[0]).toMatchObject({ dueDate: MONDAY })
+    expect(await outboxPayloads()).toEqual([tick(MONDAY)])
+    expect(notify).not.toHaveBeenCalled()
+
+    expect(await flushOutbox()).toMatchObject({ remaining: 0 })
+    expect(requests.at(-1)).toEqual(['PATCH', tick(MONDAY)])
+    expect(server[0]).toMatchObject({ dueDate: '2030-01-21', completedAt: null })
+    expect(await outboxPayloads()).toEqual([])
+  })
+
+  it('splits an entry queued before, which held a new date and the tick after it', async () => {
+    const server = [{ ...REPEATING }]
+    await enqueueOutbox({
+      kind: TASK_PATCH,
+      key: 't1',
+      payload: { id: 't1', dueDate: NEW_DATE, ...tick(NEW_DATE) },
+    })
+    prepare(useTaskItemsStore())
+    const requests = tasksWorker(server)
+
+    expect(await flushOutbox()).toMatchObject({ remaining: 0 })
+
+    expect(requests).toEqual([
+      ['PATCH', { id: 't1', dueDate: NEW_DATE, today: localToday() }],
+      ['PATCH', tick(NEW_DATE)],
+    ])
+    expect(server[0]).toMatchObject({ dueDate: '2030-01-11', completedAt: null })
+    expect(await outboxPayloads()).toEqual([])
+  })
+
+  it('splits such an entry before a new edit to the task is sent or kept', async () => {
+    const server = [{ ...REPEATING }]
+    await enqueueOutbox({
+      kind: TASK_PATCH,
+      key: 't1',
+      payload: { id: 't1', dueDate: NEW_DATE, ...tick(OLD_DATE) },
+    })
+    const store = prepare(useTaskItemsStore())
+    store.items = [{ ...REPEATING, dueDate: NEW_DATE }]
+    const requests = tasksWorker(server)
+
+    expect(await store.renameItem('t1', 'Water the garden')).toBeTruthy()
+
+    // Ticked on its old date, then rescheduled: the tick goes first.
+    expect(requests).toEqual([
+      ['PATCH', tick(OLD_DATE)],
+      ['PATCH', { id: 't1', dueDate: NEW_DATE, today: localToday(), content: 'Water the garden' }],
+    ])
+    expect(server[0]).toMatchObject({ dueDate: NEW_DATE, content: 'Water the garden' })
+    expect(await outboxPayloads()).toEqual([])
+    expect(notify).not.toHaveBeenCalled()
+  })
+
+  it('keeps such an entry when its split cannot be written', async () => {
+    const server = [{ ...REPEATING }]
+    const stuck = { id: 't1', dueDate: NEW_DATE, ...tick(NEW_DATE) }
+    await enqueueOutbox({ kind: TASK_PATCH, key: 't1', payload: stuck })
+    prepare(useTaskItemsStore())
+    const requests = tasksWorker(server)
+    // The write fails: storage is full, or the browser dropped the database.
+    vi.spyOn(db, 'updateOutbox').mockResolvedValue(null)
+
+    expect(await flushOutbox()).toMatchObject({ replayed: 0, remaining: 1 })
+
+    expect(requests).toEqual([])
+    expect(await outboxPayloads()).toEqual([stuck])
+  })
+
+  it('splits such an entry when a tick already waits behind it', async () => {
+    // A tab on this code queued the new date and then the tick, apart. A tab
+    // still on the old code then ticked too, and joined its tick to the first.
+    const server = [{ ...REPEATING }]
+    await enqueueOutbox({ kind: TASK_PATCH, key: 't1', payload: { id: 't1', dueDate: NEW_DATE } })
+    const [first] = await db.getAll(OUTBOX_STORE)
+    await enqueueOutbox({
+      kind: TASK_PATCH,
+      key: `t1~${first.seq}`,
+      group: 't1',
+      payload: tick(NEW_DATE),
+    })
+    await enqueueOutbox({ kind: TASK_PATCH, key: 't1', payload: tick(NEW_DATE) })
+    prepare(useTaskItemsStore())
+    const requests = tasksWorker(server)
+
+    expect(await flushOutbox()).toMatchObject({ remaining: 0 })
+
+    // The second tick finds its occurrence done and is dropped: one day on.
+    expect(requests.filter(([method]) => method === 'PATCH')).toEqual([
+      ['PATCH', { id: 't1', dueDate: NEW_DATE, today: localToday() }],
+      ['PATCH', tick(NEW_DATE)],
+      ['PATCH', tick(NEW_DATE)],
+    ])
+    expect(server[0]).toMatchObject({ dueDate: '2030-01-11', completedAt: null })
+    expect(await outboxPayloads()).toEqual([])
+  })
+
+  it('leaves an entry the Worker takes in one request whole', () => {
+    expect(splitConflictingEdit({ id: 't1', dueDate: NEW_DATE, completed: true })).toBeNull()
+    expect(splitConflictingEdit({ id: 't1', dueDate: null, recurrence: 'every day' })).toEqual([
+      { id: 't1', dueDate: null },
+      { id: 't1', recurrence: 'every day' },
+    ])
+  })
+
+  it('keeps a tick offline behind a new repeat out of the queue, and says why', async () => {
+    const store = prepare(useTaskItemsStore())
+    store.items = [{ ...TASK, recurrence: null, dueDate: OLD_DATE }]
+    vi.stubGlobal('fetch', vi.fn(offline))
+    await store.setRecurrence('t1', 'every day')
+
+    expect(await store.setCompleted('t1', true)).toBeNull()
+
+    expect(await outboxPayloads()).toEqual([
+      { id: 't1', recurrence: 'every day', today: localToday() },
+    ])
+    expect(store.items[0].completedAt).toBeNull()
+    expect(notify).toHaveBeenCalledWith(
+      'Save the new repeat schedule before completing the task.',
+      'error',
+    )
+  })
+
+  it('keeps clearing the date and a new repeat apart', async () => {
+    const store = prepare(useTaskItemsStore())
+    store.items = [{ ...TASK, recurrence: null, dueDate: OLD_DATE }]
+    vi.stubGlobal('fetch', vi.fn(offline))
+    await store.setDueDate('t1', null)
+    await store.setRecurrence('t1', 'every day')
+
+    expect(await outboxPayloads()).toEqual([
+      { id: 't1', dueDate: null },
+      { id: 't1', recurrence: 'every day', today: localToday() },
+    ])
+  })
+
+  it('still sends a task that does not repeat its new date and completion together', async () => {
+    const server = [{ ...TASK, recurrence: null, dueDate: OLD_DATE }]
+    const store = prepare(useTaskItemsStore())
+    store.items = [{ ...server[0] }]
+    vi.stubGlobal('fetch', vi.fn(offline))
+    await store.setDueDate('t1', NEW_DATE)
+    await store.setCompleted('t1', true)
+    expect(await outboxPayloads()).toEqual([{ id: 't1', dueDate: NEW_DATE, completed: true }])
+
+    const requests = tasksWorker(server)
+    expect(await flushOutbox()).toMatchObject({ replayed: 1, remaining: 0 })
+    expect(requests).toEqual([['PATCH', { id: 't1', dueDate: NEW_DATE, completed: true }]])
+    expect(server[0]).toMatchObject({ dueDate: NEW_DATE, completedAt: SENT_AT })
   })
 })
 

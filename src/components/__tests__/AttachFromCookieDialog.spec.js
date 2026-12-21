@@ -4,7 +4,7 @@ import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
 
 import { setAuth0Client } from '../../auth0-client'
 import { MESSAGES_API_URL, TASKS_API_URL } from '../../lib/apiWorkers'
-import { MAX_ATTACHMENTS } from '../../lib/attachmentLimits'
+import { MAX_ATTACHMENTS } from '../../features/mail/attachmentLimits'
 import { useDocumentsStore } from '../../stores/documents'
 import { useToastStore } from '../../stores/toasts'
 import AttachFromCookieDialog from '../AttachFromCookieDialog.vue'

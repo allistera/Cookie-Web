@@ -11,8 +11,8 @@ import {
 } from '../useRealtimeInbox'
 import { useTitleUnreadBadge } from '../useTitleUnreadBadge'
 import { useInboxStore } from '../../stores/inbox'
-import { saveBrowserNotificationsEnabled } from '../../lib/browserNotifications'
-import { pauseInbox, resumeInbox } from '../../lib/inboxPause'
+import { saveBrowserNotificationsEnabled } from '../../features/mail/browserNotifications'
+import { pauseInbox, resumeInbox } from '../../features/mail/inboxPause'
 import { NOTIFICATIONS_API_URL } from '../../lib/apiWorkers'
 
 const BASE_TITLE = 'Cookie AI Inbox - Workspace Intelligence'

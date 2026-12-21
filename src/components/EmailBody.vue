@@ -3,15 +3,18 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import { startTiming } from '../lib/performance'
 
-import { BRIDGE_SOURCE, RESIZE_INTERVAL_MS } from '../lib/emailBodyBridgeConstants'
-import { hasBlockedRemoteImages, sanitizeEmailHtmlForReader } from '../lib/sanitizeEmailHtml'
-import { markSegments } from '../lib/textMarks'
-import { stripTrackingImages } from '../lib/trackingImages'
+import { BRIDGE_SOURCE, RESIZE_INTERVAL_MS } from '../features/mail/emailBodyBridgeConstants'
+import {
+  hasBlockedRemoteImages,
+  sanitizeEmailHtmlForReader,
+} from '../features/mail/sanitizeEmailHtml'
+import { markSegments } from '../features/mail/textMarks'
+import { stripTrackingImages } from '../features/mail/trackingImages'
 import {
   BRIDGE_HINT_SOURCE,
   selectPlainTextUnsubscribeTarget,
   selectUnsubscribeTarget,
-} from '../lib/unsubscribeContent'
+} from '../features/mail/unsubscribeContent'
 
 const props = defineProps({
   // Raw, untrusted, sender-controlled body_html (null until fetched / absent).

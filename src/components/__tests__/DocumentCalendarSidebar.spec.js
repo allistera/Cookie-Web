@@ -9,7 +9,7 @@ import { useInboxStore } from '../../stores/inbox'
 import { useDocumentsStore } from '../../stores/documents'
 
 import { CALENDAR_API_URL } from '../../lib/apiWorkers'
-import { addDays } from '../../lib/taskSchedule'
+import { addDays } from '../../features/tasks/taskSchedule'
 
 // The day's events window starts a week before, for an event that runs past
 // midnight or over several days.

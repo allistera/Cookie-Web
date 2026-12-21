@@ -1,20 +1,21 @@
 // Fixture files for GET /messages/attachments (cookie-web-messages), in the
-// shape that Worker returns. The floor plan is the attachment of fixture-1 in
+// shape that Worker returns. The floor plan is the attachment of the first inbox row in
 // fixtures/messages.js, the one file /messages/attachment-content can download; the
 // others exist only here.
 import { fixtureNow } from './emails.js'
+import { fixtureAttachmentId, fixtureMessageId, fixtureOtherMessageId } from './ids.js'
 
 const HOUR = 60 * 60 * 1000
 const DAY = 24 * HOUR
 
 const files = [
   {
-    id: 'fixture-1-attachment-1',
+    id: fixtureAttachmentId(1),
     filename: 'Revised-Floor-Plan.pdf',
     contentType: 'application/pdf',
     sizeBytes: 245_760,
     direction: 'received',
-    messageId: 'fixture-1',
+    messageId: fixtureMessageId(1),
     subject: 'Revised Floor Plan - Natural Light adjustments',
     correspondent: {
       name: 'City Construction',
@@ -25,70 +26,70 @@ const files = [
     unread: true,
   },
   {
-    id: 'fixture-attachment-contract',
+    id: fixtureAttachmentId(2),
     filename: 'Signed-Contract.pdf',
     contentType: 'application/pdf',
     sizeBytes: 412_300,
     direction: 'sent',
-    messageId: 'fixture-attachment-message-contract',
+    messageId: fixtureOtherMessageId(2),
     subject: 'Signed contract for the extension',
     correspondent: { name: 'Sam Carter', address: 'sam@cityconstruction.com', others: 2 },
     ageMs: 2 * DAY,
   },
   {
-    id: 'fixture-attachment-logo',
+    id: fixtureAttachmentId(3),
     filename: 'image001.png',
     contentType: 'image/png',
     sizeBytes: 8_412,
     direction: 'received',
     embedded: true,
-    messageId: 'fixture-attachment-message-budget',
+    messageId: fixtureOtherMessageId(3),
     subject: 'Kitchen budget, second pass',
     correspondent: { name: 'Priya Nair', address: 'priya@nairdesign.example', others: 0 },
     ageMs: 3 * DAY,
   },
   {
-    id: 'fixture-attachment-budget',
+    id: fixtureAttachmentId(4),
     filename: 'Kitchen-Budget.xlsx',
     contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     sizeBytes: 58_200,
     direction: 'received',
-    messageId: 'fixture-attachment-message-budget',
+    messageId: fixtureOtherMessageId(3),
     subject: 'Kitchen budget, second pass',
     correspondent: { name: 'Priya Nair', address: 'priya@nairdesign.example', others: 0 },
     ageMs: 3 * DAY,
   },
   {
-    id: 'fixture-attachment-invite',
+    id: fixtureAttachmentId(5),
     filename: 'invite.ics',
     contentType: 'text/calendar',
     sizeBytes: 1_420,
     direction: 'received',
-    messageId: 'fixture-attachment-message-invite',
+    messageId: fixtureOtherMessageId(4),
     subject: 'Invitation: Site walkthrough',
     correspondent: { name: null, address: 'calendar@cityconstruction.com', others: 0 },
     ageMs: 40 * DAY,
   },
   {
-    id: 'fixture-attachment-photo',
+    id: fixtureAttachmentId(6),
     filename: 'bay-window.jpg',
     contentType: 'image/jpeg',
     sizeBytes: 1_843_200,
     direction: 'sent',
-    messageId: 'fixture-attachment-message-photo',
+    messageId: fixtureOtherMessageId(5),
     subject: 'Photo of the bay window',
     correspondent: { name: 'Priya Nair', address: 'priya@nairdesign.example', others: 0 },
     ageMs: 41 * DAY,
   },
   {
     // Its bytes were never stored, so it is listed but cannot be downloaded.
-    id: 'fixture-attachment-survey',
+    id: fixtureAttachmentId(7),
     filename: 'Site-Survey.pdf',
     contentType: 'application/pdf',
     sizeBytes: 3_302_400,
     direction: 'received',
     downloadable: false,
-    messageId: 'fixture-attachment-message-survey',
+    messageId: fixtureOtherMessageId(6),
     subject: null,
     correspondent: null,
     ageMs: 75 * DAY,

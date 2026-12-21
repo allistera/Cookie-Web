@@ -2,11 +2,15 @@
 import { computed, inject, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-import { automationConnection } from '../lib/automationConnections'
-import { formatMoment, localTimeZone } from '../lib/automationJobs'
-import { AUTOMATION_SECTIONS, automationConnectionRoute, automationRoute } from '../lib/automations'
+import { automationConnection } from '../features/automations/automationConnections'
+import { formatMoment, localTimeZone } from '../features/automations/automationJobs'
+import {
+  AUTOMATION_SECTIONS,
+  automationConnectionRoute,
+  automationRoute,
+} from '../features/automations/automations'
 import { NAVIGATE_TO, navigateTo as leaveTo } from '../lib/externalNavigation'
-import { MCP_CONNECTIONS, mcpConnections } from '../lib/mcpConnections'
+import { MCP_CONNECTIONS, mcpConnections } from '../features/automations/mcpConnections'
 
 // One connection's details: whether Cookie is signed in to the MCP server,
 // the way to sign in (the server's own OAuth sign-in when it offers one

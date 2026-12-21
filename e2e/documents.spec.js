@@ -1,6 +1,14 @@
 import { Buffer } from 'node:buffer'
 import { readFile } from 'node:fs/promises'
 import { expect, test } from './workerFixtures.js'
+import {
+  FIXTURE_FLOOR_PLAN_DOCUMENT_ID as FLOOR_PLAN,
+  FIXTURE_PROJECTS_FOLDER_ID,
+  FIXTURE_SCRATCHPAD_DOCUMENT_ID as SCRATCHPAD,
+} from '../scripts/localApi/fixtures/documents.js'
+
+// A document page, by the uuid every document id is.
+const A_DOCUMENT = /\/documents\/[0-9a-f]{8}-[0-9a-f]{4}-/
 import { AI_API_URL, TASKS_API_URL } from '../src/lib/apiWorkers.js'
 
 // Picks a "/" menu entry by its exact title: "Table" would otherwise also
@@ -101,14 +109,14 @@ test('The app switcher opens Documents: tree, editor with autosave, and starring
   await page
     .locator('.browser-item[data-kind="document"]', { hasText: 'Floor plan notes' })
     .dblclick()
-  await expect(page).toHaveURL(/\/documents\/stub-doc-floor-plan$/)
+  await expect(page).toHaveURL(new RegExp(`/documents/${FLOOR_PLAN}$`))
   await expect(page.locator('.document-title')).toHaveText('Floor plan notes')
   await expect(page.getByText('Bay window dimensions')).toBeVisible()
 
   // A new document autosaves its typed title and body.
   await sidebar.getByRole('button', { name: 'New doc', exact: true }).click()
   await page.getByRole('button', { name: /Blank document/ }).click()
-  await expect(page).toHaveURL(/\/documents\/stub-doc-/)
+  await expect(page).toHaveURL(A_DOCUMENT)
   const title = page.locator('.document-title')
   await title.click()
   await title.pressSequentially('Meeting notes')
@@ -129,7 +137,7 @@ test('The app switcher opens Documents: tree, editor with autosave, and starring
   await expect(sidebar.getByRole('link', { name: '#meeting, 1 document' })).toBeVisible()
 
   // "/" opens the block menu; the Date entry stamps today's date as text.
-  const { formatInsertedDate } = await import('../src/lib/documentDates.js')
+  const { formatInsertedDate } = await import('../src/features/documents/documentDates.js')
   await page.locator('.codex-editor .ce-paragraph').first().click()
   await page.keyboard.press('End')
   await page.keyboard.press('Enter')
@@ -274,7 +282,7 @@ function readSheetCell(page, ref) {
 test('A table block computes formulas, recalculates on change, and persists across reload', async ({
   page,
 }) => {
-  await page.goto('/documents/stub-doc-scratchpad')
+  await page.goto(`/documents/${SCRATCHPAD}`)
 
   const paragraph = page.locator('.codex-editor .ce-paragraph').first()
   await paragraph.click()
@@ -391,7 +399,7 @@ test('A settings template can create a pre-filled independent document', async (
   await page.locator('.new-doc-button').click()
   await page.getByRole('button', { name: /Weekly meeting/ }).click()
 
-  await expect(page).toHaveURL(/\/documents\/stub-doc-/)
+  await expect(page).toHaveURL(A_DOCUMENT)
   await expect(page.locator('.document-title')).toHaveText('Weekly meeting')
   await expect(page.getByText('Agenda and attendees')).toBeVisible()
 })
@@ -415,7 +423,7 @@ test('Template settings and the document picker remain usable on a narrow screen
   await expect(dialog.getByRole('link', { name: 'Manage templates' })).toBeVisible()
 
   await page.getByRole('button', { name: 'Close new document dialog' }).click()
-  await page.goto('/documents/stub-doc-floor-plan')
+  await page.goto(`/documents/${FLOOR_PLAN}`)
   await expect(page.getByRole('button', { name: 'Remove #home' })).toBeVisible()
   await expect(page.getByLabel('Add document tag')).toBeVisible()
 })
@@ -522,7 +530,7 @@ test('A table of contents lists headings live, jumps to them, and persists', asy
 })
 
 test('A table of contents jump keeps the heading below the document header', async ({ page }) => {
-  const id = 'stub-doc-scratchpad'
+  const id = SCRATCHPAD
   const blocks = [
     { type: 'header', data: { level: 2, text: 'Overview' } },
     ...Array.from({ length: 60 }, (_, i) => ({
@@ -550,7 +558,7 @@ test('A table of contents jump keeps the heading below the document header', asy
 })
 
 test('Document toolbar offers export formats and opens the Markdown form', async ({ page }) => {
-  await page.goto('/documents/stub-doc-scratchpad')
+  await page.goto(`/documents/${SCRATCHPAD}`)
   const bar = page.locator('.editor-statusbar')
   const trigger = bar.getByRole('button', { name: 'Export', exact: true })
   const pdf = bar.getByRole('button', { name: 'Export to PDF' })
@@ -579,7 +587,7 @@ test('Document toolbar offers export formats and opens the Markdown form', async
 test('Document toolbar folds all sections and a contents link opens only its heading path', async ({
   page,
 }) => {
-  const id = 'stub-doc-scratchpad'
+  const id = SCRATCHPAD
   const blocks = [
     { type: 'toc', data: {} },
     { type: 'header', data: { level: 1, text: 'Overview' } },
@@ -1087,7 +1095,7 @@ test('The header search from Documents finds documents by content on the /search
   // Clicking a result opens that document directly.
   await searchInput.fill('floor')
   await page.locator('.search-result-doc', { hasText: 'Floor plan notes' }).click()
-  await expect(page).toHaveURL(/\/documents\/stub-doc-floor-plan$/)
+  await expect(page).toHaveURL(new RegExp(`/documents/${FLOOR_PLAN}$`))
 })
 
 test('The default content for new daily notes can be customized in Settings > Documents > Time Management', async ({
@@ -1113,7 +1121,7 @@ test('The default content for new daily notes can be customized in Settings > Do
   // The Documents sidebar's "Today" shortcut seeds a fresh note with it.
   await page.goto('/documents')
   await page.locator('.time-management-nav').getByRole('button', { name: 'Today' }).click()
-  await expect(page).toHaveURL(/\/documents\/stub-doc-/)
+  await expect(page).toHaveURL(A_DOCUMENT)
   await expect(page.getByText('Standup notes')).toBeVisible()
 
   // Resetting restores the built-in default for future notes.
@@ -1131,7 +1139,7 @@ test('A failed autosave keeps the draft open through navigation and can be retri
 }) => {
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
-  await page.goto('/documents/stub-doc-floor-plan')
+  await page.goto(`/documents/${FLOOR_PLAN}`)
   await expect(page.locator('.document-title')).toHaveText('Floor plan notes')
   let failSaves = true
   await page.route('**/documents', async (route) => {
@@ -1148,7 +1156,7 @@ test('A failed autosave keeps the draft open through navigation and can be retri
   await page.locator('.document-title').fill('Draft that must survive')
   await expect(page.getByRole('button', { name: 'Retry save' })).toBeVisible()
   await page.locator('.documents-sidebar .doc-item', { hasText: 'Scratchpad' }).first().click()
-  await expect(page).toHaveURL(/stub-doc-floor-plan$/)
+  await expect(page).toHaveURL(new RegExp(`${FLOOR_PLAN}$`))
   await expect(page.locator('.document-title')).toHaveText('Draft that must survive')
   await page.screenshot({ path: '/tmp/cookie-save-recovery.png' })
   failSaves = false
@@ -1165,7 +1173,7 @@ test('Multiple spreadsheet blocks load independently and retain their own values
   test.setTimeout(120000)
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
-  await page.goto('/documents/stub-doc-scratchpad')
+  await page.goto(`/documents/${SCRATCHPAD}`)
   const timings = []
   for (let index = 0; index < 3; index += 1) {
     const paragraph = page.locator('.codex-editor .ce-paragraph').first()
@@ -1613,7 +1621,7 @@ test('AI document creation finishes saving without overriding later navigation',
 test('Files can be uploaded into a folder, switched to list view, previewed and deleted', async ({
   page,
 }) => {
-  await page.goto('/documents?folder=stub-folder-projects')
+  await page.goto(`/documents?folder=${FIXTURE_PROJECTS_FOLDER_ID}`)
   await expect(page.locator('.browser-breadcrumb')).toContainText('Projects')
 
   await page.locator('input[type="file"]').setInputFiles({
@@ -1637,7 +1645,7 @@ test('Files can be uploaded into a folder, switched to list view, previewed and 
   await expect(page.locator('.file-preview h1')).toHaveText('brief.pdf')
   await expect(page.locator('.file-preview iframe')).toBeVisible()
   await page.getByRole('button', { name: 'Back to folder' }).click()
-  await expect(page).toHaveURL(/\/documents\?folder=stub-folder-projects$/)
+  await expect(page).toHaveURL(new RegExp(`/documents\\?folder=${FIXTURE_PROJECTS_FOLDER_ID}$`))
 
   await card.getByRole('button', { name: 'Actions for brief.pdf' }).click()
   page.once('dialog', (dialog) => dialog.accept())
@@ -1660,7 +1668,7 @@ async function dropFile(page, target, name) {
 test('Files dropped on the Documents view upload into the folder they land on', async ({
   page,
 }) => {
-  await page.goto('/documents?folder=stub-folder-projects')
+  await page.goto(`/documents?folder=${FIXTURE_PROJECTS_FOLDER_ID}`)
   await expect(page.locator('.browser-breadcrumb')).toContainText('Projects')
   const fileCard = (name) => page.locator('.browser-item[data-kind="file"]', { hasText: name })
 

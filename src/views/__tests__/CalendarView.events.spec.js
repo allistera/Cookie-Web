@@ -8,7 +8,7 @@ import { resetCalendarsStateForTests } from '../../composables/useCalendars'
 import {
   rememberEmailCalendarEvent,
   rememberedEmailCalendarEvent,
-} from '../../lib/emailCalendarEvents'
+} from '../../features/calendar/emailCalendarEvents'
 import { browserTimeZone } from '../../composables/useCalendars'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import {

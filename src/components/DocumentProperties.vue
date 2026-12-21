@@ -4,7 +4,7 @@ import { nextTick, onMounted, onUnmounted, reactive, ref, useId, watch } from 'v
 import ColorSwatches from './ColorSwatches.vue'
 import DocumentTagChip from './DocumentTagChip.vue'
 import { useToastStore } from '../stores/toasts'
-import { MAX_DOCUMENT_TAGS, normalizeDocumentTag } from '../lib/documentTags'
+import { MAX_DOCUMENT_TAGS, normalizeDocumentTag } from '../features/documents/documentTags'
 import {
   MAX_DOCUMENT_PROPERTIES,
   MAX_PROPERTY_LIST_ITEMS,
@@ -15,7 +15,7 @@ import {
   createProperty,
   moveProperty,
   propertyValueFromInput,
-} from '../lib/documentProperties'
+} from '../features/documents/documentProperties'
 
 // The Properties panel under a document's title: its tags, its background
 // colour and the custom fields the user adds. It owns no document state:

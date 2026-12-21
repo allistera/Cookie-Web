@@ -3,8 +3,12 @@ import { onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useDocumentFilesStore } from '../stores/documentFiles'
 import { useInboxStore } from '../stores/inbox'
-import { isPreviewable } from '../lib/documentFiles'
-import { openSourceEmail, refreshSavedFile, sourceEmailSummary } from '../lib/emailAttachments'
+import { isPreviewable } from '../features/documents/documentFiles'
+import {
+  openSourceEmail,
+  refreshSavedFile,
+  sourceEmailSummary,
+} from '../features/mail/emailAttachments'
 
 // The content route needs the bearer header, so the bytes are fetched and
 // shown through an object URL rather than pointing the element at the API.

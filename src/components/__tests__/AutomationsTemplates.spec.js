@@ -4,7 +4,11 @@ import { describe, expect, it } from 'vitest'
 
 import AutomationsTemplates from '../AutomationsTemplates.vue'
 import { MATERIAL_SYMBOL_NAMES } from '../../lib/iconFont'
-import { TEMPLATE_APPS, TEMPLATE_GROUPS, searchTemplateGroups } from '../../lib/automationTemplates'
+import {
+  TEMPLATE_APPS,
+  TEMPLATE_GROUPS,
+  searchTemplateGroups,
+} from '../../features/automations/automationTemplates'
 
 async function mountGallery() {
   const router = createRouter({

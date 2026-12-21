@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useSearchStore } from '../search'
 import { SEARCH_API_URL } from '../../lib/apiWorkers'
+import { setOfflineOwner } from '../../lib/offlineCache'
 import { useToastStore } from '../toasts'
 
 function stubFetch(routes) {
@@ -207,6 +208,25 @@ describe('search store', () => {
     await store.search('   ')
 
     expect(fetchMock).not.toHaveBeenCalled()
+    expect(store.results).toEqual([])
+  })
+})
+
+describe('search across an account switch', () => {
+  afterEach(() => setOfflineOwner(null))
+
+  it('drops account A’s results when B signs in, and when A signs out', () => {
+    setOfflineOwner('user-a')
+    store.$patch({ query: 'plan', results: [{ id: 'e-1' }], estimatedTotalHits: 1 })
+
+    setOfflineOwner('user-b')
+
+    expect(store.query).toBe('')
+    expect(store.results).toEqual([])
+
+    store.$patch({ query: 'plan', results: [{ id: 'e-2' }] })
+    setOfflineOwner(null)
+
     expect(store.results).toEqual([])
   })
 })

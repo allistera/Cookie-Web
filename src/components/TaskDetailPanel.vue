@@ -23,9 +23,13 @@ import {
   sortSubtasks,
   taskAsText,
   taskSiblings,
-} from '../lib/taskDetail'
-import { applyMarkdownFormat, MARKDOWN_FORMATS, renderTaskMarkdown } from '../lib/taskMarkdown'
-import { PRIORITIES, priorityInfo, priorityOf } from '../lib/taskPriority'
+} from '../features/tasks/taskDetail'
+import {
+  applyMarkdownFormat,
+  MARKDOWN_FORMATS,
+  renderTaskMarkdown,
+} from '../features/tasks/taskMarkdown'
+import { PRIORITIES, priorityInfo, priorityOf } from '../features/tasks/taskPriority'
 import { useProjectsStore } from '../stores/projects'
 import { useTaskCommentsStore } from '../stores/taskComments'
 import { useTaskItemsStore } from '../stores/taskItems'

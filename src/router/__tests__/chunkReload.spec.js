@@ -3,8 +3,13 @@ import { describe, expect, it, vi } from 'vitest'
 import { h } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
-import { isChunkLoadError, RELOAD_KEY } from '../../lib/staleChunkReload'
-import { installRouterChunkReload, lazyComponent, reloadForStaleChunk } from '../chunkReload'
+import { installStaleChunkReload, isChunkLoadError, RELOAD_KEY } from '../../lib/staleChunkReload'
+import {
+  installRouterChunkReload,
+  lazyComponent,
+  lazyInPlace,
+  reloadForStaleChunk,
+} from '../chunkReload'
 
 function makeStorage(initial = {}) {
   const data = { ...initial }
@@ -52,6 +57,15 @@ describe('reloadForStaleChunk', () => {
 
     expect(reloadForStaleChunk('/tasks', { storage, navigate, now: 1_040_000 })).toBe(true)
     expect(navigate).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not reload while the page is being left, so the navigation goes ahead', () => {
+    const storage = makeStorage()
+    const navigate = vi.fn()
+
+    expect(reloadForStaleChunk('/tasks', { storage, navigate, isLeaving: () => true })).toBe(false)
+    expect(navigate).not.toHaveBeenCalled()
+    expect(storage.setItem).not.toHaveBeenCalled()
   })
 
   it('still reloads when storage is blocked', () => {
@@ -153,5 +167,49 @@ describe('reloadForStaleChunk while offline', () => {
     ).toBe(false)
     expect(navigate).not.toHaveBeenCalled()
     expect(storage.setItem).not.toHaveBeenCalled()
+  })
+})
+
+describe('lazyInPlace', () => {
+  const Loaded = { render: () => h('p', { class: 'loaded' }, 'Loaded') }
+  const host = (component) => ({ render: () => h(component) })
+  const quiet = { global: { config: { errorHandler: () => {} } } }
+
+  it('renders the part once its chunk is here', async () => {
+    const tell = vi.fn()
+    const wrapper = mount(host(lazyInPlace(async () => Loaded, tell)))
+    await flushPromises()
+
+    expect(wrapper.find('.loaded').exists()).toBe(true)
+    expect(tell).not.toHaveBeenCalled()
+  })
+
+  it('says Cookie was updated when the chunk is gone, and never reloads', async () => {
+    const reload = vi.fn()
+    const uninstall = installStaleChunkReload({ reload, storage: makeStorage() })
+    // Vite announces the failed import before the loader rejects.
+    const loader = vi.fn(() => {
+      const event = new Event('vite:preloadError', { cancelable: true })
+      event.payload = staleChunk()
+      window.dispatchEvent(event)
+      return Promise.reject(event.payload)
+    })
+    const tell = vi.fn()
+    const wrapper = mount(host(lazyInPlace(loader, tell)), quiet)
+    await flushPromises()
+
+    expect(loader).toHaveBeenCalledTimes(2)
+    expect(reload).not.toHaveBeenCalled()
+    expect(wrapper.find('.loaded').exists()).toBe(false)
+    expect(tell).toHaveBeenCalledExactlyOnceWith('Cookie was updated. Reload to continue.')
+    uninstall()
+  })
+
+  it('says the part could not be loaded for any other failure', async () => {
+    const tell = vi.fn()
+    mount(host(lazyInPlace(() => Promise.reject(new Error('Network down')), tell)), quiet)
+    await flushPromises()
+
+    expect(tell).toHaveBeenCalledExactlyOnceWith('That could not be loaded. Try again.')
   })
 })

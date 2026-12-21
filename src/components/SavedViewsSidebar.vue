@@ -2,7 +2,11 @@
 import { onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-import { savedViewMatchesRoute, savedViewRoute, SAVED_VIEW_FOLDERS } from '../lib/savedViews'
+import {
+  savedViewMatchesRoute,
+  savedViewRoute,
+  SAVED_VIEW_FOLDERS,
+} from '../features/mail/savedViews'
 import { useToastStore } from '../stores/toasts'
 import { useSavedViewsStore } from '../stores/savedViews'
 

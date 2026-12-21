@@ -3,8 +3,10 @@
 // the fixture mailbox, in the shape the messages Worker's
 // GET /messages/calendar-invite returns. Answers are kept per fixture
 // session by the caller, like the Worker keeps them per user.
-export const FIXTURE_INVITATION_MESSAGE_ID = 'fixture-7'
-export const FIXTURE_INVITATION_ID = 'fixture-invitation-block-party'
+import { fixtureInvitationId, fixtureMessageId } from './ids.js'
+
+export const FIXTURE_INVITATION_MESSAGE_ID = fixtureMessageId(7)
+export const FIXTURE_INVITATION_ID = fixtureInvitationId(1)
 
 const HOUR = 60 * 60 * 1000
 const MAILBOX = 'allister@cookie.example'

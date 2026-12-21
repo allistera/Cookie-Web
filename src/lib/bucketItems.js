@@ -7,7 +7,7 @@
 // a browser keep their own; it clears itself three days after it was made
 // unless the panel's "Clears in" control says otherwise.
 
-import { isSomeday } from './taskSomeday.js'
+import { isSomeday } from '../features/tasks/taskSomeday.js'
 
 const MINUTE_MS = 60_000
 const HOUR_MS = 60 * MINUTE_MS

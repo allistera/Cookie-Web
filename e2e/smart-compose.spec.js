@@ -1,4 +1,5 @@
 import { test, expect } from './workerFixtures.js'
+import { fixtureMessageId } from '../scripts/localApi/fixtures/ids.js'
 
 import { SEND_API_URL } from '../src/lib/apiWorkers.js'
 
@@ -101,7 +102,7 @@ test('Escape puts a suggestion away and leaves the composer open', async ({ page
 })
 
 test('the reply box suggests the next words too', async ({ page }) => {
-  await page.goto('/inbox?open=fixture-1')
+  await page.goto(`/inbox?open=${fixtureMessageId(1)}`)
   await page.locator('.ni-email-card [title="Reply"]').click()
   const editor = page.locator('.ni-reply-box .composer-editor')
   await editor.click()
