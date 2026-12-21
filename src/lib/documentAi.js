@@ -1,13 +1,29 @@
 import { AI_API_URL } from './apiWorkers'
 import { jsonRequest } from './jsonRequest'
 
+// Key order is not content. The Worker stores blocks as jsonb, which hands
+// keys back sorted (shortest first), while Editor.js writes its own order, so
+// the same list block arrives as { meta, items, style } from the server and
+// { style, meta, items } from the editor.
+function sortKeys(_key, value) {
+  if (Object.prototype.toString.call(value) !== '[object Object]') return value
+  return Object.fromEntries(
+    Object.keys(value)
+      .sort()
+      .map((key) => [key, value[key]]),
+  )
+}
+
 // Ignore Editor.js-generated IDs when checking whether the content changed.
 export function documentContentKey(document) {
   if (!document) return 'null'
-  return JSON.stringify({
-    title: document.title,
-    blocks: document.blocks.map(({ type, data, tunes }) => ({ type, data, tunes })),
-  })
+  return JSON.stringify(
+    {
+      title: document.title,
+      blocks: document.blocks.map(({ type, data, tunes }) => ({ type, data, tunes })),
+    },
+    sortKeys,
+  )
 }
 
 export async function requestDocumentChat(
