@@ -533,10 +533,13 @@ npm run build
 npm run test:e2e
 ```
 
-The browser tests never reach a real Worker: they run against the stand-in API
-in `scripts/localApi/`. The unit suite checks that stand-in against a copy of
-Cookie-Worker's response contracts (`contracts/api.schema.json`), so a Worker
-change cannot leave the browser tests passing against a stale copy. See
+The browser tests run against the stand-in API in `scripts/localApi/`, which
+answers in place of the Workers (`e2e/workerFixtures.js` routes their origins
+to it). The unit tests cannot reach the network at all (`vitest.setup.js`).
+
+The unit suite checks the stand-in against a copy of Cookie-Worker's response
+contracts (`contracts/api.schema.json`), so a Worker change cannot leave the
+browser tests passing against a stale copy. See
 [docs/api-contracts.md](docs/api-contracts.md) for how to refresh the copy.
 
 `npm run knip` fails on unused files, dependencies and exports. Its second,
