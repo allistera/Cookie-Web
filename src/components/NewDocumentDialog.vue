@@ -4,9 +4,11 @@ import { useRouter } from 'vue-router'
 
 import DocumentIcon from './DocumentIcon.vue'
 import { useDocumentsStore } from '../stores/documents'
+import { useDocumentTemplatesStore } from '../stores/documentTemplates'
 import { useModalFocus } from '../composables/useModalFocus'
 
-const store = useDocumentsStore()
+const store = useDocumentTemplatesStore()
+const documents = useDocumentsStore()
 const router = useRouter()
 const isCreating = ref(false)
 // The "AI document" option swaps itself for a Cookie AI prompt, like the
@@ -52,7 +54,7 @@ function openCreated(document) {
 async function createDocument(templateId = null) {
   if (isCreating.value) return
   isCreating.value = true
-  const document = await store.createDocument({
+  const document = await documents.createDocument({
     folderId: store.newDocumentFolderId,
     templateId,
   })
@@ -64,7 +66,7 @@ async function createAiDocument() {
   const instruction = aiInstruction.value.trim()
   if (!instruction || isCreating.value) return
   isCreating.value = true
-  const document = await store.createAiDocument({
+  const document = await documents.createAiDocument({
     folderId: store.newDocumentFolderId,
     instruction,
   })

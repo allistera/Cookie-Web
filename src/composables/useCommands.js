@@ -15,6 +15,7 @@ import { useAppBusStore } from '../stores/appBus'
 import { useToastStore } from '../stores/toasts'
 import { useTaskItemsStore } from '../stores/taskItems'
 import { useDocumentsStore } from '../stores/documents'
+import { useDocumentTemplatesStore } from '../stores/documentTemplates'
 import { useSavedViewsStore } from '../stores/savedViews'
 import { useBucketsStore } from '../stores/buckets'
 import { useBucketPin } from './useBucketCandidate'
@@ -35,6 +36,7 @@ export function useCommands() {
   const toasts = useToastStore()
   const tasks = useTaskItemsStore()
   const documents = useDocumentsStore()
+  const documentTemplates = useDocumentTemplatesStore()
   const savedViews = useSavedViewsStore()
   const buckets = useBucketsStore()
   const pinToBucket = useBucketPin()
@@ -253,7 +255,7 @@ export function useCommands() {
         icon: 'note_add',
         run: () =>
           goThen({ name: 'documents' }, route.name === 'documents', () =>
-            documents.openNewDocumentDialog(),
+            documentTemplates.openNewDocumentDialog(),
           ),
       },
       {
@@ -261,7 +263,7 @@ export function useCommands() {
         title: "Open Today's Daily Note",
         icon: 'today',
         run: async () => {
-          const doc = await documents.openTodayNote()
+          const doc = await documentTemplates.openTodayNote()
           if (doc) router.push(`/documents/${doc.id}`)
         },
       },

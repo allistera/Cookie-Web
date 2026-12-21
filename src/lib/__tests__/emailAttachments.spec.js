@@ -274,7 +274,7 @@ describe('openSourceEmail', () => {
 
   function context(answer) {
     return {
-      documents: {
+      files: {
         files: { [FILE.id]: FILE },
         filesRequest: vi.fn(answer),
         notify: vi.fn(),
@@ -296,8 +296,8 @@ describe('openSourceEmail', () => {
 
     expect(await openSourceEmail(ctx, FILE)).toEqual(fresh)
 
-    expect(ctx.documents.filesRequest).toHaveBeenCalledWith('GET', '/file-1')
-    expect(ctx.documents.files['file-1']).toEqual(fresh)
+    expect(ctx.files.filesRequest).toHaveBeenCalledWith('GET', '/file-1')
+    expect(ctx.files.files['file-1']).toEqual(fresh)
     expect(ctx.inbox.openEmailFromSearch).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'message-1', is_starred: false }),
     )
@@ -310,8 +310,8 @@ describe('openSourceEmail', () => {
 
     expect(await openSourceEmail(ctx, FILE)).toEqual(fresh)
 
-    expect(ctx.documents.files['file-1']).toEqual(fresh)
-    expect(ctx.documents.notify).toHaveBeenCalledWith('The email this came from has been deleted.')
+    expect(ctx.files.files['file-1']).toEqual(fresh)
+    expect(ctx.files.notify).toHaveBeenCalledWith('The email this came from has been deleted.')
     expect(ctx.inbox.openEmailFromSearch).not.toHaveBeenCalled()
     expect(ctx.router.push).not.toHaveBeenCalled()
   })
@@ -339,9 +339,9 @@ describe('openSourceEmail', () => {
 
     expect(ctx.inbox.openEmailFromSearch).not.toHaveBeenCalled()
     expect(ctx.router.push).not.toHaveBeenCalled()
-    expect(ctx.documents.notify).not.toHaveBeenCalled()
+    expect(ctx.files.notify).not.toHaveBeenCalled()
     // What was learned is still kept.
-    expect(ctx.documents.files['file-1'].source_email).toEqual({ deleted: true })
+    expect(ctx.files.files['file-1'].source_email).toEqual({ deleted: true })
   })
 })
 

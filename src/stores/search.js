@@ -7,14 +7,14 @@ import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 
 export const DEFAULT_SEARCH_LIMIT = 20
 
-// Out-of-order guard for search(), mirroring documents.js's searchSeq /
+// Out-of-order guard for search(), mirroring documentSearch.js's searchSeq /
 // inbox.js's listSeq: an AbortController isn't reactive state, so it lives at
 // module scope rather than on the store.
 let searchAbortController = null
 
 // Backs the combined /search results page (views/SearchResultsView.vue).
 // Unlike inbox.js's searchEmails (overwrites traditionalEmails in place) or
-// documents.js's searchDocuments (its own searchResults array scoped to the
+// documentSearch.js's searchDocuments (its own searchResults array scoped to the
 // Documents dashboard), this store's state IS the page: the view derives
 // everything it renders from here, driven entirely by the /search route's
 // query params (q, scope, mode, page) rather than any app-specific list.

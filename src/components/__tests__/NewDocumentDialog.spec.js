@@ -5,6 +5,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 
 import NewDocumentDialog from '../NewDocumentDialog.vue'
 import { useDocumentsStore } from '../../stores/documents'
+import { useDocumentTemplatesStore } from '../../stores/documentTemplates'
 import { useToastStore } from '../../stores/toasts'
 import { AI_API_URL } from '../../lib/apiWorkers'
 
@@ -16,6 +17,7 @@ const GENERATED = {
 let router
 let push
 let store
+let templates
 let fetchMock
 
 function mountDialog() {
@@ -35,8 +37,9 @@ beforeEach(async () => {
   push = vi.spyOn(router, 'push').mockResolvedValue()
   setActivePinia(createPinia())
   store = useDocumentsStore()
-  store.newDocumentDialogOpen = true
-  store.newDocumentFolderId = 'f-1'
+  templates = useDocumentTemplatesStore()
+  templates.newDocumentDialogOpen = true
+  templates.newDocumentFolderId = 'f-1'
   vi.spyOn(store, 'authHeaders').mockResolvedValue({})
   vi.spyOn(useToastStore(), 'notify').mockImplementation(() => {})
   fetchMock = vi.fn(async (url, options = {}) => {
@@ -102,7 +105,7 @@ describe('NewDocumentDialog AI document', () => {
 
     expect(wrapper.find('.new-document-ai-prompt').exists()).toBe(false)
     expect(wrapper.find('.new-document-ai-option').exists()).toBe(true)
-    expect(store.newDocumentDialogOpen).toBe(true)
+    expect(templates.newDocumentDialogOpen).toBe(true)
     wrapper.unmount()
   })
 
@@ -136,7 +139,7 @@ describe('NewDocumentDialog AI document', () => {
       source: 'ai',
     })
     expect(store.documents[0].id).toBe('d-ai')
-    expect(store.newDocumentDialogOpen).toBe(false)
+    expect(templates.newDocumentDialogOpen).toBe(false)
     expect(push).toHaveBeenCalledWith('/documents/d-ai')
     wrapper.unmount()
   })
@@ -150,7 +153,7 @@ describe('NewDocumentDialog AI document', () => {
     await flushPromises()
 
     expect(fetchMock.mock.calls.some(([url]) => String(url).startsWith(AI_API_URL))).toBe(false)
-    expect(store.newDocumentDialogOpen).toBe(true)
+    expect(templates.newDocumentDialogOpen).toBe(true)
     wrapper.unmount()
   })
 })

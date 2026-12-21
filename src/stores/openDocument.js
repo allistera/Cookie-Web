@@ -1,0 +1,225 @@
+import { deepEqual } from '../lib/deepEqual'
+import {
+  CONTENT_FIELDS,
+  scheduleContentSave,
+  flushPendingSave,
+  mergeDocumentBlocks,
+  discardPendingSave,
+} from '../lib/documentSaves'
+import { isNetworkError } from '../lib/connectivity'
+import {
+  cacheDocumentUpdate,
+  offlineOwner,
+  readOfflineCache,
+  writeRecentOfflineCache,
+} from '../lib/offlineCache'
+import { pendingOutboxEntries, stillQueued } from '../lib/outbox'
+import { parseDailyNoteDate } from '../lib/documentDates'
+
+// The open document: its blocks, its save state and the edits on their way
+// to the tasks Worker (lib/documentSaves queues them; the outbox holds them
+// while offline). Part of the documents store rather than a store of its own:
+// the open document is one of the workspace's rows, and a metadata edit, a
+// delete, a replayed offline edit or a restored version changes the row and
+// the open copy together.
+
+// Outbox kind for document edits made while the tasks Worker was
+// unreachable. The payload is the PATCH body ({ id, title?, blocks?, tags?,
+// emoji?, updatedAt }), so later edits to the same document coalesce.
+export const DOCUMENT_PATCH = 'document-patch'
+const RECENT_DOCUMENTS_INDEX = 'documents:recent'
+const MAX_CACHED_DOCUMENTS = 20
+const documentCacheKey = (id) => `document:${id}`
+
+export const openDocumentState = () => ({
+  openDocId: null,
+  // The open document including its blocks; list rows never carry blocks.
+  openDoc: null,
+  openBlocksUpdatedAt: null,
+  editorRevision: 0,
+  isOpenDocLoading: false,
+  // null | 'saving' | 'saved' | 'error' — drives the editor's status line.
+  saveState: null,
+  saveConflict: false,
+})
+
+export const openDocumentGetters = {
+  // The date a daily note (Daily/<year>/<month>/DD-MM-YY, seeded by
+  // openTodayNote) represents, or null for any other open document - both
+  // the title shape and living under the root "Daily" folder must hold, so
+  // a regular note someone happens to title like a date doesn't match.
+  openDocDailyDate(state) {
+    const doc = state.openDoc
+    if (!doc) return null
+    const date = parseDailyNoteDate(doc.title)
+    if (!date) return null
+    const byId = new Map(state.folders.map((folder) => [folder.id, folder]))
+    let folder = byId.get(doc.folder_id)
+    while (folder?.parent_id) folder = byId.get(folder.parent_id)
+    return folder?.title === 'Daily' ? date : null
+  },
+}
+
+export const openDocument = {
+  // Opening a new document flushes any edit still waiting on the debounce
+  // timer so switching documents never drops the tail of the last one.
+  async openDocument(id) {
+    if (!(await this.flushPendingSave())) return false
+    this.openDocId = id
+    this.openDoc = null
+    this.openBlocksUpdatedAt = null
+    this.saveState = null
+    this.saveConflict = false
+    if (!id) return
+    const owner = offlineOwner()
+    this.isOpenDocLoading = true
+    try {
+      const { document } = await this.request('GET', {
+        params: `?id=${encodeURIComponent(id)}`,
+        owner,
+      })
+      if (owner !== offlineOwner()) return
+      // Ignore a fetch that resolves after the user has moved on.
+      if (this.openDocId === id) {
+        this.openDoc = document
+        this.openBlocksUpdatedAt = document.updated_at
+      }
+      writeRecentOfflineCache(
+        RECENT_DOCUMENTS_INDEX,
+        documentCacheKey(id),
+        document,
+        MAX_CACHED_DOCUMENTS,
+        owner,
+      )
+    } catch (error) {
+      if (owner !== offlineOwner()) return
+      if (isNetworkError(error) && (await this.applyCachedDocument(id))) return
+      console.error('Failed to load document:', error)
+      this.notify('Failed to load the document.', 'error')
+      if (this.openDocId === id) this.openDocId = null
+    } finally {
+      if (this.openDocId === id || this.openDocId === null) this.isOpenDocLoading = false
+    }
+  },
+
+  // The document as last opened, with edits queued offline laid over it,
+  // in place of one the tasks Worker could not serve.
+  async applyCachedDocument(id) {
+    const cached = await readOfflineCache(documentCacheKey(id))
+    if (!cached) return false
+    const queued = await pendingOutboxEntries(DOCUMENT_PATCH)
+    if (this.openDocId !== id) return true
+    const payload = queued.find((entry) => entry.key === id)?.payload ?? {}
+    const edits = Object.fromEntries(
+      CONTENT_FIELDS.filter((field) => payload[field] !== undefined).map((field) => [
+        field,
+        payload[field],
+      ]),
+    )
+    this.openDoc = { ...cached.value, ...edits }
+    this.openBlocksUpdatedAt = cached.blocksUpdatedAt ?? cached.value.updated_at
+    return true
+  },
+
+  async replayDocumentPatch(payload, owner = offlineOwner(), entry) {
+    if (entry && !(await stillQueued(entry))) return
+    let body = payload
+    let latestBlocks
+    let result
+    try {
+      result = await this.request('PATCH', { body, owner })
+    } catch (error) {
+      if (error?.status !== 409 || !payload.updatedAt) throw error
+      // Rebase only the queued fields. Keep the version guard so another
+      // concurrent edit sends us through reconciliation again on retry.
+      const { document: latest } = await this.request('GET', {
+        params: `?id=${encodeURIComponent(payload.id)}`,
+        owner,
+      })
+      if (!latest?.updated_at) throw error
+      if (entry && !(await stillQueued(entry))) return
+      latestBlocks = latest.blocks
+      body = { ...payload, updatedAt: latest.updated_at }
+      if (payload.blocks)
+        body.blocks = mergeDocumentBlocks(entry?.baseBlocks, payload.blocks, latest.blocks)
+      result = await this.request('PATCH', { body, owner })
+    }
+    if (entry && !(await stillQueued(entry))) return
+    const { blocks: returnedBlocks, ...document } = result.document
+    const blocks = body.blocks ?? returnedBlocks ?? latestBlocks
+    const row = this.documents.find((doc) => doc.id === payload.id)
+    if (row && !(row.updated_at > document.updated_at)) {
+      const previous = { ...row }
+      Object.assign(row, document)
+      this.syncDocumentPages(row, previous)
+    }
+    if (
+      this.openDoc?.id === payload.id &&
+      this.saveState !== 'saving' &&
+      this.saveState !== 'error'
+    ) {
+      if (!(this.openDoc.updated_at > document.updated_at)) Object.assign(this.openDoc, document)
+      // Metadata can be newer even when the editor still has the pre-merge
+      // body. Editor.js reads blocks on mount, so refresh only changed bodies.
+      if (blocks && !(this.openBlocksUpdatedAt > document.updated_at)) {
+        this.openBlocksUpdatedAt = document.updated_at
+        if (!deepEqual(this.openDoc.blocks, blocks)) {
+          this.openDoc.blocks = blocks
+          this.editorRevision++
+        }
+      }
+      if (this.saveState === 'offline') this.saveState = 'saved'
+    }
+    await cacheDocumentUpdate(payload.id, { ...document, blocks }, owner)
+  },
+
+  // The editor debounces block serialization before it hands anything to
+  // scheduleContentSave, so between an edit and that handoff the store still
+  // holds the previous save's state. Called on every editor change to close
+  // that window — otherwise the status line claims "All changes saved" while
+  // an edit is still queued upstream.
+  markContentDirty() {
+    this.saveState = 'saving'
+  },
+
+  scheduleContentSave,
+  flushPendingSave,
+
+  async saveConflictAsCopy() {
+    if (!this.openDoc) return null
+    const original = JSON.parse(JSON.stringify(this.openDoc))
+    const copy = await this.createDocument({
+      folderId: original.folder_id,
+      title: `${original.title || 'Untitled'} (copy)`,
+    })
+    if (!copy) return null
+    try {
+      const { document } = await this.request('PATCH', {
+        body: {
+          id: copy.id,
+          blocks: original.blocks,
+          tags: original.tags ?? [],
+          emoji: original.emoji,
+          properties: original.properties ?? [],
+          color: original.color ?? null,
+        },
+      })
+      Object.assign(copy, document)
+      if (
+        CONTENT_FIELDS.some(
+          (field) => JSON.stringify(this.openDoc?.[field]) !== JSON.stringify(original[field]),
+        )
+      ) {
+        this.notify('Copy saved. Your newer edits are still open.')
+        return null
+      }
+      discardPendingSave.call(this, original.id)
+      this.saveState = 'saved'
+      this.saveConflict = false
+      return copy
+    } catch {
+      this.notify('Could not save the copy. Your edits are still open.', 'error')
+      return null
+    }
+  },
+}

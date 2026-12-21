@@ -11,6 +11,9 @@ import {
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 
 import { useDocumentsStore } from '../stores/documents'
+import { useDocumentFilesStore } from '../stores/documentFiles'
+import { useDocumentSearchStore } from '../stores/documentSearch'
+import { useDocumentTemplatesStore } from '../stores/documentTemplates'
 import NewDocumentDialog from '../components/NewDocumentDialog.vue'
 import DocumentCalendarSidebar from '../components/DocumentCalendarSidebar.vue'
 import { useCalendarRail } from '../composables/useCalendarRail'
@@ -41,6 +44,9 @@ const DocumentVersionView = defineAsyncComponent(
 )
 
 const store = useDocumentsStore()
+const files = useDocumentFilesStore()
+const search = useDocumentSearchStore()
+const templates = useDocumentTemplatesStore()
 const { isOpen: calendarRailOpen } = useCalendarRail()
 const route = useRoute()
 const router = useRouter()
@@ -467,7 +473,7 @@ const currentFolderId = computed(() => {
 // The folder browser is the default; starred, tag and search cut across
 // folders and keep the flat table.
 const showBrowser = computed(
-  () => !starredOnly.value && !activeTag.value && !store.activeSearchQuery,
+  () => !starredOnly.value && !activeTag.value && !search.activeSearchQuery,
 )
 
 // Files dragged in from outside the page upload into the open folder (the
@@ -495,7 +501,7 @@ function onFileDrop(event) {
   fileDropActive.value = false
   if (!acceptsFileDrop(event) || event.defaultPrevented) return
   event.preventDefault()
-  void store.uploadDropped(event.dataTransfer, currentFolderId.value)
+  void files.uploadDropped(event.dataTransfer, currentFolderId.value)
 }
 
 const dashboardOffset = ref(0)
@@ -531,12 +537,12 @@ async function nextDashboardPage() {
 }
 
 // A search in the header replaces the dashboard list with its results (the
-// sidebar's folder tree is unaffected — see stores/documents.js's
-// searchResults comment); star/tag filters still apply on top of whichever
+// sidebar's folder tree is unaffected — see stores/documentSearch.js's
+// store comment); star/tag filters still apply on top of whichever
 // list is showing.
 const dashboardDocs = computed(() => {
-  let documents = store.activeSearchQuery
-    ? store.searchResults
+  let documents = search.activeSearchQuery
+    ? search.searchResults
     : store.workspacePaged
       ? store
           .documentsForPage(dashboardScope.value)
@@ -575,7 +581,7 @@ function formatUpdated(value) {
 }
 
 function newDocument() {
-  store.openNewDocumentDialog()
+  templates.openNewDocumentDialog()
 }
 
 async function deleteFromDashboard(doc) {
@@ -963,7 +969,9 @@ function onEditorSave(payload) {
         </div>
 
         <div v-else-if="!dashboardDocs.length" class="documents-empty empty-state">
-          <p v-if="store.activeSearchQuery">No documents match “{{ store.activeSearchQuery }}”.</p>
+          <p v-if="search.activeSearchQuery">
+            No documents match “{{ search.activeSearchQuery }}”.
+          </p>
           <p v-else-if="activeTag">No documents tagged #{{ activeTag }}.</p>
           <p v-else-if="starredOnly">
             No starred documents yet — star one from the list or the sidebar.
@@ -1019,7 +1027,7 @@ function onEditorSave(payload) {
             </tr>
           </tbody>
         </table>
-        <div v-if="store.workspacePaged && !store.activeSearchQuery" class="document-pagination">
+        <div v-if="store.workspacePaged && !search.activeSearchQuery" class="document-pagination">
           <button
             v-if="dashboardOffset > 0"
             class="btn btn-secondary"
@@ -1038,7 +1046,7 @@ function onEditorSave(payload) {
         </div>
       </template>
     </template>
-    <NewDocumentDialog v-if="store.newDocumentDialogOpen" />
+    <NewDocumentDialog v-if="templates.newDocumentDialogOpen" />
   </div>
 </template>
 

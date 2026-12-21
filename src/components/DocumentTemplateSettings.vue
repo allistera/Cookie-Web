@@ -3,13 +3,13 @@ import { onMounted, ref } from 'vue'
 
 import DocumentIcon from './DocumentIcon.vue'
 import { lazyComponent } from '../router/chunkReload'
-import { useDocumentsStore } from '../stores/documents'
+import { useDocumentTemplatesStore } from '../stores/documentTemplates'
 
 // Editor.js and its tools only load once a template is opened, not with the
 // Settings route.
 const DocumentEditor = lazyComponent(() => import('./DocumentEditor.vue'))
 
-const store = useDocumentsStore()
+const store = useDocumentTemplatesStore()
 
 const draft = ref(null)
 const isOpening = ref(false)

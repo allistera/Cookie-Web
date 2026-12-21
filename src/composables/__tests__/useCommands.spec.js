@@ -10,6 +10,7 @@ import { useAppBusStore } from '../../stores/appBus'
 import { useToastStore } from '../../stores/toasts'
 import { useTaskItemsStore } from '../../stores/taskItems'
 import { useDocumentsStore } from '../../stores/documents'
+import { useDocumentTemplatesStore } from '../../stores/documentTemplates'
 import { useSavedViewsStore } from '../../stores/savedViews'
 import { setAuth0Client } from '../../auth0-client'
 import { setTheme } from '../../lib/theme'
@@ -134,11 +135,12 @@ describe('useCommands', () => {
     const { commands, push } = await setupCommands()
     const byId = Object.fromEntries(commands.value.map((c) => [c.id, c]))
     const documents = useDocumentsStore()
-    vi.spyOn(documents, 'loadTemplates').mockResolvedValue()
+    const templates = useDocumentTemplatesStore()
+    vi.spyOn(templates, 'loadTemplates').mockResolvedValue()
 
     await byId['new-document'].run()
     expect(push).toHaveBeenCalledWith({ name: 'documents' })
-    expect(documents.newDocumentDialogOpen).toBe(true)
+    expect(templates.newDocumentDialogOpen).toBe(true)
 
     const tasks = useTaskItemsStore()
     await byId['new-task'].run()

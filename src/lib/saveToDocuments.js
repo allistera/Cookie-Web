@@ -72,9 +72,9 @@ export async function saveAttachmentToFolder(attachment, folderId, { signal } = 
 
 // Shows a file saved here in the Documents browser without a reload. A folder
 // that was never opened lists the file when it loads.
-export function rememberSavedFile(documents, file) {
-  documents.files[file.id] = file
-  const page = documents.filePages[fileFolderKey(file.folder_id)]
+export function rememberSavedFile(fileStore, file) {
+  fileStore.files[file.id] = file
+  const page = fileStore.filePages[fileFolderKey(file.folder_id)]
   if (page?.loaded && !page.ids.includes(file.id)) page.ids.unshift(file.id)
 }
 

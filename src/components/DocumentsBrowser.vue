@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router'
 import DocumentIcon from './DocumentIcon.vue'
 import FileThumbnail from './FileThumbnail.vue'
 import { useDocumentsStore } from '../stores/documents'
+import { useDocumentFilesStore } from '../stores/documentFiles'
 import { confirmDocumentDelete, confirmFolderDelete } from '../lib/documentDeleteConfirmation'
 import {
   fileKind,
@@ -28,6 +29,7 @@ import { useInboxStore } from '../stores/inbox'
 // this component's job — they keep the flat table in DocumentsView.
 const props = defineProps({ folderId: { type: String, default: null } })
 const store = useDocumentsStore()
+const fileStore = useDocumentFilesStore()
 const router = useRouter()
 
 const layout = ref(getStoredLayout())
@@ -79,22 +81,22 @@ async function olderDocuments() {
 function newerDocuments() {
   offset.value = Math.max(0, offset.value - PAGE_SIZE)
 }
-const files = computed(() => store.filesForFolder(props.folderId))
+const files = computed(() => fileStore.filesForFolder(props.folderId))
 const items = computed(() =>
   folderContents(store.folders, documents.value, files.value, props.folderId),
 )
 const uploads = computed(() =>
-  store.uploads.filter((upload) => (upload.folder_id ?? null) === (props.folderId ?? null)),
+  fileStore.uploads.filter((upload) => (upload.folder_id ?? null) === (props.folderId ?? null)),
 )
 const crumbs = computed(() => folderBreadcrumb(store.folders, props.folderId))
-const filePage = computed(() => store.filePages[props.folderId ?? 'root'])
+const filePage = computed(() => fileStore.filePages[props.folderId ?? 'root'])
 const loading = computed(
   () => (store.pageFor(pageScope.value)?.loading ?? false) || (filePage.value?.loading ?? false),
 )
 
 function load(force = false) {
   void store.loadDocumentPage(pageScope.value, { force })
-  void store.loadFiles(props.folderId, { force })
+  void fileStore.loadFiles(props.folderId, { force })
 }
 watch(
   () => props.folderId,
@@ -126,7 +128,7 @@ function onEmailAttachmentsKeydown(event) {
 
 async function download(file) {
   try {
-    const blob = await store.fetchFileBlob(file.id)
+    const blob = await fileStore.fetchFileBlob(file.id)
     const url = URL.createObjectURL(blob)
     const anchor = document.createElement('a')
     anchor.href = url
@@ -209,7 +211,7 @@ function submitRename(entry) {
   if (!name || name === entry.name) return
   if (entry.kind === 'folder') return store.renameFolder(entry.id, name)
   if (entry.kind === 'document') return store.updateDocumentMeta(entry.id, { title: name })
-  return store.renameFile(entry.id, name)
+  return fileStore.renameFile(entry.id, name)
 }
 
 async function remove(entry) {
@@ -223,7 +225,7 @@ async function remove(entry) {
     return store.deleteDocument(entry.id)
   }
   if (!window.confirm(`Delete file "${entry.name}"?\n\nThis action cannot be undone.`)) return
-  return store.deleteFile(entry.id)
+  return fileStore.deleteFile(entry.id)
 }
 
 // Move to: every folder with its path, plus the root.
@@ -242,7 +244,7 @@ function moveTo(entry, folderId) {
   moveTargetsFor.value = null
   menuFor.value = null
   if (entry.kind === 'document') return store.moveDocument(entry.id, folderId)
-  return store.moveFile(entry.id, folderId)
+  return fileStore.moveFile(entry.id, folderId)
 }
 // The document opens with its Version history panel (DocumentsView reads
 // and drops ?history=1).
@@ -258,7 +260,7 @@ function toggleStar(entry) {
 // A file saved from an email attachment: its email, opened in the reader.
 function openEmail(entry) {
   menuFor.value = null
-  return openSourceEmail({ documents: store, inbox: useInboxStore(), router }, entry.item)
+  return openSourceEmail({ files: fileStore, inbox: useInboxStore(), router }, entry.item)
 }
 function downloadFromMenu(entry) {
   menuFor.value = null
@@ -289,19 +291,19 @@ function onFolderDrop(entry, event) {
   event.preventDefault()
   dropTargetId.value = undefined
   if (hasDraggedFiles(event)) {
-    void store.uploadDropped(event.dataTransfer, entry.id)
+    void fileStore.uploadDropped(event.dataTransfer, entry.id)
     return
   }
   event.stopPropagation()
   const [kind, id] = String(event.dataTransfer.getData('text/plain')).split(':')
   if (kind === 'document' && id) void store.moveDocument(id, entry.id)
-  else if (kind === 'file' && id) void store.moveFile(id, entry.id)
+  else if (kind === 'file' && id) void fileStore.moveFile(id, entry.id)
 }
 const fileInput = ref(null)
 function onFilesChosen(event) {
   const chosen = Array.from(event.target.files ?? [])
   event.target.value = ''
-  if (chosen.length) void store.uploadFiles(chosen, props.folderId)
+  if (chosen.length) void fileStore.uploadFiles(chosen, props.folderId)
 }
 
 function kindLabel(entry) {
@@ -415,7 +417,7 @@ function detail(entry) {
             type="button"
             class="item-dismiss"
             aria-label="Dismiss"
-            @click="store.dismissUpload(upload.id)"
+            @click="fileStore.dismissUpload(upload.id)"
           >
             <span class="material-symbols-outlined" aria-hidden="true">close</span>
           </button>

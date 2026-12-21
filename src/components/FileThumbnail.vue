@@ -1,7 +1,7 @@
 <script setup>
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
-import { useDocumentsStore } from '../stores/documents'
+import { useDocumentFilesStore } from '../stores/documentFiles'
 import { fileIcon } from '../lib/documentFiles'
 import { hasThumbnail, thumbnailCache } from '../lib/fileThumbnails'
 
@@ -13,7 +13,7 @@ const props = defineProps({
   mimeType: { type: String, default: '' },
 })
 
-const store = useDocumentsStore()
+const store = useDocumentFilesStore()
 const root = ref(null)
 const url = ref('')
 let observer = null

@@ -14,6 +14,7 @@ import {
 import { fileIcon, formatBytes } from '../lib/documentFiles'
 import { attachmentDate, attachmentSummary, fetchEmailAttachments } from '../lib/emailAttachments'
 import { useDocumentsStore } from '../stores/documents'
+import { useDocumentFilesStore } from '../stores/documentFiles'
 import { useInboxStore } from '../stores/inbox'
 import { useToastStore } from '../stores/toasts'
 import DocumentIcon from './DocumentIcon.vue'
@@ -30,6 +31,7 @@ const props = defineProps({
 const emit = defineEmits(['attach', 'close'])
 
 const documents = useDocumentsStore()
+const fileStore = useDocumentFilesStore()
 const inbox = useInboxStore()
 const toasts = useToastStore()
 
@@ -90,12 +92,12 @@ const expandedIds = ref(new Set())
 const workspaceFailed = ref(false)
 
 const fileItems = computed(() =>
-  Object.keys(documents.filePages).flatMap((key) =>
-    documents.filesForFolder(key === 'root' ? null : key),
+  Object.keys(fileStore.filePages).flatMap((key) =>
+    fileStore.filesForFolder(key === 'root' ? null : key),
   ),
 )
 function filePageFor(id) {
-  const page = documents.filePages[id]
+  const page = fileStore.filePages[id]
   return page ? { loaded: page.loaded, loading: page.loading } : { loaded: false, loading: false }
 }
 function documentPageFor(id) {
@@ -106,7 +108,7 @@ function documentPageFor(id) {
 
 function loadFolders(ids) {
   if (tab.value === 'files') {
-    for (const id of ids) void documents.loadFiles(id === 'root' ? null : id)
+    for (const id of ids) void fileStore.loadFiles(id === 'root' ? null : id)
   } else if (tab.value === 'documents' && documents.workspacePaged) {
     for (const id of ids) {
       if (!documents.pageFor({ folder: id })?.loaded)
@@ -126,7 +128,7 @@ function toggleFolder(id) {
 function loadMore(row) {
   const id = row.item.id
   if (tab.value === 'files') {
-    return documents.loadFiles(id === 'root' ? null : id, { force: true })
+    return fileStore.loadFiles(id === 'root' ? null : id, { force: true })
   }
   return documents.pageFor({ folder: id })?.nextCursor
     ? documents.loadDocumentPage({ folder: id }, { more: true })

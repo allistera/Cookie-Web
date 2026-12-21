@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import FileThumbnail from '../FileThumbnail.vue'
 import { thumbnailCache } from '../../lib/fileThumbnails'
-import { useDocumentsStore } from '../../stores/documents'
+import { useDocumentFilesStore } from '../../stores/documentFiles'
 
 let store
 let nextUrl
@@ -13,7 +13,7 @@ const drawImage = vi.fn()
 
 beforeEach(() => {
   setActivePinia(createPinia())
-  store = useDocumentsStore()
+  store = useDocumentFilesStore()
   nextUrl = 0
   // No IntersectionObserver, so thumbnails load as soon as they mount.
   vi.stubGlobal('IntersectionObserver', undefined)

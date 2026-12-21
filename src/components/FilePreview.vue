@@ -1,7 +1,7 @@
 <script setup>
 import { onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { useDocumentsStore } from '../stores/documents'
+import { useDocumentFilesStore } from '../stores/documentFiles'
 import { useInboxStore } from '../stores/inbox'
 import { isPreviewable } from '../lib/documentFiles'
 import { openSourceEmail, refreshSavedFile, sourceEmailSummary } from '../lib/emailAttachments'
@@ -9,7 +9,7 @@ import { openSourceEmail, refreshSavedFile, sourceEmailSummary } from '../lib/em
 // The content route needs the bearer header, so the bytes are fetched and
 // shown through an object URL rather than pointing the element at the API.
 const props = defineProps({ fileId: { type: String, required: true } })
-const store = useDocumentsStore()
+const store = useDocumentFilesStore()
 const router = useRouter()
 
 const file = ref(null)
@@ -96,10 +96,7 @@ async function downloadCurrent() {
 // shows it.
 async function openEmail() {
   const token = loadToken
-  const fresh = await openSourceEmail(
-    { documents: store, inbox: useInboxStore(), router },
-    file.value,
-  )
+  const fresh = await openSourceEmail({ files: store, inbox: useInboxStore(), router }, file.value)
   if (token === loadToken) file.value = fresh
 }
 

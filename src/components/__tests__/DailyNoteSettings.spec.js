@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import DailyNoteSettings from '../DailyNoteSettings.vue'
-import { useDocumentsStore } from '../../stores/documents'
+import { useDocumentTemplatesStore } from '../../stores/documentTemplates'
 
 const DocumentEditor = {
   name: 'DocumentEditor',
@@ -21,7 +21,7 @@ describe('DailyNoteSettings', () => {
 
   beforeEach(() => {
     setActivePinia(createPinia())
-    store = useDocumentsStore()
+    store = useDocumentTemplatesStore()
     vi.spyOn(store, 'notify').mockImplementation(() => {})
   })
 
@@ -101,7 +101,7 @@ describe('saving daily-note defaults', () => {
   let wrapper
   beforeEach(() => {
     setActivePinia(createPinia())
-    store = useDocumentsStore()
+    store = useDocumentTemplatesStore()
     vi.spyOn(store, 'notify').mockImplementation(() => {})
     vi.spyOn(store, 'loadDailyNoteSeed').mockImplementation(async () => {
       store.dailyNoteSeed = [{ type: 'paragraph', data: { text: 'Saved template' } }]

@@ -5,6 +5,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 
 import DocumentsBrowser from '../DocumentsBrowser.vue'
 import { documentPageKey, useDocumentsStore } from '../../stores/documents'
+import { useDocumentFilesStore } from '../../stores/documentFiles'
 import { useInboxStore } from '../../stores/inbox'
 import { useToastStore } from '../../stores/toasts'
 import { thumbnailCache } from '../../lib/fileThumbnails'
@@ -12,6 +13,7 @@ import { thumbnailCache } from '../../lib/fileThumbnails'
 let router
 let push
 let store
+let fileStore
 
 const FOLDERS = [
   { id: 'f-work', parent_id: null, title: 'Work', emoji: '📁' },
@@ -69,16 +71,17 @@ beforeEach(async () => {
   push = vi.spyOn(router, 'push').mockResolvedValue()
   setActivePinia(createPinia())
   store = useDocumentsStore()
+  fileStore = useDocumentFilesStore()
   vi.spyOn(store, 'authHeaders').mockResolvedValue({})
   vi.spyOn(useToastStore(), 'notify').mockImplementation(() => {})
   store.folders = FOLDERS
   store.documents = DOCS
   store.isLoaded = true
   vi.spyOn(store, 'loadDocumentPage').mockResolvedValue()
-  vi.spyOn(store, 'loadFiles').mockImplementation(async (folderId) => {
+  vi.spyOn(fileStore, 'loadFiles').mockImplementation(async (folderId) => {
     const key = folderId ?? 'root'
-    if (key === 'root') store.files[FILE.id] = FILE
-    store.filePages[key] = {
+    if (key === 'root') fileStore.files[FILE.id] = FILE
+    fileStore.filePages[key] = {
       ids: key === 'root' ? [FILE.id] : [],
       loaded: true,
       loading: false,
@@ -107,7 +110,7 @@ describe('DocumentsBrowser', () => {
     expect(items[2].text()).toContain('brief.pdf')
     expect(items[2].text()).toContain('PDF')
     expect(wrapper.find('.documents-browser').classes()).toContain('layout-grid')
-    expect(store.loadFiles).toHaveBeenCalledWith(null, { force: false })
+    expect(fileStore.loadFiles).toHaveBeenCalledWith(null, { force: false })
   })
 
   it('pins the Email attachments folder first in the root and opens it', async () => {
@@ -139,8 +142,8 @@ describe('DocumentsBrowser', () => {
   it('shows the Email attachments folder in a workspace that has nothing else', async () => {
     store.folders = []
     store.documents = []
-    store.loadFiles.mockImplementation(async () => {
-      store.filePages.root = { ids: [], loaded: true, loading: false, error: null }
+    fileStore.loadFiles.mockImplementation(async () => {
+      fileStore.filePages.root = { ids: [], loaded: true, loading: false, error: null }
     })
     const wrapper = mountBrowser(null)
     await flushPromises()
@@ -215,10 +218,10 @@ describe('DocumentsBrowser', () => {
       createObjectURL: vi.fn(() => 'blob:x'),
       revokeObjectURL: vi.fn(),
     })
-    const fetchBlob = vi.spyOn(store, 'fetchFileBlob').mockResolvedValue(new Blob(['x']))
+    const fetchBlob = vi.spyOn(fileStore, 'fetchFileBlob').mockResolvedValue(new Blob(['x']))
     const wrapper = mountBrowser(null)
     await flushPromises()
-    store.files[FILE.id] = { ...FILE, mime_type: 'application/zip', name: 'a.zip' }
+    fileStore.files[FILE.id] = { ...FILE, mime_type: 'application/zip', name: 'a.zip' }
     await flushPromises()
     await wrapper.find('.browser-item[data-kind="file"]').trigger('dblclick')
     await flushPromises()
@@ -233,12 +236,12 @@ describe('DocumentsBrowser', () => {
       createObjectURL: vi.fn(() => 'blob:thumb'),
       revokeObjectURL: vi.fn(),
     })
-    const fetchBlob = vi.spyOn(store, 'fetchFileBlob').mockResolvedValue(new Blob(['png']))
+    const fetchBlob = vi.spyOn(fileStore, 'fetchFileBlob').mockResolvedValue(new Blob(['png']))
     const wrapper = mountBrowser(null)
     await flushPromises()
     const image = { ...FILE, id: 'x-img', name: 'photo.png', mime_type: 'image/png' }
-    store.files[image.id] = image
-    store.filePages.root.ids = [FILE.id, image.id]
+    fileStore.files[image.id] = image
+    fileStore.filePages.root.ids = [FILE.id, image.id]
     await flushPromises()
 
     const [pdf, photo] = wrapper.findAll('.browser-item[data-kind="file"]')
@@ -256,15 +259,15 @@ describe('DocumentsBrowser', () => {
     wrapper.unmount()
     const again = mountBrowser(null)
     await flushPromises()
-    store.files[image.id] = image
-    store.filePages.root.ids = [FILE.id, image.id]
+    fileStore.files[image.id] = image
+    fileStore.filePages.root.ids = [FILE.id, image.id]
     await flushPromises()
     expect(again.findAll('img.file-thumbnail-img')).toHaveLength(1)
     expect(fetchBlob).toHaveBeenCalledTimes(1)
   })
 
   it('uploads files dropped onto a folder card into that folder', async () => {
-    const upload = vi.spyOn(store, 'uploadDropped').mockResolvedValue()
+    const upload = vi.spyOn(fileStore, 'uploadDropped').mockResolvedValue()
     const wrapper = mountBrowser(null)
     await flushPromises()
     const dataTransfer = { files: [new File(['x'], 'a.txt')], types: ['Files'], getData: () => '' }
@@ -285,7 +288,7 @@ describe('DocumentsBrowser', () => {
   })
 
   it('leaves files dropped elsewhere in the pane to the view', async () => {
-    const upload = vi.spyOn(store, 'uploadDropped').mockResolvedValue()
+    const upload = vi.spyOn(fileStore, 'uploadDropped').mockResolvedValue()
     const wrapper = mountBrowser(null)
     await flushPromises()
     const bubbled = []
@@ -298,7 +301,7 @@ describe('DocumentsBrowser', () => {
   })
 
   it('shows upload placeholders with their error', async () => {
-    store.uploads = [
+    fileStore.uploads = [
       {
         id: 'u-1',
         name: 'big.bin',
@@ -313,11 +316,11 @@ describe('DocumentsBrowser', () => {
     const placeholder = wrapper.find('.browser-item[data-kind="upload"]')
     expect(placeholder.text()).toContain('File is larger than 25 MB.')
     await placeholder.find('button').trigger('click')
-    expect(store.uploads).toEqual([])
+    expect(fileStore.uploads).toEqual([])
   })
 
   it('renames a file from the kebab menu', async () => {
-    const rename = vi.spyOn(store, 'renameFile').mockResolvedValue()
+    const rename = vi.spyOn(fileStore, 'renameFile').mockResolvedValue()
     const wrapper = mountBrowser(null)
     await flushPromises()
     await wrapper.find('[aria-label="Actions for brief.pdf"]').trigger('click')
@@ -341,7 +344,7 @@ describe('DocumentsBrowser', () => {
     async function menuOf(source_email) {
       const wrapper = mountBrowser(null)
       await flushPromises()
-      store.files[FILE.id] = { ...FILE, source_email }
+      fileStore.files[FILE.id] = { ...FILE, source_email }
       await wrapper.find('[aria-label="Actions for brief.pdf"]').trigger('click')
       return wrapper.find('.browser-menu button[data-action="open-email"]')
     }
@@ -352,7 +355,7 @@ describe('DocumentsBrowser', () => {
         .mockImplementation(() => {})
 
       const item = await menuOf(SOURCE)
-      vi.spyOn(store, 'filesRequest').mockResolvedValue({
+      vi.spyOn(fileStore, 'filesRequest').mockResolvedValue({
         file: { ...FILE, source_email: SOURCE },
       })
       expect(item.text()).toBe('Open email')
@@ -369,7 +372,7 @@ describe('DocumentsBrowser', () => {
       const notify = vi.spyOn(useToastStore(), 'notify').mockImplementation(() => {})
 
       const item = await menuOf(SOURCE)
-      vi.spyOn(store, 'filesRequest').mockResolvedValue({
+      vi.spyOn(fileStore, 'filesRequest').mockResolvedValue({
         file: { ...FILE, source_email: { deleted: true } },
       })
       await item.trigger('click')
@@ -379,7 +382,7 @@ describe('DocumentsBrowser', () => {
       expect(push).not.toHaveBeenCalledWith('/inbox')
       expect(notify).toHaveBeenCalledWith('The email this came from has been deleted.', 'info')
       // The folder knows now too, so the menu will say so next time.
-      expect(store.files[FILE.id].source_email).toEqual({ deleted: true })
+      expect(fileStore.files[FILE.id].source_email).toEqual({ deleted: true })
     })
 
     it('says the email is gone instead of offering to open it', async () => {
