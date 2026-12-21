@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-import { DRAFT_RETENTION_DAYS, saveDraftStar } from '../lib/draftStar'
+import { DRAFT_RETENTION_DAYS, saveDraftStar } from '../features/mail/draftStar'
 import { formatEmailDate, useInboxStore } from '../stores/inbox'
 import { useToastStore } from '../stores/toasts'
 

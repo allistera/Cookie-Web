@@ -3,7 +3,7 @@ import { onBeforeUnmount, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import DocumentMentions from './DocumentMentions.vue'
-import { createLinkChips } from '../lib/documentLinkStatus'
+import { createLinkChips } from '../features/documents/documentLinkStatus'
 import { useToastStore } from '../stores/toasts'
 
 // The open document's link chips and its Linked from list, kept out of the

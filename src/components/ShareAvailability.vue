@@ -11,7 +11,7 @@ import {
   formatAvailabilitySlot,
   suggestAvailability,
   validAvailabilityZone,
-} from '../lib/availability'
+} from '../features/calendar/availability'
 
 const emit = defineEmits(['insert', 'previewState'])
 const store = useInboxStore()

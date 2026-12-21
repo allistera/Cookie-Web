@@ -1,12 +1,20 @@
 import { toRaw } from 'vue'
 import { defineStore, getActivePinia } from 'pinia'
 import { jsonRequest } from '../lib/jsonRequest'
-import { restorePendingSave, discardPendingSave, forgetDeletedDocument } from '../lib/documentSaves'
+import {
+  restorePendingSave,
+  discardPendingSave,
+  forgetDeletedDocument,
+} from '../features/documents/documentSaves'
 
 import { authHeaders as buildAuthHeaders } from '../lib/authHeaders'
 import { AI_API_URL, TASKS_API_URL } from '../lib/apiWorkers'
 import { isNetworkError } from '../lib/connectivity'
-import { readTagStyles, saveTagStyle, withPendingTagStyles } from '../lib/documentTagStyles'
+import {
+  readTagStyles,
+  saveTagStyle,
+  withPendingTagStyles,
+} from '../features/documents/documentTagStyles'
 import {
   cacheDocumentUpdate,
   offlineOwner,
@@ -80,7 +88,7 @@ export const useDocumentsStore = defineStore('documents', {
     workspaceVersion: null,
     workspacePaged: false,
     workspaceTags: [],
-    // Each styled tag's icon and colour, by tag name (lib/documentTagStyles).
+    // Each styled tag's icon and colour, by tag name (features/documents/documentTagStyles).
     tagStyles: {},
     isLoaded: false,
     isLoading: false,

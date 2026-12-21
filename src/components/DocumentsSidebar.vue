@@ -7,15 +7,21 @@ import VirtualList from './VirtualList.vue'
 import { useDocumentsStore } from '../stores/documents'
 import { useDocumentTemplatesStore } from '../stores/documentTemplates'
 import { useDocumentFilesStore } from '../stores/documentFiles'
-import { confirmDocumentDelete, confirmFolderDelete } from '../lib/documentDeleteConfirmation'
-import { folderBreadcrumb, hasDraggedFiles } from '../lib/documentFiles'
-import { flattenDocumentsTree } from '../lib/documentsTree'
+import {
+  confirmDocumentDelete,
+  confirmFolderDelete,
+} from '../features/documents/documentDeleteConfirmation'
+import { folderBreadcrumb, hasDraggedFiles } from '../features/documents/documentFiles'
+import { flattenDocumentsTree } from '../features/documents/documentsTree'
 import {
   EMAIL_ATTACHMENTS_FOLDER,
   EMAIL_ATTACHMENTS_ROUTE,
   EMAIL_ATTACHMENTS_TITLE,
-} from '../lib/emailAttachments'
-import { getStoredExpandedFolderIds, saveExpandedFolderIds } from '../lib/documentsSidebarFolders'
+} from '../features/mail/emailAttachments'
+import {
+  getStoredExpandedFolderIds,
+  saveExpandedFolderIds,
+} from '../features/documents/documentsSidebarFolders'
 
 const store = useDocumentsStore()
 const templates = useDocumentTemplatesStore()

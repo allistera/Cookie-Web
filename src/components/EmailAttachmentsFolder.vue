@@ -3,7 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 import SaveToDocumentsButton from './SaveToDocumentsButton.vue'
-import { fileIcon, fileKind, formatBytes } from '../lib/documentFiles'
+import { fileIcon, fileKind, formatBytes } from '../features/documents/documentFiles'
 import {
   attachmentDate,
   attachmentEmailRow,
@@ -11,7 +11,7 @@ import {
   EMAIL_ATTACHMENTS_TITLE,
   fetchEmailAttachments,
   groupAttachmentsByMonth,
-} from '../lib/emailAttachments'
+} from '../features/mail/emailAttachments'
 import { useInboxStore } from '../stores/inbox'
 import { useToastStore } from '../stores/toasts'
 

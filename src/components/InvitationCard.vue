@@ -7,7 +7,7 @@ import {
   invitationHeading,
   invitationWhen,
   parseCalendarInvitation,
-} from '../lib/calendarInvitation'
+} from '../features/calendar/calendarInvitation'
 
 // A calendar invitation in the reader: what it is, the answer on record, and
 // Accept / Maybe / Decline. Nothing is sent until one of those is pressed;

@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 
-import { dockTabRoute, dockTabTitle, isDockTabOpen, isDockVisible } from '../lib/dockTabs'
+import { dockTabRoute, dockTabTitle, isDockTabOpen, isDockVisible } from '../features/mail/dockTabs'
 import { useInboxStore } from '../stores/inbox'
 import { useAppBusStore } from '../stores/appBus'
 

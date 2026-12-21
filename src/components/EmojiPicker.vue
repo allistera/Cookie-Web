@@ -9,7 +9,7 @@ import { lazyComponent } from '../router/chunkReload'
 //
 // With `icons` (document icons only) the popover gains an Icons tab, shown
 // first, whose picks emit a Material Symbols value such as `ms:rocket_launch`
-// (src/lib/documentIcons.js). The Emoji tab behaves exactly as without it.
+// (src/features/documents/documentIcons.js). The Emoji tab behaves exactly as without it.
 //
 // Only the button is here. The popover, with the emoji and icon lists, and
 // the icon a document shows on the button load when they are first needed,

@@ -1,12 +1,12 @@
 <script setup>
 import { ref, computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
 
-import { escapeHtml, plainTextToHtml } from '../lib/composeHtml'
-import { convertEmojiToEmoticons } from '../lib/emoticons'
-import { filterSlashCommands } from '../lib/slashCommands'
-import { sanitizeEmailHtml } from '../lib/sanitizeEmailHtml'
-import { getSlashSnippetCommands } from '../lib/snippets'
-import { renderSnippetPreview, snippetFields } from '../lib/snippetVariables'
+import { escapeHtml, plainTextToHtml } from '../features/mail/composeHtml'
+import { convertEmojiToEmoticons } from '../features/mail/emoticons'
+import { filterSlashCommands } from '../features/mail/slashCommands'
+import { sanitizeEmailHtml } from '../features/mail/sanitizeEmailHtml'
+import { getSlashSnippetCommands } from '../features/mail/snippets'
+import { renderSnippetPreview, snippetFields } from '../features/mail/snippetVariables'
 
 const props = defineProps({
   modelValue: { type: String, default: '' },
@@ -461,7 +461,7 @@ function normalizeEmoji() {
 }
 
 let lastEmittedHtml = null
-// The writing suggestions (lib/smartCompose.js), loaded once the editor is up.
+// The writing suggestions (features/mail/smartCompose.js), loaded once the editor is up.
 let suggestions = null
 
 function emitUpdate() {
@@ -566,7 +566,7 @@ onMounted(() => {
     if (normalizeEmoji()) emitUpdate()
   }
   if (!props.smartCompose) return
-  import('../lib/smartCompose')
+  import('../features/mail/smartCompose')
     .then(({ createSmartCompose }) => {
       if (!editorRef.value) return
       suggestions = createSmartCompose({

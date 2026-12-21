@@ -6,7 +6,7 @@ import { pendingOutboxEntries } from '../lib/outbox'
 import { MESSAGE_PATCH, applyQueuedMessageChanges, mapEmailRow } from './mailboxModel'
 import { dropPendingRemovals, inboxFetchSeq } from './messageUpdates'
 import { pendingBodyFetches } from './mailReader'
-import { invokeMailSettings } from '../lib/lazyMailSettings'
+import { invokeMailSettings } from '../features/mail/lazyMailSettings'
 
 // Snapshot the outbox when the request starts, even before its count has
 // loaded at boot. Load the page reconciliation code alongside the request.

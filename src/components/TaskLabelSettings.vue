@@ -2,7 +2,7 @@
 import { nextTick, onMounted, reactive, ref } from 'vue'
 
 import { DEFAULT_LABEL_COLOR, LABEL_PALETTE } from '../lib/labelPalette'
-import { labelChipStyle, normalizeLabelName } from '../lib/taskLabels'
+import { labelChipStyle, normalizeLabelName } from '../features/tasks/taskLabels'
 import { useTaskLabelsStore } from '../stores/taskLabels'
 
 // Settings > Tasks > Task Labels. The same store the Tasks sidebar edits,

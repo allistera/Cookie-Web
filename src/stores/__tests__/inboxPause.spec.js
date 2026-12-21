@@ -1,7 +1,7 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { inboxPauseOf, pauseInbox, resumeInbox } from '../../lib/inboxPause'
+import { inboxPauseOf, pauseInbox, resumeInbox } from '../../features/mail/inboxPause'
 import { useInboxStore } from '../inbox'
 
 const PAUSED = Date.parse('2026-12-16T12:00:00Z')

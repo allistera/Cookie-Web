@@ -10,7 +10,7 @@ import {
   savedViewPageState,
   savedViewPreviousPageQuery,
   savedViewRoute,
-} from '../../lib/savedViews'
+} from '../../features/mail/savedViews'
 import { useSavedViewsStore } from '../savedViews'
 
 const view = {

@@ -1,13 +1,13 @@
 <script setup>
-import { subscribeTaskMutations } from '../lib/taskMutationRefresh'
+import { subscribeTaskMutations } from '../features/tasks/taskMutationRefresh'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { TASKS_API_URL } from '../lib/apiWorkers'
 import { authHeaders } from '../lib/authHeaders'
 import { jsonRequest } from '../lib/jsonRequest'
-import { ACTION_LABELS, displayValue, FIELD_LABELS } from '../lib/taskActivity'
-import { formatCommentTime } from '../lib/taskComments'
+import { ACTION_LABELS, displayValue, FIELD_LABELS } from '../features/tasks/taskActivity'
+import { formatCommentTime } from '../features/tasks/taskComments'
 import { useProjectsStore } from '../stores/projects'
 import { useTaskItemsStore } from '../stores/taskItems'
 

@@ -1,6 +1,10 @@
 <script setup>
 import { onMounted, ref } from 'vue'
-import { fetchSubscriptions, isStillSending, unsubscribeFromSender } from '../lib/subscriptions'
+import {
+  fetchSubscriptions,
+  isStillSending,
+  unsubscribeFromSender,
+} from '../features/mail/subscriptions'
 import { useToastStore } from '../stores/toasts'
 
 const toasts = useToastStore()

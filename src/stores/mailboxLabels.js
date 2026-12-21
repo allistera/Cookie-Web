@@ -3,7 +3,7 @@ import { offlineOwner, writeOfflineCache, readOfflineCache } from '../lib/offlin
 import { LABELS_API_URL, MESSAGES_API_URL } from '../lib/apiWorkers'
 import { noteNetworkSuccess, isNetworkError, noteNetworkFailure } from '../lib/connectivity'
 import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
-import { invokeMailSettings } from '../lib/lazyMailSettings'
+import { invokeMailSettings } from '../features/mail/lazyMailSettings'
 import { setImportanceFields, isImportantCategory, matchingEmailCopies } from './mailboxModel'
 import {
   serializePerMessage,

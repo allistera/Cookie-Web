@@ -10,7 +10,7 @@ import { useInboxStore } from '../../stores/inbox'
 import { useToastStore } from '../../stores/toasts'
 import { DRAFTS_API_URL, SEND_API_URL } from '../../lib/apiWorkers'
 import { installStaleChunkReload } from '../../lib/staleChunkReload'
-import { replaceChunkLoader } from '../../lib/sendingChunks'
+import { replaceChunkLoader } from '../../features/mail/sendingChunks'
 import { resetDraftRequests } from '../../stores/drafts'
 import { HOUR, mountView, makeEmail, setupInboxViewTests } from './inboxViewHarness'
 

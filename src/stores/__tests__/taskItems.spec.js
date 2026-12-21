@@ -2,7 +2,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { localToday } from '../../lib/localDate'
-import { SOMEDAY } from '../../lib/taskSomeday'
+import { SOMEDAY } from '../../features/tasks/taskSomeday'
 import { useTaskItemsStore } from '../taskItems'
 import { useProjectsStore } from '../projects'
 import { useTaskFiltersStore } from '../taskFilters'

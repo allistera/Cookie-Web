@@ -14,15 +14,19 @@ import { useInboxStore, draftContentKey } from '../stores/inbox'
 import { useAppBusStore } from '../stores/appBus'
 import { useAuth } from './useAuth'
 import { isOnline } from '../lib/connectivity'
-import { sanitizeEmailHtml } from '../lib/sanitizeEmailHtml'
-import { plainTextToHtml } from '../lib/composeHtml'
-import { appendSignature, replySignatureEnabled, saveReplySignatureEnabled } from '../lib/signature'
-import { messageRecipientsValid } from '../lib/recipients'
+import { sanitizeEmailHtml } from '../features/mail/sanitizeEmailHtml'
+import { plainTextToHtml } from '../features/mail/composeHtml'
+import {
+  appendSignature,
+  replySignatureEnabled,
+  saveReplySignatureEnabled,
+} from '../features/mail/signature'
+import { messageRecipientsValid } from '../features/mail/recipients'
 import {
   snippetRecipientValues,
   unresolvedSnippetFields,
   unresolvedSnippetWarning,
-} from '../lib/snippetVariables'
+} from '../features/mail/snippetVariables'
 import { FOLLOW_UP_FMT } from './useEmailDisplay'
 import { loadSendChecks, threadPeople, useSendChecks } from './useSendChecks'
 import {
@@ -32,7 +36,7 @@ import {
   readResume,
   rememberResume,
   warmSending,
-} from '../lib/appUpdated'
+} from '../features/mail/appUpdated'
 import { APP_UPDATED } from '../lib/staleChunkReload'
 
 // An attachment of an earlier email, attached from Cookie where it is. It
@@ -329,7 +333,7 @@ export function useReplyDraft(readerActions) {
   function onReplyAttachFromCookie(picked) {
     const existing = replyAttachments.value
     addReplyAttachments(
-      import('../lib/cookieAttachments').then(({ attachPicked }) =>
+      import('../features/mail/cookieAttachments').then(({ attachPicked }) =>
         attachPicked(store, picked, existing),
       ),
     )

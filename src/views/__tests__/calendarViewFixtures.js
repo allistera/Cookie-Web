@@ -9,7 +9,7 @@ import { useProjectsStore } from '../../stores/projects'
 import { useTaskItemsStore } from '../../stores/taskItems'
 import { resetCalendarsStateForTests } from '../../composables/useCalendars'
 import { CALENDAR_API_URL, TASKS_API_URL } from '../../lib/apiWorkers'
-import { addDays } from '../../lib/taskSchedule'
+import { addDays } from '../../features/tasks/taskSchedule'
 
 export const SEED_EVENTS = [
   {

@@ -6,7 +6,7 @@
 // and committed, so the render path never touches a third-party origin.
 //
 // Run `npm run fetch:icon-font` after changing MATERIAL_SYMBOL_NAMES in
-// src/lib/iconFont.js or DOCUMENT_ICON_NAMES in src/lib/documentIcons.js —
+// src/lib/iconFont.js or DOCUMENT_ICON_NAMES in src/features/documents/documentIcons.js —
 // those lists are the single source of truth and are imported here so the
 // subset can never drift from what the app renders.
 // Then bump the "Icon subset revision" line in public/sw.js: the service
@@ -17,7 +17,7 @@ import { dirname, join } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 
-import { DOCUMENT_ICON_NAMES } from '../src/lib/documentIcons.js'
+import { DOCUMENT_ICON_NAMES } from '../src/features/documents/documentIcons.js'
 import { MATERIAL_SYMBOL_NAMES } from '../src/lib/iconFont.js'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')

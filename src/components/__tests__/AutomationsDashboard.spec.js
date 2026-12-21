@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 
 import AutomationsDashboard from '../AutomationsDashboard.vue'
-import { localTimeZone } from '../../lib/automationJobs'
+import { localTimeZone } from '../../features/automations/automationJobs'
 import { greetingNameOf } from '../../lib/greetingName'
 import { useAutomationsStore } from '../../stores/automations'
 

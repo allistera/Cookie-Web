@@ -9,9 +9,9 @@ import {
   OTHER_TAB,
 } from '../stores/inbox'
 import { isDueNow } from '../stores/mailboxModel'
-import { pauseInbox, resumeInbox } from '../lib/inboxPause'
-import { PAPER_TRAIL_LABEL } from '../lib/paperTrail'
-import { isFeedQuery, isFromToday } from '../lib/theFeed'
+import { pauseInbox, resumeInbox } from '../features/mail/inboxPause'
+import { PAPER_TRAIL_LABEL } from '../features/mail/paperTrail'
+import { isFeedQuery, isFromToday } from '../features/mail/theFeed'
 import { scheduleChoices } from '../utils/schedule'
 
 // --- Filtered views (?filter=starred|snoozed|sent|done|label&label=<name>) ---

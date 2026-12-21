@@ -137,7 +137,7 @@ test('The app switcher opens Documents: tree, editor with autosave, and starring
   await expect(sidebar.getByRole('link', { name: '#meeting, 1 document' })).toBeVisible()
 
   // "/" opens the block menu; the Date entry stamps today's date as text.
-  const { formatInsertedDate } = await import('../src/lib/documentDates.js')
+  const { formatInsertedDate } = await import('../src/features/documents/documentDates.js')
   await page.locator('.codex-editor .ce-paragraph').first().click()
   await page.keyboard.press('End')
   await page.keyboard.press('Enter')

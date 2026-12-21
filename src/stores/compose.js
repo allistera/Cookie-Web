@@ -1,17 +1,20 @@
-import { htmlToText, plainTextToHtml } from '../lib/composeHtml'
-import { convertEmojiToEmoticons, convertEmojiInHtml } from '../lib/emoticons'
-import { sanitizeEmailHtml } from '../lib/sanitizeEmailHtml'
+import { htmlToText, plainTextToHtml } from '../features/mail/composeHtml'
+import { convertEmojiToEmoticons, convertEmojiInHtml } from '../features/mail/emoticons'
+import { sanitizeEmailHtml } from '../features/mail/sanitizeEmailHtml'
 import { SEND_API_URL, EMAILS_API_URL, AI_API_URL } from '../lib/apiWorkers'
 import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import { matchingEmailCopies } from './mailboxModel'
-import { parseComposePreferences } from '../lib/composePreferences'
+import { parseComposePreferences } from '../features/mail/composePreferences'
 import { createSharedLoad } from '../lib/sharedLoad'
-import { invokeMailSettings } from '../lib/lazyMailSettings'
+import { invokeMailSettings } from '../features/mail/lazyMailSettings'
 import { cancelComposerAutosave } from './drafts'
-import { MAX_ATTACHMENTS } from '../lib/attachmentLimits'
-import { messageRecipientsValid } from '../lib/recipients'
-import { unresolvedSnippetFields, unresolvedSnippetWarning } from '../lib/snippetVariables'
-import { loadAttachmentUpload, loadMailSending } from '../lib/sendingChunks'
+import { MAX_ATTACHMENTS } from '../features/mail/attachmentLimits'
+import { messageRecipientsValid } from '../features/mail/recipients'
+import {
+  unresolvedSnippetFields,
+  unresolvedSnippetWarning,
+} from '../features/mail/snippetVariables'
+import { loadAttachmentUpload, loadMailSending } from '../features/mail/sendingChunks'
 import { APP_UPDATED, holdStaleReload } from '../lib/staleChunkReload'
 
 // Undo-send: the message waits this many (cancellable) seconds before it is

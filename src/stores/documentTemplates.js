@@ -7,7 +7,7 @@ import {
   formatDailyMonthFolder,
   formatDailyNoteTitle,
   formatDailyYearFolder,
-} from '../lib/documentDates'
+} from '../features/documents/documentDates'
 import { createSharedLoad } from '../lib/sharedLoad'
 import { useDocumentsStore } from './documents'
 import { useToastStore } from './toasts'

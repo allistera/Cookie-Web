@@ -3,7 +3,7 @@ import { jsonRequest } from '../lib/jsonRequest'
 
 import { authHeaders as buildAuthHeaders } from '../lib/authHeaders'
 import { TASKS_API_URL } from '../lib/apiWorkers'
-import { blockedLine, dependenciesApi } from '../lib/taskDependencies'
+import { blockedLine, dependenciesApi } from '../features/tasks/taskDependencies'
 import { isNetworkError } from '../lib/connectivity'
 import { localToday } from '../lib/localDate'
 import { offlineOwner, readOfflineCache, writeOfflineCache } from '../lib/offlineCache'
@@ -15,10 +15,15 @@ import {
   pendingOutboxEntries,
   registerOutboxHandler,
 } from '../lib/outbox'
-import { filterIdOf, isFilterProject, isQueryFilter, taskMatchesFilter } from '../lib/taskFilters'
-import { dealPositions, sortForList } from '../lib/taskOrder'
-import { SOMEDAY, isSomeday } from '../lib/taskSomeday'
-import { UPCOMING, isInUpcoming, upcomingEnd } from '../lib/taskUpcoming'
+import {
+  filterIdOf,
+  isFilterProject,
+  isQueryFilter,
+  taskMatchesFilter,
+} from '../features/tasks/taskFilters'
+import { dealPositions, sortForList } from '../features/tasks/taskOrder'
+import { SOMEDAY, isSomeday } from '../features/tasks/taskSomeday'
+import { UPCOMING, isInUpcoming, upcomingEnd } from '../features/tasks/taskUpcoming'
 import { useToastStore } from './toasts'
 import { useProjectsStore } from './projects'
 import { useTaskCommentsStore } from './taskComments'
@@ -308,7 +313,7 @@ export const useTaskItemsStore = defineStore('taskItems', {
 
   actions: {
     // Explicit external sync invalidation, separate from ordinary list reads.
-    // It changes no state: subscribeTaskMutations (lib/taskMutationRefresh.js)
+    // It changes no state: subscribeTaskMutations (features/tasks/taskMutationRefresh.js)
     // observes the call and refreshes what shows the tasks.
     invalidateHistory() {},
     // Delegates so a dead session is recognised in one place: it sends the
@@ -1098,7 +1103,7 @@ export const useTaskItemsStore = defineStore('taskItems', {
     },
 
     // Drag-and-drop re-arranging: `ids` are the rows of one list (or, in
-    // Today, of one day) in their new order — lib/taskOrder's orderAfterDrop.
+    // Today, of one day) in their new order — features/tasks/taskOrder's orderAfterDrop.
     // A list's rows get their existing positions dealt back out in that
     // order; a day's rows are numbered afresh in todayPosition, Today's own
     // order, so the projects they live in are untouched. Applied locally at

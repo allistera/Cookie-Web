@@ -11,7 +11,7 @@ import ComposerWindow from '../ComposerWindow.vue'
 import { useInboxStore } from '../../stores/inbox'
 import { useToastStore } from '../../stores/toasts'
 import { DRAFTS_API_URL, SEND_API_URL } from '../../lib/apiWorkers'
-import { replaceChunkLoader } from '../../lib/sendingChunks'
+import { replaceChunkLoader } from '../../features/mail/sendingChunks'
 import { resetDraftRequests } from '../../stores/drafts'
 
 const gone = () =>

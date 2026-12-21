@@ -8,7 +8,7 @@ import SavedViewEditor from '../SavedViewEditor.vue'
 import { useSavedViewsStore } from '../../stores/savedViews'
 import { useToastStore } from '../../stores/toasts'
 import { setAuth0Client } from '../../auth0-client'
-import { savedViewRoute } from '../../lib/savedViews'
+import { savedViewRoute } from '../../features/mail/savedViews'
 
 let wrapper
 let store

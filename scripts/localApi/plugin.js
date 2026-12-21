@@ -16,9 +16,13 @@ import {
   outOfOfficeDefaults,
   outOfOfficeError,
   outOfOfficeStatus,
-} from '../../src/lib/outOfOffice.js'
-import { isQueryFilter, queryError, taskMatchesFilter } from '../../src/lib/taskFilters.js'
-import { parseCookieLink } from '../../src/lib/documentLinks.js'
+} from '../../src/features/mail/outOfOffice.js'
+import {
+  isQueryFilter,
+  queryError,
+  taskMatchesFilter,
+} from '../../src/features/tasks/taskFilters.js'
+import { parseCookieLink } from '../../src/features/documents/documentLinks.js'
 import { parseTaskRecurrence, taskOccurrence } from './taskRecurrence.js'
 
 // Mirrors the validation in cookie-web-tasks/src/taskItems.js so the /task-items

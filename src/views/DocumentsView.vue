@@ -24,11 +24,11 @@ import FilePreview from '../components/FilePreview.vue'
 import MeetingFollowThrough from '../components/MeetingFollowThrough.vue'
 import { useBucketCandidate } from '../composables/useBucketCandidate'
 import { documentBucketItem } from '../lib/bucketItems'
-import { documentContentKey, requestDocumentChat } from '../lib/documentAi'
-import { confirmDocumentDelete } from '../lib/documentDeleteConfirmation'
-import { hasDraggedFiles } from '../lib/documentFiles'
-import { withDecisions } from '../lib/meetingFollowThrough'
-import { EMAIL_ATTACHMENTS_FOLDER } from '../lib/emailAttachments'
+import { documentContentKey, requestDocumentChat } from '../features/documents/documentAi'
+import { confirmDocumentDelete } from '../features/documents/documentDeleteConfirmation'
+import { hasDraggedFiles } from '../features/documents/documentFiles'
+import { withDecisions } from '../features/documents/meetingFollowThrough'
+import { EMAIL_ATTACHMENTS_FOLDER } from '../features/mail/emailAttachments'
 
 // The dashboard only needs document metadata. Keep Editor.js and its tools out
 // of that route payload until a specific document is actually opened.
@@ -353,7 +353,8 @@ async function restoreFromHistory(version) {
       historyError.value = SYNC_FIRST
       return
     }
-    const { applyRestoredDocument, restoreVersion } = await import('../lib/documentVersions')
+    const { applyRestoredDocument, restoreVersion } =
+      await import('../features/documents/documentVersions')
     const document = await restoreVersion(store, version.id)
     await applyRestoredDocument(store, document)
     versionView.value = null
@@ -375,7 +376,7 @@ async function nameCurrent(name) {
       historyError.value = 'Save your current changes before naming this version.'
       return
     }
-    const { nameCurrentVersion } = await import('../lib/documentVersions')
+    const { nameCurrentVersion } = await import('../features/documents/documentVersions')
     await nameCurrentVersion(store, store.openDoc.id, name)
     await historyPanel.value?.reload()
   } catch (error) {

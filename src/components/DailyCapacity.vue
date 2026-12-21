@@ -2,7 +2,7 @@
 import { computed, toRef } from 'vue'
 
 import { useCapacityEvents } from '../composables/useCapacityEvents'
-import { UNESTIMATED_MINUTES, capacityLine, dayCapacity } from '../lib/dailyCapacity'
+import { UNESTIMATED_MINUTES, capacityLine, dayCapacity } from '../features/tasks/dailyCapacity'
 
 // One day's tasks against the time its calendar leaves free, shown above
 // Today and under each day of Upcoming. It turns amber when the tasks do not

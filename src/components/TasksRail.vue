@@ -2,12 +2,12 @@
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { localToday } from '../lib/localDate'
-import { blockedLine } from '../lib/taskDependencies'
-import { labelChipStyle } from '../lib/taskLabels'
-import { subscribeTaskMutations } from '../lib/taskMutationRefresh'
-import { priorityOf } from '../lib/taskPriority'
-import { SOMEDAY } from '../lib/taskSomeday'
-import { inboxRailTasks, railDayLabel, railDue, todayRailTasks } from '../lib/tasksRail'
+import { blockedLine } from '../features/tasks/taskDependencies'
+import { labelChipStyle } from '../features/tasks/taskLabels'
+import { subscribeTaskMutations } from '../features/tasks/taskMutationRefresh'
+import { priorityOf } from '../features/tasks/taskPriority'
+import { SOMEDAY } from '../features/tasks/taskSomeday'
+import { inboxRailTasks, railDayLabel, railDue, todayRailTasks } from '../features/tasks/tasksRail'
 import { useProjectsStore } from '../stores/projects'
 import { useTaskItemsStore } from '../stores/taskItems'
 import { useTaskLabelsStore } from '../stores/taskLabels'
@@ -462,7 +462,7 @@ onUnmounted(() => {
   border-color: var(--text-primary);
 }
 
-/* The Tasks view's priority colours (lib/taskPriority). P4 keeps the plain
+/* The Tasks view's priority colours (features/tasks/taskPriority). P4 keeps the plain
    circle. */
 .tr-check.priority-1 {
   border-color: #d1453b;

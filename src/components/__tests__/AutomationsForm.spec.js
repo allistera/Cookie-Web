@@ -4,8 +4,8 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import AutomationsForm from '../AutomationsForm.vue'
-import { localTimeZone } from '../../lib/automationJobs'
-import { MCP_CONNECTIONS } from '../../lib/mcpConnections'
+import { localTimeZone } from '../../features/automations/automationJobs'
+import { MCP_CONNECTIONS } from '../../features/automations/mcpConnections'
 import { useAutomationsStore } from '../../stores/automations'
 
 let store

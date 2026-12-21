@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 
-import { formatMoment } from '../lib/automationJobs'
+import { formatMoment } from '../features/automations/automationJobs'
 import { useAutomationsStore } from '../stores/automations'
 
 const props = defineProps({ run: { type: Object, required: true } })

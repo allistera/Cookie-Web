@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 
 import { setAuth0Client } from '../../auth0-client'
-import { SUGGEST_DELAY_MS } from '../../lib/smartCompose'
+import { SUGGEST_DELAY_MS } from '../../features/mail/smartCompose'
 import ComposerEditor from '../ComposerEditor.vue'
 
 function setCaret(node, offset) {

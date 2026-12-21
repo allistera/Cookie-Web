@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest'
 import OutOfOfficeSettings from '../OutOfOfficeSettings.vue'
 import { useOutOfOfficeStore } from '../../stores/outOfOffice'
-import { outOfOfficeDefaults } from '../../lib/outOfOffice'
+import { outOfOfficeDefaults } from '../../features/mail/outOfOffice'
 
 describe('out-of-office settings', () => {
   beforeEach(() => {

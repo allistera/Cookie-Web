@@ -25,11 +25,22 @@ behind it; document and task results open on their own pages.
 
 ## Architecture
 
-`src/stores/inbox.js` exposes the Pinia store and coordinates account changes.
+Source layout under `src/`:
+
+| Folder                                                  | What lives there                                                                                                                                                                               |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `views/`, `components/`, `composables/`                 | Routes, components and the composables they share                                                                                                                                              |
+| `stores/`                                               | Pinia stores                                                                                                                                                                                   |
+| `features/{mail,tasks,calendar,documents,automations}/` | Each app's own logic, with its tests beside it                                                                                                                                                 |
+| `lib/`                                                  | What every app shares: the Worker API client (`api.js`, `jsonRequest.js`, `authHeaders.js`), the offline cache and outbox, connectivity, Sentry, the service worker and the stale-chunk reload |
+| `utils/`                                                | Calendar date and layout arithmetic                                                                                                                                                            |
+
+`src/stores/inbox.js` exposes the mail store and coordinates account changes.
 Folder loading, search, labels, reading, message actions, compose, drafts and
 scheduled mail each have a separate action module in `src/stores/`. Shared row
-mapping lives in `mailboxModel.js`. The page and message write HTTP clients
-live in `src/services/`. Components continue to use `useInboxStore()`.
+mapping lives in `mailboxModel.js`. Components continue to use `useInboxStore()`.
+Calls to the Workers go through `api()` in `src/lib/api.js`, or through
+`jsonRequest` where the caller signs the request itself.
 
 ![Inbound mail flows from Cloudflare Email Routing to Cookie-Worker for attachment storage, message persistence, forwarding, classification, and indexing.](docs/images/inbound-mail.svg)
 
@@ -174,7 +185,7 @@ Cookie-Worker lives in the separate [Cookie-Worker repository](https://github.co
   counts of hidden mail stay silent. Server-side ntfy alerts are unchanged.
   Search and folders still work. **Resume** restores the other tabs, unread
   total and prompts. The pause is saved per account in this browser
-  (`src/lib/inboxPause.js`).
+  (`src/features/mail/inboxPause.js`).
 - Private notes: **Add private note** in the reader keeps plain-text notes on an
   email or its whole conversation. They sync with the account, and no reply,
   forward, search or AI feature reads them, so recipients never see them
@@ -193,7 +204,7 @@ Cookie-Worker lives in the separate [Cookie-Worker repository](https://github.co
   missing, a greeting that names nobody on the message, dates that contradict
   themselves, and addresses that look mistyped or out of place. **Send anyway**
   sends it; **Keep editing** goes back. The checks run in the browser
-  (`src/lib/sendChecks.js`) and stay quiet when unsure.
+  (`src/features/mail/sendChecks.js`) and stay quiet when unsure.
 - **Attach** in the composer and the reply box opens a menu. **From this
   device** picks files as before; **From Cookie** opens a picker over what is
   already in Cookie, so nothing has to be downloaded first. Its tabs are
@@ -205,7 +216,7 @@ Cookie-Worker lives in the separate [Cookie-Worker repository](https://github.co
   message leaves its email alone; a file and a PDF are copied in through the
   ordinary upload. One email carries 20 files and 20 MB, and the picker greys
   out what will not fit (`src/components/AttachMenu.vue`,
-  `src/components/AttachFromCookieDialog.vue`, `src/lib/cookieAttachments.js`).
+  `src/components/AttachFromCookieDialog.vue`, `src/features/mail/cookieAttachments.js`).
   Searching files and email attachments needs the `cookie-web-tasks` and
   `cookie-web-messages` Workers from Cookie-Worker with `q` on `GET /files`
   and `GET /messages/attachments`; until they are deployed the search box does
@@ -513,6 +524,7 @@ Migration numbers mentioned in this README (`0113_calendar_invitations.sql` and 
 ## Validation
 
 ```sh
+npm run format:check
 npm run lint
 npm run knip
 npm run test:unit -- --run
@@ -520,6 +532,12 @@ npm run test:coverage
 npm run build
 npm run test:e2e
 ```
+
+The browser tests never reach a real Worker: they run against the stand-in API
+in `scripts/localApi/`. The unit suite checks that stand-in against a copy of
+Cookie-Worker's response contracts (`contracts/api.schema.json`), so a Worker
+change cannot leave the browser tests passing against a stale copy. See
+[docs/api-contracts.md](docs/api-contracts.md) for how to refresh the copy.
 
 `npm run knip` fails on unused files, dependencies and exports. Its second,
 production-mode pass leaves tests out, so code that only its own tests import is
@@ -547,6 +565,8 @@ scope. Run the file with `npm run test:e2e -- e2e/console-errors.spec.js`.
 ## Delivery and operations
 
 Pushes to `main` run CI and trigger the linked Vercel production deployment. Database migrations are applied from the Cookie-Worker repository.
+
+A tab left open across a deployment still runs the old code, and the lazy chunks it would fetch next no longer exist. A view that fails to load for that reason reloads the page once (`src/lib/staleChunkReload.js`). Code that a write needs (sending mail, uploading an attachment, saving a setting, making a document into a PDF) is fetched before the write can be asked for where possible, and never reloads the page: if it cannot be fetched, the person is told Cookie was updated and offered a Reload that keeps the message.
 
 Search reindexing and drift repair run from the Cookie-Worker repository (`search-reindex.yml` and `search-drift-repair.yml`). Cloudflare Worker deployment and email-routing operations are documented in the Cookie-Worker runbook.
 
@@ -711,7 +731,7 @@ Filters are saved per account as one revisioned document in `users.prefs`
 through the `cookie-web-tasks` Worker (`GET/PUT /task-filters`); the list is
 served by `GET /task-items?view=page&project=filter:<id>&date=YYYY-MM-DD`.
 A rule filter is stored as `{ id, name, match, rules }` and a query filter as
-`{ id, name, query }`. The query parser in `src/lib/taskFilterQuery.js`
+`{ id, name, query }`. The query parser in `src/features/tasks/taskFilterQuery.js`
 mirrors the Worker's `taskFilterQuery.js`; change the two together.
 No migration is needed; deploy the Worker before the web client.
 
@@ -743,7 +763,7 @@ The Documents dashboard shows one folder at a time: subfolders first, then docum
 
 ### Document icons
 
-Open a document and click its icon to the left of the title to choose one. The **Icons** tab offers a searchable set of Material Symbols icons that look the same on every device; the **Emoji** tab keeps the OS emoji. A Material Symbols icon is stored in the document's `emoji` field as `ms:<icon_name>` (the list lives in `src/lib/documentIcons.js`; run `npm run fetch:icon-font` after changing it so the self-hosted font subset includes the new glyphs). Icons autosave with other edits and appear in the sidebar and document list. If saving fails, the selection stays open for **Retry save** or **Save a copy**.
+Open a document and click its icon to the left of the title to choose one. The **Icons** tab offers a searchable set of Material Symbols icons that look the same on every device; the **Emoji** tab keeps the OS emoji. A Material Symbols icon is stored in the document's `emoji` field as `ms:<icon_name>` (the list lives in `src/features/documents/documentIcons.js`; run `npm run fetch:icon-font` after changing it so the self-hosted font subset includes the new glyphs). Icons autosave with other edits and appear in the sidebar and document list. If saving fails, the selection stays open for **Retry save** or **Save a copy**.
 
 The AI button beside the document back arrow opens a panel on the right. Close it with the close button or Escape; the chat layout shows the document context, a scrollable conversation area, and a message composer. Drafts stay while the panel is closed and reset when switching documents. Send an instruction to GPT-5.6 Sol with the latest document snapshot and recent conversation. Review the response and use **Apply changes** to update the document, or **Create document** when starting from the dashboard. Newer local edits prevent stale suggestions from being applied; images, drawings and other non-text blocks are preserved. Failed requests keep the draft message for retry.
 

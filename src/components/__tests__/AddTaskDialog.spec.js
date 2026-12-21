@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import AddTaskDialog from '../AddTaskDialog.vue'
-import { SOMEDAY } from '../../lib/taskSomeday'
+import { SOMEDAY } from '../../features/tasks/taskSomeday'
 import { useProjectsStore } from '../../stores/projects'
 import { useTaskItemsStore } from '../../stores/taskItems'
 import { useTaskLabelsStore } from '../../stores/taskLabels'

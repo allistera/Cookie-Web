@@ -34,7 +34,7 @@ export default defineConfig(({ mode, command }) => {
               },
               {
                 // Editor.js and its tools load together on the first document
-                // opened (src/lib/editorJs.js): one request, one chunk in the
+                // opened (src/features/documents/editorJs.js): one request, one chunk in the
                 // service worker's runtime cache.
                 name: 'editorjs',
                 test: /node_modules[\\/](@editorjs[\\/]|editorjs-drag-drop[\\/])/u,

@@ -19,7 +19,7 @@ import process from 'node:process'
 
 import postgres from 'postgres'
 
-import { contentGridToWorkbookData } from '../src/lib/univerTableData.js'
+import { contentGridToWorkbookData } from '../src/features/documents/univerTableData.js'
 import { flattenBlocksToText } from './documentText.js'
 
 const BATCH_SIZE = 100

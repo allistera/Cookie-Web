@@ -3,9 +3,9 @@ import { onUnmounted, ref } from 'vue'
 import { TASKS_API_URL } from '../lib/apiWorkers'
 import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import { pendingOutboxEntries } from '../lib/outbox'
-import { taskCalendarWindows, taskToCalendarItems } from '../lib/taskCalendarItems'
-import { subscribeTaskMutations } from '../lib/taskMutationRefresh'
-import { SOMEDAY } from '../lib/taskSomeday'
+import { taskCalendarWindows, taskToCalendarItems } from '../features/calendar/taskCalendarItems'
+import { subscribeTaskMutations } from '../features/tasks/taskMutationRefresh'
+import { SOMEDAY } from '../features/tasks/taskSomeday'
 import { useInboxStore } from '../stores/inbox'
 import { overlayQueuedTaskChanges, TASK_PATCH, useTaskItemsStore } from '../stores/taskItems'
 import { browserTimeZone, calendarSession, isCalendarSessionCurrent } from './useCalendars'
@@ -60,7 +60,7 @@ export function useCalendarTasks(isUnmounted) {
   }
 
   // Tasks due inside the loaded window, done ones included, already shaped as
-  // calendar items (lib/taskCalendarItems). Kept apart from events so nothing
+  // calendar items (features/calendar/taskCalendarItems). Kept apart from events so nothing
   // that edits or saves events ever sees a task; they only meet in the
   // view's visible events.
   const calendarTasks = ref([])

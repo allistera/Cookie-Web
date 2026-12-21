@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onUnmounted, ref } from 'vue'
 import { useOutOfOfficeStore } from '../stores/outOfOffice'
-import { outOfOfficeStatus } from '../lib/outOfOffice'
+import { outOfOfficeStatus } from '../features/mail/outOfOffice'
 
 const store = useOutOfOfficeStore()
 const now = ref(Date.now())

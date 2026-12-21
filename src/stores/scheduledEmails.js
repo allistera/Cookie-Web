@@ -1,9 +1,12 @@
-import { messageRecipientsValid } from '../lib/recipients'
-import { unresolvedSnippetFields, unresolvedSnippetWarning } from '../lib/snippetVariables'
+import { messageRecipientsValid } from '../features/mail/recipients'
+import {
+  unresolvedSnippetFields,
+  unresolvedSnippetWarning,
+} from '../features/mail/snippetVariables'
 import { normalizeOutgoingDraft } from './compose'
 import { SEND_API_URL } from '../lib/apiWorkers'
 import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
-import { htmlToText, plainTextToHtml } from '../lib/composeHtml'
+import { htmlToText, plainTextToHtml } from '../features/mail/composeHtml'
 import { APP_UPDATED } from '../lib/staleChunkReload'
 
 let scheduledSendsLoadSeq = 0
@@ -149,7 +152,7 @@ export const scheduledEmails = {
     const owner = this.composeOwnerSub
     const generation = this.composeGeneration
     const isCurrent = () => owner === this.composeOwnerSub && generation === this.composeGeneration
-    const { stripReplyQuote } = await import('../lib/forwardEmail')
+    const { stripReplyQuote } = await import('../features/mail/forwardEmail')
     if (!isCurrent()) return false
     const headers = await this.authHeaders({ 'Content-Type': 'application/json' })
     if (!isCurrent()) return false

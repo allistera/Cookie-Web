@@ -19,7 +19,7 @@ import { useDocumentTemplatesStore } from '../stores/documentTemplates'
 import { useSavedViewsStore } from '../stores/savedViews'
 import { useBucketsStore } from '../stores/buckets'
 import { useBucketPin } from './useBucketCandidate'
-import { savedViewDraftFromQuery, savedViewRoute } from '../lib/savedViews'
+import { savedViewDraftFromQuery, savedViewRoute } from '../features/mail/savedViews'
 import { scheduleChoices } from '../utils/schedule'
 
 // Snooze presets offered as palette entries. Filtered against the live

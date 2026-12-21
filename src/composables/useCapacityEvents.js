@@ -2,7 +2,7 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import { calendarEventsUrl, calendarSession, isCalendarSessionCurrent } from './useCalendars'
 import { localToday } from '../lib/localDate'
-import { addDays } from '../lib/taskSchedule'
+import { addDays } from '../features/tasks/taskSchedule'
 import { useInboxStore } from '../stores/inbox'
 import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import { normalizeCalendarEvent } from '../utils/calendarDates'

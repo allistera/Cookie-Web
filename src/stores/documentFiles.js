@@ -2,7 +2,7 @@ import { defineStore, getActivePinia } from 'pinia'
 import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import { TASKS_API_URL } from '../lib/apiWorkers'
 import { offlineOwner, onOfflineOwnerChange } from '../lib/offlineCache'
-import { MAX_UPLOAD_BYTES, droppedFiles, fileFolderKey } from '../lib/documentFiles'
+import { MAX_UPLOAD_BYTES, droppedFiles, fileFolderKey } from '../features/documents/documentFiles'
 import { onFoldersDeleted, useDocumentsStore } from './documents'
 import { useToastStore } from './toasts'
 

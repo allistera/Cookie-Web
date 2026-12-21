@@ -5,7 +5,7 @@ import {
   openFollowUpDraft,
   requestFollowThrough,
   resolveRecipients,
-} from '../lib/meetingFollowThrough'
+} from '../features/documents/meetingFollowThrough'
 import { useDocumentsStore } from '../stores/documents'
 import { useInboxStore } from '../stores/inbox'
 import { useTaskItemsStore } from '../stores/taskItems'

@@ -224,7 +224,7 @@ async function restoreLinkedEmail(tab) {
     !signal.aborted && generation === store.composeGeneration && previous === store.openEmailId
   try {
     const [{ loadListedEmails }, headers] = await Promise.all([
-      import('../lib/assistantChat'),
+      import('../features/mail/assistantChat'),
       store.authHeaders(),
     ])
     if (!current()) return

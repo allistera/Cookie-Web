@@ -43,12 +43,12 @@ import {
   conflictKey,
   loadDismissedConflicts,
   saveDismissedConflicts,
-} from '../lib/dismissedConflicts'
+} from '../features/calendar/dismissedConflicts'
 import {
   TASKS_CALENDAR_COLOR,
   TASKS_CALENDAR_ID,
   TASKS_CALENDAR_NAME,
-} from '../lib/taskCalendarItems'
+} from '../features/calendar/taskCalendarItems'
 import { useProjectsStore } from '../stores/projects'
 import { useTaskItemsStore } from '../stores/taskItems'
 

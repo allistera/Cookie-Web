@@ -8,25 +8,25 @@ import {
   readResume,
   rememberResume,
   warmSending,
-} from '../lib/appUpdated'
+} from '../features/mail/appUpdated'
 import { APP_UPDATED } from '../lib/staleChunkReload'
 import { useInboxStore } from '../stores/inbox'
 import { useToastStore } from '../stores/toasts'
-import { formatFileSize } from '../lib/attachments'
+import { formatFileSize } from '../features/mail/attachments'
 import { isOnline } from '../lib/connectivity'
-import { filterContacts } from '../lib/contactSuggest'
-import { convertEmojiToEmoticons } from '../lib/emoticons'
+import { filterContacts } from '../features/mail/contactSuggest'
+import { convertEmojiToEmoticons } from '../features/mail/emoticons'
 import {
   appendRecipient,
   completedRecipients,
   currentRecipientToken,
   messageRecipientsValid,
-} from '../lib/recipients'
+} from '../features/mail/recipients'
 import {
   snippetRecipientValues,
   unresolvedSnippetFields,
   unresolvedSnippetWarning,
-} from '../lib/snippetVariables'
+} from '../features/mail/snippetVariables'
 import { scheduleChoices } from '../utils/schedule'
 import AttachMenu from './AttachMenu.vue'
 import ComposerCopies from './ComposerCopies.vue'
@@ -215,7 +215,7 @@ function clearFollowUp() {
 // What was ticked in the Attach from Cookie picker. Its rules are loaded
 // with the picker, so they are already here by the time something is chosen.
 async function onAttachFromCookie(picked) {
-  const { attachPickedToComposer } = await import('../lib/cookieAttachments')
+  const { attachPickedToComposer } = await import('../features/mail/cookieAttachments')
   await attachPickedToComposer(store, picked)
 }
 

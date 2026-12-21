@@ -83,7 +83,7 @@ export const mailboxSearch = {
   // Asks the assistant (POST /chat on the search Worker: Meilisearch's
   // conversational search over the person's mail, documents and tasks) and
   // streams the answer into the drawer. The turn itself lives in
-  // lib/assistantChat.js, loaded with the drawer's chunk; this action owns
+  // features/mail/assistantChat.js, loaded with the drawer's chunk; this action owns
   // what has to be synchronous and shared: the transcript entry, the abort
   // of the previous question and the loading flags. Resolves true when the
   // answer listed emails and the inbox list now shows them.
@@ -97,7 +97,7 @@ export const mailboxSearch = {
     this.isChatLoading = true
     this.chatStatus = ''
     try {
-      const { runAssistantTurn } = await import('../lib/assistantChat')
+      const { runAssistantTurn } = await import('../features/mail/assistantChat')
       return await runAssistantTurn(this, query, {
         signal: controller.signal,
         isCurrent: () => seq === askSeq,
@@ -124,7 +124,7 @@ export const mailboxSearch = {
     this.isRefreshing = true
     try {
       const [chat, headers] = await Promise.all([
-        import('../lib/assistantChat'),
+        import('../features/mail/assistantChat'),
         this.authHeaders(),
       ])
       if (seq !== this.listSeq) return false

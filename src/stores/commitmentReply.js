@@ -1,4 +1,4 @@
-import { htmlToText, plainTextToHtml } from '../lib/composeHtml'
+import { htmlToText, plainTextToHtml } from '../features/mail/composeHtml'
 import { followUpSubject } from './compose'
 
 // Reply in the source thread, without copying Cc or Bcc. Leave an update

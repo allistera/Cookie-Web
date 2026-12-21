@@ -9,7 +9,7 @@ import { useInboxStore } from '../inbox'
 import { useToastStore } from '../toasts'
 import { SEND_API_URL } from '../../lib/apiWorkers'
 import { APP_UPDATED, installStaleChunkReload } from '../../lib/staleChunkReload'
-import { replaceChunkLoader } from '../../lib/sendingChunks'
+import { replaceChunkLoader } from '../../features/mail/sendingChunks'
 
 // What Vite's preload helper does when a chunk is gone from the server:
 // announce it, then throw unless a handler took it over (the stale-chunk

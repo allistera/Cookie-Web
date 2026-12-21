@@ -202,7 +202,7 @@ const fixTextContrast = () => {
 // The reader sends their text; each is found in the email, however it is
 // spaced or split across elements, and wrapped in <mark>. Only text nodes
 // are ever written, so nothing the reader sends can become markup. The same
-// matching for plain-text emails is src/lib/textMarks.js.
+// matching for plain-text emails is src/features/mail/textMarks.js.
 const MARK_ATTRIBUTE = 'data-cookie-unanswered'
 const foldChar = (char) => char.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').toLowerCase()
 const squeezeText = (text) => {

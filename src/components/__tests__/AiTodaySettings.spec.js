@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import AiTodaySettings from '../AiTodaySettings.vue'
-import { defaultEnrichmentSettings } from '../../lib/enrichmentSettings'
+import { defaultEnrichmentSettings } from '../../features/mail/enrichmentSettings'
 import { useInboxStore } from '../../stores/inbox'
 import { setAuth0Client } from '../../auth0-client'
 

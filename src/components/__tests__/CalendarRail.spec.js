@@ -8,7 +8,7 @@ import { useCalendarRailCalendars } from '../../composables/useCalendarRailCalen
 import { useInboxStore } from '../../stores/inbox'
 import { useTaskItemsStore } from '../../stores/taskItems'
 import { CALENDAR_API_URL, TASKS_API_URL } from '../../lib/apiWorkers'
-import { addDays } from '../../lib/taskSchedule'
+import { addDays } from '../../features/tasks/taskSchedule'
 
 const CALENDARS_ENDPOINT = `${CALENDAR_API_URL}/calendars`
 const TODAY = '2026-11-03'

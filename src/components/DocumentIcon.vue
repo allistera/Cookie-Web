@@ -1,7 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 
-import { parseDocumentIcon } from '../lib/documentIcons'
+import { parseDocumentIcon } from '../features/documents/documentIcons'
 
 // A document's stored icon: an emoji renders as text, an `ms:<icon_name>`
 // value as a Material Symbols glyph sized relative to the surrounding text, so

@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 
-import { automationSection } from '../lib/automations'
+import { automationSection } from '../features/automations/automations'
 import { lazyComponent } from '../router/chunkReload'
 
 const AssistantChatPage = lazyComponent(() => import('../components/AssistantChatPage.vue'))

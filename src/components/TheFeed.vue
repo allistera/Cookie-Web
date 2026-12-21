@@ -9,7 +9,7 @@ import { normalizeSender, useSendersStore } from '../stores/senders'
 // content open, newest first. A post's title opens it in the reader, which
 // keeps reply, labels and unsubscribe.
 const props = defineProps({
-  // The Feed's list rows (see lib/theFeed.js).
+  // The Feed's list rows (see features/mail/theFeed.js).
   emails: { type: Array, required: true },
   // Whether an email's remote images load without asking: the reader's rule,
   // which the inbox view owns.

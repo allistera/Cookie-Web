@@ -4,7 +4,7 @@ import {
   newRecoveryId,
   writeDraftRecovery,
   removeDraftRecovery,
-} from '../lib/draftRecovery'
+} from '../features/mail/draftRecovery'
 import { DRAFTS_API_URL } from '../lib/apiWorkers'
 import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import { serializePerMessage } from './messageUpdates'

@@ -79,7 +79,7 @@ describe('content security policy', () => {
     )
   }
 
-  // Composer uploads post to the send Worker (lib/attachmentUpload.js) like
+  // Composer uploads post to the send Worker (features/mail/attachmentUpload.js) like
   // every other Worker call, so the browser no longer needs a connect-src
   // opening to Vercel Blob or vercel.com; only images still come from Blob.
   it('keeps browser connections to the Workers and off Vercel Blob', () => {

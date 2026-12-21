@@ -7,7 +7,7 @@ import { CALENDAR_API_URL } from '../../lib/apiWorkers'
 import {
   rememberEmailCalendarEvent,
   rememberedEmailCalendarEvent,
-} from '../../lib/emailCalendarEvents'
+} from '../../features/calendar/emailCalendarEvents'
 import { paddedEventWindow, requiredEventRange, useCalendarStore } from '../calendar'
 import { useInboxStore } from '../inbox'
 import { useToastStore } from '../toasts'

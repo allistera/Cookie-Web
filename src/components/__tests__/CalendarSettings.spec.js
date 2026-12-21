@@ -11,7 +11,7 @@ import {
   clearGoogleAuthorization,
   pendingGoogleAuthorization,
   rememberGoogleAuthorization,
-} from '../../lib/googleCalendarAuth'
+} from '../../features/calendar/googleCalendarAuth'
 import { fixtureSubscriptionUrl } from '../../../scripts/localApi/fixtures/calendars.js'
 
 import { CALENDAR_API_URL } from '../../lib/apiWorkers'

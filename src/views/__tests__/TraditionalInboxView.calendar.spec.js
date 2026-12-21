@@ -7,7 +7,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { useInboxStore } from '../../stores/inbox'
 import { useAppBusStore } from '../../stores/appBus'
 import { calendarEventsUrl } from '../../composables/useCalendars'
-import { rememberEmailCalendarEvent } from '../../lib/emailCalendarEvents'
+import { rememberEmailCalendarEvent } from '../../features/calendar/emailCalendarEvents'
 import {
   routerPush,
   HOUR,

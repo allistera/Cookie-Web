@@ -5,7 +5,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { SEARCH_API_URL } from '../lib/apiWorkers'
 import { authHeaders } from '../lib/authHeaders'
 import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
-import { SAVED_VIEW_FOLDERS, savedViewRoute } from '../lib/savedViews'
+import { SAVED_VIEW_FOLDERS, savedViewRoute } from '../features/mail/savedViews'
 import { useSavedViewsStore } from '../stores/savedViews'
 
 // The one create/edit form for saved mail views. Opened from Search ("Save

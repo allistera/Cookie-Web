@@ -5,7 +5,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useSearchStore, DEFAULT_SEARCH_LIMIT } from '../stores/search'
 import { useInboxStore, mapEmailRow } from '../stores/inbox'
 import { useSavedViewsStore } from '../stores/savedViews'
-import { isSomeday } from '../lib/taskSomeday'
+import { isSomeday } from '../features/tasks/taskSomeday'
 import {
   SAVED_VIEW_FOLDERS,
   savedViewDraftFromQuery,
@@ -13,7 +13,7 @@ import {
   savedViewNextPageQuery,
   savedViewPageState,
   savedViewPreviousPageQuery,
-} from '../lib/savedViews'
+} from '../features/mail/savedViews'
 import EmailRow from '../components/EmailRow.vue'
 import { lazyComponent } from '../router/chunkReload'
 

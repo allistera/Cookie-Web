@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 
 import { EMAILS_API_URL } from '../lib/apiWorkers'
-import { EXPIRY_TYPES } from '../lib/emailExpiry'
+import { EXPIRY_TYPES } from '../features/mail/emailExpiry'
 import { jsonRequest } from '../lib/jsonRequest'
 import { useInboxStore } from '../stores/inbox'
 import { useToastStore } from '../stores/toasts'

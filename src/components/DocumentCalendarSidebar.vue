@@ -1,7 +1,7 @@
 <script setup>
 import { dateKey, normalizeCalendarEvent } from '../utils/calendarDates'
 import { eventDaySegments } from '../utils/calendarEventSegments'
-import { addDays } from '../lib/taskSchedule'
+import { addDays } from '../features/tasks/taskSchedule'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useInboxStore } from '../stores/inbox'
 import { useToastStore } from '../stores/toasts'

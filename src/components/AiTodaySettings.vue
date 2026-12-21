@@ -2,7 +2,10 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useInboxStore } from '../stores/inbox'
 import { useToastStore } from '../stores/toasts'
-import { cloneEnrichmentSettings, enrichmentModelOptions } from '../lib/enrichmentSettings'
+import {
+  cloneEnrichmentSettings,
+  enrichmentModelOptions,
+} from '../features/mail/enrichmentSettings'
 
 // Settings > AI Today: the model the rebuild uses. When it runs is the AI
 // Today Refresh automation's schedule. The stored

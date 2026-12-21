@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, ref, useId } from 'vue'
 
-import { filterDocumentIcons } from '../lib/documentIcons'
+import { filterDocumentIcons } from '../features/documents/documentIcons'
 import { filterEmoji, getRecentEmoji, rememberRecentEmoji } from '../lib/emoji'
 
 // The popover EmojiPicker opens: a search box over the emoji list and, with

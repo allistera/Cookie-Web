@@ -9,7 +9,7 @@ import {
   emailCalendarEventRange,
   findEmailCalendarEvent,
   rememberedEmailCalendarEvent,
-} from '../lib/emailCalendarEvents'
+} from '../features/calendar/emailCalendarEvents'
 
 /**
  * The reader's calendar offers for the open email: the invitation it carries
@@ -82,7 +82,7 @@ export function useCalendarSuggestion() {
   // a quick click cannot duplicate an event the response is about to reveal; a
   // failed or Google-partial load ends the check and leaves the add offer.
   // When Calendar remembers which event it made from this email
-  // (lib/emailCalendarEvents.js), the window widens to that event's day so a
+  // (features/calendar/emailCalendarEvents.js), the window widens to that event's day so a
   // moved or renamed entry still counts.
   const suggestionDayEvents = ref([])
   const suggestionRemembered = ref(null)
@@ -130,7 +130,7 @@ export function useCalendarSuggestion() {
   function addOpenEmailToCalendar() {
     if (!openEmailCalendarSuggestion.value) return
     // The message id rides along so Calendar can remember which email the
-    // saved event came from (lib/emailCalendarEvents.js).
+    // saved event came from (features/calendar/emailCalendarEvents.js).
     appBus.requestCalendarNewEvent({
       ...openEmailCalendarSuggestion.value,
       sourceMessageId: openEmail.value.id,

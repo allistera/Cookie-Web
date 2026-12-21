@@ -4,8 +4,13 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import TaskRepeatInput from './TaskRepeatInput.vue'
 import { useLocalToday } from '../composables/useLocalToday'
 import { localToday } from '../lib/localDate'
-import { monthsFrom, parseDateInput, scheduleShortcuts, scheduleSummary } from '../lib/taskSchedule'
-import { isSomeday } from '../lib/taskSomeday'
+import {
+  monthsFrom,
+  parseDateInput,
+  scheduleShortcuts,
+  scheduleSummary,
+} from '../features/tasks/taskSchedule'
+import { isSomeday } from '../features/tasks/taskSomeday'
 
 // The panel's whole schedule behind one chip: the date (typed, a quick
 // choice, or a day on the calendar), the time with its zone, and the

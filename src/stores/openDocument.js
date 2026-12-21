@@ -5,7 +5,7 @@ import {
   flushPendingSave,
   mergeDocumentBlocks,
   discardPendingSave,
-} from '../lib/documentSaves'
+} from '../features/documents/documentSaves'
 import { isNetworkError } from '../lib/connectivity'
 import {
   cacheDocumentUpdate,
@@ -14,10 +14,10 @@ import {
   writeRecentOfflineCache,
 } from '../lib/offlineCache'
 import { pendingOutboxEntries, stillQueued } from '../lib/outbox'
-import { parseDailyNoteDate } from '../lib/documentDates'
+import { parseDailyNoteDate } from '../features/documents/documentDates'
 
 // The open document: its blocks, its save state and the edits on their way
-// to the tasks Worker (lib/documentSaves queues them; the outbox holds them
+// to the tasks Worker (features/documents/documentSaves queues them; the outbox holds them
 // while offline). Part of the documents store rather than a store of its own:
 // the open document is one of the workspace's rows, and a metadata edit, a
 // delete, a replayed offline edit or a restored version changes the row and

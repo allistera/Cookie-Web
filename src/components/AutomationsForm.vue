@@ -11,10 +11,13 @@ import {
   formatMoment,
   localTimeZone,
   normalizeExpression,
-} from '../lib/automationJobs'
-import { EXTERNAL_AUTOMATION_CONNECTIONS, automationConnection } from '../lib/automationConnections'
-import { automationRoute, automationSection } from '../lib/automations'
-import { MCP_CONNECTIONS, mcpConnections } from '../lib/mcpConnections'
+} from '../features/automations/automationJobs'
+import {
+  EXTERNAL_AUTOMATION_CONNECTIONS,
+  automationConnection,
+} from '../features/automations/automationConnections'
+import { automationRoute, automationSection } from '../features/automations/automations'
+import { MCP_CONNECTIONS, mcpConnections } from '../features/automations/mcpConnections'
 import { useAutomationsStore } from '../stores/automations'
 
 // One form for an automation, used twice: Create Automation (/automations/new,
