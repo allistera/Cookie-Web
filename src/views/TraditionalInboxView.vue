@@ -15,6 +15,7 @@ import {
   watch,
 } from 'vue'
 import { useRoute } from 'vue-router'
+import { FEED_ROUTE } from '../features/mail/theFeed'
 import { useInboxStore, mapEmailRow } from '../stores/inbox'
 import { useAppBusStore } from '../stores/appBus'
 import { useContactInsightsStore } from '../stores/contactInsights'
@@ -96,6 +97,7 @@ const {
   flatEmails,
 } = list
 
+const readingList = computed(() => isFeed.value && route.query.readLater === '1')
 const mailList = ref(null)
 
 // Two-finger trackpad swipes over the list move between the category tabs,
@@ -303,9 +305,9 @@ watch(
 )
 
 watch(filteredEmails, (emails) => {
-  // The initial inbox page can arrive after opening a commitment. Its
-  // source need not be in the inbox or in the selected tab.
-  if (store.linkedEmail && showInboxTabs.value) return
+  // A commitment or saved newsletter can open before the first page
+  // arrives, and its source need not be in the selected tab or Today.
+  if (store.linkedEmail && (showInboxTabs.value || readingList.value)) return
   if (openEmail.value && !emails.some((email) => email.id === openEmail.value.id)) {
     closeReader()
   }
@@ -687,11 +689,23 @@ onUnmounted(() => {
         }}</span>
         <h1 class="page-title">{{ headerTitle }}</h1>
       </div>
+      <nav v-if="isFeed" class="feed-nav" aria-label="The Feed">
+        <RouterLink :to="FEED_ROUTE" :aria-current="!readingList ? 'page' : null">Today</RouterLink>
+        <RouterLink
+          :to="{ ...FEED_ROUTE, query: { ...FEED_ROUTE.query, readLater: '1' } }"
+          :aria-current="readingList ? 'page' : null"
+        >
+          <span class="material-symbols-outlined" aria-hidden="true">bookmark</span>
+          Read Later
+        </RouterLink>
+      </nav>
     </div>
 
     <!-- The Feed reads like a blog: the day's newsletters, each one open. -->
     <TheFeed
       v-if="isFeed && !readerOnly"
+      :key="store.composeGeneration"
+      :saved-only="readingList"
       :emails="filteredEmails"
       :shows-images="showsRemoteImages"
       @open="openReader"
@@ -843,6 +857,47 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.ni-header:has(.feed-nav) {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.feed-nav {
+  display: flex;
+  align-items: center;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--bg-input);
+}
+.feed-nav a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 12px;
+  height: 32px;
+  border-radius: 7px;
+  text-decoration: none;
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 500;
+}
+.feed-nav a:hover {
+  color: var(--text-primary);
+}
+.feed-nav a[aria-current='page'] {
+  color: var(--text-primary);
+  background: var(--bg-dialog);
+  box-shadow: var(--shadow-sm);
+}
+.feed-nav .material-symbols-outlined {
+  font-size: 18px;
+}
+@media (max-width: 500px) {
+  .feed-nav a {
+    padding: 0 8px;
+    font-size: 13px;
+  }
+}
+
 .ni-label-loading {
   display: flex;
   justify-content: center;

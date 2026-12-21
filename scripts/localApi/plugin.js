@@ -3724,6 +3724,42 @@ export function localApiPlugin() {
       }
       return json(res, { commitments: state.commitments })
     }
+    if (sub === 'read-later') {
+      const state = fixtureMailboxState(req, res)
+      const { fixtureEmails } = await import('./fixtures/emails.js')
+      const entries = (state.readLater ??= [])
+      if (req.method === 'POST') {
+        const { messageId, url = '', title = '' } = await readBody(req)
+        const message = fixtureEmails().find((row) => row.id === messageId)
+        if (!message) return json(res, { error: 'Newsletter unavailable.' }, 404)
+        const existing = entries.find((item) => item.messageId === messageId && item.url === url)
+        if (existing) return json(res, { item: existing })
+        const item = {
+          id: crypto.randomUUID(),
+          messageId,
+          url,
+          title,
+          savedAt: new Date().toISOString(),
+        }
+        entries.unshift({
+          ...item,
+          sender: message.from_name || message.from_address,
+          subject: message.subject,
+        })
+        return json(res, { item })
+      }
+      if (req.method === 'DELETE') {
+        state.readLater = entries.filter((item) => item.id !== url.searchParams.get('id'))
+        res.statusCode = 204
+        return res.end()
+      }
+      const ids = url.searchParams.get('messages')?.split(',')
+      const cursor = url.searchParams.get('cursor')
+      const saved = ids ? entries.filter((item) => ids.includes(item.messageId)) : entries
+      const start = cursor ? saved.findIndex((item) => item.id === cursor) + 1 : 0
+      const items = saved.slice(start, start + 50)
+      return json(res, { items, nextCursor: saved.length > start + 50 ? items.at(-1).id : null })
+    }
     if (sub === 'notes') {
       const state = fixtureMailboxState(req, res)
       state.privateNotes ??= []
