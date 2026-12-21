@@ -27,6 +27,37 @@ describe('document AI requests', () => {
     ).not.toBe(documentContentKey(document))
   })
 
+  // The Worker stores blocks as jsonb, which hands keys back sorted (shortest
+  // first), while Editor.js writes { style, meta, items }. Opening Version
+  // history compared the two and saved an unchanged document.
+  it('ignores key order, as jsonb loses it', () => {
+    const fromEditor = {
+      title: '',
+      blocks: [
+        {
+          type: 'list',
+          data: { style: 'unordered', meta: {}, items: [{ content: 'A', meta: {}, items: [] }] },
+        },
+      ],
+    }
+    const fromServer = {
+      title: '',
+      blocks: [
+        {
+          data: { meta: {}, items: [{ meta: {}, items: [], content: 'A' }], style: 'unordered' },
+          type: 'list',
+        },
+      ],
+    }
+    expect(documentContentKey(fromServer)).toBe(documentContentKey(fromEditor))
+    // Array order is content.
+    const reordered = structuredClone(fromServer)
+    reordered.blocks[0].data.items.push({ meta: {}, items: [], content: 'B' })
+    const swapped = structuredClone(reordered)
+    swapped.blocks[0].data.items.reverse()
+    expect(documentContentKey(swapped)).not.toBe(documentContentKey(reordered))
+  })
+
   it.each([
     { reply: 'Done', proposal: null },
     { reply: 'Suggested edits', proposal: { title: 'Updated', blocks: [] } },
