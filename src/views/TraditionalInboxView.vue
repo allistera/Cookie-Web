@@ -45,8 +45,10 @@ const TheFeed = lazyComponent(() => import('../components/TheFeed.vue'))
 const loadInboxBulkBar = () => import('../components/InboxBulkBar.vue')
 const InboxBulkBar = shallowRef(lazyComponent(loadInboxBulkBar))
 function prefetchInboxBulkBar() {
+  // A stale-chunk reload resolves the import with nothing; leave the lazy
+  // wrapper in place then rather than throw.
   loadInboxBulkBar().then(
-    (module) => (InboxBulkBar.value = module.default),
+    (module) => module && (InboxBulkBar.value = module.default),
     () => {},
   )
 }

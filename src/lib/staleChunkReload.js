@@ -6,10 +6,12 @@
 // rewrite answers those URLs with index.html, so the first route the tab has
 // not visited yet fails to import. Vite raises `vite:preloadError` for this
 // case; index.html is served with max-age=0, so one reload picks up the
-// current bundle. A short cooldown in sessionStorage stops a reload loop if
-// the chunk is missing for some other reason. Offline, the chunk is missing
-// because it was never cached, and a reload would only lose the page the
-// person is on: the error is left to surface instead.
+// current bundle. A chunk that fails because the page is being left is not
+// stale, and reloading then would undo the navigation (isLeavingPage). A
+// short cooldown in sessionStorage stops a reload loop if the chunk is
+// missing for some other reason. Offline, the chunk is missing because it was
+// never cached, and a reload would only lose the page the person is on: the
+// error is left to surface instead.
 
 /** @internal */
 export const RELOAD_KEY = 'cookie-chunk-reload'
@@ -93,6 +95,35 @@ export function afterHeldWrites(go, limitMs = HOLD_LIMIT_MS) {
   setTimeout(once, limitMs)
 }
 
+// A page being left is not running a stale bundle. Once a navigation starts,
+// Firefox cancels the old document's pending loads, so a lazy chunk that is
+// loading then — or starts to, like the inbox's idle prefetch — fails exactly
+// like a chunk removed by a deploy. Reloading at that moment cancels the
+// navigation the person started and puts them back on the page they were
+// leaving. A leave starts at beforeunload and is certain at pagehide; a
+// beforeunload that does not unload the page (a prompt about unsaved drafts
+// the person stays for, a mailto: link) counts only for LEAVE_GRACE_MS, after
+// which stale chunks reload again.
+const LEAVE_GRACE_MS = 5_000
+let leaveStartedAt = -Infinity
+let pageHidden = false
+
+export function isLeavingPage(now = Date.now()) {
+  return pageHidden || now - leaveStartedAt < LEAVE_GRACE_MS
+}
+
+const onBeforeUnload = () => {
+  leaveStartedAt = Date.now()
+}
+const onPageHide = () => {
+  pageHidden = true
+}
+// Back from the back/forward cache: the page is current again.
+const onPageShow = () => {
+  pageHidden = false
+  leaveStartedAt = -Infinity
+}
+
 export function recordStaleChunkReload(storage, now) {
   try {
     storage.setItem(RELOAD_KEY, String(now))
@@ -110,7 +141,9 @@ export function installStaleChunkReload({
   if (!target?.addEventListener) return () => {}
 
   const onPreloadError = (event) => {
-    if (criticalLoads || !isOnline()) return
+    // During a critical load, leaving or offline, the import is left to fail:
+    // its caller handles it.
+    if (criticalLoads || !isOnline() || isLeavingPage()) return
     const now = Date.now()
     if (isReloadingForStaleChunk(storage, now)) return
     recordStaleChunkReload(storage, now)
@@ -118,6 +151,14 @@ export function installStaleChunkReload({
     afterHeldWrites(reload)
   }
 
-  target.addEventListener('vite:preloadError', onPreloadError)
-  return () => target.removeEventListener('vite:preloadError', onPreloadError)
+  const listeners = [
+    ['vite:preloadError', onPreloadError],
+    ['beforeunload', onBeforeUnload],
+    ['pagehide', onPageHide],
+    ['pageshow', onPageShow],
+  ]
+  for (const [type, listener] of listeners) target.addEventListener(type, listener)
+  return () => {
+    for (const [type, listener] of listeners) target.removeEventListener(type, listener)
+  }
 }

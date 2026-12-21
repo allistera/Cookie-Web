@@ -54,6 +54,15 @@ describe('reloadForStaleChunk', () => {
     expect(navigate).toHaveBeenCalledTimes(2)
   })
 
+  it('does not reload while the page is being left, so the navigation goes ahead', () => {
+    const storage = makeStorage()
+    const navigate = vi.fn()
+
+    expect(reloadForStaleChunk('/tasks', { storage, navigate, isLeaving: () => true })).toBe(false)
+    expect(navigate).not.toHaveBeenCalled()
+    expect(storage.setItem).not.toHaveBeenCalled()
+  })
+
   it('still reloads when storage is blocked', () => {
     const storage = {
       getItem: () => {

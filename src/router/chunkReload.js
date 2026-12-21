@@ -12,6 +12,7 @@ import { defineAsyncComponent } from 'vue'
 import {
   afterHeldWrites,
   isChunkLoadError,
+  isLeavingPage,
   isReloadingForStaleChunk,
   recordStaleChunkReload,
 } from '../lib/staleChunkReload'
@@ -26,11 +27,14 @@ export function reloadForStaleChunk(
     navigate = (url) => globalThis.location.assign(url),
     now = Date.now(),
     isOnline = () => globalThis.navigator?.onLine ?? true,
+    isLeaving = isLeavingPage,
   } = {},
 ) {
   // Offline the chunk is missing because it was never cached; reloading
-  // would only lose the page the person is on.
-  if (!isOnline() || isReloadingForStaleChunk(storage, now)) return false
+  // would only lose the page the person is on. While the page is being left
+  // the chunk failed because its load was cancelled, and reloading would
+  // cancel the navigation instead.
+  if (!isOnline() || isLeaving(now) || isReloadingForStaleChunk(storage, now)) return false
   recordStaleChunkReload(storage, now)
   afterHeldWrites(() => navigate(href))
   return true

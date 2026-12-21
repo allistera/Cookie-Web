@@ -6,6 +6,7 @@ import {
   afterHeldWrites,
   holdStaleReload,
   installStaleChunkReload,
+  isLeavingPage,
   isReloadingForStaleChunk,
   loadCriticalChunk,
 } from '../staleChunkReload'
@@ -113,6 +114,78 @@ describe('installStaleChunkReload while offline', () => {
     expect(reload).not.toHaveBeenCalled()
     expect(event.defaultPrevented).toBe(false)
     expect(storage.setItem).not.toHaveBeenCalled()
+  })
+})
+
+// Firefox cancels the old document's loads as soon as a navigation starts, so
+// a lazy chunk loading then fails like a stale one. Reloading would cancel
+// the navigation and put the person back on the page they were leaving.
+describe('installStaleChunkReload while the page is being left', () => {
+  let target
+  let uninstall
+  let now
+
+  beforeEach(() => {
+    target = new EventTarget()
+    now = 1_000_000
+    vi.spyOn(Date, 'now').mockImplementation(() => now)
+  })
+
+  afterEach(() => {
+    target.dispatchEvent(new Event('pageshow'))
+    uninstall?.()
+    vi.restoreAllMocks()
+  })
+
+  it('leaves an import that fails after beforeunload to its caller', () => {
+    const reload = vi.fn()
+    const storage = makeStorage()
+    uninstall = installStaleChunkReload({ target, storage, reload })
+
+    target.dispatchEvent(new Event('beforeunload'))
+    now += 20
+    const event = preloadError()
+    target.dispatchEvent(event)
+
+    expect(reload).not.toHaveBeenCalled()
+    expect(event.defaultPrevented).toBe(false)
+    expect(storage.setItem).not.toHaveBeenCalled()
+  })
+
+  it('leaves it to its caller after pagehide, however long the navigation took', () => {
+    const reload = vi.fn()
+    uninstall = installStaleChunkReload({ target, storage: makeStorage(), reload })
+
+    target.dispatchEvent(new Event('beforeunload'))
+    target.dispatchEvent(new Event('pagehide'))
+    now += 60_000
+    target.dispatchEvent(preloadError())
+
+    expect(reload).not.toHaveBeenCalled()
+    expect(isLeavingPage()).toBe(true)
+  })
+
+  it('reloads again once a beforeunload that did not unload the page has passed', () => {
+    const reload = vi.fn()
+    uninstall = installStaleChunkReload({ target, storage: makeStorage(), reload })
+
+    target.dispatchEvent(new Event('beforeunload'))
+    now += 5_000
+    target.dispatchEvent(preloadError())
+
+    expect(reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('reloads again for a page restored from the back/forward cache', () => {
+    const reload = vi.fn()
+    uninstall = installStaleChunkReload({ target, storage: makeStorage(), reload })
+
+    target.dispatchEvent(new Event('beforeunload'))
+    target.dispatchEvent(new Event('pagehide'))
+    target.dispatchEvent(new Event('pageshow'))
+    target.dispatchEvent(preloadError())
+
+    expect(reload).toHaveBeenCalledTimes(1)
   })
 })
 
