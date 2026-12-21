@@ -729,4 +729,28 @@ describe('documents across an account switch', () => {
     expect(store.pages).toEqual({})
     expect(useToastStore().notify).not.toHaveBeenCalled()
   })
+
+  it('does not call B’s workspace loaded when A’s pages answer after B signed in', async () => {
+    const answers = []
+    stubFetch({ GET: () => new Promise((resolve) => answers.push(resolve)) })
+    setOfflineOwner('user-a')
+    const forA = store.loadWorkspace()
+    await vi.waitFor(() => expect(answers).toHaveLength(1))
+    // A's paged workspace answers and its three default pages go out.
+    answers[0](ok({ folders: FOLDERS, version: 'v-a', tags: [], tagStyles: [] }))
+    await vi.waitFor(() => expect(answers).toHaveLength(4))
+
+    setOfflineOwner('user-b')
+    for (const answer of answers.slice(1)) answer(ok({ documents: DOCS, nextCursor: null }))
+
+    expect(await forA).toBe(false)
+    expect(store.isLoaded).toBe(false)
+    expect(store.documents).toEqual([])
+    // B's own load asks the Worker; it does not take A's for done.
+    const forB = store.loadWorkspace()
+    await vi.waitFor(() => expect(answers).toHaveLength(5))
+    answers[4](ok({ folders: [], documents: [{ id: 'd-b', title: 'B’s note' }] }))
+    expect(await forB).toBe(true)
+    expect(store.documents.map((doc) => doc.id)).toEqual(['d-b'])
+  })
 })

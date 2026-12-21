@@ -1150,9 +1150,21 @@ export function localApiPlugin() {
           : []
         const { range, error } = parseRangeParams(params)
         if (error) return json(res, { error: 'Invalid calendar range' }, 400)
-        const stored = state.calendarEvents.filter(
-          (event) => event.recurrenceRule || (event.date >= range.from && event.date <= range.to),
-        )
+        // A stored event is a database row on the Worker, so each one has
+        // every column, null or false where the fixture leaves it out.
+        const stored = state.calendarEvents
+          .filter(
+            (event) => event.recurrenceRule || (event.date >= range.from && event.date <= range.to),
+          )
+          .map((event) => ({
+            description: null,
+            location: null,
+            tone: null,
+            recurrenceRule: null,
+            allDay: false,
+            autoScheduled: false,
+            ...event,
+          }))
         const page = expandEventsPage(stored, new Date(), range)
         res.end(
           JSON.stringify({ events: [...page.events, ...googleRows], truncated: page.truncated }),

@@ -1,7 +1,7 @@
 <script setup>
 import { defineAsyncComponent, onMounted, onUnmounted, ref } from 'vue'
 
-import { lazyComponent } from '../router/chunkReload'
+import { lazyInPlace } from '../router/chunkReload'
 
 // Emoji toggle button + popover. Emits `select` with the chosen character; the
 // host inserts it (e.g. via ComposerEditor.insertText) so the picker stays
@@ -14,7 +14,9 @@ import { lazyComponent } from '../router/chunkReload'
 // Only the button is here. The popover, with the emoji and icon lists, and
 // the icon a document shows on the button load when they are first needed,
 // so a host that just shows the button (the reply box) does not carry them.
-const EmojiPickerPanel = lazyComponent(() => import('./EmojiPickerPanel.vue'))
+// The button sits beside text being written, so a popover that cannot be
+// fetched (a tab left open across a deploy) says so and never reloads.
+const EmojiPickerPanel = lazyInPlace(() => import('./EmojiPickerPanel.vue'))
 const DocumentIcon = defineAsyncComponent(() => import('./DocumentIcon.vue'))
 
 defineProps({

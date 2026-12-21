@@ -1340,6 +1340,49 @@ describe('a repeating task ticked next to a schedule change', () => {
     expect(notify).not.toHaveBeenCalled()
   })
 
+  it('keeps such an entry when its split cannot be written', async () => {
+    const server = [{ ...REPEATING }]
+    const stuck = { id: 't1', dueDate: NEW_DATE, ...tick(NEW_DATE) }
+    await enqueueOutbox({ kind: TASK_PATCH, key: 't1', payload: stuck })
+    prepare(useTaskItemsStore())
+    const requests = tasksWorker(server)
+    // The write fails: storage is full, or the browser dropped the database.
+    vi.spyOn(db, 'updateOutbox').mockResolvedValue(null)
+
+    expect(await flushOutbox()).toMatchObject({ replayed: 0, remaining: 1 })
+
+    expect(requests).toEqual([])
+    expect(await outboxPayloads()).toEqual([stuck])
+  })
+
+  it('splits such an entry when a tick already waits behind it', async () => {
+    // A tab on this code queued the new date and then the tick, apart. A tab
+    // still on the old code then ticked too, and joined its tick to the first.
+    const server = [{ ...REPEATING }]
+    await enqueueOutbox({ kind: TASK_PATCH, key: 't1', payload: { id: 't1', dueDate: NEW_DATE } })
+    const [first] = await db.getAll(OUTBOX_STORE)
+    await enqueueOutbox({
+      kind: TASK_PATCH,
+      key: `t1~${first.seq}`,
+      group: 't1',
+      payload: tick(NEW_DATE),
+    })
+    await enqueueOutbox({ kind: TASK_PATCH, key: 't1', payload: tick(NEW_DATE) })
+    prepare(useTaskItemsStore())
+    const requests = tasksWorker(server)
+
+    expect(await flushOutbox()).toMatchObject({ remaining: 0 })
+
+    // The second tick finds its occurrence done and is dropped: one day on.
+    expect(requests.filter(([method]) => method === 'PATCH')).toEqual([
+      ['PATCH', { id: 't1', dueDate: NEW_DATE, today: localToday() }],
+      ['PATCH', tick(NEW_DATE)],
+      ['PATCH', tick(NEW_DATE)],
+    ])
+    expect(server[0]).toMatchObject({ dueDate: '2030-01-11', completedAt: null })
+    expect(await outboxPayloads()).toEqual([])
+  })
+
   it('leaves an entry the Worker takes in one request whole', () => {
     expect(splitConflictingEdit({ id: 't1', dueDate: NEW_DATE, completed: true })).toBeNull()
     expect(splitConflictingEdit({ id: 't1', dueDate: null, recurrence: 'every day' })).toEqual([

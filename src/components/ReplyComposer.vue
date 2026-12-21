@@ -9,15 +9,19 @@ import { injectReplyDraft } from '../composables/useReplyDraft'
 import { formatFileSize } from '../features/mail/attachments'
 import { unresolvedSnippetWarning } from '../features/mail/snippetVariables'
 import { scheduleChoices } from '../utils/schedule'
-import { lazyComponent } from '../router/chunkReload'
+import { lazyInPlace } from '../router/chunkReload'
 import AttachMenu from './AttachMenu.vue'
 import ComposerEditor from './ComposerEditor.vue'
 import EmojiPicker from './EmojiPicker.vue'
 import ScheduleMenu from './ScheduleMenu.vue'
+// Shown when Send is pressed, so it is here already: fetched at that moment,
+// a tab left open across a deploy would reload and the reply would not go.
+import SendCheckWarnings from './SendCheckWarnings.vue'
 
-const ComposerCopies = lazyComponent(() => import('./ComposerCopies.vue'))
-const SendCheckWarnings = lazyComponent(() => import('./SendCheckWarnings.vue'))
-const ShareAvailability = lazyComponent(() => import('./ShareAvailability.vue'))
+// Opened while a reply is being written: a chunk that is gone must not
+// reload the page under it (lazyInPlace).
+const ComposerCopies = lazyInPlace(() => import('./ComposerCopies.vue'))
+const ShareAvailability = lazyInPlace(() => import('./ShareAvailability.vue'))
 
 // The send checks' "show" asks the reader to point at an unanswered question
 // in the open email's body.

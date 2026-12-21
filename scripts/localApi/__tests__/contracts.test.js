@@ -231,7 +231,11 @@ const CASES = {
       await newTask(api, { content: 'Invoice the client' })
       return api.get(SEARCH, '/search?scope=all&q=the')
     },
-    documents: (api) => api.get(SEARCH, '/search?scope=documents&q=kitchen'),
+    documents: async (api) => {
+      const response = await api.get(SEARCH, '/search?scope=documents&q=plan')
+      expect(response.body.results.length).toBeGreaterThan(0)
+      return response
+    },
     'verified mail page': (api) =>
       api.get(SEARCH, '/search?scope=mail&mode=keyword&pagination=verified&q=the&limit=2'),
   },
@@ -412,7 +416,13 @@ const CASES = {
       return api.get(TASKS, `/documents?view=meta&version=${encodeURIComponent(body.version)}`)
     },
   },
-  'documents.search': { search: (api) => api.get(TASKS, '/documents?q=kitchen') },
+  'documents.search': {
+    search: async (api) => {
+      const response = await api.get(TASKS, '/documents?q=plan')
+      expect(response.body.documents.length).toBeGreaterThan(0)
+      return response
+    },
+  },
   'documents.create': {
     create: (api) => api.post(TASKS, '/documents', { title: 'Meeting notes' }),
   },
@@ -490,7 +500,13 @@ const CASES = {
   },
 
   'calendarEvents.list': {
-    window: (api) => api.get(CALENDAR, `/calendar-events?from=${inDays(-30)}&to=${inDays(30)}`),
+    // The fixture's events sit in July 2026 whatever today is. A window
+    // around today would hold none, and an empty list checks no row.
+    window: async (api) => {
+      const response = await api.get(CALENDAR, '/calendar-events?from=2026-07-01&to=2026-07-31')
+      expect(response.body.events.length).toBeGreaterThan(0)
+      return response
+    },
   },
 }
 

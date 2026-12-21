@@ -240,6 +240,9 @@ export const useDocumentsStore = defineStore('documents', {
             ]),
           )
           await Promise.all([...scopes.values()].map((scope) => this.loadDocumentPage(scope)))
+          // Another account signed in while the pages were on their way: the
+          // store is theirs now, and still unloaded.
+          if (owner !== offlineOwner()) return false
         }
         this.isLoaded = true
         return true
@@ -260,12 +263,13 @@ export const useDocumentsStore = defineStore('documents', {
     // Worker is a full one rather than an "unchanged" answer against a
     // snapshot that may be days old.
     async applyCachedWorkspace() {
+      const owner = offlineOwner()
       const cached = await readOfflineCache('documents:workspace')
-      if (!cached) return false
+      if (!cached || owner !== offlineOwner()) return false
       const workspace = cached.value
       // Later changes, such as a tag style, are written back into this copy.
       offlineWorkspace = workspace
-      offlineWorkspaceOwner = offlineOwner()
+      offlineWorkspaceOwner = owner
       this.folders = workspace.folders
       this.tagStyles = readTagStyles(workspace.tagStyles)
       this.workspaceVersion = null

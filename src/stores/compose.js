@@ -22,6 +22,21 @@ import { APP_UPDATED, holdStaleReload } from '../lib/staleChunkReload'
 // lives at module scope so it stays out of reactive state.
 const UNDO_SEND_SECONDS = 5
 let sendCountdownTimer = null
+// A send counting down to Undo is as much in flight as one being sent: a
+// stale view opened in those seconds must not reload the page under it, so
+// the stale-chunk reload waits (holdStaleReload) until it has gone or been
+// undone.
+let releaseCountdownHold = null
+
+function holdReloadForCountdown() {
+  releaseCountdownHold?.()
+  holdStaleReload(new Promise((resolve) => (releaseCountdownHold = resolve)))
+}
+
+function endCountdownHold() {
+  releaseCountdownHold?.()
+  releaseCountdownHold = null
+}
 
 // AI compose should draft the message body only. The personal signature is
 // boilerplate the user pre-configured (and we prefill it into fresh drafts), so
@@ -61,6 +76,7 @@ export function resetComposeRequests(store) {
   sharedPreferencesLoad.reset(store)
   aiDraftRequestSeq++
   clearInterval(sendCountdownTimer)
+  endCountdownHold()
 }
 
 export const compose = {
@@ -584,6 +600,7 @@ export const compose = {
   // (pause/resumePendingSend); the Undo button cancels it (undoPendingSend).
   startPendingSend(draft) {
     this.pendingSend = { ...draft, secondsLeft: UNDO_SEND_SECONDS, paused: false }
+    holdReloadForCountdown()
     clearInterval(sendCountdownTimer)
     sendCountdownTimer = setInterval(() => {
       if (!this.pendingSend || this.pendingSend.paused) return
@@ -610,6 +627,7 @@ export const compose = {
     pending.outcome = 'undone'
     // Keep writing into the same row the composer was autosaving before.
     pending.restoredSession = this.restoreComposerMessage(pending, pending.draftId)
+    endCountdownHold()
   },
 
   // Fires when the countdown reaches zero: performs the real send. On failure
@@ -669,6 +687,7 @@ export const compose = {
       draft.restoredSession = this.restoreComposerMessage(draft, draft.draftId)
     } finally {
       if (generation === this.composeGeneration) this.isSendingEmail = false
+      endCountdownHold()
     }
   },
 }

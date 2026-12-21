@@ -10,12 +10,15 @@
 import { defineAsyncComponent } from 'vue'
 
 import {
+  APP_UPDATED,
   afterHeldWrites,
   isChunkLoadError,
   isLeavingPage,
   isReloadingForStaleChunk,
+  loadCriticalChunk,
   recordStaleChunkReload,
 } from '../lib/staleChunkReload'
+import { useToastStore } from '../stores/toasts'
 
 // Reloads to `href` unless a stale-chunk reload already happened within the
 // cooldown. Returns whether it reloaded.
@@ -58,6 +61,22 @@ export function lazyComponent(loader, options) {
       if (!isChunkLoadError(error)) return fail()
       if (attempts <= 1) return retry()
       if (!reloadForStaleChunk(globalThis.location.href, options)) fail()
+    },
+  })
+}
+
+// A lazy part of something being written: the emoji list, Cc and Bcc, the
+// availability picker. A reload there would take the text with it, so a chunk
+// that is gone is retried once and then fails where it is: the part does not
+// appear, the person is told why, and what they wrote stays put.
+export function lazyInPlace(loader, tell = (message) => useToastStore().notify(message, 'error')) {
+  return defineAsyncComponent({
+    loader: () => loadCriticalChunk(loader),
+    onError(error, retry, fail, attempts) {
+      const updated = error.code === APP_UPDATED
+      if (updated && attempts <= 1) return retry()
+      tell(updated ? error.message : 'That could not be loaded. Try again.')
+      fail()
     },
   })
 }

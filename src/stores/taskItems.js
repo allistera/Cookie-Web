@@ -109,14 +109,16 @@ export function splitConflictingEdit({ id, ...payload }) {
 
 // Rewrites, in one transaction, each queued entry splitConflictingEdit
 // splits: the entry keeps the first part and a new entry in the task's
-// group, right behind it, takes the second. Resolves whether it wrote.
+// group takes the second. Resolves whether it wrote.
+//
+// The new entry's key names the revision it was split from, so it cannot be
+// one already taken: an edit queued apart by this code has the key
+// `${id}~${seq}`, and a tab still on the old code can join a second edit to
+// the entry in front of it.
 async function repairConflictingEntries(owner, entries) {
   const broken = entries.filter((entry) => splitConflictingEdit(entry.payload))
   if (!broken.length) return false
-  const keys = broken.flatMap((entry) => [
-    [owner, TASK_PATCH, entry.key],
-    [owner, TASK_PATCH, `${entry.payload.id}~${entry.seq}`],
-  ])
+  const keys = broken.map((entry) => [owner, TASK_PATCH, entry.key])
   const written = await getOfflineDb().updateOutbox(keys, (current) =>
     broken.flatMap((entry) => {
       const stored = current.find((row) => row.seq === entry.seq)
@@ -132,7 +134,7 @@ async function repairConflictingEntries(owner, entries) {
         },
         {
           kind: TASK_PATCH,
-          key: `${first.id}~${stored.seq}`,
+          key: `${first.id}~${stored.seq}~${stored.revision ?? 1}`,
           group: first.id,
           owner,
           payload: second,
@@ -1198,10 +1200,12 @@ export const useTaskItemsStore = defineStore('taskItems', {
     async replayQueuedPatch(payload, owner, entry, acknowledge, refreshWatchers) {
       if (entry && !(await stillQueued(entry))) return
       // An entry from before conflicting edits were kept apart: split it,
-      // and the next pass sends its two parts in order.
+      // and the next pass sends its two parts in order. Returning without
+      // the split written would have replay take the entry for delivered
+      // and delete it, so that is an error, and the entry waits.
       if (entry && splitConflictingEdit(payload)) {
-        await repairConflictingEntries(owner, [entry])
-        return
+        if (await repairConflictingEntries(owner, [entry])) return
+        throw new Error('The queued task edit could not be split')
       }
       let updated
       let wrote = true

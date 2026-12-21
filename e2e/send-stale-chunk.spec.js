@@ -5,7 +5,7 @@ import { expect, test } from './workerFixtures.js'
 // chunk the new deployment no longer has, and the SPA rewrite answers its URL
 // with index.html. Pressing Send must not reload the page away from the
 // reply; the reply is kept, and after Reload it is back and goes once.
-const SEND_CHUNK = /\/(assets\/mailSending-[\w-]+|src\/lib\/mailSending)\.js(\?|$)/
+const SEND_CHUNK = /\/(assets\/mailSending-[\w-]+|src\/features\/mail\/mailSending)\.js(\?|$)/
 
 test('a reply from a tab older than the deploy is kept, then sent once after Reload', async ({
   page,

@@ -105,6 +105,42 @@ describe('sending from a tab older than the current deploy', () => {
     expect(reload).not.toHaveBeenCalled()
   })
 
+  // A view this tab has not loaded is opened: its chunk is gone too.
+  function openStaleView() {
+    const event = new Event('vite:preloadError', { cancelable: true })
+    event.payload = new TypeError('Failed to fetch dynamically imported module: /assets/view.js')
+    window.dispatchEvent(event)
+  }
+
+  it('waits for a send counting down to Undo before reloading for a stale view', async () => {
+    vi.useFakeTimers()
+    restoreChunk()
+    store.startPendingSend({ ...MESSAGE })
+
+    openStaleView()
+    expect(reload).not.toHaveBeenCalled()
+
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(posts).toHaveLength(1)
+    expect(reload).toHaveBeenCalledTimes(1)
+    vi.useRealTimers()
+  })
+
+  it('reloads for a stale view once the send is undone', async () => {
+    vi.useFakeTimers()
+    store.startPendingSend({ ...MESSAGE })
+    openStaleView()
+    expect(reload).not.toHaveBeenCalled()
+
+    store.undoPendingSend()
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(posts).toHaveLength(0)
+    expect(store.composerTextArea).toBe('Hi Alex')
+    expect(reload).toHaveBeenCalledTimes(1)
+    vi.useRealTimers()
+  })
+
   it('reports an offline send as a failed send, not as an update', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false)
