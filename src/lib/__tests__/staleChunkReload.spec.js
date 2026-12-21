@@ -167,6 +167,16 @@ describe('loadCriticalChunk', () => {
     expect(reload).toHaveBeenCalledTimes(1)
   })
 
+  it('passes an offline failure through unchanged: nothing was updated', async () => {
+    const failure = new TypeError('Failed to fetch dynamically imported module: /assets/a.js')
+    await expect(
+      loadCriticalChunk(
+        () => Promise.reject(failure),
+        () => false,
+      ),
+    ).rejects.toBe(failure)
+  })
+
   it('passes other errors through unchanged and resolves the module', async () => {
     const boom = new Error('boom')
     await expect(loadCriticalChunk(() => Promise.reject(boom))).rejects.toBe(boom)

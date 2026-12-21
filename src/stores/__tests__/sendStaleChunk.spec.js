@@ -67,23 +67,6 @@ describe('sending from a tab older than the current deploy', () => {
     vi.restoreAllMocks()
   })
 
-  it('saves the message before the Reload action reloads', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    const order = []
-    vi.spyOn(store, 'flushComposerDraft').mockImplementation(async () => {
-      order.push('saved')
-    })
-    const locationReload = vi.fn(() => order.push('reloaded'))
-    vi.stubGlobal('location', { ...window.location, reload: locationReload })
-
-    store.pendingSend = { ...MESSAGE, secondsLeft: 0, paused: false }
-    await store.commitPendingSend()
-    const toasts = useToastStore()
-    await toasts.runToastAction(toasts.toasts.at(-1).id)
-
-    expect(order).toEqual(['saved', 'reloaded'])
-  })
-
   it('fails loudly without reloading, then sends once with the same identity', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
     const identity = {
@@ -98,11 +81,9 @@ describe('sending from a tab older than the current deploy', () => {
 
     expect(reload).not.toHaveBeenCalled()
     expect(posts).toHaveLength(0)
-    const toast = useToastStore().toasts.at(-1)
-    expect(toast.message).toBe(
-      'Cookie was updated. Reload to finish sending — your email is saved in Drafts.',
-    )
-    expect(toast.action).toMatchObject({ label: 'Reload', undo: false })
+    // The composer, given the message back, offers the Reload (ComposerWindow).
+    expect(store.composerAppUpdated).toBe('sent')
+    expect(useToastStore().toasts).toHaveLength(0)
     expect(consoleError).toHaveBeenCalledWith(
       'Failed to send email:',
       expect.objectContaining({ code: APP_UPDATED }),
@@ -121,6 +102,24 @@ describe('sending from a tab older than the current deploy', () => {
     })
     expect(posts).toHaveLength(1)
     expect(posts[0].requestId).toBe('request-kept')
+    expect(reload).not.toHaveBeenCalled()
+  })
+
+  it('reports an offline send as a failed send, not as an update', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false)
+    restoreChunk()
+    restoreChunk = replaceChunkLoader('mailSending', () =>
+      Promise.reject(new TypeError('Failed to fetch dynamically imported module: /assets/x.js')),
+    )
+
+    store.pendingSend = { ...MESSAGE, secondsLeft: 0, paused: false }
+    await store.commitPendingSend()
+
+    expect(store.composerAppUpdated).toBeNull()
+    expect(useToastStore().toasts.at(-1).message).toBe(
+      'Sending was not confirmed. Retry this unchanged draft.',
+    )
     expect(reload).not.toHaveBeenCalled()
   })
 })

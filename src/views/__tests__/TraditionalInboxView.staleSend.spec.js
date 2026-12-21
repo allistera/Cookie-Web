@@ -103,7 +103,7 @@ describe('an inline reply when the send code is from an older deploy', () => {
     await wrapper.find('.ni-reply-footer .btn-primary').trigger('click')
     await vi.waitFor(() =>
       expect(useToastStore().toasts.at(-1)?.message).toBe(
-        'Cookie was updated. Reload to finish sending — your reply is saved.',
+        'Cookie was updated, so your reply was not sent. Reload to send it — it is kept.',
       ),
     )
 
@@ -124,7 +124,7 @@ describe('an inline reply when the send code is from an older deploy', () => {
     await openReply('Sounds good!')
     await wrapper.find('.ni-reply-footer .btn-primary').trigger('click')
     const toasts = useToastStore()
-    await vi.waitFor(() => expect(toasts.toasts.at(-1)?.message).toMatch(/finish sending/))
+    await vi.waitFor(() => expect(toasts.toasts.at(-1)?.message).toMatch(/was not sent/))
 
     await toasts.runToastAction(toasts.toasts.at(-1).id)
 
@@ -133,6 +133,81 @@ describe('an inline reply when the send code is from an older deploy', () => {
       owner: 'owner-1',
       draftId: 'draft-1',
     })
+  })
+
+  it('does not reload when the reply could not be saved to its row', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const location = { href: 'https://cookie.example/inbox', assign: vi.fn(), reload: vi.fn() }
+    vi.stubGlobal('location', location)
+    const drafts = vi.fn(async () => Response.json({ error: 'Unavailable' }, { status: 503 }))
+    const worker = globalThis.fetch
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url, options = {}) =>
+        String(url).startsWith(`${DRAFTS_API_URL}/drafts`) && options.method
+          ? drafts()
+          : worker(url, options),
+      ),
+    )
+    await openReply('Sounds good!')
+    await wrapper.find('.ni-reply-footer .btn-primary').trigger('click')
+    const toasts = useToastStore()
+    await vi.waitFor(() => expect(toasts.toasts.at(-1)?.message).toMatch(/was not sent/))
+
+    await toasts.runToastAction(toasts.toasts.at(-1).id)
+
+    expect(drafts).toHaveBeenCalled()
+    expect(location.assign).not.toHaveBeenCalled()
+    expect(location.reload).not.toHaveBeenCalled()
+    expect(window.sessionStorage.getItem('cookie-resume-reply')).toBeNull()
+    expect(toasts.toasts.at(-1).message).toBe(
+      'Your message could not be saved, so Cookie did not reload.',
+    )
+    expect(wrapper.find('.ni-reply-box .composer-editor').text()).toBe('Sounds good!')
+  })
+
+  it('reopens the newer local recovery copy rather than an older row', async () => {
+    restoreChunk()
+    window.sessionStorage.setItem(
+      'cookie-resume-reply',
+      JSON.stringify({ owner: 'owner-1', draftId: 'draft-1', recoveryId: 'rec-1' }),
+    )
+    store.drafts = [
+      {
+        id: 'draft-1',
+        replyToMessageId: 'stale-1',
+        to: 'sender-stale-1@example.com',
+        subject: 'Re: Subject stale-1',
+        text: 'Sounds',
+        html: '<p>Sounds</p>',
+        updatedAt: new Date(Date.now() - HOUR).toISOString(),
+      },
+    ]
+    vi.spyOn(store, 'loadDrafts').mockResolvedValue()
+    vi.spyOn(store, 'loadDraftRecoveries').mockImplementation(async () => {
+      store.draftRecoveries = [
+        {
+          id: 'rec-1',
+          owner: 'owner-1',
+          savedAt: Date.now(),
+          snapshot: {
+            to: 'sender-stale-1@example.com',
+            text: 'Sounds good, see you Tuesday!',
+            html: '<p>Sounds good, see you Tuesday!</p>',
+            replyToMessageId: 'stale-1',
+            recoveryId: 'rec-1',
+          },
+        },
+      ]
+    })
+    wrapper = mountView()
+    await wrapper.find('.ni-row').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('.ni-reply-box .composer-editor').text()).toBe(
+      'Sounds good, see you Tuesday!',
+    )
+    expect(store.replyRecoveryId).toBe('rec-1')
   })
 
   it('reopens the kept reply after the reload and sends it once with its identity', async () => {
@@ -158,6 +233,7 @@ describe('an inline reply when the send code is from an older deploy', () => {
         attachments: [{ id: 'file-1', filename: 'plan.pdf', size: 10 }],
       },
     ]
+    vi.spyOn(store, 'loadDrafts').mockResolvedValue()
     const send = vi.spyOn(store, 'sendMail')
     wrapper = mountView()
     await wrapper.find('.ni-row').trigger('click')

@@ -4,9 +4,11 @@
 // Fetched only when Send was pressed, a tab opened before a deploy asked for
 // a chunk that no longer exists, the stale-chunk reload fired, and the reply
 // was never sent (21 Dec 2026). So the composer and the reply box warm these
-// as they open, and a load that fails is a loud APP_UPDATED error for the
-// caller, never a reload (see loadCriticalChunk). A failed load is forgotten,
-// so the next press tries again.
+// as they open (lib/appUpdated), and a load that fails is a loud
+// APP_UPDATED error for the caller, never a reload (see loadCriticalChunk).
+// A failed load is forgotten, so the next press tries again. Only the
+// loaders live here, in the entry; the notice and the Reload that keeps the
+// message are in lib/appUpdated, beside the composer and the reply box.
 
 import { loadCriticalChunk } from './staleChunkReload'
 
@@ -35,37 +37,4 @@ export function replaceChunkLoader(name, load) {
   return () => {
     chunks[name] = { load: previous.load, loading: null }
   }
-}
-
-// Called when a message is opened for writing. Resolves to the load error,
-// or null once both chunks are here.
-export function warmSending() {
-  return Promise.all([loadMailSending(), loadAttachmentUpload()]).then(
-    () => null,
-    (error) => error,
-  )
-}
-
-// Tells the person their message could not go because this tab runs an older
-// Cookie, with a Reload that first saves it (`keep`, which may name the page
-// to come back to). A save that fails leaves the page as it is rather than
-// reload away from the message.
-export function notifyAppUpdated(store, message, keep) {
-  store.notify(message, 'error', {
-    label: 'Reload',
-    undo: false,
-    timeout: 15_000,
-    run: async () => {
-      let href
-      try {
-        href = await keep?.()
-      } catch (error) {
-        console.error('Could not save before reloading:', error)
-        store.notify('Your message could not be saved, so Cookie did not reload.', 'error')
-        return
-      }
-      if (href) globalThis.location.assign(href)
-      else globalThis.location.reload()
-    },
-  })
 }

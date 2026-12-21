@@ -1,4 +1,3 @@
-import { notifyAppUpdated } from './sendingChunks'
 import { APP_UPDATED, loadCriticalChunk } from './staleChunkReload'
 
 const loadActions = () => import('../stores/mailSettingsActions')
@@ -18,7 +17,10 @@ export async function invokeMailSettings(store, name, args, load = loadActions) 
     ;({ mailSettingsActions } = await (name.startsWith('save') ? loadCriticalChunk(load) : load()))
   } catch (error) {
     if (error.code !== APP_UPDATED) throw error
-    notifyAppUpdated(store, 'Cookie was updated, so this was not saved. Reload and save it again.')
+    store.notify(
+      'Cookie was updated, so this was not saved. Reload the page and save it again.',
+      'error',
+    )
     return null
   }
   if (owner !== store.composeOwnerSub || generation !== store.composeGeneration) return null

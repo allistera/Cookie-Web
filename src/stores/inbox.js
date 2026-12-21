@@ -156,6 +156,9 @@ export const useInboxStore = defineStore('inbox', {
     composerFollowUpAt: null,
     composerRecoveryId: null,
     composerSendIdentity: null,
+    // 'sent' or 'scheduled' when the message just given back to the composer
+    // could not go because this tab's Cookie is out of date (ComposerWindow).
+    composerAppUpdated: null,
     composerSaveState: 'saved',
     draftRecoveries: [],
     settledRecoveryRevisions: new Map(),

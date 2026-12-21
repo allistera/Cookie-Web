@@ -4,7 +4,6 @@ import { normalizeOutgoingDraft } from './compose'
 import { SEND_API_URL } from '../lib/apiWorkers'
 import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import { htmlToText, plainTextToHtml } from '../lib/composeHtml'
-import { notifyAppUpdated } from '../lib/sendingChunks'
 import { APP_UPDATED } from '../lib/staleChunkReload'
 
 let scheduledSendsLoadSeq = 0
@@ -97,11 +96,7 @@ export const scheduledEmails = {
         return false
       console.error('Failed to schedule email:', error)
       if (error.code === APP_UPDATED) {
-        notifyAppUpdated(
-          this,
-          'Cookie was updated. Reload to finish scheduling — your email is saved in Drafts.',
-          () => this.flushComposerDraft(),
-        )
+        this.composerAppUpdated = 'scheduled'
       } else {
         this.notify(
           error.code === 'DELIVERY_CONFLICT'

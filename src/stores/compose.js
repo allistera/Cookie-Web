@@ -11,7 +11,7 @@ import { cancelComposerAutosave } from './drafts'
 import { MAX_ATTACHMENTS } from '../lib/attachmentLimits'
 import { messageRecipientsValid } from '../lib/recipients'
 import { unresolvedSnippetFields, unresolvedSnippetWarning } from '../lib/snippetVariables'
-import { loadAttachmentUpload, loadMailSending, notifyAppUpdated } from '../lib/sendingChunks'
+import { loadAttachmentUpload, loadMailSending } from '../lib/sendingChunks'
 import { APP_UPDATED, holdStaleReload } from '../lib/staleChunkReload'
 
 // Undo-send: the message waits this many (cancellable) seconds before it is
@@ -645,14 +645,10 @@ export const compose = {
       )
         return
       console.error('Failed to send email:', error)
+      // Nothing went: the send code could not be fetched. The composer,
+      // given the message back below, offers the Reload (ComposerWindow).
       if (error.code === APP_UPDATED) {
-        // Nothing went. The message is back in the composer below; Reload
-        // saves it to Drafts first, and its window tab comes back with it.
-        notifyAppUpdated(
-          this,
-          'Cookie was updated. Reload to finish sending — your email is saved in Drafts.',
-          () => this.flushComposerDraft(),
-        )
+        this.composerAppUpdated = 'sent'
       } else {
         this.notify(
           error.code === 'DELIVERY_UNCERTAIN' || error.code === 'DELIVERY_CONFLICT'

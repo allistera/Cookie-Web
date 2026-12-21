@@ -25,20 +25,15 @@ import {
 } from '../lib/snippetVariables'
 import { FOLLOW_UP_FMT } from './useEmailDisplay'
 import { loadSendChecks, threadPeople, useSendChecks } from './useSendChecks'
-import { notifyAppUpdated, warmSending } from '../lib/sendingChunks'
+import {
+  forgetResume,
+  newerOfRowAndRecovery,
+  offerReload,
+  readResume,
+  rememberResume,
+  warmSending,
+} from '../lib/appUpdated'
 import { APP_UPDATED } from '../lib/staleChunkReload'
-
-// A reply that could not be sent because Cookie was updated, kept across the
-// reload that fixes it: the reply box reopens it from its draft row with the
-// send identity it had. Same tab only, so sessionStorage.
-const RESUME_KEY = 'cookie-resume-reply'
-function readReplyResume() {
-  try {
-    return JSON.parse(globalThis.sessionStorage.getItem(RESUME_KEY))
-  } catch {
-    return null
-  }
-}
 
 // An attachment of an earlier email, attached from Cookie where it is. It
 // belongs to that email: dropping it from a reply must reclaim nothing.
@@ -459,8 +454,9 @@ export function useReplyDraft(readerActions) {
     async () => {
       const id = store.openEmailId
       if (!id || isReplyOpen.value || isSendingReply.value) return
-      const resume = readReplyResume()
-      const resumeId = resume?.owner === store.composeOwnerSub ? resume.draftId : null
+      // A reply kept across a Reload (keepReplyForReload) reopens like an AI draft.
+      const resume = readResume('reply', store.composeOwnerSub)
+      const resumeId = resume?.draftId ?? null
       let draft = store.drafts.find(
         (entry) =>
           entry.replyToMessageId === id &&
@@ -469,13 +465,22 @@ export function useReplyDraft(readerActions) {
           !(store.isComposerActive && store.composerDraftId === entry.id),
       )
       if (!draft) return
-      if (draft.isSummary) {
+      const resuming = draft.id === resumeId
+      if (draft.isSummary || resuming) {
         let cancelled = false
         onWatcherCleanup(() => {
           cancelled = true
         })
         const session = store.replySessionId
         draft = await store.loadDraftContent(draft)
+        // The local recovery copy is the truth when it is newer than the row.
+        if (draft && resuming) {
+          await store.loadDraftRecoveries().catch(() => {})
+          draft = newerOfRowAndRecovery(
+            draft,
+            store.draftRecoveries.find((entry) => entry.id === resume.recoveryId),
+          )
+        }
         if (
           !draft ||
           cancelled ||
@@ -495,14 +500,18 @@ export function useReplyDraft(readerActions) {
       replyTextPlain.value = draft.text || ''
       replyAttachments.value = draft.attachments || []
       replyFollowUpAt.value = draft.followUpAt || null
-      if (draft.id === resumeId) {
-        globalThis.sessionStorage.removeItem(RESUME_KEY)
+      if (resuming) {
+        forgetResume('reply')
         store.replyRecoveryId = resume.recoveryId ?? null
         store.replySendIdentity = resume.sendIdentity ?? null
       }
       isAiReply.value = Boolean(draft.isAiGenerated)
       isReplyOpen.value = true
-      loadedReply = { session: store.replySessionId, key: draftContentKey(replyDraftPayload()) }
+      // Content taken from the recovery copy is newer than the row: let it save.
+      loadedReply =
+        resuming && draft.recoveryId
+          ? null
+          : { session: store.replySessionId, key: draftContentKey(replyDraftPayload()) }
     },
     { immediate: true },
   )
@@ -584,17 +593,14 @@ export function useReplyDraft(readerActions) {
   async function keepReplyForReload() {
     const email = openEmail.value
     if (!isReplyOpen.value || !email) return
-    await store.flushReplyDraft(replyDraftPayload())
-    if (!store.replyDraftId) return
-    globalThis.sessionStorage.setItem(
-      RESUME_KEY,
-      JSON.stringify({
-        owner: store.composeOwnerSub,
-        draftId: store.replyDraftId,
-        recoveryId: store.replyRecoveryId,
-        sendIdentity: store.replySendIdentity,
-      }),
-    )
+    const saved = await store.flushReplyDraft(replyDraftPayload())
+    if (saved === false || !store.replyDraftId) throw new Error('The reply could not be saved.')
+    rememberResume('reply', {
+      owner: store.composeOwnerSub,
+      draftId: store.replyDraftId,
+      recoveryId: store.replyRecoveryId,
+      sendIdentity: store.replySendIdentity,
+    })
     const url = new URL(globalThis.location.href)
     url.searchParams.set('open', email.id)
     return url.href
@@ -608,10 +614,11 @@ export function useReplyDraft(readerActions) {
       loadSendChecks()
       const error = await warmSending()
       if (error?.code === APP_UPDATED && isReplyOpen.value) {
-        notifyAppUpdated(
+        offerReload(
           store,
           'Cookie was updated. Reload before sending — your reply will be kept.',
           keepReplyForReload,
+          { quiet: true },
         )
       }
     },
@@ -666,9 +673,9 @@ export function useReplyDraft(readerActions) {
       if (error.code === APP_UPDATED) {
         // Nothing was sent: the send code could not be fetched. The reply
         // stays open and is saved; reloading brings it back ready to send.
-        notifyAppUpdated(
+        offerReload(
           store,
-          'Cookie was updated. Reload to finish sending — your reply is saved.',
+          'Cookie was updated, so your reply was not sent. Reload to send it — it is kept.',
           keepReplyForReload,
         )
       } else {

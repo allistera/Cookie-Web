@@ -47,13 +47,19 @@ let criticalLoads = 0
 
 export const APP_UPDATED = 'APP_UPDATED'
 
-export async function loadCriticalChunk(loader) {
+// Offline the import fails with the same words, but nothing was updated: the
+// original error goes to the caller, which reports a failed send as usual.
+export async function loadCriticalChunk(
+  loader,
+  isOnline = () => globalThis.navigator?.onLine ?? true,
+) {
   criticalLoads += 1
   try {
     return await loader()
   } catch (failure) {
     // A loader may wrap the browser's error (test runners do).
-    if (!isChunkLoadError(failure) && !isChunkLoadError(failure?.cause)) throw failure
+    if (!isOnline() || (!isChunkLoadError(failure) && !isChunkLoadError(failure?.cause)))
+      throw failure
     const error = new Error('Cookie was updated. Reload to continue.', { cause: failure })
     error.code = APP_UPDATED
     throw error
