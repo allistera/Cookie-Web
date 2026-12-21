@@ -5,6 +5,7 @@ import { useDocumentsStore } from '../documents'
 import { useDocumentSearchStore } from '../documentSearch'
 import { useToastStore } from '../toasts'
 import { TASKS_API_URL } from '../../lib/apiWorkers'
+import { setOfflineOwner } from '../../lib/offlineCache'
 import { DOCS, fail, ok, stubFetch } from './documentsFixtures'
 
 let store
@@ -85,5 +86,31 @@ describe('document search', () => {
     expect(search.activeSearchQuery).toBe('')
     expect(search.searchResults).toEqual([])
     expect(useToastStore().notify).toHaveBeenCalledWith('Search failed. Please try again.', 'error')
+  })
+})
+
+describe('document search across an account switch', () => {
+  afterEach(() => setOfflineOwner(null))
+
+  it('clears account A’s results and ignores a search that answers after B signed in', async () => {
+    const answers = []
+    stubFetch({ GET: () => new Promise((resolve) => answers.push(resolve)) })
+    setOfflineOwner('user-a')
+    const first = search.searchDocuments('scratch')
+    await vi.waitFor(() => expect(answers).toHaveLength(1))
+    answers[0](ok({ documents: [DOCS[1]] }))
+    await first
+    expect(search.searchResults).toEqual([DOCS[1]])
+
+    const late = search.searchDocuments('plan')
+    await vi.waitFor(() => expect(answers).toHaveLength(2))
+    setOfflineOwner('user-b')
+    expect(search.activeSearchQuery).toBe('')
+    expect(search.searchResults).toEqual([])
+    answers[1](ok({ documents: [DOCS[0]] }))
+    await late
+
+    expect(search.activeSearchQuery).toBe('')
+    expect(search.searchResults).toEqual([])
   })
 })

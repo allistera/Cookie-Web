@@ -5,6 +5,7 @@ import { useDocumentsStore } from '../documents'
 import { useDocumentTemplatesStore } from '../documentTemplates'
 import { useToastStore } from '../toasts'
 import { TASKS_API_URL } from '../../lib/apiWorkers'
+import { setOfflineOwner } from '../../lib/offlineCache'
 import { fail, ok, stubFetch } from './documentsFixtures'
 
 let store
@@ -347,5 +348,103 @@ describe('today’s note refuses to build on a failed load', () => {
 
     expect(results).toEqual([true, true])
     expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('templates and daily notes across an account switch', () => {
+  const FOLDERS = [
+    { id: 'f-daily', parent_id: null, title: 'Daily', emoji: '📁' },
+    { id: 'f-year', parent_id: 'f-daily', title: '2026', emoji: '📁' },
+    { id: 'f-month', parent_id: 'f-year', title: 'Aug', emoji: '📁' },
+  ]
+
+  afterEach(() => setOfflineOwner(null))
+
+  it('seeds account B’s daily note with B’s default, not account A’s', async () => {
+    vi.setSystemTime(new Date(2026, 7, 13))
+    const seedA = [{ type: 'paragraph', data: { text: 'A’s standup' } }]
+    let seed = seedA
+    const fetchMock = stubFetch({
+      GET: (url) =>
+        url.includes('/tasks/daily-note-seed')
+          ? ok({ blocks: seed })
+          : ok({ folders: FOLDERS, documents: [] }),
+      POST: (url, body) =>
+        ok({ document: { id: 'd-today', folder_id: body.folderId, title: body.title } }),
+      PATCH: (url, body) => ok({ document: { id: body.id, updated_at: 't1' } }),
+    })
+    setOfflineOwner('user-a')
+    await templates.loadDailyNoteSeed()
+    expect(templates.dailyNoteSeed).toEqual(seedA)
+
+    setOfflineOwner('user-b')
+    expect(templates.dailyNoteSeed).toEqual([])
+    expect(templates.dailyNoteSeedLoaded).toBe(false)
+    seed = []
+    await templates.openTodayNote()
+
+    const patchCall = JSON.parse(fetchMock.mock.calls.at(-1)[1].body)
+    expect(patchCall).toEqual({
+      id: 'd-today',
+      blocks: [{ type: 'header', data: { text: 'Tasks', level: 2 } }],
+    })
+  })
+
+  it('drops account A’s templates and keeps none that answer after B signed in', async () => {
+    let answer
+    stubFetch({
+      GET: () => new Promise((resolve) => (answer = resolve)),
+    })
+    setOfflineOwner('user-a')
+    templates.templates = [{ id: 't-a', title: 'A’s template' }]
+    templates.templatesLoaded = true
+    templates.newDocumentDialogOpen = true
+    const loading = templates.loadTemplates({ force: true })
+    await vi.waitFor(() => expect(answer).toBeTypeOf('function'))
+
+    setOfflineOwner('user-b')
+    expect(templates.templates).toEqual([])
+    expect(templates.templatesLoaded).toBe(false)
+    expect(templates.newDocumentDialogOpen).toBe(false)
+    answer(ok({ templates: [{ id: 't-late', title: 'Late' }] }))
+    await loading
+
+    expect(templates.templates).toEqual([])
+    expect(templates.templatesLoaded).toBe(false)
+    expect(useToastStore().notify).not.toHaveBeenCalled()
+  })
+
+  it('does not keep a daily note default saved for A that answers after B signed in', async () => {
+    let answer
+    stubFetch({ PUT: () => new Promise((resolve) => (answer = resolve)) })
+    setOfflineOwner('user-a')
+    const saving = templates.saveDailyNoteSeed([{ type: 'paragraph', data: { text: 'A' } }])
+    await vi.waitFor(() => expect(answer).toBeTypeOf('function'))
+
+    setOfflineOwner('user-b')
+    answer(ok({ blocks: [{ type: 'paragraph', data: { text: 'A' } }] }))
+
+    await expect(saving).resolves.toBe(false)
+    expect(templates.dailyNoteSeed).toEqual([])
+    expect(templates.dailyNoteSeedLoaded).toBe(false)
+  })
+
+  it('lets account B load its own default while A’s load is still in flight', async () => {
+    const answers = []
+    stubFetch({ GET: () => new Promise((resolve) => answers.push(resolve)) })
+    setOfflineOwner('user-a')
+    const loadA = templates.loadDailyNoteSeed()
+    await vi.waitFor(() => expect(answers).toHaveLength(1))
+
+    setOfflineOwner('user-b')
+    const loadB = templates.loadDailyNoteSeed()
+    await vi.waitFor(() => expect(answers).toHaveLength(2))
+    answers[0](ok({ blocks: [{ type: 'paragraph', data: { text: 'A' } }] }))
+    answers[1](ok({ blocks: [] }))
+
+    await expect(loadA).resolves.toBe(false)
+    await expect(loadB).resolves.toBe(true)
+    expect(templates.dailyNoteSeed).toEqual([])
+    expect(templates.dailyNoteSeedLoaded).toBe(true)
   })
 })

@@ -1,7 +1,7 @@
-import { defineStore } from 'pinia'
+import { defineStore, getActivePinia } from 'pinia'
 import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import { TASKS_API_URL } from '../lib/apiWorkers'
-import { offlineOwner } from '../lib/offlineCache'
+import { offlineOwner, onOfflineOwnerChange } from '../lib/offlineCache'
 import { MAX_UPLOAD_BYTES, droppedFiles, fileFolderKey } from '../lib/documentFiles'
 import { onFoldersDeleted, useDocumentsStore } from './documents'
 import { useToastStore } from './toasts'
@@ -22,6 +22,13 @@ export const useDocumentFilesStore = defineStore('documentFiles', {
   actions: {
     notify(message, kind = 'info') {
       useToastStore().notify(message, kind)
+    },
+
+    // Another account signed in: none of this one's files may show for it.
+    resetForAccount() {
+      this.files = {}
+      this.filePages = {}
+      this.uploads = []
     },
 
     async filesRequest(method, path = '', { body } = {}) {
@@ -62,7 +69,9 @@ export const useDocumentFilesStore = defineStore('documentFiles', {
 
     async loadFile(id) {
       if (this.files[id]) return this.files[id]
+      const owner = offlineOwner()
       const { file } = await this.filesRequest('GET', `/${encodeURIComponent(id)}`)
+      if (owner !== offlineOwner()) throw new Error('The signed-in account changed')
       this.files[file.id] = file
       return file
     },
@@ -174,6 +183,7 @@ export const useDocumentFilesStore = defineStore('documentFiles', {
       const file = this.files[id]
       if (!file || (file.folder_id ?? null) === (folderId ?? null)) return
       const previousFolder = file.folder_id ?? null
+      const owner = offlineOwner()
       const place = (from, to) => {
         const fromPage = this.filePages[fileFolderKey(from)]
         if (fromPage) fromPage.ids = fromPage.ids.filter((existing) => existing !== id)
@@ -188,6 +198,7 @@ export const useDocumentFilesStore = defineStore('documentFiles', {
         })
         Object.assign(file, updated)
       } catch (error) {
+        if (owner !== offlineOwner()) return
         place(folderId, previousFolder)
         this.notify(error.userMessage || 'Failed to move the file.', 'error')
       }
@@ -198,12 +209,14 @@ export const useDocumentFilesStore = defineStore('documentFiles', {
       if (!file) return
       const page = this.filePages[fileFolderKey(file.folder_id)]
       const index = page?.ids.indexOf(id) ?? -1
+      const owner = offlineOwner()
       if (page) page.ids = page.ids.filter((existing) => existing !== id)
       delete this.files[id]
       try {
         await this.filesRequest('DELETE', `/${encodeURIComponent(id)}`)
         this.notify('File deleted.')
       } catch (error) {
+        if (owner !== offlineOwner()) return
         this.files[id] = file
         if (page && index >= 0) page.ids.splice(index, 0, id)
         this.notify(error.userMessage || 'Failed to delete the file.', 'error')
@@ -225,4 +238,9 @@ export const useDocumentFilesStore = defineStore('documentFiles', {
 // cached pages so the next visit reloads them.
 onFoldersDeleted(() => {
   useDocumentFilesStore().filePages = {}
+})
+
+onOfflineOwnerChange(() => {
+  const pinia = getActivePinia()
+  if (pinia?.state.value.documentFiles) useDocumentFilesStore(pinia).resetForAccount()
 })

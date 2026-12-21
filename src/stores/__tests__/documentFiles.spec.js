@@ -5,6 +5,7 @@ import { useDocumentsStore } from '../documents'
 import { useDocumentFilesStore } from '../documentFiles'
 import { useToastStore } from '../toasts'
 import { TASKS_API_URL } from '../../lib/apiWorkers'
+import { setOfflineOwner } from '../../lib/offlineCache'
 import { fail, ok, stubFetch } from './documentsFixtures'
 
 let store
@@ -177,5 +178,58 @@ describe('documents store — files', () => {
     stubFetch({ DELETE: () => ({ ok: true, status: 204 }) })
     await store.deleteFolder('f-1')
     expect(fileStore.filePages).toEqual({})
+  })
+})
+
+describe('files across an account switch', () => {
+  afterEach(() => setOfflineOwner(null))
+
+  it('drops account A’s files, pages and uploads when B signs in', () => {
+    setOfflineOwner('user-a')
+    fileStore.files = { 'x-1': { id: 'x-1', name: 'a.pdf' } }
+    fileStore.filePages = { root: { ids: ['x-1'], loaded: true, loading: false, error: null } }
+    fileStore.uploads = [{ id: 'upload-1', name: 'b.pdf', status: 'error' }]
+
+    setOfflineOwner('user-b')
+
+    expect(fileStore.files).toEqual({})
+    expect(fileStore.filePages).toEqual({})
+    expect(fileStore.uploads).toEqual([])
+  })
+
+  it('keeps no file or folder page that answers after B signed in', async () => {
+    const answers = []
+    stubFetch({ GET: () => new Promise((resolve) => answers.push(resolve)) })
+    setOfflineOwner('user-a')
+    const page = fileStore.loadFiles(null)
+    const file = fileStore.loadFile('x-1')
+    await vi.waitFor(() => expect(answers).toHaveLength(2))
+
+    setOfflineOwner('user-b')
+    answers[0](ok({ files: [{ id: 'x-1', folder_id: null, name: 'a.pdf' }] }))
+    answers[1](ok({ file: { id: 'x-1', folder_id: null, name: 'a.pdf' } }))
+    await page
+    await expect(file).rejects.toThrow('The signed-in account changed')
+
+    expect(fileStore.files).toEqual({})
+    expect(fileStore.filePages).toEqual({})
+  })
+
+  it('does not put back a file whose delete fails after B signed in', async () => {
+    let answer
+    stubFetch({ DELETE: () => new Promise((resolve) => (answer = resolve)) })
+    setOfflineOwner('user-a')
+    fileStore.files = { 'x-1': { id: 'x-1', folder_id: null, name: 'a.pdf' } }
+    fileStore.filePages = { root: { ids: ['x-1'], loaded: true, loading: false, error: null } }
+    const deleting = fileStore.deleteFile('x-1')
+    await vi.waitFor(() => expect(answer).toBeTypeOf('function'))
+
+    setOfflineOwner('user-b')
+    fileStore.filePages = { root: { ids: [], loaded: true, loading: false, error: null } }
+    answer({ ok: false, status: 500, json: async () => ({}) })
+    await deleting
+
+    expect(fileStore.files).toEqual({})
+    expect(fileStore.filePages.root.ids).toEqual([])
   })
 })

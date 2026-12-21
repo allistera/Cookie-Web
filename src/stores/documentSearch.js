@@ -1,6 +1,7 @@
-import { defineStore } from 'pinia'
+import { defineStore, getActivePinia } from 'pinia'
 import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import { TASKS_API_URL } from '../lib/apiWorkers'
+import { onOfflineOwnerChange } from '../lib/offlineCache'
 import { useDocumentsStore } from './documents'
 import { useToastStore } from './toasts'
 
@@ -64,4 +65,11 @@ export const useDocumentSearchStore = defineStore('documentSearch', {
       this.searchResults = []
     },
   },
+})
+
+// Another account signed in: drop the previous one's results, and the
+// sequence bump makes a search still in flight land nowhere.
+onOfflineOwnerChange(() => {
+  const pinia = getActivePinia()
+  if (pinia?.state.value.documentSearch) useDocumentSearchStore(pinia).clearSearch()
 })

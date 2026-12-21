@@ -1,8 +1,8 @@
 import { toRaw } from 'vue'
-import { defineStore } from 'pinia'
+import { defineStore, getActivePinia } from 'pinia'
 import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import { TASKS_API_URL } from '../lib/apiWorkers'
-import { offlineOwner } from '../lib/offlineCache'
+import { offlineOwner, onOfflineOwnerChange } from '../lib/offlineCache'
 import {
   formatDailyMonthFolder,
   formatDailyNoteTitle,
@@ -48,18 +48,42 @@ export const useDocumentTemplatesStore = defineStore('documentTemplates', {
       useToastStore().notify(message, kind)
     },
 
+    // Another account signed in: its templates and daily note default are
+    // its own, and a load or a Today run begun for the previous account must
+    // not be joined by this one.
+    resetForAccount() {
+      const store = toRaw(this)
+      dailyNoteSeedLoads.reset(store)
+      todayNoteOpens.delete(store)
+      Object.assign(this, {
+        templates: [],
+        templatesLoaded: false,
+        templatesLoading: false,
+        newDocumentDialogOpen: false,
+        newDocumentFolderId: null,
+        dailyNoteSeed: [],
+        dailyNoteSeedLoaded: false,
+        dailyNoteSeedLoading: false,
+      })
+    },
+
     async loadTemplates({ force = false } = {}) {
       if ((this.templatesLoaded && !force) || this.templatesLoading) return
       this.templatesLoading = true
+      const owner = offlineOwner()
       try {
-        const { templates } = await useDocumentsStore().request('GET', { params: '?templates' })
+        const { templates } = await useDocumentsStore().request('GET', {
+          params: '?templates',
+          owner,
+        })
         this.templates = templates ?? []
         this.templatesLoaded = true
       } catch (error) {
+        if (owner !== offlineOwner()) return
         console.error('Failed to load document templates:', error)
         this.notify('Failed to load document templates.', 'error')
       } finally {
-        this.templatesLoading = false
+        if (owner === offlineOwner()) this.templatesLoading = false
       }
     },
 
@@ -162,7 +186,7 @@ export const useDocumentTemplatesStore = defineStore('documentTemplates', {
             this.notify('Failed to load the daily note default.', 'error')
             return false
           } finally {
-            this.dailyNoteSeedLoading = false
+            if (owner === offlineOwner()) this.dailyNoteSeedLoading = false
           }
         },
         { force },
@@ -170,6 +194,7 @@ export const useDocumentTemplatesStore = defineStore('documentTemplates', {
     },
 
     async saveDailyNoteSeed(blocks) {
+      const owner = offlineOwner()
       try {
         const headers = await useDocumentsStore().authHeaders({
           'Content-Type': 'application/json',
@@ -180,10 +205,12 @@ export const useDocumentTemplatesStore = defineStore('documentTemplates', {
           headers,
           body: { blocks },
         })
+        if (owner !== offlineOwner()) return false
         this.dailyNoteSeed = saved
         this.dailyNoteSeedLoaded = true
         return true
       } catch (error) {
+        if (owner !== offlineOwner()) return false
         console.error('Failed to save the daily note default:', error)
         this.notify('Failed to save the daily note default.', 'error')
         return false
@@ -208,6 +235,10 @@ export const useDocumentTemplatesStore = defineStore('documentTemplates', {
 
     async findOrCreateTodayNote() {
       const documents = useDocumentsStore()
+      // A run begun for one account stops once another signs in, rather
+      // than building Daily folders or a note in the new account.
+      const owner = offlineOwner()
+      const switched = () => owner !== offlineOwner()
       // loadWorkspace and loadDailyNoteSeed are independent — run them
       // concurrently instead of sequentially to halve the waterfall depth.
       // Either failing stops here (each has already said so): without the
@@ -217,33 +248,34 @@ export const useDocumentTemplatesStore = defineStore('documentTemplates', {
         documents.loadWorkspace(),
         this.loadDailyNoteSeed(),
       ])
-      if (!workspaceLoaded || !seedLoaded) return null
+      if (!workspaceLoaded || !seedLoaded || switched()) return null
       const now = new Date()
       const title = formatDailyNoteTitle(now)
 
       const daily = await documents.findOrCreateFolder('Daily', null)
-      if (!daily) return null
+      if (!daily || switched()) return null
       const year = await documents.findOrCreateFolder(formatDailyYearFolder(now), daily.id)
-      if (!year) return null
+      if (!year || switched()) return null
       const month = await documents.findOrCreateFolder(formatDailyMonthFolder(now), year.id)
-      if (!month) return null
+      if (!month || switched()) return null
       // Likewise today's note only counts as missing once the month's page
       // has really loaded.
-      if (!(await documents.loadDocumentPage({ folder: month.id }))) return null
+      if (!(await documents.loadDocumentPage({ folder: month.id })) || switched()) return null
 
       const existing = documents.documents.find(
         (d) => d.folder_id === month.id && d.title === title,
       )
       if (existing) return existing
 
-      const document = await documents.createDocument({ folderId: month.id, title })
-      if (!document) return null
+      const document = await documents.createDocument({ folderId: month.id, title, owner })
+      if (!document || switched()) return null
       const seedBlocks = this.dailyNoteSeed.length
         ? this.dailyNoteSeed
         : DEFAULT_DAILY_NOTE_SEED_BLOCKS
       try {
         await documents.request('PATCH', {
           body: { id: document.id, blocks: seedBlocks },
+          owner,
         })
       } catch (error) {
         console.error('Failed to seed the daily note:', error)
@@ -255,4 +287,9 @@ export const useDocumentTemplatesStore = defineStore('documentTemplates', {
       return document
     },
   },
+})
+
+onOfflineOwnerChange(() => {
+  const pinia = getActivePinia()
+  if (pinia?.state.value.documentTemplates) useDocumentTemplatesStore(pinia).resetForAccount()
 })
