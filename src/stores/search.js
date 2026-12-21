@@ -1,9 +1,10 @@
 import { startTiming } from '../lib/performance'
-import { defineStore } from 'pinia'
+import { defineStore, getActivePinia } from 'pinia'
 
 import { authHeaders as buildAuthHeaders } from '../lib/authHeaders'
 import { SEARCH_API_URL } from '../lib/apiWorkers'
 import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
+import { onOfflineOwnerChange } from '../lib/offlineCache'
 
 export const DEFAULT_SEARCH_LIMIT = 20
 
@@ -162,4 +163,12 @@ export const useSearchStore = defineStore('search', {
       this.loading = false
     },
   },
+})
+
+// Signing out, or another account signing in: the results on screen belong
+// to the account that searched. Registered here rather than cleared by the
+// app shell, so the entry does not load this store.
+onOfflineOwnerChange(() => {
+  const pinia = getActivePinia()
+  if (pinia?.state.value.search) useSearchStore(pinia).clear()
 })

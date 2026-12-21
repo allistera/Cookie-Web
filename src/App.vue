@@ -3,7 +3,6 @@ import { computed, getCurrentScope, onMounted, onUnmounted, ref, shallowRef, wat
 import { useRoute, useRouter } from 'vue-router'
 import { useInboxStore } from './stores/inbox'
 import { useToastStore } from './stores/toasts'
-import { useSearchStore } from './stores/search'
 import { useSavedViewsStore } from './stores/savedViews'
 import { useOutOfOfficeStore } from './stores/outOfOffice'
 import { useSendersStore } from './stores/senders'
@@ -53,7 +52,6 @@ const TasksRail = lazyComponent(() => import('./components/TasksRail.vue'))
 
 const store = useInboxStore()
 const toastStore = useToastStore()
-const searchStore = useSearchStore()
 const savedViewsStore = useSavedViewsStore()
 const outOfOfficeStore = useOutOfOfficeStore()
 const sendersStore = useSendersStore()
@@ -384,7 +382,6 @@ async function handleLogout() {
   sendersStore.setOwner(null)
   bucketsStore.setOwner(null)
   contactInsightsStore.setOwner?.(null)
-  searchStore.clear()
   clearCachedMail()
   // Mail, tasks and documents cached for offline use belong to the account
   // signing out; the logout redirect waits for the delete to land.
@@ -511,7 +508,6 @@ watch(
     if (sub) syncOutbox({ prepare: loadOfflineStores }).catch(onOutboxSyncError)
     setCalendarsOwner(sub)
     store.setComposeOwner(sub)
-    if (savedViewsStore.ownerSub !== (sub || null)) searchStore.clear()
     savedViewsStore.setOwner(sub)
     outOfOfficeStore.setOwner(sub)
     sendersStore.setOwner(sub)
