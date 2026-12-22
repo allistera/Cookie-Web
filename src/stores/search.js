@@ -90,6 +90,8 @@ export const useSearchStore = defineStore('search', {
           limit: String(limit),
           offset: String(offset),
         })
+        if (scope === 'all' || scope === 'events')
+          params.set('timeZone', Intl.DateTimeFormat().resolvedOptions().timeZone)
         if (mode) params.set('mode', mode)
         if (verifiedPagination) params.set('pagination', 'verified')
         let data

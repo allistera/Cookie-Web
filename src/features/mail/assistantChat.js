@@ -1,3 +1,4 @@
+import { eventWhen, eventRoute } from '../calendar/eventSearch'
 import { SEARCH_API_URL } from '../../lib/apiWorkers'
 import { jsonRequest, UNTRACKED } from '../../lib/jsonRequest'
 
@@ -27,6 +28,7 @@ const SEARCH_LABELS = {
   messages: 'Searching mail…',
   documents: 'Searching documents…',
   task_items: 'Searching tasks…',
+  calendar_events: 'Searching calendar…',
 }
 
 // What the drawer shows while Meilisearch runs a search for the model.
@@ -35,10 +37,28 @@ export function searchingLabel(index) {
   return SEARCH_LABELS[String(index ?? '')] ?? 'Searching…'
 }
 
-const SOURCE_ICONS = { messages: 'mail', documents: 'description', task_items: 'task_alt' }
+const SOURCE_ICONS = {
+  messages: 'mail',
+  documents: 'description',
+  task_items: 'task_alt',
+  calendar_events: 'calendar_month',
+}
 
 export function sourceIcon(source) {
   return SOURCE_ICONS[String(source?.index ?? '')] ?? 'search'
+}
+
+export function sourceRoute(source) {
+  if (!source.id) return null
+  if (source.index === 'documents') return `/documents/${source.id}`
+  if (source.index === 'calendar_events' && source.date) return eventRoute(source)
+  return null
+}
+
+export function sourceLabel(source) {
+  if (source.index === 'calendar_events' && source.date)
+    return `${eventWhen(source)} · ${source.title || 'Untitled event'}`
+  return source.title
 }
 
 // Assistant replies use lightweight markdown (**bold**, newline-separated
@@ -100,6 +120,7 @@ export async function readAssistantEvents(body, onEvent) {
 // drawer bubble.
 /** @internal */
 export function isEmailList(text, sources) {
+  if (sources?.some((source) => source.index === 'calendar_events')) return false
   if (mailSourcesOf(sources).length < 2) return false
   const items = String(text ?? '')
     .split('\n')
@@ -155,7 +176,7 @@ export async function runAssistantTurn(store, query, { signal, isCurrent, push }
       ...UNTRACKED,
       method: 'POST',
       headers,
-      body: { messages },
+      body: { messages, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone },
       signal,
       responseType: 'response',
     })

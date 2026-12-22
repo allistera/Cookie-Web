@@ -13,6 +13,7 @@ function mountDrawer(options = {}) {
     history: createMemoryHistory(),
     routes: [
       { path: '/inbox', name: 'traditional-inbox', component: { template: '<div />' } },
+      { path: '/calendar', component: { template: '<div />' } },
       { path: '/documents/:id?', component: { template: '<div />' } },
     ],
   })
@@ -89,14 +90,40 @@ describe('ChatDrawer message formatting', () => {
     expect(router.currentRoute.value.path).toBe('/documents/d1')
   })
 
+  it('labels and opens the day of an all-day calendar source', async () => {
+    store.chatHistory = [
+      {
+        text: 'Company holiday.',
+        sender: 'ai',
+        sources: [
+          {
+            index: 'calendar_events',
+            id: 'holiday',
+            date: '2026-07-24',
+            allDay: true,
+            start: '00:00',
+            title: 'Company holiday',
+          },
+        ],
+      },
+    ]
+    const wrapper = mountDrawer()
+    const chip = wrapper.get('button.chat-source')
+    expect(chip.text()).toContain('24 Jul 2026 · All day · Company holiday')
+    await chip.trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/calendar')
+    expect(router.currentRoute.value.query).toEqual({ date: '2026-07-24', event: 'holiday' })
+  })
+
   it('explains itself while the conversation is empty', async () => {
     store.isChatDrawerActive = true
     const wrapper = mountDrawer()
-    expect(wrapper.text()).toContain('Ask about your mail, documents and tasks')
+    expect(wrapper.text()).toContain('Ask about your mail, documents, tasks and calendar')
 
     store.chatHistory = [{ text: 'Hello', sender: 'user' }]
     await flushPromises()
-    expect(wrapper.text()).not.toContain('Ask about your mail, documents and tasks')
+    expect(wrapper.text()).not.toContain('Ask about your mail, documents, tasks and calendar')
   })
 
   // The drawer is never unmounted - it collapses to width 0 - so while it is

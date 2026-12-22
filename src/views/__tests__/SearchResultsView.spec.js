@@ -75,6 +75,31 @@ describe('search results page', () => {
     expect(store.clear).toHaveBeenCalled()
   })
 
+  it('narrows to Events and opens the exact occurrence from the search results', async () => {
+    store.results = [
+      {
+        type: 'event',
+        id: 'a:2026-02-03',
+        title: 'Dentist',
+        location: 'Bath',
+        date: '2026-02-03',
+        start: '09:30',
+        allDay: false,
+      },
+    ]
+    await render({ q: 'dentist', page: '2' })
+    await button('Events').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({ q: 'dentist', scope: 'events' })
+    const row = wrapper.get('.search-result-event')
+    expect(row.text()).toContain('3 Feb 2026 · 09:30')
+    expect(row.text()).toContain('Bath')
+    await row.trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/calendar')
+    expect(router.currentRoute.value.query).toEqual({ date: '2026-02-03', event: 'a:2026-02-03' })
+  })
+
   it('clears missing queries and avoids searching without an account', async () => {
     await render({})
     expect(wrapper.text()).toContain('Type a search above')

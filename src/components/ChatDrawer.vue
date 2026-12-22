@@ -2,7 +2,7 @@
 import { computed, ref, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useInboxStore } from '../stores/inbox'
-import { messageLines, sourceIcon } from '../features/mail/assistantChat'
+import { messageLines, sourceIcon, sourceRoute, sourceLabel } from '../features/mail/assistantChat'
 
 const store = useInboxStore()
 const router = useRouter()
@@ -41,11 +41,9 @@ const showStatus = computed(() => {
   return !(last?.sender === 'ai' && last.text)
 })
 
-// A cited document opens in place; mail and tasks have no route of their own
-// (the reader and task panel resolve items out of loaded lists), so their
-// chips only name the source.
 function openSource(source) {
-  if (source.index === 'documents' && source.id) router.push(`/documents/${source.id}`)
+  const target = sourceRoute(source)
+  if (target) router.push(target)
 }
 
 // Streaming assistant replies mutate the last message as tokens arrive.
@@ -87,8 +85,8 @@ watch(
 
     <div class="drawer-content" ref="drawerContentRef">
       <p v-if="store.chatHistory.length === 0 && !store.isChatLoading" class="chat-empty">
-        Ask about your mail, documents and tasks. Answers come from a search of your own data, with
-        the sources underneath.
+        Ask about your mail, documents, tasks and calendar. Answers come from a search of your own
+        data, with the sources underneath.
       </p>
       <div
         v-for="(msg, index) in store.chatHistory"
@@ -104,19 +102,19 @@ watch(
         </div>
         <div v-if="msg.sources?.length" class="citation-box">
           <component
-            :is="source.index === 'documents' ? 'button' : 'span'"
+            :is="sourceRoute(source) ? 'button' : 'span'"
             v-for="source in msg.sources"
             :key="`${source.index}/${source.id}`"
             class="chat-source"
-            :class="{ 'chat-source-link': source.index === 'documents' }"
-            :type="source.index === 'documents' ? 'button' : null"
-            :title="source.subtitle || source.title"
+            :class="{ 'chat-source-link': sourceRoute(source) }"
+            :type="sourceRoute(source) ? 'button' : null"
+            :title="source.subtitle || sourceLabel(source)"
             @click="openSource(source)"
           >
             <span class="material-symbols-outlined" style="font-size: 14px">{{
               sourceIcon(source)
             }}</span>
-            <span>{{ source.title }}</span>
+            <span>{{ sourceLabel(source) }}</span>
           </component>
         </div>
       </div>
@@ -132,7 +130,9 @@ watch(
         ref="inputRef"
         type="text"
         class="drawer-input"
-        :placeholder="store.chatHistory.length ? 'Ask a follow-up...' : 'Ask about your mail...'"
+        :placeholder="
+          store.chatHistory.length ? 'Ask a follow-up...' : 'Ask about your mail or calendar…'
+        "
         v-model="inputVal"
         @keydown.enter="!$event.isComposing && handleSend()"
       />

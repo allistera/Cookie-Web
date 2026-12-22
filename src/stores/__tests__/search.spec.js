@@ -52,7 +52,7 @@ describe('search store', () => {
     expect(store.estimatedTotalHits).toBe(2)
     expect(store.error).toBeNull()
     expect(fetchMock.mock.calls[0][0]).toBe(
-      `${SEARCH_API_URL}/search?q=plan&scope=all&limit=20&offset=0`,
+      `${SEARCH_API_URL}/search?q=plan&scope=all&limit=20&offset=0&timeZone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`,
     )
   })
 

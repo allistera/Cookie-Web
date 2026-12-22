@@ -3885,6 +3885,7 @@ describe('Inbox Store', () => {
       },
       body: JSON.stringify({
         messages: [{ role: 'user', content: 'What happened with the renovation?' }],
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       }),
       signal: expect.any(AbortSignal),
     })

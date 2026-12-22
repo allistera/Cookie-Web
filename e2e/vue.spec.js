@@ -362,6 +362,23 @@ test('Day view runs down to the foot of the page however tall the window is', as
   expect(Math.round(laneBox.height)).toBeGreaterThanOrEqual(340)
 })
 
+test('Header search finds an event and opens its original calendar date', async ({ page }) => {
+  await page.goto('/inbox')
+  const search = page.locator('.search-input')
+  await search.fill('Coffee with Sam')
+  await search.press('Enter')
+  const event = page
+    .getByRole('button', { name: /Coffee with Sam/ })
+    .and(page.locator('.search-result-event'))
+  await expect(event).toContainText('24 Jul 2026 · 14:30')
+  await page.getByRole('tab', { name: 'Events', exact: true }).click()
+  await expect(page.locator('.search-results-tab.active')).toHaveText('Events')
+  await event.click()
+  const dialog = page.getByRole('dialog', { name: 'Edit event' })
+  await expect(dialog.getByRole('textbox', { name: 'Event title' })).toHaveValue('Coffee with Sam')
+  await expect(dialog.locator('input[type="date"]').first()).toHaveValue('2026-07-24')
+})
+
 test('Clicking an event opens it prefilled for editing, with a Delete button', async ({ page }) => {
   await freezeCalendarClock(page)
   await page.goto('/calendar')

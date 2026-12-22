@@ -78,7 +78,7 @@ test('the header AI button opens the assistant, which keeps the conversation goi
 
   await toggle.click()
   await expect(drawer).toBeVisible()
-  await expect(drawer).toContainText('Ask about your mail, documents and tasks')
+  await expect(drawer).toContainText('Ask about your mail, documents, tasks and calendar')
   await expect(page.getByRole('button', { name: 'Hide AI chat' })).toHaveAttribute(
     'aria-pressed',
     'true',

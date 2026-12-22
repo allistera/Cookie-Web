@@ -244,6 +244,15 @@ const CASES = {
       expect(response.body.results.length).toBeGreaterThan(0)
       return response
     },
+    events: async (api) => {
+      const holiday = await api.get(SEARCH, '/search?scope=events&q=holiday')
+      expect(holiday.body.results).toMatchObject([{ type: 'event', id: 'holiday', allDay: true }])
+      const response = await api.get(SEARCH, '/search?scope=events&q=coffee')
+      expect(response.body.results).toMatchObject([
+        { type: 'event', id: 'coffee', date: '2026-07-24' },
+      ])
+      return response
+    },
     'verified mail page': (api) =>
       api.get(SEARCH, '/search?scope=mail&mode=keyword&pagination=verified&q=the&limit=2'),
   },
