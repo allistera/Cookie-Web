@@ -329,3 +329,31 @@ describe('AddTaskDialog natural-language quick add', () => {
     clickWrapper.unmount()
   })
 })
+
+it('keeps a failed checklist conversion editable and emits the created task only after success', async () => {
+  const task = { id: 'real-task', content: 'Contact the printer' }
+  const create = vi
+    .spyOn(items, 'createItem')
+    .mockResolvedValueOnce(null)
+    .mockResolvedValueOnce(task)
+  const wrapper = mount(AddTaskDialog, {
+    attachTo: document.body,
+    props: { checklist: { text: 'Call the printer', documentId: 'note' } },
+  })
+  const title = wrapper.get('[aria-label="Task name"]')
+  expect(title.element.value).toBe('Call the printer')
+  await title.setValue(task.content)
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+  expect(wrapper.emitted('created')).toBeUndefined()
+  expect(wrapper.emitted('close')).toBeUndefined()
+  expect(title.element.value).toBe(task.content)
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+  expect(create).toHaveBeenLastCalledWith(
+    expect.objectContaining({ content: task.content, sourceDocumentId: 'note' }),
+  )
+  expect(wrapper.emitted('created')).toEqual([[task]])
+  expect(wrapper.emitted('close')).toHaveLength(1)
+  wrapper.unmount()
+})

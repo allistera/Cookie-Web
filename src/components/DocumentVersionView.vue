@@ -24,6 +24,7 @@ const RICH_LABELS = {
   image: 'Image',
   kanban: 'Board',
   toc: 'Contents',
+  taskList: 'Live task list',
   delimiter: 'Divider',
 }
 const KIND_LABELS = {

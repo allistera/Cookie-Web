@@ -47,8 +47,14 @@ describe('CodeBlockTool', () => {
     expect(preview.querySelector('i')).toBeNull()
     expect(preview.textContent).toContain('<i>')
 
+    const wrapperChanges = vi.fn()
+    const observer = new MutationObserver(wrapperChanges)
+    observer.observe(el, { attributes: true })
     await loadHighlighter('javascript')
     await vi.waitFor(() => expect(preview.querySelector('.hljs-keyword')).not.toBeNull())
+    observer.disconnect()
+    expect(wrapperChanges).not.toHaveBeenCalled()
+    expect(preview.dataset.mutationFree).toBe('true')
     expect(preview.querySelector('i')).toBeNull()
   })
 

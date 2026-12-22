@@ -13,10 +13,11 @@ import { useModalFocus } from '../composables/useModalFocus'
 
 // Matches DEFAULT_DURATION_MINUTES in the task Worker.
 const DEFAULT_DURATION_MINUTES = 30
-const emit = defineEmits(['close'])
+const props = defineProps({ checklist: { type: Object, default: null } })
+const emit = defineEmits(['close', 'created'])
 const items = useTaskItemsStore()
 const projects = useProjectsStore()
-const mode = ref('ai')
+const mode = ref(props.checklist ? 'advanced' : 'ai')
 const text = ref('')
 const titleInput = ref(null)
 const dialog = ref(null)
@@ -26,7 +27,7 @@ const error = ref('')
 const parsedText = ref(null)
 // A new task is put off to Someday until it is given a day.
 const defaultDraft = () => ({
-  content: '',
+  content: props.checklist?.text ?? '',
   description: '',
   projectId: null,
   dueDate: SOMEDAY,
@@ -119,11 +120,16 @@ async function submit() {
     if (draft.value.priority !== 4) task.priority = draft.value.priority
     if (draft.value.recurrence?.trim()) task.recurrence = draft.value.recurrence.trim()
     if (draft.value.labels?.length) task.labels = draft.value.labels
+    if (props.checklist) task.sourceDocumentId = props.checklist.documentId
     const created = await items.createItem(task)
-    if (created) emit('close')
-    else
-      error.value =
-        'Could not save the task. Your details have been kept; try again or use Advanced.'
+    if (created) {
+      emit('created', created)
+      emit('close')
+    } else {
+      error.value = props.checklist
+        ? 'Could not create the task. Your checklist is unchanged. Try again.'
+        : 'Could not save the task. Your details have been kept; try again or use Advanced.'
+    }
   } catch (failure) {
     error.value =
       failure.userMessage ||
@@ -142,6 +148,7 @@ function onKeydown(event) {
 }
 
 onMounted(() => {
+  if (props.checklist) projects.loadProjects()
   document.addEventListener('keydown', onKeydown)
 })
 onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
@@ -152,15 +159,17 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
     <div
       ref="dialog"
       class="add-task-dialog"
+      :class="{ 'from-checklist': checklist }"
       role="dialog"
       aria-modal="true"
-      aria-label="Add task"
+      :aria-label="checklist ? 'Turn into task' : 'Add task'"
       tabindex="-1"
       @click.stop
     >
       <form class="add-task-dialog-form" @submit.prevent="submit">
         <header class="add-task-heading">
-          <h2>New task</h2>
+          <h2>{{ checklist ? 'Turn into task' : 'New task' }}</h2>
+          <p v-if="checklist">Create an open task and link its checkbox to this document.</p>
           <p v-if="mode === 'ai'">Describe the task in your own words.</p>
         </header>
         <template v-if="mode === 'ai'">
@@ -340,6 +349,30 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
   gap: 12px;
   padding: 12px 16px;
   border-top: 1px solid var(--border-color);
+}
+
+/* Checklist conversion opens the full form immediately. Keep its actions
+   in reach on short screens and focused fields clear of the footer. */
+.from-checklist {
+  scroll-padding-bottom: 64px;
+}
+.from-checklist .add-task-dialog-footer {
+  position: sticky;
+  bottom: 0;
+  background: var(--bg-dialog);
+}
+.from-checklist .add-task-dialog-target {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.from-checklist .add-task-dialog-actions {
+  flex-shrink: 0;
+}
+.from-checklist .add-task-fields {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .add-task-dialog-target {
