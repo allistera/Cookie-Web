@@ -3883,6 +3883,7 @@ export function localApiPlugin() {
           contacts.set(email.from_address, {
             address: email.from_address,
             name: email.from_name || null,
+            familiar: contacts.has(email.from_address),
           })
         }
       }

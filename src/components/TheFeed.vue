@@ -198,6 +198,7 @@ onBeforeUnmount(() => observer?.disconnect())
           :html="bodies.get(email.id).html"
           :text="bodies.get(email.id).text ?? email.body ?? email.snippet ?? ''"
           :sender="email.sender"
+          :from-address="email.isSent ? null : email.address || ''"
           body-resolved
           :show-images="showsImages(email)"
           @keydown="emit('keydown', $event)"

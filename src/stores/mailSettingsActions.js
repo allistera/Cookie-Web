@@ -16,6 +16,7 @@ import { parseEnrichmentSettings } from '../features/mail/enrichmentSettings'
 import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 
 const STALE = Symbol('stale')
+const contactRequests = new WeakMap()
 
 // Signs and sends one request for the account `generation` belongs to.
 // Resolves to STALE, without sending or after discarding the answer, once a
@@ -32,6 +33,21 @@ async function accountRequest(store, generation, url, { body, ...options } = {})
   } catch (error) {
     if (generation !== store.composeGeneration) return STALE
     throw error
+  }
+}
+
+async function loadContactDirectory(store, generation) {
+  try {
+    // The browser HTTP cache must never carry contacts across accounts.
+    const data = await accountRequest(store, generation, `${MESSAGES_API_URL}/messages/contacts`, {
+      cache: 'no-store',
+    })
+    if (data === STALE || !Array.isArray(data?.contacts)) return
+    store.contacts = data.contacts
+    store.contactsLoaded = true
+  } catch (error) {
+    if (generation !== store.composeGeneration) return
+    console.error('Failed to load contacts:', error)
   }
 }
 
@@ -610,18 +626,15 @@ export const mailSettingsActions = {
   async loadContacts() {
     if (this.contactsLoaded) return
     const generation = this.composeGeneration
+    // Expanding a thread or opening The Feed can mount several readers at once.
+    const pending = contactRequests.get(this)
+    if (pending && pending.generation === generation) return pending.promise
+    const promise = loadContactDirectory(this, generation)
+    contactRequests.set(this, { generation, promise })
     try {
-      // cache: 'no-store' — contacts are per-account; the shared browser
-      // HTTP cache must never serve them across an account switch.
-      const data = await accountRequest(this, generation, `${MESSAGES_API_URL}/messages/contacts`, {
-        cache: 'no-store',
-      })
-      if (data === STALE) return
-      this.contacts = data.contacts
-      this.contactsLoaded = true
-    } catch (error) {
-      if (generation !== this.composeGeneration) return
-      console.error('Failed to load contacts:', error)
+      await promise
+    } finally {
+      if (contactRequests.get(this)?.promise === promise) contactRequests.delete(this)
     }
   },
   async createCategory({ name, color, description }) {

@@ -51,6 +51,28 @@ afterEach(() => {
 })
 
 describe('TheFeed', () => {
+  it('checks each incoming post with one shared contact lookup', async () => {
+    const pending = Promise.withResolvers()
+    fetch.mockImplementation(async (url) =>
+      url.endsWith('/messages/contacts')
+        ? pending.promise
+        : Response.json({ items: [], nextCursor: null }),
+    )
+    vi.spyOn(store, 'fetchMessageBody').mockResolvedValue(body('This week'))
+    const wrapper = mountFeed([newsletter('one'), newsletter('two')])
+    await flushPromises()
+    await vi.dynamicImportSettled()
+    expect(fetch.mock.calls.filter(([url]) => url.endsWith('/messages/contacts'))).toHaveLength(1)
+    pending.resolve(
+      Response.json({
+        contacts: [{ name: 'Daily Bites', address: 'editor@bites.example', familiar: true }],
+      }),
+    )
+    await flushPromises()
+    expect(wrapper.findAll('.impersonation-guard')).toHaveLength(2)
+    wrapper.unmount()
+  })
+
   it('shows each newsletter as a post with its content open', async () => {
     const fetchBody = vi
       .spyOn(store, 'fetchMessageBody')
@@ -190,6 +212,7 @@ describe('Read Later', () => {
     savedAt: '2026-03-01T10:00:00Z',
   }
   beforeEach(() => {
+    store.contactsLoaded = true
     vi.spyOn(store, 'fetchMessageBody').mockResolvedValue(body('This week'))
   })
 

@@ -29,13 +29,9 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-// The expiry notice asks for the delete date, and the mentions panel for the
-// documents linking here, by themselves each time they are shown.
+// Count body requests independently of the reader's other lookups.
 const bodyFetches = (fetchMock) =>
-  fetchMock.mock.calls.filter(
-    ([url]) =>
-      !String(url).includes('/messages/expiry') && !String(url).includes('/documents/links'),
-  )
+  fetchMock.mock.calls.filter(([url]) => String(url).startsWith(`${MESSAGES_API_URL}/messages?`))
 
 describe('ThreadMessage', () => {
   it('collapsed: shows the sender and snippet and emits toggle on click, without fetching', async () => {

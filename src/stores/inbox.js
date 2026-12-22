@@ -242,8 +242,8 @@ export const useInboxStore = defineStore('inbox', {
     // Message shown by the Scheduled view when the queue could not be read.
     scheduledSendsError: null,
 
-    // Compose auto-suggest: [{ address, name }] of mailbox correspondents,
-    // loaded lazily on first composer open.
+    // Compose suggestions and Impersonation Guard share the account's
+    // [{ address, name, familiar }] directory, loaded on first use.
     contacts: [],
     contactsLoaded: false,
 

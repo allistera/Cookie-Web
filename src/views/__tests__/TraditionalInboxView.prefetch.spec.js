@@ -2,7 +2,6 @@
 // shows it straight away rather than waiting on (or failing) a fetch.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
-import { flushPromises } from '@vue/test-utils'
 
 import { useInboxStore } from '../../stores/inbox'
 import { HOUR, mountView, makeEmail, setupInboxViewTests } from './inboxViewHarness'
@@ -43,7 +42,7 @@ describe('TraditionalInboxView bulk bar prefetch', () => {
   it('shows the bar on the first tick once the idle prefetch has landed', async () => {
     const wrapper = mountView()
     idleTasks[0]()
-    await flushPromises()
+    await vi.dynamicImportSettled()
 
     expect(await tickFirstRow(wrapper)).toBe(true)
     expect(wrapper.find('.ni-bulk-bar').text()).toContain('1 selected')

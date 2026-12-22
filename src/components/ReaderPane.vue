@@ -919,6 +919,7 @@ onUnmounted(() => {
               :html="openEmailHtml"
               :text="store.openEmailText"
               :sender="openEmail.sender"
+              :from-address="openEmail.isSent ? null : openEmail.address || ''"
               :has-html-body="openEmail.hasHtml"
               :loading="store.isOpenBodyLoading"
               :body-resolved="store.isOpenBodyResolved"
