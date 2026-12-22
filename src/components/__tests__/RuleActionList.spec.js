@@ -156,10 +156,9 @@ describe('RuleActionList', () => {
       { type: 'create_task', task_due: 'today' },
     ])
     expect(
-      wrapper.findAll('[aria-label="Action 2 expiry type"] option').map((option) => [
-        option.element.value,
-        option.text(),
-      ]),
+      wrapper
+        .findAll('[aria-label="Action 2 expiry type"] option')
+        .map((option) => [option.element.value, option.text()]),
     ).toEqual([
       ['code', 'Verification code'],
       ['promotion', 'Promotion'],

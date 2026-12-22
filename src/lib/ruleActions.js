@@ -35,7 +35,7 @@ const FORBIDDEN_PAIRS = [
  */
 export function ruleTimeZone() {
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
-  if (typeof timeZone !== 'string' || !timeZone || timeZone.length > 100) return 'UTC'
+  if (!timeZone || timeZone.length > 100) return 'UTC'
   if (/^[+-]/.test(timeZone)) return 'UTC'
   try {
     new Intl.DateTimeFormat('en-GB', { timeZone })
