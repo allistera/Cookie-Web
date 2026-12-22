@@ -1069,10 +1069,13 @@ function onEditorSave(payload) {
   overflow-y: auto;
   display: flex;
   align-items: stretch;
+  flex-wrap: wrap;
+  align-content: flex-start;
 }
 
 .editor-column {
-  flex: 1;
+  /* Let the fixed-width calendar wrap below a narrow note. */
+  flex: 1 0 min(400px, 100%);
   min-width: 0;
   /* As tall as its content, and at least the pane: stretched, it would
      stop at the pane's height and a background colour would end at the

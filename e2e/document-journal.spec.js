@@ -108,9 +108,12 @@ test('A daily note brings the local day together and saves only the reflection',
   await page.keyboard.type(thought)
   await saved
   expect(saves.at(-1)).not.toContain('Spring planting dates')
+  await page.setViewportSize({ width: 390, height: 844 })
   await page.reload()
   await expect(tick).toBeChecked()
   await expect(paragraph).toHaveText(thought)
+  expect((await journal.boundingBox()).width).toBeGreaterThan(280)
+  expect(await journal.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   await reflect.click()
   await expect(paragraph).toBeFocused()
   await expect(page.locator('.ce-header', { hasText: 'Reflections' })).toHaveCount(1)

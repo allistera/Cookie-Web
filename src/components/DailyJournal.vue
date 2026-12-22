@@ -122,10 +122,11 @@ function calendarLink(event) {
         v-slot="{ row }"
       >
         <RouterLink :to="{ path: '/inbox', query: { open: row.id } }">
-          <span :title="row.subject"
-            ><strong>{{ row.from_name || row.from_address }}</strong> ·
-            {{ row.subject || '(No subject)' }}</span
-          >
+          <span class="mail-heading" :title="row.subject">
+            <strong>{{ row.from_name || row.from_address }}</strong>
+            <span class="separator"> · </span>
+            <span>{{ row.subject || '(No subject)' }}</span>
+          </span>
           <time :datetime="row.sent_at">{{ clock.format(new Date(row.sent_at)) }}</time>
         </RouterLink>
       </DailyJournalSection>
@@ -215,6 +216,20 @@ time {
   white-space: nowrap;
   font-size: 13px;
   font-variant-numeric: tabular-nums;
+}
+@container (max-width: 470px) {
+  .mail-heading {
+    display: grid;
+    line-height: 20px;
+    padding: 4px 0;
+  }
+  .mail-heading .separator {
+    display: none;
+  }
+  .mail-heading strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }
 footer {
   justify-content: space-between;
