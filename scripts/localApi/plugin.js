@@ -3879,7 +3879,7 @@ export function localApiPlugin() {
           previewFixtureRule(await readBody(req), state, await ensureStubLabels(state)),
         )
       }
-      const { actionsFromLegacy, legacyColumns, parseActions, validTimeZone } =
+      const { actionsFromLegacy, legacyColumns, parseActions, unownedError, validTimeZone } =
         await import('./ruleActions.js')
       // Rules made before actions existed (or by older fixtures) get theirs
       // from the legacy pair when they are read.
@@ -3903,7 +3903,23 @@ export function localApiPlugin() {
           if (parsed.error) return json(res, { error: parsed.error }, parsed.status)
           actions = parsed.actions
         } else {
-          actions = actionsFromLegacy(body.action || 'apply_label', body.label_id ?? null)
+          const action = ['apply_label', 'mark_done'].includes(body.action)
+            ? body.action
+            : 'apply_label'
+          const labelId = body.label_id || null
+          if ((action === 'apply_label' && !labelId) || (action === 'mark_done' && labelId)) {
+            return json(
+              res,
+              {
+                error:
+                  'A valid action (with label_id for apply_label) and either 1-10 valid conditions or an AI prompt (max 500 chars) are required',
+              },
+              400,
+            )
+          }
+          actions = actionsFromLegacy(action, labelId)
+          const unowned = unownedError(actions, await known())
+          if (unowned) return json(res, { error: unowned.error }, unowned.status)
         }
         const timeZone = Object.hasOwn(body, 'time_zone') ? validTimeZone(body.time_zone) : 'UTC'
         if (!timeZone) return badTimeZone()
@@ -3943,11 +3959,25 @@ export function localApiPlugin() {
           if (parsed.error) return json(res, { error: parsed.error }, parsed.status)
           rule.actions = parsed.actions
         } else if (Object.hasOwn(body, 'action') || Object.hasOwn(body, 'label_id')) {
-          const action = body.action ?? current.action
-          rule.actions = actionsFromLegacy(
-            action,
-            action === 'mark_done' ? null : (body.label_id ?? current.label_id),
-          )
+          const invalid = () => json(res, { error: 'id and a valid rule update are required' }, 400)
+          const hasAction = Object.hasOwn(body, 'action')
+          const hasLabelId = Object.hasOwn(body, 'label_id')
+          if (hasAction && !['apply_label', 'mark_done'].includes(body.action)) return invalid()
+          if (hasLabelId && !body.label_id) return invalid()
+          const action = hasAction ? body.action : current.action
+          // mark_done clears any label the rule carried.
+          const labelId =
+            action === 'mark_done' ? null : hasLabelId ? body.label_id : current.label_id
+          if ((action === 'apply_label' && !labelId) || (action === 'mark_done' && hasLabelId)) {
+            return json(
+              res,
+              { error: 'apply_label requires label_id; mark_done cannot set one' },
+              400,
+            )
+          }
+          rule.actions = actionsFromLegacy(action, labelId)
+          const unowned = unownedError(rule.actions, await known())
+          if (unowned) return json(res, { error: unowned.error }, unowned.status)
         }
         if (Object.hasOwn(body, 'time_zone')) {
           const timeZone = validTimeZone(body.time_zone)

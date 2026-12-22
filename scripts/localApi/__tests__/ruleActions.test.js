@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import { actionsFromLegacy, legacyColumns, parseActions } from '../ruleActions.js'
+import { actionsFromLegacy, legacyColumns, parseActions, validTimeZone } from '../ruleActions.js'
 
 const known = { labelIds: new Set(['l1', 'l2']), categoryIds: new Set(['c1']) }
 
@@ -17,7 +17,7 @@ describe('stand-in rule actions', () => {
     )
     const invalid = { status: 400, error: 'A rule needs 1-10 valid actions' }
     expect(parseActions([], known)).toEqual(invalid)
-    expect(parseActions([{ type: 'star' }, { type: 'star' }], known)).toEqual(invalid)
+    expect(parseActions([{ type: 'star' }, { type: 'star' }], known)).toEqual(combined)
     expect(parseActions([{ type: 'snooze', days: 31 }], known)).toEqual(invalid)
     expect(
       parseActions(
@@ -27,7 +27,7 @@ describe('stand-in rule actions', () => {
         ],
         known,
       ),
-    ).toEqual(invalid)
+    ).toEqual(combined)
   })
 
   it('rejects labels and categories the user does not own', () => {
@@ -48,5 +48,13 @@ describe('stand-in rule actions', () => {
     expect(legacyColumns([{ type: 'apply_label', label_id: 'l2' }, { type: 'mark_done' }])).toEqual(
       { action: 'mark_done', label_id: 'l2' },
     )
+  })
+
+  it('takes a time zone as the Worker does', () => {
+    expect(validTimeZone('Asia/Kolkata')).toBe('Asia/Kolkata')
+    expect(validTimeZone('+05:30')).toBeNull()
+    expect(validTimeZone('-05:00')).toBeNull()
+    expect(validTimeZone(5)).toBeNull()
+    expect(validTimeZone('Nowhere/Land')).toBeNull()
   })
 })

@@ -23,8 +23,28 @@ export function previewFixtureRule(draft, state, labels) {
   const actions = Array.isArray(draft.actions)
     ? draft.actions
     : actionsFromLegacy(draft.action ?? 'apply_label', draft.label_id ?? null)
-  const labelId = actions.find((action) => action.type === 'apply_label')?.label_id
-  const label = labels.find((item) => item.id === labelId)
+  // As the real preview: every label, done, star and category the actions set
+  // must already hold; a rule of only snooze, expiry, task or push applies to
+  // nothing already.
+  const labelNames = actions
+    .filter((action) => action.type === 'apply_label')
+    .map((action) => labels.find((item) => item.id === action.label_id)?.name)
+  const applied = (email) => {
+    const checks = []
+    const names = (state.messageLabels.get(email.id) ?? email.labels).map((item) => item.name)
+    for (const name of labelNames) checks.push(names.includes(name))
+    for (const { type, category_id } of actions) {
+      if (type === 'mark_done') checks.push(state.archived.has(email.id) && !email.is_unread)
+      if (type === 'star') checks.push(state.stars.get(email.id) ?? email.is_starred)
+      if (type === 'set_category') {
+        const category = state.messageCategories.has(email.id)
+          ? state.messageCategories.get(email.id)
+          : email.category
+        checks.push((category?.id ?? null) === category_id)
+      }
+    }
+    return checks.length > 0 && checks.every(Boolean)
+  }
   const expires = actions.some((action) => action.type === 'set_expiry')
   const results = fixtureEmails()
     .filter(
@@ -47,11 +67,7 @@ export function previewFixtureRule(draft, state, labels) {
       fromAddress: email.from_address,
       subject: email.subject,
       snippet: email.snippet,
-      alreadyApplied: label
-        ? (state.messageLabels.get(email.id) ?? email.labels).some(
-            (item) => item.name === label.name,
-          )
-        : state.archived.has(email.id) && !email.is_unread,
+      alreadyApplied: applied(email),
     }))
   const start = Number(draft.after ?? 0)
   return {

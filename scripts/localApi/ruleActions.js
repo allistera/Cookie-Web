@@ -69,11 +69,28 @@ function normalizeActions(input) {
  */
 export function parseActions(input, known) {
   const actions = normalizeActions(input)
-  if (!actions) return { status: 400, error: 'A rule needs 1-10 valid actions' }
+  if (!actions) {
+    // Each action is checked alone first, so a duplicate or other forbidden
+    // combination of valid actions gets its own message, as in the Worker.
+    const eachValid =
+      Array.isArray(input) &&
+      input.length >= 1 &&
+      input.length <= 10 &&
+      input.every((item) => normalizeActions([item]))
+    return {
+      status: 400,
+      error: eachValid ? 'Those actions cannot be combined' : 'A rule needs 1-10 valid actions',
+    }
+  }
   const types = actions.map((action) => action.type)
   if (FORBIDDEN_PAIRS.some(([a, b]) => types.includes(a) && types.includes(b))) {
     return { status: 400, error: 'Those actions cannot be combined' }
   }
+  return unownedError(actions, known) ?? { actions }
+}
+
+/** The 400 for an action naming a label or category the user does not own. */
+export function unownedError(actions, known) {
   const owned = actions.every((action) =>
     action.type === 'apply_label'
       ? known.labelIds.has(action.label_id)
@@ -81,7 +98,7 @@ export function parseActions(input, known) {
         ? known.categoryIds.has(action.category_id)
         : true,
   )
-  return owned ? { actions } : { status: 400, error: 'Unknown label or category' }
+  return owned ? null : { status: 400, error: 'Unknown label or category' }
 }
 
 /** The legacy action/label_id columns, mirrored from the actions. */
@@ -103,11 +120,16 @@ export function actionsFromLegacy(action, labelId) {
   return actions
 }
 
+/**
+ * The time zone exactly as sent, or null when it is not an IANA name. Offsets
+ * such as +05:30 are refused: Intl accepts them, but they are not names.
+ */
 export function validTimeZone(value) {
-  const timeZone = String(value ?? '')
-  if (!timeZone || timeZone.length > 100) return null
+  if (String(value) !== value || /^[+-]/.test(value)) return null
+  if (!value || value.length > 100) return null
   try {
-    return new Intl.DateTimeFormat('en-GB', { timeZone }).resolvedOptions().timeZone
+    new Intl.DateTimeFormat('en-GB', { timeZone: value })
+    return value
   } catch {
     return null
   }
