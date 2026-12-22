@@ -726,22 +726,22 @@ const ruleInput = computed(() => {
 const ruleDraftSummaries = computed(() => actionSummaries(ruleDraft.actions, ruleLookups.value))
 const ruleMarksDone = computed(() => ruleDraft.actions.some((a) => a.type === 'mark_done'))
 
-// The expiry hint needs the owner's Email expiry settings: read them once
-// per account, when a rule first sets an expiry. Unknown means no hint.
+// The expiry hint needs the owner's Email expiry settings. They are read
+// fresh each time a draft gains an expiry (adding one, or opening a rule that
+// has one), so a change made in Settings → Email expiry shows up here.
+// Unknown means no hint.
 const expirySettings = ref(null)
-let expirySettingsGeneration = null
+let expirySettingsRead = 0
 watch(
   () => ruleDraft.actions.some((action) => action.type === 'set_expiry'),
   async (needed) => {
-    const generation = store.composeGeneration
-    if (!needed || expirySettingsGeneration === generation) return
-    expirySettingsGeneration = generation
     expirySettings.value = null
+    if (!needed) return
+    const read = ++expirySettingsRead
+    const generation = store.composeGeneration
     const settings = await loadExpirySettings(store)
-    if (generation !== store.composeGeneration) return
+    if (read !== expirySettingsRead || generation !== store.composeGeneration) return
     expirySettings.value = settings
-    // A failed read is tried again the next time an expiry is added.
-    if (!settings) expirySettingsGeneration = null
   },
 )
 
