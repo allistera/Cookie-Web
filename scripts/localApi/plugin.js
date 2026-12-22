@@ -132,6 +132,7 @@ export function localApiPlugin() {
     const { fixtureEmails, fixtureSentEmails } = await import('./fixtures/emails.js')
     const url = new URL(req.url, 'http://localhost')
     const segments = url.pathname.split('/').filter(Boolean)
+    const isJournal = segments.length === 2 && segments[1] === 'journal'
     const isState = segments.length === 2 && segments[1] === 'state'
     const isSpamRetention = segments.length === 2 && segments[1] === 'spam-retention'
     const isExpiry = segments.length === 2 && segments[1] === 'expiry'
@@ -141,6 +142,7 @@ export function localApiPlugin() {
     if (
       segments[0] !== 'emails' ||
       (segments.length > 1 &&
+        !isJournal &&
         !isState &&
         !isSpamRetention &&
         !isExpiry &&
@@ -385,6 +387,40 @@ export function localApiPlugin() {
     const sent = fixtureSentEmails().map(withState)
     const byNewest = (rows) =>
       [...rows].sort((a, b) => Date.parse(b.sent_at) - Date.parse(a.sent_at))
+    if (isJournal) {
+      const from = Date.parse(url.searchParams.get('from'))
+      const to = Date.parse(url.searchParams.get('to'))
+      const hours = (to - from) / 3_600_000
+      if (!(hours >= 22 && hours <= 26)) {
+        return json(res, { error: 'Expected one local day in UTC' }, 400)
+      }
+      const highlights = byNewest(
+        inbox.filter((email) => {
+          const sent = Date.parse(email.sent_at)
+          return (
+            sent >= from &&
+            sent < to &&
+            email.spam_verdict !== 'spam' &&
+            !(Date.parse(email.scheduled_for) > now) &&
+            (email.is_starred ||
+              email.priority === 'high' ||
+              email.category?.name?.trim().toLowerCase() === 'important')
+          )
+        }),
+      )
+      return json(res, {
+        emails: highlights
+          .slice(0, 50)
+          .map(({ id, subject, from_name, from_address, sent_at }) => ({
+            id,
+            subject,
+            from_name,
+            from_address,
+            sent_at,
+          })),
+        truncated: highlights.length > 50,
+      })
+    }
     // Mirrors api/emails.js's folderPredicate. Starred and label became
     // folders of their own, and both span every non-deleted message —
     // archived and sent rows included — rather than filtering the inbox.

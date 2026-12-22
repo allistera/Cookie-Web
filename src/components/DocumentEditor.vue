@@ -38,6 +38,7 @@ import {
   sanitizeFilename,
 } from '../features/documents/documentExport'
 
+const DailyJournal = defineAsyncComponent(() => import('./DailyJournal.vue'))
 const LiveTaskList = defineAsyncComponent(() => import('./LiveTaskList.vue'))
 const ChecklistTasks = defineAsyncComponent(() => import('./ChecklistTasks.vue'))
 const liveLists = shallowReactive(new Set())
@@ -113,7 +114,7 @@ const props = defineProps({
   // time line into a real calendar event (Cookie-Worker's cookie-web-tasks/src/dailyEventSync.js) - the
   // highlight only appears there too, so it never implies a regular
   // document's line is doing something it isn't.
-  isDailyNote: { type: Boolean, default: false },
+  dailyDate: { type: Date, default: null },
   // `@save` arrives as a prop rather than a declared emit: the unmount flush
   // reads Editor.js asynchronously, and Vue drops emits from an unmounted
   // component, so every save (blocks, title, tags, emoji, properties,
@@ -324,7 +325,7 @@ function refreshChecklistTasks() {
 function onBlocksChanged() {
   scheduleBlocksSave()
   headingCollapse?.refresh()
-  if (props.isDailyNote) highlightScheduleLines(holder.value)
+  if (props.dailyDate) highlightScheduleLines(holder.value)
   refreshChecklistTasks()
 }
 
@@ -475,7 +476,7 @@ function createEditor({ EditorJS, Header, List, Delimiter, ImageTool, DragDrop }
         holder: holder.value,
         docId: props.doc.id,
       })
-      if (props.isDailyNote) highlightScheduleLines(holder.value)
+      if (props.dailyDate) highlightScheduleLines(holder.value)
       refreshChecklistTasks()
     },
   })
@@ -590,6 +591,38 @@ function appendBlocks(blocks) {
   editor.caret.setToLastBlock('end')
 }
 
+// Read the live blocks so repeated clicks and unsaved template edits reuse
+// the same section. Reflections follow ordinary document save and undo.
+function writeReflection() {
+  if (!editorReady.value) return
+  const count = editor.blocks.getBlocksCount()
+  for (let i = 0; i < count; i++) {
+    const block = editor.blocks.getBlockByIndex(i)
+    if (block.name !== 'header') continue
+    const text = block.holder.querySelector('.ce-header')?.textContent.trim()
+    if (!/^(personal )?reflections?$/i.test(text)) continue
+    headingCollapse?.reveal(block.id, true)
+    let next = i + 1
+    while (
+      next + 1 < count &&
+      editor.blocks.getBlockByIndex(next).name === 'paragraph' &&
+      editor.blocks.getBlockByIndex(next + 1).name === 'paragraph'
+    )
+      next++
+    if (next === count || editor.blocks.getBlockByIndex(next).name !== 'paragraph') {
+      history.checkpoint()
+      editor.blocks.insert('paragraph', {}, undefined, next, true)
+      onBlocksChanged()
+    }
+    editor.caret.setToBlock(next, 'end')
+    return
+  }
+  appendBlocks([
+    { type: 'header', data: { text: 'Reflections', level: 2 } },
+    { type: 'paragraph', data: { text: '' } },
+  ])
+}
+
 async function exportToMarkdown() {
   try {
     await flushPendingBlocks()
@@ -674,6 +707,12 @@ async function exportToPDF() {
         @tag-style="onTagStyle"
       />
     </div>
+    <DailyJournal
+      v-if="dailyDate && !compact"
+      :date="dailyDate"
+      :ready="editorReady"
+      @reflect="writeReflection"
+    />
     <DocumentMarkdownForm v-if="markdownOpen" @insert="insertMarkdown" @cancel="cancelMarkdown" />
     <div ref="holder" class="document-blocks" :inert="!editorReady" :aria-busy="!editorReady"></div>
     <Teleport v-for="tool in liveLists" :key="tool.key" :to="tool.root">
