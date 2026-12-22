@@ -1,0 +1,121 @@
+import { expect, test } from './workerFixtures.js'
+import { TASKS_API_URL } from '../src/lib/apiWorkers.js'
+import { addDays, formatDay } from '../src/features/tasks/taskSchedule.js'
+
+test.use({ timezoneId: 'UTC' })
+const button = (parent, name) => parent.getByRole('button', { name, exact: true })
+const today = new Date().toISOString().slice(0, 10)
+const yesterday = addDays(today, -1)
+
+async function backfillYesterday(dialog) {
+  if (yesterday.slice(0, 7) !== today.slice(0, 7)) await button(dialog, 'Previous month').click()
+  await button(dialog, formatDay(yesterday, today) + ', missed').click()
+}
+
+test('check in alongside a task, backfill, undo, pause, resume and delete a habit', async ({
+  page,
+}) => {
+  const result = await page.request.post('/__e2e__/tasks-api/task-items', {
+    data: { content: 'Return the books', dueDate: today },
+  })
+  expect(result.ok()).toBe(true)
+  await page.goto('/tasks')
+  const habits = page.getByRole('region', { name: 'Habits' })
+  const dialog = page.locator('dialog.habit-dialog')
+  await expect(page.locator('.task-content')).toHaveText(['Return the books'])
+  await button(habits, 'Add habit').click()
+  await dialog.getByLabel('Habit name').fill('Read')
+  await dialog.getByLabel('Start date').fill(addDays(today, -40))
+  await button(dialog, 'Save habit').click()
+  await button(habits, 'Check in Read').click()
+  await expect(habits).toContainText('1 of 1 today')
+  await button(habits, 'History for Read').click()
+  await expect(dialog.locator('dd')).toHaveText(['1', '1', '1'])
+  await button(dialog, 'Previous month').click()
+  await expect(button(dialog, 'Next month')).toBeEnabled()
+  await button(dialog, 'Next month').click()
+  await backfillYesterday(dialog)
+  await expect(dialog.locator('dd')).toHaveText(['2', '2', '2'])
+  await page.keyboard.press('Escape')
+  await expect(habits).toContainText('2 in a row')
+  await page.reload()
+  await expect(button(habits, 'Check in Read')).toHaveAttribute('aria-pressed', 'true')
+  await button(habits, 'Check in Read').click()
+  await expect(habits).toContainText('1 in a row')
+  await button(habits, 'History for Read').click()
+  await button(dialog, 'Edit habit').click()
+  await dialog.getByLabel('Pause habit').check()
+  await dialog.getByLabel('Habit name').fill('Read a chapter')
+  await button(dialog, 'Save habit').click()
+  await expect(dialog).toHaveCount(0)
+  await expect(habits).toContainText('Paused')
+  await expect(button(habits, 'Check in Read a chapter')).toHaveCount(0)
+  await button(habits, 'History for Read a chapter').click()
+  await expect(dialog.locator('dd')).toHaveText(['1', '1', '1'])
+  await button(dialog, 'Edit habit').click()
+  await dialog.getByLabel('Pause habit').uncheck()
+  await button(dialog, 'Save habit').click()
+  await expect(button(habits, 'Check in Read a chapter')).toBeVisible()
+  await button(habits, 'History for Read a chapter').click()
+  await button(dialog, 'Delete').click()
+  await button(dialog, 'Delete habit').click()
+  await expect(dialog).toHaveCount(0)
+  await page.reload()
+  await expect(button(habits, 'Add habit')).toBeEnabled()
+  await expect(habits.getByText('Read a chapter')).toHaveCount(0)
+  await expect(page.locator('.task-content')).toHaveText(['Return the books'])
+})
+
+test('custom weekdays and failed writes stay usable on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 720 })
+  await page.goto('/tasks?project=today')
+  const habits = page.getByRole('region', { name: 'Habits' })
+  const dialog = page.locator('dialog.habit-dialog')
+  await button(habits, 'Add habit').click()
+  await dialog.getByLabel('Habit name').fill('Stretch')
+  await button(dialog, 'Weekends').click()
+  await dialog.getByLabel('Saturday').uncheck()
+  await dialog.getByLabel('Sunday').uncheck()
+  await expect(button(dialog, 'Save habit')).toBeDisabled()
+  await dialog.getByLabel('Monday').check()
+  await dialog.getByLabel('Thursday').check()
+  await page.route(
+    TASKS_API_URL + '/task-habits',
+    (route) => route.fulfill({ status: 503, json: { error: 'Please retry.' } }),
+    { times: 1 },
+  )
+  await button(dialog, 'Save habit').click()
+  await expect(dialog.getByRole('alert')).toHaveText('Please retry.')
+  await expect(dialog.getByLabel('Habit name')).toHaveValue('Stretch')
+  await button(dialog, 'Save habit').click()
+  await expect(habits).toContainText('Mon, Thu')
+  await button(habits, 'History for Stretch').click()
+  await button(dialog, 'Edit habit').click()
+  await button(dialog, 'Every day').click()
+  await button(dialog, 'Save habit').click()
+  await page.route(
+    TASKS_API_URL + '/task-habits/*/completion',
+    (route) => route.fulfill({ status: 503, json: { error: 'Could not check in.' } }),
+    { times: 1 },
+  )
+  await button(habits, 'Check in Stretch').click()
+  await expect(habits.getByRole('alert')).toContainText('Could not check in.')
+  await expect(button(habits, 'Check in Stretch')).toHaveAttribute('aria-pressed', 'false')
+  await button(habits, 'Check in Stretch').click()
+  await expect(habits).toContainText('1 of 1 today')
+  await button(habits, 'History for Stretch').click()
+  await expect(dialog.locator('dd')).toHaveText(['1', '1', '1'])
+  await expect(button(dialog, 'Previous month')).toBeDisabled()
+  await expect(button(dialog, 'Next month')).toBeDisabled()
+  await expect(dialog.locator('.calendar button:enabled')).toHaveCount(1)
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await button(dialog, 'Close habit').click()
+  expect(await habits.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await button(habits, 'History for Stretch').click()
+  await button(dialog, 'Edit habit').click()
+  await dialog.getByLabel('Pause habit').check()
+  await expect(dialog).toContainText('Schedule changes start tomorrow.')
+  await button(dialog, 'Save habit').click()
+  await expect(habits).toContainText('Paused from')
+  await expect(button(habits, 'Check in Stretch')).toHaveAttribute('aria-pressed', 'true')
+})

@@ -1326,6 +1326,38 @@ describe('selecting several tasks', () => {
     expect(remove).toHaveBeenCalledWith(['t1', 't2'])
   })
 
+  it('saves a selection across pages as one template in list order', async () => {
+    const items = useTaskItemsStore()
+    items.items = Array.from({ length: 101 }, (_, index) => ({
+      id: 't' + index,
+      content: 'Task ' + index,
+      position: index + 1,
+      completedAt: null,
+    }))
+    items.loadedProject = 'p2'
+    const wrapper = mount(TasksView, {
+      global: {
+        plugins: [router],
+        stubs: {
+          TaskTemplates: {
+            props: ['selection'],
+            template: '<div class="captured">{{ selection.join(",") }}</div>',
+          },
+        },
+      },
+    })
+    await flushPromises()
+    await wrapper.get('.task-pagination button').trigger('click')
+    await flushPromises()
+    await wrapper.get('.task-open').trigger('click', { shiftKey: true })
+    await wrapper.get('.task-pagination button').trigger('click')
+    await flushPromises()
+    await wrapper.get('.task-open').trigger('click', { shiftKey: true })
+    await wrapper.get('[title="Save as template"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.captured').text()).toBe('t0,t100')
+  })
+
   it('falls back to the last page with rows when a later page empties', async () => {
     const items = useTaskItemsStore()
     items.items = Array.from({ length: 101 }, (_, index) => ({

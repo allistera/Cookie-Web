@@ -12,6 +12,8 @@ import {
 } from './fixtures/ids.js'
 import { jsonbOrder } from './jsonb.js'
 import { relatedDocuments } from './relatedDocuments.js'
+import { taskTemplateResponse } from './taskTemplates.js'
+import { taskHabitResponse } from './taskHabits.js'
 
 import {
   outOfOfficeDefaults,
@@ -2628,6 +2630,18 @@ export function localApiPlugin() {
         return
       }
       return json(res, { error: 'Method not allowed' }, 405)
+    }
+    if (segments[0] === 'task-habits') {
+      const body = req.method === 'GET' ? null : await readBody(req)
+      return taskHabitResponse(state, req.method, segments, body, (data, status) =>
+        json(res, data, status),
+      )
+    }
+    if (segments[0] === 'task-templates') {
+      const body = req.method === 'GET' ? null : await readBody(req)
+      return taskTemplateResponse(state, req.method, segments, body, (data, status) =>
+        json(res, data, status),
+      )
     }
     if (segments[0] === 'task-labels') {
       if (req.method === 'GET') return json(res, { labels: state.taskLabels })

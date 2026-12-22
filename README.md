@@ -679,6 +679,18 @@ needs no Worker change: it reads `GET /task-items?view=calendar&from=…&to=…`
 the same window read Cookie Calendar uses, and reschedules with the usual
 `PATCH /task-items`.
 
+### Habit tracking
+
+In **Tasks → Today**, choose **Add habit**. Pick a start date and repeat every day, on weekdays, on weekends or on individual days. Check in next to the habit or open its name to review the monthly calendar, correct past dates and see current and best streaks.
+
+Streaks count consecutive scheduled check-ins. Missed days break the streak at local midnight. Rest days and pauses are skipped. The authenticated Tasks Worker saves habits separately from tasks, so check-ins leave task counts, capacity and completion goals unchanged. Saving requires a connection.
+
+### Task templates
+
+Open **Tasks → Templates → New template** to outline a process, or select tasks and choose **Save as template** to start with their current subtasks. Use **+ Subtask** to nest a step. Open its **…** menu to set the description, priority, estimate, labels or days after the start, or to move the step with its children. Each template holds up to 50 tasks across five levels.
+
+Saving only stores the outline. Open it, choose Inbox or a project, review the dates and press **Create tasks** to make a fresh copy. A blank offset leaves a task undated. Zero means the start date. Changes to a template never alter earlier copies. Templates are stored per account by `cookie-web-tasks` and require a connection.
+
 ### Saved task filters
 
 Saved filters live in the Tasks sidebar's **Favorites** section, between Upcoming

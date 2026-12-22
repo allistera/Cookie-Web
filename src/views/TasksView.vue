@@ -1,5 +1,13 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import {
+  computed,
+  defineAsyncComponent,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch,
+} from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import DailyCapacity from '../components/DailyCapacity.vue'
@@ -31,6 +39,9 @@ import { useTaskFiltersStore } from '../stores/taskFilters'
 import { useTaskLabelsStore } from '../stores/taskLabels'
 import { useTaskItemsStore } from '../stores/taskItems'
 
+const TaskTemplates = defineAsyncComponent(() => import('../components/TaskTemplates.vue'))
+const TaskHabits = defineAsyncComponent(() => import('../components/TaskHabits.vue'))
+const templateSelection = ref(null)
 const historyOpen = ref(false)
 const route = useRoute()
 const router = useRouter()
@@ -584,9 +595,27 @@ function selectAll() {
   items.selectItems(selectableItems.value.map((item) => item.id))
 }
 
+function captureSelection() {
+  // Keep the list's order even if tasks were selected across pages.
+  templateSelection.value = topLevelItems.value
+    .filter((item) => !isDivider(item) && selectedIdSet.value.has(item.id))
+    .map((item) => item.id)
+}
+
+function createdFromTemplate({ count, projectId }) {
+  templateSelection.value = null
+  items.clearSelection()
+  items.refreshProjectCounts()
+  items.refreshLabelCounts()
+  items.notify(`Created ${count} ${count === 1 ? 'task' : 'tasks'} from the template.`)
+  const target = projectId ?? 'inbox'
+  if (target === project.value) items.loadItems(target, { force: true, preserveOnError: true })
+  else router.push({ path: '/tasks', query: { project: target } })
+}
+
 // --- Bulk bar ---
 // The same floating bar the inbox shows over checked emails, with the
-// edits a task takes: Done, Move, Reschedule, Priority, Label and Delete.
+// edits a task takes, plus saving the selection as a reusable template.
 // One menu opens at a time; a click anywhere outside it, or Escape, closes
 // it, and Escape with no menu open drops the selection.
 const bulkMenu = ref(null)
@@ -819,6 +848,14 @@ async function submitDraft() {
       </div>
       <button
         type="button"
+        class="btn btn-secondary"
+        aria-haspopup="dialog"
+        @click="templateSelection = []"
+      >
+        Templates
+      </button>
+      <button
+        type="button"
         class="btn btn-secondary tasks-history-button"
         :aria-expanded="historyOpen"
         aria-controls="task-history"
@@ -843,7 +880,15 @@ async function submitDraft() {
       />
     </div>
 
+    <TaskTemplates
+      v-if="templateSelection !== null"
+      :selection="templateSelection"
+      :project-id="isRule ? null : project"
+      @close="templateSelection = null"
+      @created="createdFromTemplate"
+    />
     <div v-if="historyOpen" id="task-history"><TaskActivity /></div>
+    <TaskHabits v-if="isToday" :today="today" />
 
     <textarea
       v-if="descriptionEdit.editing.value"
@@ -933,6 +978,16 @@ async function submitDraft() {
         >
           <span class="material-symbols-outlined" aria-hidden="true">check</span>
           <span>Done</span>
+        </button>
+        <button
+          type="button"
+          class="ni-bulk-pill"
+          title="Save as template"
+          aria-haspopup="dialog"
+          @click="captureSelection"
+        >
+          <span class="material-symbols-outlined" aria-hidden="true">checklist</span>
+          <span>Save as template</span>
         </button>
         <div class="ni-schedule-wrap ni-schedule-wrap-bulk">
           <button
@@ -1079,7 +1134,7 @@ async function submitDraft() {
       v-else-if="isToday && taskLayout === 'list' && !topLevelItems.length"
       class="tasks-empty empty-state"
     >
-      Nothing due today.
+      No tasks due today.
     </p>
     <div v-else :class="{ 'task-board': taskLayout === 'board' }">
       <!-- In Upcoming each group is a day, and a task dropped anywhere on it
