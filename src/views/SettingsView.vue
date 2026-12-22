@@ -1422,7 +1422,7 @@ function toggleRuleEnabled(rule) {
                     class="ni-label-pill"
                     :style="{ color: '#64748b', backgroundColor: '#64748b1f' }"
                   >
-                    {{ actionSummaries(ruleActions(rule), ruleLookups).join(' · ') }}
+                    {{ actionSummaries(ruleActions(rule), ruleLookups).join(' · ') || 'No actions' }}
                   </span>
                   <span
                     v-if="rule.kind === 'ai'"

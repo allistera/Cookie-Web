@@ -1203,6 +1203,22 @@ describe('SettingsView', () => {
     )
   })
 
+  it('a rule whose only tag was deleted shows "No actions"', async () => {
+    const baseFetch = fetch.getMockImplementation()
+    fetch.mockImplementation(async (url, options) => {
+      if (url === `${LABELS_API_URL}/labels/rules`) {
+        // Deleting the label nulled the mirror and removed the action row.
+        return Response.json({ rules: [{ ...FIXTURE_RULES[0], label_id: null, actions: [] }] })
+      }
+      return baseFetch(url, options)
+    })
+    const wrapper = await openView()
+    await openRulesPane(wrapper)
+    await vi.waitFor(() =>
+      expect(wrapper.get('.rule-row .ni-label-pill').text()).toBe('No actions'),
+    )
+  })
+
   it('editing a legacy rule shows its single action', async () => {
     const wrapper = await openView()
     await openRulesPane(wrapper)
