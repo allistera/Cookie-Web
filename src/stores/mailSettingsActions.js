@@ -14,6 +14,7 @@ import {
 } from '../lib/apiWorkers'
 import { parseEnrichmentSettings } from '../features/mail/enrichmentSettings'
 import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
+import { ruleTimeZone } from '../lib/ruleActions'
 
 const STALE = Symbol('stale')
 const contactRequests = new WeakMap()
@@ -395,7 +396,7 @@ export const mailSettingsActions = {
     try {
       const data = await accountRequest(this, generation, `${LABELS_API_URL}/labels/rules`, {
         method: 'POST',
-        body: { ...newRule, time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone },
+        body: { ...newRule, time_zone: ruleTimeZone() },
       })
       if (data === STALE) return false
       const { rule } = data
@@ -804,9 +805,7 @@ export const mailSettingsActions = {
             ...changes,
             // Snooze and tasks follow the rule's time zone, so it travels
             // with the actions; a plain enable/disable toggle stays small.
-            ...(changes.actions && {
-              time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-            }),
+            ...(changes.actions && { time_zone: ruleTimeZone() }),
           },
         })
         if (data === STALE) return false

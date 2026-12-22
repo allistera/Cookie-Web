@@ -4385,6 +4385,29 @@ describe('Inbox Store', () => {
     })
   })
 
+  it.each(['Etc/Unknown', '+05:30', '-03:00'])(
+    'rule saves send UTC when the browser zone is %s, which the API refuses',
+    async (zone) => {
+      const resolved = Intl.DateTimeFormat.prototype.resolvedOptions
+      vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockImplementation(function () {
+        return { ...resolved.call(this), timeZone: zone }
+      })
+      const rule = { id: 'rule-1', enabled: true, actions: [{ type: 'star' }] }
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValue({ ok: true, json: async () => ({ rule: { ...rule } }) }),
+      )
+      const store = useInboxStore()
+
+      await store.createRule({ name: 'Starred', match_type: 'all', actions: rule.actions })
+      expect(JSON.parse(fetch.mock.lastCall[1].body).time_zone).toBe('UTC')
+
+      store.rules = [rule]
+      await store.updateRule(rule, { actions: [{ type: 'mark_done' }] })
+      expect(JSON.parse(fetch.mock.lastCall[1].body).time_zone).toBe('UTC')
+    },
+  )
+
   it('previewRule sends actions to the labels and AI previews', async () => {
     vi.stubGlobal(
       'fetch',

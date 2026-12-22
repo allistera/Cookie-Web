@@ -33,6 +33,23 @@ const FORBIDDEN_PAIRS = [
   ['snooze', 'set_expiry'],
 ]
 
+/**
+ * The browser's time zone for a rule's snooze and tasks, or UTC when the
+ * labels API would refuse it: the same check as the Worker's, a name
+ * Intl.DateTimeFormat accepts that is not a UTC offset.
+ */
+export function ruleTimeZone() {
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  if (typeof timeZone !== 'string' || !timeZone || timeZone.length > 100) return 'UTC'
+  if (/^[+-]/.test(timeZone)) return 'UTC'
+  try {
+    new Intl.DateTimeFormat('en-GB', { timeZone })
+    return timeZone
+  } catch {
+    return 'UTC'
+  }
+}
+
 /** A new action as the add menu creates it; a tag or category is still to pick. */
 export function newAction(type) {
   if (type === 'apply_label') return { type, label_id: '' }
