@@ -5,7 +5,8 @@ import { useInboxStore } from '../stores/inbox'
 const props = defineProps({
   draft: Object,
   isAi: Boolean,
-  labelName: String,
+  // The draft's actions as the rules list summarises them (lib/ruleActions).
+  actionSummaries: { type: Array, default: () => [] },
   validationError: String,
   saving: Boolean,
 })
@@ -122,13 +123,12 @@ const summary = computed(() => {
         <div class="sim-subject">{{ mail.subject || '(No subject)' }}</div>
         <span v-if="mail.snippet">{{ mail.snippet }}</span>
         <span class="sim-outcome" :class="{ applied: mail.alreadyApplied }">
-          <template v-if="draft.action === 'mark_done'">
-            {{ mail.alreadyApplied ? 'Already done' : 'Would archive and mark read' }}
-          </template>
-          <template v-else>
-            {{ mail.alreadyApplied ? 'Already labeled' : 'Would label' }} · {{ labelName }}
-          </template>
+          {{ mail.alreadyApplied ? 'Already applied' : 'Would apply' }}
+          <span v-for="(summary, index) of actionSummaries" :key="index" class="sim-action">{{
+            summary
+          }}</span>
         </span>
+        <span v-if="mail.paper_trail" class="sim-paper-trail">won't expire: Paper Trail</span>
       </li>
     </ul>
     <p v-if="error" class="sim-error" role="alert">{{ error }}</p>
@@ -218,6 +218,14 @@ time {
   padding: 2px 6px;
   color: var(--accent-hover);
   background: var(--accent-soft);
+}
+.sim-action::before {
+  content: ' · ';
+}
+.sim-paper-trail {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
 }
 .applied {
   background: var(--bg-input);
