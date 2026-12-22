@@ -49,7 +49,8 @@ const canSave = computed(() => serverValid.value && topicValid.value && tokenVal
 
 const status = computed(() => {
   if (isLoading.value) return 'Loading…'
-  if (enabled.value) return 'Cookie will send new mail alerts to your ntfy topic.'
+  if (enabled.value)
+    return 'Cookie will send new mail and any enabled reminders to your ntfy topic.'
   if (hasSubscription.value) return 'Paused. Your settings are kept, so turn this back on any time.'
   return 'Enter the server and topic you subscribe to in ntfy, then save to turn this on.'
 })
@@ -175,7 +176,7 @@ async function sendTest() {
 <template>
   <h3 class="settings-section-title settings-subsection-title">ntfy notifications</h3>
   <p class="settings-section-hint">
-    Get a push notification for each new email through
+    Get new mail alerts and reminders through
     <a href="https://ntfy.sh" target="_blank" rel="noopener noreferrer">ntfy</a>. Enter the server
     and topic you subscribe to in the ntfy app, save, and leave the switch on.
   </p>

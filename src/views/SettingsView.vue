@@ -36,6 +36,7 @@ const CategorySettings = lazyComponent(() => import('../components/CategorySetti
 const RuleSimulator = lazyComponent(() => import('../components/RuleSimulator.vue'))
 const TaskLabelSettings = lazyComponent(() => import('../components/TaskLabelSettings.vue'))
 const TodoistSettings = lazyComponent(() => import('../components/TodoistSettings.vue'))
+const ReminderSettings = lazyComponent(() => import('../components/ReminderSettings.vue'))
 const NtfySettings = lazyComponent(() => import('../components/NtfySettings.vue'))
 
 const store = useInboxStore()
@@ -1131,6 +1132,7 @@ function toggleRuleEnabled(rule) {
                 @change="toggleBrowserNotifications"
               />
             </label>
+            <ReminderSettings :key="notificationOwnerId" />
             <NtfySettings />
           </section>
 

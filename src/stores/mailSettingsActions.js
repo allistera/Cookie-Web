@@ -564,6 +564,26 @@ export const mailSettingsActions = {
     return this.spamRetentionDays
   },
 
+  async loadReminders() {
+    const data = await accountRequest(
+      this,
+      this.composeGeneration,
+      `${NOTIFICATIONS_API_URL}/reminders`,
+      { cache: 'no-store' },
+    )
+    return data === STALE ? null : data
+  },
+
+  async saveReminders(body) {
+    const data = await accountRequest(
+      this,
+      this.composeGeneration,
+      `${NOTIFICATIONS_API_URL}/reminders`,
+      { method: 'PUT', body },
+    )
+    return data === STALE ? null : data
+  },
+
   async loadNtfySubscription() {
     const generation = this.composeGeneration
     const subscription = await accountRequest(this, generation, `${NOTIFICATIONS_API_URL}/ntfy`, {
