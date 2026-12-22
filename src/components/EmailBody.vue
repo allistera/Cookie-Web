@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import { startTiming } from '../lib/performance'
+import { lazyComponent } from '../router/chunkReload'
 
 import { BRIDGE_SOURCE, RESIZE_INTERVAL_MS } from '../features/mail/emailBodyBridgeConstants'
 import {
@@ -16,15 +17,17 @@ import {
   selectUnsubscribeTarget,
 } from '../features/mail/unsubscribeContent'
 
+const ImpersonationGuard = lazyComponent(() => import('./ImpersonationGuard.vue'))
 const props = defineProps({
   // Raw, untrusted, sender-controlled body_html (null until fetched / absent).
   html: { type: String, default: null },
   // Plain-text body, always available from the inbox list. Rendered instantly
   // and used as the permanent fallback when there is no HTML body.
   text: { type: String, default: '' },
-  // Decorative sign-off shown only in the text-fallback rendering, matching
-  // the reader's previous look.
+  // The display name for the sender check and the plain-text sign-off.
   sender: { type: String, default: '' },
+  // Only received mail participates. A missing address still allows link checks.
+  fromAddress: { type: String, default: null },
   // Whether this message is known to have an HTML body (from the list
   // endpoint's cheap boolean), before its body_html has been fetched. Lets the
   // reader show a spinner during the fetch instead of flashing the text body.
@@ -71,7 +74,7 @@ const SCRIPT_CLOSE = '</scr' + 'ipt>'
 // The bridge is cached for a day (vercel.json), so its URL carries the
 // revision: bump ?v= here and "Bridge revision" in public/email-body-bridge.js
 // together whenever that file changes, or a cached copy keeps running.
-const emailBodyBridgeUrl = '/email-body-bridge.js?v=4'
+const emailBodyBridgeUrl = '/email-body-bridge.js?v=5'
 
 function randomToken() {
   if (globalThis.crypto?.randomUUID) {
@@ -93,6 +96,7 @@ let lastResizeAt = Number.NEGATIVE_INFINITY
 let pendingResizeHeight = null
 let resizeTimer = null
 let latestLinksRevision = 0
+const linkSites = ref([])
 
 // Layer 1: sanitize, then take out the sender's tracking images. Those go
 // whatever the image rule below says: trusted mail loads its images at once,
@@ -129,6 +133,7 @@ const remoteImagesBlocked = computed(
 watch(safeHtml, () => {
   frameGeneration.value = randomToken()
   latestLinksRevision = 0
+  linkSites.value = []
   emit('unsubscribe-link', null)
 })
 
@@ -321,6 +326,7 @@ function onFrameMessage(event) {
     data.revision > latestLinksRevision
   ) {
     latestLinksRevision = data.revision
+    linkSites.value = Array.isArray(data.sites) ? data.sites.slice(0, 200) : []
     emit('unsubscribe-link', selectUnsubscribeTarget(data.candidates))
     return
   }
@@ -366,6 +372,12 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
+  <ImpersonationGuard
+    v-if="fromAddress !== null"
+    :sender="sender"
+    :address="fromAddress"
+    :links="linkSites"
+  />
   <div
     v-if="trackingImagesBlocked > 0"
     class="ni-email-images-notice ni-email-trackers-notice"

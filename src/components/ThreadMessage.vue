@@ -97,6 +97,7 @@ watch(
         :html="body.html"
         :text="body.text ?? ''"
         :sender="sender"
+        :from-address="message.is_sent ? null : message.from_address || ''"
         :show-images="showImages"
         body-resolved
         @keydown="emit('keydown', $event)"

@@ -4,7 +4,7 @@
 // Configuration and per-message identifiers travel as data attributes on
 // <body>, allowing one cacheable bridge file to serve every open message.
 //
-// Bridge revision: 4
+// Bridge revision: 5
 // Browsers keep this file for a day (vercel.json). When it changes, bump the
 // revision above and the ?v= on emailBodyBridgeUrl in
 // src/components/EmailBody.vue together, so no reader runs a cached copy.
@@ -50,9 +50,44 @@ const decodedForMatching = (value) => {
   }
 }
 
+function visibleLink(anchor) {
+  const style = getComputedStyle(anchor)
+  return (
+    !anchor.closest('[hidden], [aria-hidden="true"]') &&
+    style.display !== 'none' &&
+    style.visibility !== 'hidden' &&
+    Number.parseFloat(style.opacity) !== 0 &&
+    anchor.getClientRects().length > 0
+  )
+}
+
+// Only this sandbox knows which words the reader actually sees. Send the
+// destination host alone, without following a link or sharing its query.
+function visibleSites(anchors) {
+  const sites = []
+  for (const anchor of anchors) {
+    if (!anchor.textContent.includes('.') || !visibleLink(anchor)) continue
+    const text = (anchor.innerText ?? anchor.textContent).trim()
+    if (!text || text.length > 1000) continue
+    try {
+      const url = new URL(anchor.getAttribute('href'), document.baseURI)
+      if (url.protocol !== 'https:' && url.protocol !== 'http:') continue
+      sites.push({ text, host: url.hostname })
+      if (sites.length === 200) break
+    } catch {
+      // An unusable href must not prevent the rest of the checks.
+    }
+  }
+  return sites
+}
+
 const collectLinkSnapshot = () => {
   const plausible = []
-  for (const anchor of document.querySelectorAll('a[href]')) {
+  const anchors = document.querySelectorAll('a[href]')
+  const sites = visibleSites(anchors)
+  const publish = (candidates) =>
+    send('unsubscribe-links', { generation, revision: ++linksRevision, candidates, sites })
+  for (const anchor of anchors) {
     const href = anchor.getAttribute('href') || ''
     if (!href || href.length > 4096) continue
     const imageAlt = Array.from(anchor.querySelectorAll('img[alt]'))
@@ -79,26 +114,16 @@ const collectLinkSnapshot = () => {
     if (!hintPattern.test(haystack)) continue
     plausible.push({ anchor, cheap })
     if (plausible.length > 200) {
-      send('unsubscribe-links', { generation, revision: ++linksRevision, candidates: [] })
+      publish([])
       return
     }
   }
 
   const candidates = plausible.flatMap(({ anchor, cheap }) => {
-    const style = getComputedStyle(anchor)
-    const hiddenAncestor = anchor.closest('[hidden], [aria-hidden="true"]')
-    if (
-      hiddenAncestor ||
-      style.display === 'none' ||
-      style.visibility === 'hidden' ||
-      Number.parseFloat(style.opacity) === 0 ||
-      anchor.getClientRects().length === 0
-    ) {
-      return []
-    }
+    if (!visibleLink(anchor)) return []
     return [{ ...cheap, text: (anchor.innerText || cheap.text).slice(0, 1000) }]
   })
-  send('unsubscribe-links', { generation, revision: ++linksRevision, candidates })
+  publish(candidates)
 }
 
 const scheduleLinkSnapshot = () => requestAnimationFrame(collectLinkSnapshot)

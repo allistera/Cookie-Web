@@ -2,6 +2,7 @@
 // pressed. Everything runs in the browser on the draft itself; nothing is sent
 // anywhere and nothing here blocks a send. A false alarm costs trust in the
 // real ones, so each check stays quiet when it cannot tell.
+import { oneSlipApart, PUBLIC_DOMAINS, TYPO_DOMAINS } from './addressSimilarity'
 import { parseRecipients } from './recipients'
 
 // Reply Coverage asks Cookie AI, unlike everything below. It rides in this
@@ -354,31 +355,8 @@ function checkDates(subject, body, base) {
 
 // --- Unintended recipients ---
 
-// Shared by strangers, so two people on one of these are not colleagues.
-const PUBLIC_DOMAINS = new Set(
-  'gmail.com googlemail.com outlook.com hotmail.com hotmail.co.uk live.com live.co.uk msn.com yahoo.com yahoo.co.uk ymail.com icloud.com me.com mac.com aol.com proton.me protonmail.com pm.me gmx.com mail.com fastmail.com btinternet.com sky.com'.split(
-    ' ',
-  ),
-)
-// Short domains are one letter from too many real ones to compare.
-const TYPO_DOMAINS = [...PUBLIC_DOMAINS].filter((domain) => domain.length >= 9)
 const domainOf = (address) => address.slice(address.lastIndexOf('@') + 1)
 const localOf = (address) => address.slice(0, address.lastIndexOf('@'))
-
-// One letter added, dropped, changed or swapped with its neighbour.
-function oneSlipApart(a, b) {
-  if (a === b || Math.abs(a.length - b.length) > 1) return false
-  let start = 0
-  while (start < a.length && a[start] === b[start]) start += 1
-  let end = 0
-  while (
-    end < Math.min(a.length, b.length) - start &&
-    a[a.length - 1 - end] === b[b.length - 1 - end]
-  )
-    end += 1
-  const [x, y] = [a.slice(start, a.length - end), b.slice(start, b.length - end)]
-  return (x.length <= 1 && y.length <= 1) || (x.length === 2 && x === y[1] + y[0])
-}
 
 function intendedAddress(address, contacts) {
   if (contacts.has(address)) return null

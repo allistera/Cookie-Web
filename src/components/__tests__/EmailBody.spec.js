@@ -4,6 +4,7 @@ import process from 'node:process'
 
 import { afterEach, describe, it, expect, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
+import { createPinia } from 'pinia'
 
 import EmailBody from '../EmailBody.vue'
 
@@ -284,6 +285,48 @@ describe('EmailBody', () => {
 
     send(1, [{ href: 'https://stale.example/unsubscribe', text: 'Unsubscribe' }])
     expect(wrapper.emitted('unsubscribe-link').at(-1)).toEqual([null])
+  })
+
+  it('only displays link warnings for the current received body and snapshot', async () => {
+    const wrapper = mount(EmailBody, {
+      global: { plugins: [createPinia()] },
+      props: { html: '<a href="https://other.example">site.example</a>', fromAddress: '' },
+    })
+    await vi.dynamicImportSettled()
+    const frame = wrapper.get('iframe')
+    Object.defineProperty(frame.element, 'contentWindow', { value: window })
+    const token = frame.attributes('data-bridge-token')
+    const generation = frame.attributes('data-bridge-generation')
+    const send = async (revision, sites, nonce = token) => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          source: window,
+          data: {
+            source: 'cookie-email-body',
+            token: nonce,
+            type: 'unsubscribe-links',
+            generation,
+            revision,
+            sites,
+            candidates: [],
+          },
+        }),
+      )
+      await wrapper.vm.$nextTick()
+    }
+    const sites = [{ text: 'site.example', host: 'other.example' }]
+    const notice = () => wrapper.find('.impersonation-guard')
+    await send(2, sites, 'unrelated')
+    expect(notice().exists()).toBe(false)
+    await send(2, sites)
+    await vi.dynamicImportSettled()
+    expect(notice().text()).toContain('other.example')
+    await send(1, [])
+    expect(notice().exists()).toBe(true)
+    await wrapper.setProps({ html: '<p>Next message</p>' })
+    await send(3, sites)
+    expect(notice().exists()).toBe(false)
+    wrapper.unmount()
   })
 
   it('rate-limits and deduplicates resize bursts from hostile animated content', async () => {

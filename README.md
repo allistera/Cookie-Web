@@ -199,6 +199,12 @@ Cookie-Worker lives in the separate [Cookie-Worker repository](https://github.co
   in place (`src/composables/useThreadChanges.js`). Needs migration
   `0130_thread_read_through.sql` and the `cookie-web-messages` Worker from
   Cookie-Worker; until that Worker is deployed conversations open in full.
+- Impersonation Guard warns above received mail in the reader, expanded threads
+  and The Feed. It compares familiar names and domains with the sender and
+  checks visible links against their destination sites without visiting them
+  (`src/features/mail/impersonationGuard.js`). Deploy `cookie-web-messages` first
+  for the `familiar` flag on contacts. Links and common provider domains can
+  still be checked without contact history.
 - Smart Send Checks look over a message when Send or Schedule send is pressed, in
   the composer and the reply box. They warn about a mentioned attachment that is
   missing, a greeting that names nobody on the message, dates that contradict
