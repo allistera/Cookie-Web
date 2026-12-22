@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
-import { messageLines, sourceIcon } from '../features/mail/assistantChat'
+import { messageLines, sourceIcon, sourceRoute, sourceLabel } from '../features/mail/assistantChat'
 import { useInboxStore } from '../stores/inbox'
 
 // Cookie Assistant on a page of its own: the conversation down the middle and
@@ -62,10 +62,9 @@ function startNewChat() {
   inputRef.value?.focus()
 }
 
-// A cited document opens in Documents; mail and tasks have no route of their
-// own, so their chips only name the source.
 function openSource(source) {
-  if (source.index === 'documents' && source.id) router.push(`/documents/${source.id}`)
+  const target = sourceRoute(source)
+  if (target) router.push(target)
 }
 
 onMounted(() => inputRef.value?.focus())
@@ -116,18 +115,18 @@ watch(
           </div>
           <div v-if="msg.sources?.length" class="citation-box">
             <component
-              :is="source.index === 'documents' ? 'button' : 'span'"
+              :is="sourceRoute(source) ? 'button' : 'span'"
               v-for="source in msg.sources"
               :key="`${source.index}/${source.id}`"
               class="chat-source"
-              :type="source.index === 'documents' ? 'button' : null"
-              :title="source.subtitle || source.title"
+              :type="sourceRoute(source) ? 'button' : null"
+              :title="source.subtitle || sourceLabel(source)"
               @click="openSource(source)"
             >
               <span class="material-symbols-outlined" aria-hidden="true">{{
                 sourceIcon(source)
               }}</span>
-              <span>{{ source.title }}</span>
+              <span>{{ sourceLabel(source) }}</span>
             </component>
           </div>
           <!-- An answer that listed emails put them in the inbox list. -->
@@ -152,7 +151,9 @@ watch(
           v-model="inputVal"
           class="assistant-chat-input"
           rows="1"
-          :placeholder="isEmpty ? 'Ask about your mail, documents and tasks' : 'Ask a follow-up'"
+          :placeholder="
+            isEmpty ? 'Ask about your mail, documents, tasks and calendar' : 'Ask a follow-up'
+          "
           @input="fitInput"
           @keydown.enter="handleEnter"
         ></textarea>
@@ -168,7 +169,7 @@ watch(
         </button>
       </div>
       <p class="assistant-chat-note">
-        Answers come from a search of your own mail, documents and tasks, with the sources
+        Answers come from a search of your own mail, documents, tasks and calendar, with the sources
         underneath.
       </p>
     </div>

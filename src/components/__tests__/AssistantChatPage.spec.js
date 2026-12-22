@@ -15,6 +15,7 @@ function mountPage() {
     history: createMemoryHistory(),
     routes: [
       { path: '/', component: { template: '<div />' } },
+      { path: '/calendar', component: { template: '<div />' } },
       { path: '/inbox', component: { template: '<div />' } },
       { path: '/documents/:id?', component: { template: '<div />' } },
     ],
@@ -107,6 +108,35 @@ describe('AssistantChatPage', () => {
 
     await reply.get('button.chat-source').trigger('click')
     expect(push).toHaveBeenCalledWith('/documents/d1')
+  })
+
+  it('opens the matching occurrence from a dated assistant source', async () => {
+    store.chatHistory = [
+      {
+        sender: 'ai',
+        text: 'The last appointment was in June.',
+        sources: [
+          {
+            index: 'calendar_events',
+            title: 'Dentist',
+            date: '2026-06-08',
+            start: '10:00',
+            allDay: false,
+            id: 'checkup:2026-06-08',
+          },
+        ],
+      },
+    ]
+    mountPage()
+    const chip = wrapper.get('button.chat-source')
+    expect(chip.text()).toContain('8 Jun 2026 · 10:00 · Dentist')
+    await chip.trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/calendar')
+    expect(router.currentRoute.value.query).toEqual({
+      event: 'checkup:2026-06-08',
+      date: '2026-06-08',
+    })
   })
 
   it('links to the inbox under an answer whose emails the inbox list now shows', async () => {

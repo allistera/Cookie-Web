@@ -705,16 +705,8 @@ export function localApiPlugin() {
     })
   }
 
-  // The header's combined mail + documents + tasks search (stores/search.js)
-  // always sends `scope=all|mail|documents|tasks` (handleSearch below
-  // dispatches here when it sees that param) and expects
-  // `{ query, results: [{type:'email',...}|{type:'document',...}|{type:'task',...}], estimatedTotalHits, limit, offset }`.
-  // Every operator parseSearchQuery understands except tag: only means
-  // something for mail (from:/sender:/to:/has:/before:/after:/in:), so any of
-  // them narrows the whole search to mail even under scope=all — and to
-  // nothing under scope=documents — mirroring the real combined index, where
-  // those operators never match a document. Tasks understand no operator at
-  // all, so any operator drops the tasks leg entirely.
+  // Combined header search. Event matches use the calendar fixture and
+  // accept date bounds. Other operators omit events, as on the Worker.
   const handleCombinedSearch = async (req, res, url) => {
     const rawQuery = (url.searchParams.get('q') || '').trim()
     if (!rawQuery) {
@@ -838,6 +830,35 @@ export function localApiPlugin() {
     }
 
     const combined = [...emailResults, ...docResults, ...taskResults]
+    if (
+      (scope === 'events' || scope === 'all') &&
+      Object.keys(filters).every((key) => ['before', 'after'].includes(key))
+    ) {
+      await ensureCalendarEvents(state)
+      const { expandEventsPage } = await import('./recurrence.js')
+      const { events } = expandEventsPage(state.calendarEvents)
+      const words = Array.from(
+        text.toLowerCase().matchAll(/"([^"]+)"|(\S+)/g),
+        (match) => match[1] ?? match[2],
+      )
+      const matching = events.filter((event) => {
+        if (filters.before && event.date >= filters.before) return false
+        if (filters.after && event.date < filters.after) return false
+        const haystack = [event.title, event.location, event.description].join(' ').toLowerCase()
+        return words.every((term) => haystack.includes(term))
+      })
+      matching.forEach(({ id, title, date, start, allDay, duration, location }, index) => {
+        combined.splice(1 + 4 * index, 0, {
+          type: 'event',
+          id,
+          title,
+          date,
+          start,
+          allDay: allDay === true || (start === '00:00' && duration >= 1440),
+          location: location ?? null,
+        })
+      })
+    }
     const results = combined.slice(offset, offset + limit)
     const payload = {
       query: rawQuery,

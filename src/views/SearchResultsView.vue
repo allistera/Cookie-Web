@@ -5,6 +5,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useSearchStore, DEFAULT_SEARCH_LIMIT } from '../stores/search'
 import { useInboxStore, mapEmailRow } from '../stores/inbox'
 import { useSavedViewsStore } from '../stores/savedViews'
+import { eventRoute, eventWhen } from '../features/calendar/eventSearch'
 import { isSomeday } from '../features/tasks/taskSomeday'
 import {
   SAVED_VIEW_FOLDERS,
@@ -32,6 +33,7 @@ const SCOPES = [
   { key: 'mail', label: 'Mail' },
   { key: 'documents', label: 'Docs' },
   { key: 'tasks', label: 'Tasks' },
+  { key: 'events', label: 'Events' },
 ]
 
 const currentQuery = computed(() => {
@@ -333,6 +335,23 @@ const errorMessage = computed(() => {
           @toggle-unread="toggleUnreadRow"
         />
         <button
+          v-else-if="row.type === 'event'"
+          type="button"
+          class="search-result-event"
+          @click="router.push(eventRoute(row))"
+        >
+          <span class="material-symbols-outlined" aria-hidden="true">calendar_month</span>
+          <span class="search-result-event-body">
+            <span class="search-result-event-title">{{ row.title || 'Untitled event' }}</span>
+            <span class="search-result-event-meta">
+              <span class="search-result-event-when">{{ eventWhen(row) }}</span>
+              <span v-if="row.location" class="search-result-event-location">{{
+                row.location
+              }}</span>
+            </span>
+          </span>
+        </button>
+        <button
           v-else-if="row.type === 'task'"
           type="button"
           class="search-result-task"
@@ -504,7 +523,8 @@ const errorMessage = computed(() => {
   color: var(--accent);
 }
 
-/* Task rows share the document row's anatomy — icon, title, one-line meta. */
+/* Task and calendar rows share the document row's anatomy — icon, title, one-line meta. */
+.search-result-event,
 .search-result-task {
   display: flex;
   align-items: center;
@@ -519,14 +539,17 @@ const errorMessage = computed(() => {
   font: inherit;
 }
 
+.search-result-event:hover,
 .search-result-task:hover {
   background-color: var(--bg-hover);
 }
 
+.search-result-event .material-symbols-outlined,
 .search-result-task-icon {
   color: var(--accent);
 }
 
+.search-result-event-body,
 .search-result-task-body {
   display: flex;
   flex-direction: column;
@@ -534,11 +557,13 @@ const errorMessage = computed(() => {
   min-width: 0;
 }
 
+.search-result-event-title,
 .search-result-task-title {
   font-size: 14px;
   font-weight: 500;
 }
 
+.search-result-event-meta,
 .search-result-task-meta {
   display: flex;
   align-items: center;
@@ -548,12 +573,14 @@ const errorMessage = computed(() => {
   min-width: 0;
 }
 
+.search-result-event-when,
 .search-result-task-due {
   color: var(--accent);
   flex-shrink: 0;
 }
 
 /* Descriptions can run long (and multiline); the row shows one line. */
+.search-result-event-location,
 .search-result-task-description {
   white-space: nowrap;
   overflow: hidden;

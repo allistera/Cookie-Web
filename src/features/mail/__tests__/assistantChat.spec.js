@@ -43,6 +43,8 @@ describe('searchingLabel and sourceIcon', () => {
     expect(searchingLabel('documents')).toBe('Searching documents…')
     expect(searchingLabel('task_items')).toBe('Searching tasks…')
     expect(searchingLabel('')).toBe('Searching…')
+    expect(searchingLabel('calendar_events')).toBe('Searching calendar…')
+    expect(sourceIcon({ index: 'calendar_events' })).toBe('calendar_month')
     expect(sourceIcon({ index: 'messages' })).toBe('mail')
     expect(sourceIcon({ index: 'documents' })).toBe('description')
     expect(sourceIcon({ index: 'task_items' })).toBe('task_alt')
@@ -120,6 +122,16 @@ describe('isEmailList and mailSourcesOf', () => {
       ]),
     ).toBe(true)
     expect(isEmailList('- one\n- two', [mail('a'), doc, mail('b')])).toBe(true)
+  })
+
+  it('keeps a list of appointments intact when matching emails also came back', () => {
+    expect(
+      isEmailList('1. Checkup\n2. Cleaning', [
+        { index: 'calendar_events', id: 'checkup' },
+        mail('a'),
+        mail('b'),
+      ]),
+    ).toBe(false)
   })
 
   it('leaves prose and single-email answers in the drawer', () => {

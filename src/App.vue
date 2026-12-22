@@ -401,7 +401,7 @@ function warnAboutUnstoredDrafts(event) {
 onMounted(() => window.addEventListener('beforeunload', warnAboutUnstoredDrafts))
 onUnmounted(() => window.removeEventListener('beforeunload', warnAboutUnstoredDrafts))
 
-// Header Search: one combined box (mail + documents) leading to the
+// Header Search: one combined box (mail, documents, tasks and events) leading to the
 // dedicated /search results page, which keeps q/scope/page in the URL so
 // results stay shareable and back-button friendly (see
 // views/SearchResultsView.vue). Behavior mirrors the two per-app boxes this
@@ -802,7 +802,7 @@ onUnmounted(() => {
             </span>
           </button>
           <!-- The assistant drawer (Meilisearch conversational search over the
-               person's mail, documents and tasks) opens from here on every app;
+               person's mail, documents, tasks and calendar) opens from here on every app;
                the drawer itself is the same one the search page's "Ask the
                assistant" opens. -->
           <button

@@ -78,10 +78,8 @@ export const mailboxSearch = {
     if (hadActiveSearch) return this.loadEmails()
   },
 
-  // Real RAG: /ask retrieves the most relevant stored emails via
-  // hybrid search and answers with the sources it used.
-  // Asks the assistant (POST /chat on the search Worker: Meilisearch's
-  // conversational search over the person's mail, documents and tasks) and
+  // Asks the assistant (POST /chat on the search Worker, which searches
+  // the person's mail, documents, tasks and calendar events) and
   // streams the answer into the drawer. The turn itself lives in
   // features/mail/assistantChat.js, loaded with the drawer's chunk; this action owns
   // what has to be synchronous and shared: the transcript entry, the abort

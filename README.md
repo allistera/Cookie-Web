@@ -6,7 +6,11 @@ System-wide architecture, component, data-model, AI, and operations guides live 
 
 ![Cookie’s AI Today dashboard with suggested to-dos, email triage, and daily news](docs/images/ai-today.png)
 
-Header search uses the same hybrid ranking after a typing pause and on Enter.
+Header search combines mail, documents, open tasks and stored calendar events.
+Choose **Events** to search titles, locations and descriptions. Use
+`after:2026-01-01 before:2027-01-01 dentist` for appointments in 2026, or ask
+the assistant “When did I last see the dentist?” Select a result or dated
+source to open that occurrence. Live Google Calendar overlays are excluded.
 Mail search includes archived messages by default; use `in:inbox`, `in:sent`,
 or `in:done` to restrict folders. Deleted messages remain excluded. Quote a
 term or phrase for exact keyword matching, using `mode=keyword` in a search
