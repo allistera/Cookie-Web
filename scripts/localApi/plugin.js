@@ -2156,7 +2156,13 @@ export function localApiPlugin() {
       for (const [, raw] of text.matchAll(/<a\b[^>]*?\shref="([^"]*)"/gi)) {
         const href = raw.replace(/&(amp|lt|gt|quot|apos);/g, (_, name) => ENTITIES[name])
         const link = parseCookieLink(href)
-        if (!link || (link.type === 'document' && link.id === document.id)) continue
+        // File previews open directly and are outside the backlinks index.
+        if (
+          !link ||
+          !LINK_TYPES.includes(link.type) ||
+          (link.type === 'document' && link.id === document.id)
+        )
+          continue
         links.set(`${link.type}\u0000${link.id}`, links.get(`${link.type}\u0000${link.id}`) ?? link)
       }
     }
@@ -2477,7 +2483,7 @@ export function localApiPlugin() {
         }
         const now = new Date().toISOString()
         const row = {
-          id: `stub-file-${randomUUID()}`,
+          id: randomUUID(),
           source_attachment_id: sourceId,
           source_email: sourceEmail,
           folder_id: form.get('folder') || null,

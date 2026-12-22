@@ -370,6 +370,25 @@ describe('createLinkSuggester', () => {
     expect((await newer).map((item) => item.id)).toEqual([DOC_A])
   })
 
+  it('finds uploaded files separately by name and shows their type and size', async () => {
+    fetch.mockImplementation(async (url) => {
+      if (new URL(url).pathname.endsWith('/files')) {
+        return ok({
+          files: [{ id: DOC_A, name: 'Plan.pdf', size_bytes: 4096, mime_type: 'application/pdf' }],
+        })
+      }
+      return ok({})
+    })
+    const suggester = createLinkSuggester({})
+    const pending = suggester.query('plan')
+    await vi.advanceTimersByTimeAsync(150)
+    expect(await pending).toMatchObject([
+      { type: 'file', id: DOC_A, title: 'Plan.pdf', hint: 'PDF · 4.0 KB' },
+    ])
+    expect(fetch.mock.calls.some(([url]) => String(url).endsWith('/files?q=plan'))).toBe(true)
+    suggester.dispose()
+  })
+
   it('yields nothing once disposed mid-request', async () => {
     const me = deferred()
     routeFetch({ me })

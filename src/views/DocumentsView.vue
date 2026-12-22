@@ -64,6 +64,13 @@ const aiPanelOpen = ref(false)
 const aiDraft = ref('')
 const aiMessages = ref([])
 const aiBusy = ref(false)
+const includeFiles = ref(true)
+const sourceStatus = {
+  included: 'Included',
+  too_large: 'Skipped · size limit',
+  unsupported: 'Skipped · unsupported format',
+  unavailable: 'Skipped · unavailable',
+}
 const aiError = ref('')
 const aiConversation = ref(null)
 let aiController = null
@@ -121,6 +128,7 @@ async function sendAiMessage() {
     aiConversationId ??= crypto.randomUUID()
     const result = await requestDocumentChat(store, {
       conversationId: aiConversationId,
+      includeFiles: document ? includeFiles.value : undefined,
       instruction,
       document,
       history,
@@ -131,6 +139,8 @@ async function sendAiMessage() {
       role: 'assistant',
       content: result.reply,
       model: result.model,
+      sources: result.sources,
+      moreFilesSkipped: result.moreFilesSkipped,
       proposal: result.proposal,
       base: documentContentKey(document),
       documentId: document?.id ?? null,
@@ -424,6 +434,7 @@ watch(
     followThroughOpen.value = false
     hideHistory()
     aiDraft.value = ''
+    includeFiles.value = true
     resetAiChat()
     store.openDocument(id || null)
   },
@@ -809,6 +820,10 @@ function onEditorSave(payload) {
             route.params.id ? store.openDoc?.title || 'Untitled' : 'No document attached'
           }}</span>
         </div>
+        <label v-if="route.params.id" class="document-ai-files">
+          <input v-model="includeFiles" type="checkbox" :disabled="aiBusy" />
+          Include page images and linked files
+        </label>
         <div
           ref="aiConversation"
           class="document-ai-conversation"
@@ -820,6 +835,10 @@ function onEditorSave(payload) {
             <span class="material-symbols-outlined" aria-hidden="true">auto_awesome</span>
             <h3>A space for your ideas</h3>
             <p>Ask a question or describe the changes you want to make.</p>
+            <p v-if="route.params.id && includeFiles">
+              Type <kbd>[[</kbd> and a filename on the page to link an upload. Each message can send
+              up to six images and files (6 MiB total) to OpenAI.
+            </p>
           </div>
           <article
             v-for="(message, index) in aiMessages"
@@ -829,6 +848,23 @@ function onEditorSave(payload) {
           >
             <strong>{{ message.role === 'user' ? 'You' : 'AI' }}</strong>
             <p>{{ message.content }}</p>
+            <details
+              v-if="message.sources?.length"
+              class="document-ai-sources"
+              :open="
+                message.moreFilesSkipped ||
+                message.sources.some((source) => source.status !== 'included')
+              "
+            >
+              <summary>Images and files ({{ message.sources.length }})</summary>
+              <ul>
+                <li v-for="(source, i) of message.sources" :key="i">
+                  <span>{{ source.name }}</span>
+                  <span>{{ sourceStatus[source.status] }}</span>
+                </li>
+              </ul>
+              <p v-if="message.moreFilesSkipped">Only the first six references were checked.</p>
+            </details>
             <template v-if="message.proposal">
               <details>
                 <summary>Preview changes</summary>
@@ -1334,6 +1370,36 @@ function onEditorSave(payload) {
 }
 .document-ai-context .material-symbols-outlined {
   font-size: 16px;
+}
+.document-ai-files {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 16px 8px;
+  cursor: pointer;
+  font-size: 13px;
+}
+.document-ai-files input {
+  accent-color: var(--gemini-purple);
+}
+.document-ai-sources ul {
+  padding: 0;
+  margin: 8px 0 0;
+}
+.document-ai-sources li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 0;
+  border-top: 1px solid var(--border-color);
+}
+.document-ai-sources li span:last-child {
+  flex-shrink: 0;
+  max-width: 48%;
+  color: var(--text-secondary);
+  text-align: right;
+  font-size: 12px;
 }
 .document-ai-conversation {
   flex: 1;

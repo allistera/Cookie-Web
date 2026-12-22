@@ -1,8 +1,8 @@
 // Fetches for the `[[` link autocomplete: keyword search for documents, emails
-// and tasks, plus one window of calendar events matched in the browser.
+// and tasks, uploaded file names, and calendar events matched in the browser.
 import { authHeaders } from '../../lib/authHeaders'
 import { jsonRequest, UNTRACKED } from '../../lib/jsonRequest'
-import { SEARCH_API_URL } from '../../lib/apiWorkers'
+import { SEARCH_API_URL, TASKS_API_URL } from '../../lib/apiWorkers'
 import { addDays, toIso } from '../tasks/taskSchedule'
 import { CALENDARS_ENDPOINT, calendarEventsUrl } from '../../composables/useCalendars'
 import { MAX_SUGGESTIONS, mergeSuggestions } from './linkAutocomplete'
@@ -78,6 +78,23 @@ export function createLinkSuggester({ excludeDocumentId = null, projectName } = 
     }
   }
 
+  // Uploaded files have a separate, owner-scoped name search. A failed
+  // file lookup should not take the other groups out of the picker.
+  async function searchFiles(query, signal) {
+    try {
+      const { files } = await jsonRequest(`${TASKS_API_URL}/files`, {
+        ...UNTRACKED,
+        headers: await authHeaders(),
+        params: { q: query },
+        signal,
+      })
+      return Array.isArray(files) ? files : []
+    } catch (error) {
+      if (isAbort(error)) throw error
+      return []
+    }
+  }
+
   function supersede() {
     seq += 1
     clearTimeout(timer)
@@ -100,15 +117,17 @@ export function createLinkSuggester({ excludeDocumentId = null, projectName } = 
         const ownController = new AbortController()
         controller = ownController
         try {
-          const [rows, events] = await Promise.all([
+          const [rows, events, files] = await Promise.all([
             search(text, ownController.signal),
             loadEvents(),
+            searchFiles(text, ownController.signal),
           ])
           resolve(
             current()
               ? mergeSuggestions({
                   search: rows,
                   events,
+                  files,
                   query: text,
                   excludeDocumentId,
                   projectName,

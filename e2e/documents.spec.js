@@ -1641,7 +1641,7 @@ test('Files can be uploaded into a folder, switched to list view, previewed and 
   await page.getByRole('button', { name: 'Grid view' }).click()
 
   await card.dblclick()
-  await expect(page).toHaveURL(/\/documents\/file\/stub-file-/)
+  await expect(page).toHaveURL(/\/documents\/file\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/)
   await expect(page.locator('.file-preview h1')).toHaveText('brief.pdf')
   await expect(page.locator('.file-preview iframe')).toBeVisible()
   await page.getByRole('button', { name: 'Back to folder' }).click()
