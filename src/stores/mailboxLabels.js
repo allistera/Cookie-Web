@@ -246,6 +246,10 @@ export const mailboxLabels = {
     return invokeMailSettings(this, 'loadRules', args)
   },
 
+  previewRule(...args) {
+    return invokeMailSettings(this, 'previewRule', args)
+  },
+
   // Returns the created rule on success (so the settings form knows to reset), or null.
   // `newRule` uses API shape directly: { name, action, label_id, match_type, conditions }.
   createRule(...args) {

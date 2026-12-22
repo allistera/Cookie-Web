@@ -366,6 +366,17 @@ export const mailSettingsActions = {
     }
   },
 
+  async previewRule(draft, after, signal) {
+    const url =
+      draft.kind === 'ai' ? `${AI_API_URL}/rule-preview` : `${LABELS_API_URL}/labels/rules/preview`
+    const data = await accountRequest(this, this.composeGeneration, url, {
+      method: 'POST',
+      body: { ...draft, after },
+      signal,
+    })
+    return data === STALE ? null : data
+  },
+
   async createRule(newRule) {
     const generation = this.composeGeneration
     try {

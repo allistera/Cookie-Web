@@ -241,6 +241,13 @@ Cookie-Worker lives in the separate [Cookie-Worker repository](https://github.co
   Unsupported requests explain the limitation; missing tags must be selected before
   saving. The authenticated `cookie-web-ai` `POST /rule-draft` endpoint shares the
   existing AI quota and compose model; deploy that Worker before the frontend.
+- **Rule simulator** in Settings → Rules lets you **Preview matches** while
+  creating or editing a rule. It shows which messages would change and which
+  already have the label or are already done. Condition rules count all eligible
+  received mail. AI rules estimate matches in batches of up to five on request.
+  Turn off **Enable when created** to save a disabled rule for later. Previewing
+  leaves rules and messages unchanged. Enabling only affects incoming mail.
+  Deploy `cookie-web-labels` and `cookie-web-ai` before the updated frontend.
 - Outbound delivery through Resend with stored sent copies.
 - Best-effort sent-mail read receipts using opaque tracking tokens.
 - Supabase Realtime pings for inbox refreshes.

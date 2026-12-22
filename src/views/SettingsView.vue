@@ -33,6 +33,7 @@ const SpamRetentionSettings = lazyComponent(() => import('../components/SpamRete
 const EmailExpirySettings = lazyComponent(() => import('../components/EmailExpirySettings.vue'))
 const AiTodaySettings = lazyComponent(() => import('../components/AiTodaySettings.vue'))
 const CategorySettings = lazyComponent(() => import('../components/CategorySettings.vue'))
+const RuleSimulator = lazyComponent(() => import('../components/RuleSimulator.vue'))
 const TaskLabelSettings = lazyComponent(() => import('../components/TaskLabelSettings.vue'))
 const TodoistSettings = lazyComponent(() => import('../components/TodoistSettings.vue'))
 const NtfySettings = lazyComponent(() => import('../components/NtfySettings.vue'))
@@ -571,6 +572,7 @@ function blankRuleDraft() {
 }
 
 const ruleDraft = reactive(blankRuleDraft())
+const enableOnCreate = ref(true)
 const isSavingRule = ref(false)
 const editingRuleId = ref(null)
 const ruleError = ref('')
@@ -620,6 +622,7 @@ function removeRuleCondition(index) {
 }
 
 function resetRuleDraft() {
+  enableOnCreate.value = true
   ruleGenerationVersion++
   isGeneratingRule.value = false
   ruleDraftReady.value = false
@@ -651,11 +654,15 @@ function editRule(rule) {
   )
 }
 
-async function submitRule() {
-  if (isSavingRule.value || !ruleDraftReady.value) return
-  if (ruleDraft.action === 'apply_label' && !ruleDraft.label_id) {
-    ruleError.value = 'Choose a label to apply.'
-    return
+watch(() => store.composeGeneration, resetRuleDraft)
+
+// Keep preview and save in sync, including the treatment of empty rows.
+const ruleInput = computed(() => {
+  if (
+    ruleDraft.action === 'apply_label' &&
+    !userLabels.value.some((label) => label.id === ruleDraft.label_id)
+  ) {
+    return { error: 'Choose a label to apply.' }
   }
   const payload = {
     name: ruleDraft.name.trim() || null,
@@ -665,8 +672,7 @@ async function submitRule() {
   if (ruleDraft.kind === 'ai') {
     const prompt = ruleDraft.prompt.trim()
     if (!prompt) {
-      ruleError.value = 'Describe the mail this rule should catch.'
-      return
+      return { error: 'Describe the mail this rule should catch.' }
     }
     payload.prompt = prompt
   } else {
@@ -674,19 +680,29 @@ async function submitRule() {
       .map((condition) => ({ ...condition, value: condition.value.trim() }))
       .filter((condition) => condition.value)
     if (conditions.length === 0) {
-      ruleError.value = 'Add at least one condition with a value.'
-      return
+      return { error: 'Add at least one condition with a value.' }
     }
     payload.match_type = ruleDraft.match_type
     payload.conditions = conditions
   }
 
-  isSavingRule.value = true
   // label_id is omitted entirely for mark_done: the API treats the key's
   // mere presence (even null) as "set this label", so switching a rule to
   // mark_done must drop the key rather than null it out.
   if (ruleDraft.action === 'apply_label') payload.label_id = ruleDraft.label_id
+  return { payload }
+})
 
+watch(ruleInput, () => {
+  ruleError.value = ''
+})
+
+async function submitRule() {
+  if (isSavingRule.value || !ruleDraftReady.value) return
+  const { payload, error } = ruleInput.value
+  ruleError.value = error || ''
+  if (!payload) return
+  isSavingRule.value = true
   const savingRuleId = editingRuleId.value
   let ok
   try {
@@ -694,7 +710,9 @@ async function submitRule() {
       const rule = store.rules.find((r) => r.id === savingRuleId)
       ok = rule ? await store.updateRule(rule, payload) : false
     } else {
-      ok = Boolean(await store.createRule(payload))
+      ok = Boolean(
+        await store.createRule(enableOnCreate.value ? payload : { ...payload, enabled: false }),
+      )
     }
   } finally {
     isSavingRule.value = false
@@ -1442,8 +1460,8 @@ function toggleRuleEnabled(rule) {
                 ></textarea>
               </label>
               <p class="settings-section-hint">
-                Describe which incoming emails to match and what to do with them. Cookie will
-                prepare a rule for you to review — nothing is saved yet.
+                Describe which emails to match and what to do with them. Cookie will draft a rule
+                you can preview against existing mail before saving.
               </p>
               <p v-if="ruleGenerationError" class="snippet-error" role="alert">
                 {{ ruleGenerationError }}
@@ -1596,6 +1614,23 @@ function toggleRuleEnabled(rule) {
               <p v-if="ruleDraft.action === 'mark_done'" class="settings-section-hint">
                 Matching mail will be archived and marked read. It remains available in Done.
               </p>
+              <RuleSimulator
+                :key="editingRuleId"
+                :draft="ruleInput.payload"
+                :validation-error="ruleError ? '' : ruleInput.error"
+                :is-ai="ruleDraft.kind === 'ai'"
+                :label-name="labelName(ruleDraft.label_id)"
+                :saving="isSavingRule"
+              />
+              <label v-if="!editingRuleId" class="settings-row">
+                <span>Enable when created</span>
+                <input
+                  v-model="enableOnCreate"
+                  type="checkbox"
+                  class="settings-switch"
+                  :disabled="isSavingRule"
+                />
+              </label>
               <div class="label-create-actions">
                 <button
                   type="button"

@@ -3679,6 +3679,13 @@ export function localApiPlugin() {
     }
     if (segments[0] !== 'labels') return json(res, { error: 'Not Found' }, 404)
     if (segments[1] === 'rules') {
+      if (segments[2] === 'preview' && req.method === 'POST') {
+        const { previewFixtureRule } = await import('./rulePreview.js')
+        return json(
+          res,
+          previewFixtureRule(await readBody(req), state, await ensureStubLabels(state)),
+        )
+      }
       if (req.method === 'GET') return json(res, { rules: state.rules })
       const body = await readBody(req)
       if (req.method === 'POST') {
@@ -3691,7 +3698,7 @@ export function localApiPlugin() {
           kind,
           prompt: kind === 'ai' ? (body.prompt ?? null) : null,
           match_type: body.match_type || 'all',
-          enabled: true,
+          enabled: body.enabled ?? true,
           conditions:
             kind === 'ai'
               ? []
