@@ -28,9 +28,9 @@ export function documentContentKey(document) {
 
 export async function requestDocumentChat(
   store,
-  { instruction, document, history, conversationId, signal },
+  { instruction, document, history, conversationId, signal, includeFiles },
 ) {
-  const body = { instruction, document, history, conversationId }
+  const body = { instruction, document, history, conversationId, includeFiles }
   if (new TextEncoder().encode(JSON.stringify(body)).byteLength > 1024 * 1024) {
     throw new Error('This document is too large to send to AI chat.')
   }

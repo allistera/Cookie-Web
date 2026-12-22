@@ -10,7 +10,7 @@ import {
 const UUID = '3f2b8c1e-9a4d-4e6f-8b7a-1c2d3e4f5a6b'
 
 describe('parseCookieLink', () => {
-  it('parses the four link shapes', () => {
+  it('parses the four link shapes used by backlinks', () => {
     expect(parseCookieLink(`/documents/${UUID}`)).toEqual({
       type: 'document',
       id: UUID,
@@ -127,8 +127,17 @@ describe('cookieLinkType', () => {
     expect(cookieLinkType(document.createElement('a'))).toBeNull()
   })
 
+  it('round-trips an uploaded file preview and rejects lookalike paths', () => {
+    const file = { type: 'file', id: UUID, date: null }
+    const href = cookieLinkHref(file)
+    expect(href).toBe(`/documents/file/${UUID}`)
+    expect(parseCookieLink(href)).toEqual(file)
+    expect(parseCookieLink(href + '/extra')).toBeNull()
+    expect(parseCookieLink('https://elsewhere.test' + href)).toBeNull()
+  })
+
   it('lists the types', () => {
-    expect(LINK_TYPES).toEqual(['document', 'email', 'task', 'event'])
+    expect(LINK_TYPES).toEqual(['document', 'email', 'task', 'event', 'file'])
   })
 })
 

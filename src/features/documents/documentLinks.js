@@ -1,13 +1,14 @@
-// In-app links between documents, emails, tasks and calendar events. They are
+// In-app links between documents, emails, tasks, calendar events and uploaded files. They are
 // plain relative anchors; parsing is strict (fixed shapes, no URL base) so a
 // pasted `//evil.com/...` or a hostile query never counts as a Cookie link.
 // The Worker has a twin parser (shared/documentLinks.js) with the same rules.
 
 /** @internal */
-export const LINK_TYPES = ['document', 'email', 'task', 'event']
+export const LINK_TYPES = ['document', 'email', 'task', 'event', 'file']
 
 const UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
 const DOCUMENT = new RegExp(`^/documents/(${UUID})$`)
+const FILE = new RegExp(`^/documents/file/(${UUID})$`)
 const EMAIL = new RegExp(`^/inbox\\?open=(${UUID})$`)
 // What encodeURIComponent can produce, so `&`, `#`, `+`, `/`, `=` never appear raw.
 const ENCODED_ID = "[A-Za-z0-9\\-_.!~*'()%]+"
@@ -36,6 +37,8 @@ export function parseCookieLink(href) {
   if (String(href) !== href) return null
   let match = DOCUMENT.exec(href)
   if (match) return { type: 'document', id: match[1].toLowerCase(), date: null }
+  match = FILE.exec(href)
+  if (match) return { type: 'file', id: match[1].toLowerCase(), date: null }
   match = EMAIL.exec(href)
   if (match) return { type: 'email', id: match[1].toLowerCase(), date: null }
   match = TASK.exec(href)
@@ -55,6 +58,8 @@ export function cookieLinkHref({ type, id, date }) {
   switch (type) {
     case 'document':
       return `/documents/${id}`
+    case 'file':
+      return `/documents/file/${id}`
     case 'email':
       return `/inbox?open=${id}`
     case 'task':

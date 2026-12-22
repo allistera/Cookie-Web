@@ -17,6 +17,7 @@ const GROUPS = [
   { type: 'email', heading: 'Emails', icon: 'mail' },
   { type: 'task', heading: 'Tasks', icon: 'task_alt' },
   { type: 'event', heading: 'Events', icon: 'calendar_month' },
+  { type: 'file', heading: 'Files', icon: 'attach_file' },
 ]
 
 const root = ref(null)

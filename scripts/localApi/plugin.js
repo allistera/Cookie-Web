@@ -12,6 +12,8 @@ import {
 } from './fixtures/ids.js'
 import { jsonbOrder } from './jsonb.js'
 import { relatedDocuments } from './relatedDocuments.js'
+import { taskTemplateResponse } from './taskTemplates.js'
+import { taskHabitResponse } from './taskHabits.js'
 
 import {
   outOfOfficeDefaults,
@@ -2156,7 +2158,13 @@ export function localApiPlugin() {
       for (const [, raw] of text.matchAll(/<a\b[^>]*?\shref="([^"]*)"/gi)) {
         const href = raw.replace(/&(amp|lt|gt|quot|apos);/g, (_, name) => ENTITIES[name])
         const link = parseCookieLink(href)
-        if (!link || (link.type === 'document' && link.id === document.id)) continue
+        // File previews open directly and are outside the backlinks index.
+        if (
+          !link ||
+          !LINK_TYPES.includes(link.type) ||
+          (link.type === 'document' && link.id === document.id)
+        )
+          continue
         links.set(`${link.type}\u0000${link.id}`, links.get(`${link.type}\u0000${link.id}`) ?? link)
       }
     }
@@ -2477,7 +2485,7 @@ export function localApiPlugin() {
         }
         const now = new Date().toISOString()
         const row = {
-          id: `stub-file-${randomUUID()}`,
+          id: randomUUID(),
           source_attachment_id: sourceId,
           source_email: sourceEmail,
           folder_id: form.get('folder') || null,
@@ -2622,6 +2630,18 @@ export function localApiPlugin() {
         return
       }
       return json(res, { error: 'Method not allowed' }, 405)
+    }
+    if (segments[0] === 'task-habits') {
+      const body = req.method === 'GET' ? null : await readBody(req)
+      return taskHabitResponse(state, req.method, segments, body, (data, status) =>
+        json(res, data, status),
+      )
+    }
+    if (segments[0] === 'task-templates') {
+      const body = req.method === 'GET' ? null : await readBody(req)
+      return taskTemplateResponse(state, req.method, segments, body, (data, status) =>
+        json(res, data, status),
+      )
     }
     if (segments[0] === 'task-labels') {
       if (req.method === 'GET') return json(res, { labels: state.taskLabels })
@@ -3659,6 +3679,13 @@ export function localApiPlugin() {
     }
     if (segments[0] !== 'labels') return json(res, { error: 'Not Found' }, 404)
     if (segments[1] === 'rules') {
+      if (segments[2] === 'preview' && req.method === 'POST') {
+        const { previewFixtureRule } = await import('./rulePreview.js')
+        return json(
+          res,
+          previewFixtureRule(await readBody(req), state, await ensureStubLabels(state)),
+        )
+      }
       if (req.method === 'GET') return json(res, { rules: state.rules })
       const body = await readBody(req)
       if (req.method === 'POST') {
@@ -3671,7 +3698,7 @@ export function localApiPlugin() {
           kind,
           prompt: kind === 'ai' ? (body.prompt ?? null) : null,
           match_type: body.match_type || 'all',
-          enabled: true,
+          enabled: body.enabled ?? true,
           conditions:
             kind === 'ai'
               ? []

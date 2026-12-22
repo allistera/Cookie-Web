@@ -200,3 +200,112 @@ test('Rule generation can be retried and reviewed on a narrow screen', async ({ 
   await expect(modal.getByLabel('Describe your filter')).toHaveValue('Tag invoices Finance')
   await expect(modal.locator('.rule-row')).toHaveCount(0)
 })
+
+test('Preview compares the draft with received mail before a rule is enabled', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.goto('/settings/rules')
+  const modal = await openRulesSettings(page)
+  await generateDraft(page, modal, {
+    name: 'Floor plans',
+    conditions: [{ field: 'subject', operator: 'contains', value: 'FLOOR PLAN' }],
+  })
+  const panel = modal.getByRole('region', { name: 'Rule simulator' })
+  const preview = panel.getByRole('button', { name: 'Preview matches' })
+  const results = panel.getByRole('listitem')
+  await expect(preview).toBeDisabled()
+  await modal.getByLabel('Apply label').selectOption({ label: 'Home' })
+  await preview.click()
+  await expect(panel.getByRole('status')).toHaveText('1 matching email · 0 would change')
+  await expect(results).toHaveCount(1)
+  await expect(results).toContainText('updates@cityconstruction.com')
+  await expect(results).toContainText('Revised Floor Plan')
+  await expect(results).toContainText('Already labeled · Home')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  )
+
+  await modal.getByLabel('Apply label').selectOption({ label: 'Finance' })
+  await expect(results).toHaveCount(0)
+  await preview.click()
+  await expect(results).toContainText('Would label · Finance')
+  await panel.getByRole('button', { name: 'Refresh preview' }).click()
+  await expect(panel.getByRole('status')).toHaveText('1 matching email · 1 would change')
+  await expect(modal.locator('.rule-row')).toHaveCount(0)
+  await modal.getByLabel('Enable when created').uncheck()
+  await modal.getByRole('button', { name: 'Create Rule' }).click()
+  await expect(modal.locator('.rule-row')).toHaveCount(1)
+  await page.reload()
+  const reopened = await openRulesSettings(page)
+  const rule = reopened.locator('.rule-row')
+  const enabled = rule.getByRole('checkbox', { name: 'Enable Floor plans' })
+  await expect(enabled).not.toBeChecked()
+  await rule.getByTitle('Edit Floor plans').click()
+  await modal.getByLabel('Action').selectOption('mark_done')
+  await preview.click()
+  await expect(results).toContainText('Would archive and mark read')
+  await modal.getByLabel('Condition 1 value').fill('no such mail here')
+  await expect(results).toHaveCount(0)
+  await preview.click()
+  await expect(panel.getByRole('status')).toHaveText('No matching emails.')
+  await modal.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await expect(enabled).not.toBeChecked()
+  await expect(rule.locator('.ni-label-pill')).toHaveText('Finance')
+})
+
+test('AI preview checks only requested batches, preserves results on failure and clears on edit', async ({
+  page,
+}) => {
+  const calls = []
+  await page.route('**/rule-preview', (route) => {
+    calls.push(route.request().postDataJSON())
+    if (calls.length === 2)
+      return route.fulfill({ status: 429, json: { error: 'Try again in a minute.' } })
+    if (calls.length === 3)
+      return route.fulfill({ json: { matches: [], checked: 2, nextCursor: null } })
+    return route.fulfill({
+      json: {
+        matches: [
+          {
+            id: 'm1',
+            sentAt: '2026-01-02T13:15:00.123456Z',
+            fromAddress: 'orders@example.com',
+            subject: 'Your receipt',
+            snippet: '<b>Paid</b>',
+            alreadyApplied: true,
+          },
+        ],
+        checked: 5,
+        nextCursor: 'next',
+      },
+    })
+  })
+  await page.goto('/settings/rules')
+  const modal = await openRulesSettings(page)
+  await generateDraft(page, modal, {
+    kind: 'ai',
+    prompt: 'Shop receipts',
+    conditions: [],
+    action: 'mark_done',
+  })
+  const panel = modal.getByRole('region', { name: 'Rule simulator' })
+  await expect(panel).toContainText('Results are estimates')
+  expect(calls).toHaveLength(0)
+  await panel.getByRole('button', { name: 'Preview matches' }).click()
+  await expect(panel.getByRole('status')).toContainText('1 of 5 checked emails matched')
+  await expect(panel.getByRole('listitem')).toContainText('Already done')
+  await expect(panel.getByRole('listitem')).toContainText('<b>Paid</b>')
+  const more = panel.getByRole('button', { name: 'Check up to 5 more' })
+  await more.click()
+  await expect(panel.getByRole('alert')).toHaveText('Try again in a minute.')
+  await expect(panel.getByRole('listitem')).toHaveCount(1)
+  await more.click()
+  await expect(panel.getByRole('status')).toHaveText(
+    '1 of 7 checked emails matched · 0 would change',
+  )
+  await expect(more).toHaveCount(0)
+  expect(calls.map((body) => body.after)).toEqual([undefined, 'next', 'next'])
+  expect(calls[0]).toMatchObject({ kind: 'ai', prompt: 'Shop receipts', action: 'mark_done' })
+  await modal.getByLabel('AI prompt').fill('Photography receipts')
+  await expect(panel.getByRole('listitem')).toHaveCount(0)
+  await expect(modal.locator('.rule-row')).toHaveCount(0)
+})

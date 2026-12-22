@@ -1154,6 +1154,73 @@ describe('SettingsView', () => {
     expect(rows[0].find('input[type="checkbox"]').element.checked).toBe(true)
   })
 
+  it('aborts a stale preview and ignores late replies after changes to the draft or account', async () => {
+    const wrapper = await openView()
+    await openRulesPane(wrapper)
+    await generateRule(wrapper)
+    await vi.dynamicImportSettled()
+    let finish
+    const preview = () => wrapper.get('.sim-header button').trigger('click')
+    fetch.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        }),
+    )
+    await preview()
+    await vi.waitFor(() => expect(finish).toBeDefined())
+    const [url, options] = fetch.mock.calls.at(-1)
+    expect(url).toBe(`${LABELS_API_URL}/labels/rules/preview`)
+    expect(options.signal.aborted).toBe(false)
+    await wrapper.get('[aria-label="Condition 1 value"]').setValue('new draft')
+    expect(options.signal.aborted).toBe(true)
+
+    fetch.mockResolvedValueOnce(Response.json({ total: 0, affected: 0, matches: [] }))
+    await preview()
+    await vi.waitFor(() => expect(wrapper.get('.sim-summary').text()).toBe('No matching emails.'))
+    finish(Response.json({ total: 5, affected: 5, matches: [] }))
+    await flushPromises()
+    expect(wrapper.get('.sim-summary').text()).toBe('No matching emails.')
+    const pending = Promise.withResolvers()
+    fetch.mockReturnValueOnce(pending.promise)
+    await preview()
+    await flushPromises()
+    const { signal } = fetch.mock.calls.at(-1)[1]
+    store.composeGeneration++
+    await flushPromises()
+    expect(signal.aborted).toBe(true)
+    pending.resolve(Response.json({ total: 5, affected: 5, matches: [] }))
+    await flushPromises()
+    expect(wrapper.find('.rule-editor-form').exists()).toBe(false)
+  })
+
+  it('keeps the original totals while paging matching emails without saving', async () => {
+    const wrapper = await openView()
+    await openRulesPane(wrapper)
+    await generateRule(wrapper)
+    await vi.dynamicImportSettled()
+    const first = {
+      id: 'm1',
+      sentAt: '2026-03-01T10:00:00.123456Z',
+      fromAddress: 'billing@example.test',
+      subject: 'March invoice',
+      alreadyApplied: true,
+    }
+    const second = { ...first, id: 'm2', subject: 'February invoice', alreadyApplied: false }
+    fetch.mockResolvedValueOnce(
+      Response.json({ matches: [first], nextCursor: 'next', total: 2, affected: 1 }),
+    )
+    await wrapper.get('.sim-header button').trigger('click')
+    await vi.waitFor(() => expect(wrapper.findAll('.rule-simulator li')).toHaveLength(1))
+    fetch.mockResolvedValueOnce(Response.json({ matches: [second], nextCursor: null }))
+    await wrapper.get('.rule-simulator > button').trigger('click')
+    await vi.waitFor(() => expect(wrapper.findAll('.rule-simulator li')).toHaveLength(2))
+    expect(JSON.parse(fetch.mock.calls.at(-1)[1].body).after).toBe('next')
+    expect(wrapper.get('.sim-summary').text()).toBe('2 matching emails · 1 would change')
+    expect(wrapper.find('.rule-simulator > button').exists()).toBe(false)
+    expect(store.rules).toHaveLength(1)
+  })
+
   it('switches a rule to mark_done and drops its label_id', async () => {
     const wrapper = await openView()
     await openRulesPane(wrapper)

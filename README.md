@@ -241,6 +241,13 @@ Cookie-Worker lives in the separate [Cookie-Worker repository](https://github.co
   Unsupported requests explain the limitation; missing tags must be selected before
   saving. The authenticated `cookie-web-ai` `POST /rule-draft` endpoint shares the
   existing AI quota and compose model; deploy that Worker before the frontend.
+- **Rule simulator** in Settings → Rules lets you **Preview matches** while
+  creating or editing a rule. It shows which messages would change and which
+  already have the label or are already done. Condition rules count all eligible
+  received mail. AI rules estimate matches in batches of up to five on request.
+  Turn off **Enable when created** to save a disabled rule for later. Previewing
+  leaves rules and messages unchanged. Enabling only affects incoming mail.
+  Deploy `cookie-web-labels` and `cookie-web-ai` before the updated frontend.
 - Outbound delivery through Resend with stored sent copies.
 - Best-effort sent-mail read receipts using opaque tracking tokens.
 - Supabase Realtime pings for inbox refreshes.
@@ -679,6 +686,18 @@ needs no Worker change: it reads `GET /task-items?view=calendar&from=…&to=…`
 the same window read Cookie Calendar uses, and reschedules with the usual
 `PATCH /task-items`.
 
+### Habit tracking
+
+In **Tasks → Today**, choose **Add habit**. Pick a start date and repeat every day, on weekdays, on weekends or on individual days. Check in next to the habit or open its name to review the monthly calendar, correct past dates and see current and best streaks.
+
+Streaks count consecutive scheduled check-ins. Missed days break the streak at local midnight. Rest days and pauses are skipped. The authenticated Tasks Worker saves habits separately from tasks, so check-ins leave task counts, capacity and completion goals unchanged. Saving requires a connection.
+
+### Task templates
+
+Open **Tasks → Templates → New template** to outline a process, or select tasks and choose **Save as template** to start with their current subtasks. Use **+ Subtask** to nest a step. Open its **…** menu to set the description, priority, estimate, labels or days after the start, or to move the step with its children. Each template holds up to 50 tasks across five levels.
+
+Saving only stores the outline. Open it, choose Inbox or a project, review the dates and press **Create tasks** to make a fresh copy. A blank offset leaves a task undated. Zero means the start date. Changes to a template never alter earlier copies. Templates are stored per account by `cookie-web-tasks` and require a connection.
+
 ### Saved task filters
 
 Saved filters live in the Tasks sidebar's **Favorites** section, between Upcoming
@@ -762,13 +781,15 @@ Worker before the web client. A deleted task takes its thread with it.
 
 ### Files and the folder browser
 
-The Documents dashboard shows one folder at a time: subfolders first, then documents and uploaded files by name, as cards or rows (toggle in the toolbar; the choice is remembered in this browser). Click a folder in the sidebar or double-click its card to open it; the breadcrumb goes back up. The sidebar tree follows along, opening the current folder (or the folder holding the open document) and its parents. **Upload**, or drag files in from the desktop and drop them anywhere on the dashboard, to add any file type up to 25 MB to the current folder; drop them onto a folder card or a sidebar folder to add them there instead. Image files show a thumbnail in place of the icon, loaded as they scroll into view. Images and PDFs open in an inline preview; other types download. Each item's menu offers open, rename, move, star (documents), download (files), and delete. Files live in a private R2 bucket behind the `cookie-web-tasks` Worker and are not searched, tagged, or read by Document AI. The Starred, tag, and search views keep the flat table.
+The Documents dashboard shows one folder at a time: subfolders first, then documents and uploaded files by name, as cards or rows (toggle in the toolbar; the choice is remembered in this browser). Click a folder in the sidebar or double-click its card to open it; the breadcrumb goes back up. The sidebar tree follows along, opening the current folder (or the folder holding the open document) and its parents. **Upload**, or drag files in from the desktop and drop them anywhere on the dashboard, to add any file type up to 25 MB to the current folder; drop them onto a folder card or a sidebar folder to add them there instead. Image files show a thumbnail in place of the icon, loaded as they scroll into view. Images and PDFs open in an inline preview; other types download. Each item's menu offers open, rename, move, star (documents), download (files), and delete. Files live in a private R2 bucket. Type `[[` followed by at least two characters to find an upload by name and link it on the page. The Starred, tag, and search views keep the flat table.
 
 ### Document icons
 
 Open a document and click its icon to the left of the title to choose one. The **Icons** tab offers a searchable set of Material Symbols icons that look the same on every device; the **Emoji** tab keeps the OS emoji. A Material Symbols icon is stored in the document's `emoji` field as `ms:<icon_name>` (the list lives in `src/features/documents/documentIcons.js`; run `npm run fetch:icon-font` after changing it so the self-hosted font subset includes the new glyphs). Icons autosave with other edits and appear in the sidebar and document list. If saving fails, the selection stays open for **Retry save** or **Save a copy**.
 
-The AI button beside the document back arrow opens a panel on the right. Close it with the close button or Escape; the chat layout shows the document context, a scrollable conversation area, and a message composer. Drafts stay while the panel is closed and reset when switching documents. Send an instruction to GPT-5.6 Sol with the latest document snapshot and recent conversation. Review the response and use **Apply changes** to update the document, or **Create document** when starting from the dashboard. Newer local edits prevent stale suggestions from being applied; images, drawings and other non-text blocks are preserved. Failed requests keep the draft message for retry.
+The AI button beside the document back arrow opens a panel on the right. Close it with the close button or Escape; the chat layout shows the document context, a scrollable conversation area, and a message composer. Drafts stay while the panel is closed and reset when switching documents. Send an instruction to Document AI with the latest document snapshot and recent conversation. Review the response and use **Apply changes** to update the document, or **Create document** when starting from the dashboard. Newer local edits prevent stale suggestions from being applied; images, drawings and other non-text blocks are preserved. Failed requests keep the draft message for retry.
+
+**Include page images and linked files** starts checked when opening a page. The AI Worker resolves up to six distinct references (6 MiB total, including at most 100,000 bytes of UTF-8 text). The browser sends the draft and this preference, never a separate upload. Each reply lists the images and files included or skipped. Clearing the checkbox omits the files on subsequent requests.
 
 Document AI uses the authenticated `/document-chat` route on `cookie-web-ai`; the OpenAI key stays in the Worker. Enter sends, Shift+Enter inserts a newline, and switching documents cancels the pending response and clears the conversation. Full document context is limited to 500 blocks / 250,000 characters; oversized requests show an error rather than sending a truncated draft.
 

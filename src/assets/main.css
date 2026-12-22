@@ -5981,7 +5981,19 @@ body:has(.window-dock) .ni-reader {
 
 .rule-create-fields {
   display: flex;
+  flex-wrap: wrap;
   gap: 16px;
+}
+
+.rule-editor-form .label-create-actions {
+  flex-wrap: wrap;
+}
+
+.rule-editor-form > .settings-row {
+  align-items: center;
+  padding: 4px 0;
+  border: 0;
+  font-size: 13px;
 }
 
 .rule-create-fields .settings-row {

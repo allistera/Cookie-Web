@@ -2,12 +2,12 @@
 // caret, merging search rows and calendar events into one short list, and
 // swapping the typed `[[query` for a Cookie link. Loaded on the first `[[`,
 // never with the editor itself.
-import { cookieLinkHref, parseCookieLink } from './documentLinks'
+import { cookieLinkHref, parseCookieLink, LINK_TYPES } from './documentLinks'
+import { fileKind, formatBytes } from './documentFiles'
 import { formatDay, toIso } from '../tasks/taskSchedule'
 
 export const MAX_SUGGESTIONS = 8
 const MIN_QUERY = 2
-const GROUP_ORDER = ['document', 'email', 'task', 'event']
 
 // The query is everything after the last `[[` before the caret, as long as it
 // holds no `]]` (the link was closed by hand) and no line break.
@@ -119,12 +119,13 @@ function eventSuggestion(event, today) {
 
 const dayNumber = (iso) => Date.parse(`${iso}T00:00:00Z`) / 86_400_000
 
-// Every row that can become a link, grouped document → email → task → event
+// Every row that can become a link, grouped document → email → task → event → file
 // and at most MAX_SUGGESTIONS in all. Places are dealt round-robin across the
 // groups first, so a full page of documents can't hide every matching event.
 export function mergeSuggestions({
   search = [],
   events = [],
+  files = [],
   query = '',
   excludeDocumentId = null,
   today = new Date(),
@@ -137,6 +138,16 @@ export function mergeSuggestions({
     parseCookieLink(cookieLinkHref(item)) &&
     !(item.type === 'document' && item.id === excludeDocumentId)
   const fromSearch = search.map((row) => searchSuggestion(row, todayIso, projectName))
+  for (const file of files) {
+    const kind = fileKind(file.mime_type)
+    fromSearch.push({
+      type: 'file',
+      id: file.id,
+      title: file.name,
+      date: null,
+      hint: file.size_bytes == null ? kind : `${kind} · ${formatBytes(file.size_bytes)}`,
+    })
+  }
   const seen = new Set()
   const fromEvents = events
     .filter((event) =>
@@ -153,7 +164,7 @@ export function mergeSuggestions({
           Math.abs(dayNumber(right.date) - dayNumber(todayIso)) ||
         left.date.localeCompare(right.date),
     )
-  const groups = GROUP_ORDER.map((type) =>
+  const groups = LINK_TYPES.map((type) =>
     (type === 'event' ? fromEvents : fromSearch.filter((item) => item?.type === type))
       .filter(linkable)
       .map((item) => ({ projectId: null, ...item })),
