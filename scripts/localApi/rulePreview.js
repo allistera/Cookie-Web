@@ -1,4 +1,5 @@
 import { fixtureEmails } from './fixtures/emails.js'
+import { actionsFromLegacy } from './ruleActions.js'
 
 function matches(email, { field, operator, value }) {
   const fields = {
@@ -18,7 +19,13 @@ function matches(email, { field, operator, value }) {
 }
 
 export function previewFixtureRule(draft, state, labels) {
-  const label = labels.find((item) => item.id === draft.label_id)
+  // The preview takes the new actions list or an older client's action/label_id.
+  const actions = Array.isArray(draft.actions)
+    ? draft.actions
+    : actionsFromLegacy(draft.action ?? 'apply_label', draft.label_id ?? null)
+  const labelId = actions.find((action) => action.type === 'apply_label')?.label_id
+  const label = labels.find((item) => item.id === labelId)
+  const expires = actions.some((action) => action.type === 'set_expiry')
   const results = fixtureEmails()
     .filter(
       (email) =>
@@ -33,6 +40,7 @@ export function previewFixtureRule(draft, state, labels) {
     })
     .sort((a, b) => Date.parse(b.sent_at) - Date.parse(a.sent_at))
     .map((email) => ({
+      ...(expires && { paper_trail: email.labels.some((item) => item.name === 'Paper Trail') }),
       id: email.id,
       sentAt: email.sent_at,
       fromName: email.from_name,

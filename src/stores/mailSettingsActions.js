@@ -395,7 +395,7 @@ export const mailSettingsActions = {
     try {
       const data = await accountRequest(this, generation, `${LABELS_API_URL}/labels/rules`, {
         method: 'POST',
-        body: newRule,
+        body: { ...newRule, time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone },
       })
       if (data === STALE) return false
       const { rule } = data
@@ -799,7 +799,15 @@ export const mailSettingsActions = {
       try {
         const data = await accountRequest(this, generation, `${LABELS_API_URL}/labels/rules`, {
           method: 'PATCH',
-          body: { id: rule.id, ...changes },
+          body: {
+            id: rule.id,
+            ...changes,
+            // Snooze and tasks follow the rule's time zone, so it travels
+            // with the actions; a plain enable/disable toggle stays small.
+            ...(changes.actions && {
+              time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+            }),
+          },
         })
         if (data === STALE) return false
         const { rule: updatedRule } = data

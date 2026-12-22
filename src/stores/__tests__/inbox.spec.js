@@ -4324,10 +4324,81 @@ describe('Inbox Store', () => {
     expect(fetch).toHaveBeenCalledWith(`${LABELS_API_URL}/labels/rules`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test-access-token' },
-      body: JSON.stringify(payload),
+      body: JSON.stringify({
+        ...payload,
+        time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      }),
     })
     expect(store.rules).toEqual([rule])
     expect(useToastStore().toasts.at(-1)?.message).toBe('Rule created.')
+  })
+
+  it('createRule sends actions and time_zone', async () => {
+    const rule = { id: 'rule-1', actions: [{ type: 'star' }] }
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ rule }) }))
+
+    const store = useInboxStore()
+    const payload = {
+      name: 'Starred',
+      match_type: 'all',
+      actions: [{ type: 'star' }, { type: 'snooze', days: 2 }],
+      conditions: [{ field: 'subject', operator: 'contains', value: 'invoice' }],
+    }
+    await store.createRule(payload)
+
+    expect(fetch).toHaveBeenCalledWith(`${LABELS_API_URL}/labels/rules`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test-access-token' },
+      body: JSON.stringify({
+        ...payload,
+        time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      }),
+    })
+  })
+
+  it('updateRule sends actions and time_zone, but a toggle stays plain', async () => {
+    const rule = { id: 'rule-1', enabled: true, actions: [{ type: 'mark_done' }] }
+    const store = useInboxStore()
+    store.rules = [rule]
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({ ok: true, json: async () => ({ rule: { ...rule } }) }),
+    )
+
+    const actions = [{ type: 'star' }]
+    await store.updateRule(rule, { actions })
+    expect(fetch).toHaveBeenLastCalledWith(`${LABELS_API_URL}/labels/rules`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test-access-token' },
+      body: JSON.stringify({
+        id: 'rule-1',
+        actions,
+        time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      }),
+    })
+
+    await store.updateRule(rule, { enabled: false })
+    expect(fetch).toHaveBeenLastCalledWith(`${LABELS_API_URL}/labels/rules`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test-access-token' },
+      body: JSON.stringify({ id: 'rule-1', enabled: false }),
+    })
+  })
+
+  it('previewRule sends actions to the labels and AI previews', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({ ok: true, json: async () => ({ total: 0, matches: [] }) }),
+    )
+    const store = useInboxStore()
+    const draft = {
+      kind: 'conditions',
+      match_type: 'all',
+      conditions: [],
+      actions: [{ type: 'star' }],
+    }
+    await store.previewRule(draft, 20)
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ ...draft, after: 20 })
   })
 
   it('returns null and notifies when creating a rule fails', async () => {
