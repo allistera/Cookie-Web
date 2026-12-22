@@ -582,7 +582,7 @@ watch(
   },
   { immediate: true },
 )
-useRealtimeInbox(store, realtimeClient, isAuthenticated)
+useRealtimeInbox(store, realtimeClient, isAuthenticated, undefined, router)
 
 // Other routes bootstrap only the mailbox total. A paused badge needs
 // actual inbox rows to determine which unread messages are Important.

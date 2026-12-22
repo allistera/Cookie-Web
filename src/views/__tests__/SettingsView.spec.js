@@ -524,16 +524,18 @@ describe('SettingsView', () => {
     expect(wrapper.text()).toContain('Today')
   })
 
-  it('shows only the browser notifications toggle in the Notifications pane', async () => {
+  it('shows reminder controls alongside browser and ntfy notifications', async () => {
     const wrapper = await openView()
 
     await openPane(wrapper, 'notifications')
 
     // The stub email-summary / to-do / AI-suggestion toggles have been removed.
     const otherToggles = wrapper.findAll(
-      '.settings-switch:not(.browser-notifications-switch):not(.ntfy-switch)',
+      '.settings-switch:not(.browser-notifications-switch):not(.ntfy-switch):not(.task-reminders-switch)',
     )
     expect(otherToggles).toHaveLength(0)
+    await vi.waitFor(() => expect(wrapper.find('.task-reminders-switch').exists()).toBe(true))
+    expect(wrapper.get('[aria-label="Event reminder"]').text()).toContain('10 minutes before')
     expect(wrapper.find('.browser-notifications-switch').exists()).toBe(true)
 
     const text = wrapper.text()

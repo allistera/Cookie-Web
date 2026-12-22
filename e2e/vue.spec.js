@@ -7,6 +7,7 @@ import {
   DRAFTS_API_URL,
   EMAILS_API_URL,
   MESSAGES_API_URL,
+  NOTIFICATIONS_API_URL,
   SEARCH_API_URL,
   SEND_API_URL,
   TASKS_API_URL,
@@ -876,6 +877,14 @@ test('A Settings snippet is available as a slash command in the composer', async
 })
 
 test('Browser notifications can be enabled from Notifications settings', async ({ page }) => {
+  let reminders = { eventMinutes: null, taskDue: false, timeZone: 'Europe/London' }
+  await page.route(`${NOTIFICATIONS_API_URL}/reminders`, async (route) => {
+    if (route.request().method() === 'PUT') reminders = route.request().postDataJSON()
+    await route.fulfill({ json: reminders })
+  })
+  await page.route(`${NOTIFICATIONS_API_URL}/ntfy`, (route) =>
+    route.fulfill({ json: { enabled: false } }),
+  )
   // Headless engines deny OS notifications, so provide the same permission
   // surface while driving the real settings UI in every browser project.
   await page.addInitScript(() => {
@@ -913,6 +922,21 @@ test('Browser notifications can be enabled from Notifications settings', async (
       ),
     ),
   ).toEqual({ enabled: true })
+  const lead = modal.getByLabel('Event reminder', { exact: true })
+  await expect(lead).toHaveValue('')
+  await lead.selectOption('10')
+  const task = modal.locator('.task-reminders-switch')
+  await task.check()
+  await expect
+    .poll(() => reminders)
+    .toEqual({
+      eventMinutes: 10,
+      taskDue: true,
+      timeZone: 'Europe/London',
+    })
+  await page.reload()
+  await expect(lead).toHaveValue('10')
+  await expect(task).toBeChecked()
 })
 
 test('Composer disables Send while an email is being sent', async ({ page }) => {

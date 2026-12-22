@@ -41,18 +41,33 @@ export async function requestBrowserNotificationPermission() {
 
 export function showNewEmailNotification(message) {
   if (!message || !browserNotificationsSupported()) return null
+  return showNotification(`New email from ${message.sender || 'Unknown sender'}`, {
+    body: message.subject || '(No subject)',
+    icon: '/icons/icon-192.png',
+    tag: `cookie-email-${message.id}`,
+  })
+}
+
+export function showReminderNotification({ eventId, reminder }, open) {
+  if (!reminder || !browserNotificationsSupported()) return null
+  return showNotification(
+    reminder.title,
+    {
+      body: reminder.body,
+      icon: '/icons/icon-192.png',
+      tag: `cookie-reminder-${eventId}`,
+    },
+    () => open(reminder.path),
+  )
+}
+
+function showNotification(title, options, onClick) {
   try {
-    const notification = new globalThis.Notification(
-      `New email from ${message.sender || 'Unknown sender'}`,
-      {
-        body: message.subject || '(No subject)',
-        icon: '/icons/icon-192.png',
-        tag: `cookie-email-${message.id}`,
-      },
-    )
+    const notification = new globalThis.Notification(title, options)
     notification.onclick = () => {
       globalThis.window?.focus()
       notification.close()
+      onClick?.()
     }
     return notification
   } catch (error) {

@@ -258,6 +258,12 @@ Cookie-Worker lives in the separate [Cookie-Worker repository](https://github.co
 - Best-effort sent-mail read receipts using opaque tracking tokens.
 - Supabase Realtime pings for inbox refreshes.
 - Opt-in browser notifications for new mail while Cookie is open in a background tab.
+- Settings → Notifications → Reminders lets you choose how early to alert before
+  timed Cookie events and turn on alerts for incomplete tasks with a due time.
+  Both start off. Enabled reminders include titles and open the matching item.
+  Browser alerts need Cookie open with Realtime connected and notifications
+  allowed. An enabled ntfy subscription also works with Cookie closed. Deploy
+  Cookie-Worker migration `0146_reminders.sql` and `cookie-web-notifications` first.
 - Optional ntfy push notifications for new mail when Cookie is not open. In
   Settings → Notifications, enter the ntfy server (ntfy.sh or your own, as an
   `https://` address) and the topic you subscribe to in the ntfy app, add an

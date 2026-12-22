@@ -3,6 +3,7 @@ import {
   browserNotificationPermission,
   browserNotificationsEnabled,
   showNewEmailNotification,
+  showReminderNotification,
 } from '../features/mail/browserNotifications'
 import { NOTIFICATIONS_API_URL } from '../lib/apiWorkers'
 import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
@@ -32,7 +33,7 @@ export const REALTIME_FALLBACK_INTERVAL_MS = 3 * 60 * 1000
 // inserts rarely burst past it.
 /** @internal */
 export const MAX_PENDING_NOTIFICATION_EVENTS = 10
-const PING_OPS = new Set(['INSERT', 'UPDATE', 'DELETE'])
+const PING_OPS = new Set(['INSERT', 'UPDATE', 'DELETE', 'REMINDER'])
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 // The trigger only ever sends {op, event_id?}; anything else on the channel is
@@ -60,6 +61,7 @@ export function useRealtimeInbox(
   supabase,
   isAuthenticated,
   getAccessToken = realtimeAccessToken,
+  router,
 ) {
   let channel = null
   let channelClient = null
@@ -97,21 +99,21 @@ export function useRealtimeInbox(
     return document.hidden || !document.hasFocus()
   }
 
-  function canShowBrowserNotification(userId, version) {
+  function canShowBrowserNotification(userId, version, reminder) {
     return (
       !disposed &&
       version === lifecycleVersion &&
       isAuthenticated.value &&
       store.userId === userId &&
-      isBackgrounded() &&
+      (reminder || isBackgrounded()) &&
       browserNotificationPermission() === 'granted' &&
       browserNotificationsEnabled(userId)
     )
   }
 
-  async function postNotificationEvent(body, responseType) {
+  async function postNotificationEvent(endpoint, body, responseType) {
     const headers = await store.authHeaders({ 'Content-Type': 'application/json' })
-    return jsonRequest(`${NOTIFICATIONS_API_URL}/notification-event`, {
+    return jsonRequest(`${NOTIFICATIONS_API_URL}/${endpoint}`, {
       ...UNTRACKED,
       method: 'POST',
       headers,
@@ -140,14 +142,16 @@ export function useRealtimeInbox(
     userId,
     version,
     retriesRemaining = NOTIFICATION_CLAIM_RETRIES,
+    reminder = false,
   ) {
-    if (!canShowBrowserNotification(userId, version)) return
+    if (!canShowBrowserNotification(userId, version, reminder)) return
     try {
+      const endpoint = reminder ? 'reminder-event' : 'notification-event'
       let claimed
       try {
-        claimed = await postNotificationEvent({ action: 'claim', eventId })
+        claimed = await postNotificationEvent(endpoint, { action: 'claim', eventId })
       } catch (error) {
-        if ((error.status === 423 || error.status === 425) && retriesRemaining > 0) {
+        if (!reminder && (error.status === 423 || error.status === 425) && retriesRemaining > 0) {
           const parsedRetry = Number.parseInt(error.headers?.get?.('Retry-After') || '30', 10)
           const retryAfter = Number.isFinite(parsedRetry) ? Math.max(1, parsedRetry) : 30
           const timer = setTimeout(() => {
@@ -162,13 +166,18 @@ export function useRealtimeInbox(
       }
       // 204: nothing left to claim.
       if (claimed === null) return
-      if (store.inboxPause && !(await isImportantArrival(claimed.message?.id))) return
-      if (!canShowBrowserNotification(userId, version)) return
-      const notification = showNewEmailNotification(claimed.message)
+      if (!reminder && store.inboxPause && !(await isImportantArrival(claimed.message?.id))) return
+      if (!canShowBrowserNotification(userId, version, reminder)) return
+      const notification = reminder
+        ? showReminderNotification(claimed, (path) => {
+            if (!disposed && isAuthenticated.value && store.userId === userId) router?.push(path)
+          })
+        : showNewEmailNotification(claimed.message)
       if (!notification) return
 
       // A refused ack is left alone; only a lost connection is reported.
       await postNotificationEvent(
+        endpoint,
         { action: 'ack', eventId: claimed.eventId, claimToken: claimed.claimToken },
         'none',
       ).catch((error) => {
@@ -372,7 +381,14 @@ export function useRealtimeInbox(
         .channel(`inbox:${userId}`, { config: { private: true } })
         .on('broadcast', { event: 'inbox-changed' }, (event) => {
           const ping = parsePing(event?.payload)
-          if (!ping) return
+          if (!ping || channel !== created) return
+          // Reminders are time-sensitive even in a focused tab and have
+          // no mail to refresh or classify.
+          if (ping.op === 'REMINDER') {
+            if (ping.eventId)
+              void claimNotificationEvent(ping.eventId, userId, lifecycleVersion, 0, true)
+            return
+          }
           if (ping.op !== 'UPDATE') openThreadDirty = true
           if (
             ping.op === 'INSERT' &&
