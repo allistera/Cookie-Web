@@ -1282,7 +1282,7 @@ describe('SettingsView', () => {
     await wrapper.get('[aria-label="Action 2 expiry type"]').setValue('other')
     await vi.waitFor(() =>
       expect(wrapper.text()).toContain(
-        "Other expiry is off in Settings → Email expiry, so this won't delete anything.",
+        "Short-lived expiry is off in Settings → Email expiry, so this won't delete anything.",
       ),
     )
     expect(

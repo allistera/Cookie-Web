@@ -3,6 +3,7 @@
 // scripts/localApi/ruleActions.js), and the short summaries the rules list
 // and the rule simulator show.
 
+import { EXPIRY_TYPES } from '../features/mail/emailExpiry'
 import { EMAILS_API_URL } from './apiWorkers'
 import { jsonRequest, UNTRACKED } from './jsonRequest'
 
@@ -16,12 +17,6 @@ export const ACTION_TYPES = [
   { type: 'set_expiry', label: 'Set expiry' },
   { type: 'create_task', label: 'Create task' },
   { type: 'send_push', label: 'Send push' },
-]
-
-export const EXPIRY_TYPES = [
-  { id: 'code', name: 'Code' },
-  { id: 'promotion', name: 'Promotion' },
-  { id: 'other', name: 'Other' },
 ]
 
 const MAX_ACTIONS = 10

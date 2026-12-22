@@ -155,6 +155,16 @@ describe('RuleActionList', () => {
       { type: 'set_expiry', expiry_type: 'promotion' },
       { type: 'create_task', task_due: 'today' },
     ])
+    expect(
+      wrapper.findAll('[aria-label="Action 2 expiry type"] option').map((option) => [
+        option.element.value,
+        option.text(),
+      ]),
+    ).toEqual([
+      ['code', 'Verification code'],
+      ['promotion', 'Promotion'],
+      ['other', 'Short-lived'],
+    ])
     await wrapper.get('[aria-label="Action 2 expiry type"]').setValue('code')
     await wrapper.get('[aria-label="Action 3 task due"]').setValue('none')
     expect(wrapper.props('modelValue').slice(1)).toEqual([
@@ -164,7 +174,9 @@ describe('RuleActionList', () => {
   })
 
   it('says when the chosen expiry type is off in Settings', async () => {
-    const hint = "Code expiry is off in Settings → Email expiry, so this won't delete anything."
+    // Named as Settings → Email expiry names the type.
+    const hint =
+      "Verification code expiry is off in Settings → Email expiry, so this won't delete anything."
     const wrapper = mountList([{ type: 'set_expiry', expiry_type: 'code' }], {
       expiry: { code: { enabled: false, days: 2 }, promotion: { enabled: true, days: 7 } },
     })

@@ -1,6 +1,8 @@
 <script setup>
 import { computed } from 'vue'
-import { ACTION_TYPES, EXPIRY_TYPES, newAction, offeredActions } from '../lib/ruleActions'
+// Expiry types are named as Settings → Email expiry names them.
+import { EXPIRY_TYPES } from '../features/mail/emailExpiry'
+import { ACTION_TYPES, newAction, offeredActions } from '../lib/ruleActions'
 
 const props = defineProps({
   modelValue: { type: Array, required: true },
