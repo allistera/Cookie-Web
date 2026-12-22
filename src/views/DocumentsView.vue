@@ -5,6 +5,7 @@ import {
   nextTick,
   onBeforeUnmount,
   onMounted,
+  provide,
   ref,
   watch,
 } from 'vue'
@@ -15,6 +16,8 @@ import { useDocumentFilesStore } from '../stores/documentFiles'
 import { useDocumentTemplatesStore } from '../stores/documentTemplates'
 import NewDocumentDialog from '../components/NewDocumentDialog.vue'
 import DocumentCalendarSidebar from '../components/DocumentCalendarSidebar.vue'
+import { dateKey } from '../utils/calendarDates'
+import { dailyEventsKey, useDailyNoteEvents } from '../composables/useDailyNote'
 import { useCalendarRail } from '../composables/useCalendarRail'
 import DocumentExportDropdown from '../components/DocumentExportDropdown.vue'
 import DocumentIcon from '../components/DocumentIcon.vue'
@@ -43,6 +46,8 @@ const DocumentVersionView = defineAsyncComponent(
 )
 
 const store = useDocumentsStore()
+const dailyKey = computed(() => store.openDocDailyDate && dateKey(store.openDocDailyDate))
+provide(dailyEventsKey, useDailyNoteEvents(dailyKey))
 const files = useDocumentFilesStore()
 const templates = useDocumentTemplatesStore()
 const { isOpen: calendarRailOpen } = useCalendarRail()
@@ -763,7 +768,7 @@ function onEditorSave(payload) {
           :key="`${route.params.id}:${store.editorRevision}`"
           class="editor-column"
           :doc="store.openDoc"
-          :is-daily-note="Boolean(store.openDocDailyDate)"
+          :daily-date="store.openDocDailyDate"
           @save="onEditorSave"
           @dirty="store.markContentDirty()"
           @markdown-cancel="pasteButton?.focus()"
@@ -1064,10 +1069,13 @@ function onEditorSave(payload) {
   overflow-y: auto;
   display: flex;
   align-items: stretch;
+  flex-wrap: wrap;
+  align-content: flex-start;
 }
 
 .editor-column {
-  flex: 1;
+  /* Let the fixed-width calendar wrap below a narrow note. */
+  flex: 1 0 min(400px, 100%);
   min-width: 0;
   /* As tall as its content, and at least the pane: stretched, it would
      stop at the pane's height and a background colour would end at the

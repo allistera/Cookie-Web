@@ -209,6 +209,14 @@ const CASES = {
       return api.get(EMAILS, '/emails')
     },
   },
+  'emails.journal': {
+    highlights: async (api) => {
+      const { sent_at } = await firstEmail(api)
+      const from = new Date(Date.parse(sent_at) - 12 * 3_600_000).toISOString()
+      const to = new Date(Date.parse(sent_at) + 12 * 3_600_000).toISOString()
+      return api.get(EMAILS, `/emails/journal?from=${from}&to=${to}`)
+    },
+  },
   'emails.state': { state: (api) => api.get(EMAILS, '/emails/state') },
   'emails.expiry': { settings: (api) => api.get(EMAILS, '/emails/expiry') },
   'emails.expiry.update': {

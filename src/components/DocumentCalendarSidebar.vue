@@ -1,35 +1,22 @@
 <script setup>
-import { dateKey, normalizeCalendarEvent } from '../utils/calendarDates'
-import { eventDaySegments } from '../utils/calendarEventSegments'
-import { addDays } from '../features/tasks/taskSchedule'
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { dateKey } from '../utils/calendarDates'
+import { computed, inject, onBeforeUnmount, ref, toRefs, watch } from 'vue'
 import { useInboxStore } from '../stores/inbox'
 import { useToastStore } from '../stores/toasts'
-import { useDocumentsStore } from '../stores/documents'
-import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
-import {
-  calendarEventsUrl,
-  calendarOwnerSession,
-  calendarSession,
-  isCalendarSessionCurrent,
-  useCalendars,
-} from '../composables/useCalendars'
+import { calendarOwnerSession, useCalendars } from '../composables/useCalendars'
+import { dailyEventsKey, useDailyNoteEvents } from '../composables/useDailyNote'
 
 // Read-only day view docked next to a daily note (Daily/<year>/<month>/DD-MM-YY):
 // a NotePlan-style mini month calendar plus that day's Cookie events, so the
 // note and the day it belongs to are visible together. Never creates,
 // edits, or navigates to events directly - open the full Calendar view for
-// that. Typed "10:00 - 11:00 - Title" lines in the note itself do create/
-// update/delete a linked event server-side (Cookie-Worker's cookie-web-tasks/src/dailyEventSync.js);
-// this view just needs to refetch after a save picks one up (see the
-// documentsStore.saveState watcher below).
+// that. useDailyNoteEvents refreshes both views after a save.
 const props = defineProps({
   date: { type: Date, required: true },
 })
 
 const store = useInboxStore()
 const toasts = useToastStore()
-const documentsStore = useDocumentsStore()
 const { calendars, loadCalendars } = useCalendars(
   (init) => store.authHeaders(init),
   (message, kind) => toasts.notify(message, kind),
@@ -97,60 +84,11 @@ const monthWeeks = computed(() => {
   return weeks
 })
 
-const events = ref([])
-const eventsTruncated = ref(false)
-let eventsSeq = 0
-
-async function loadEvents() {
-  const seq = ++eventsSeq
-  const key = selectedKey.value
-  // As the other calendar fetches: a newer load, an unmount or a change of
-  // account drops this one, before the request as well as after it.
-  const session = calendarSession()
-  const superseded = () => seq !== eventsSeq || !isCalendarSessionCurrent(session)
-  try {
-    const headers = await store.authHeaders()
-    if (superseded()) return
-    // From a week before: an event that runs past midnight, or over several
-    // days, leaves its remainder on this day, drawn from 00:00.
-    const body = await jsonRequest(calendarEventsUrl(addDays(key, -7), key), {
-      ...UNTRACKED,
-      headers,
-    })
-    if (superseded() || selectedKey.value !== key) return
-    events.value = (body.events ?? [])
-      .map(normalizeCalendarEvent)
-      .flatMap(eventDaySegments)
-      .filter((event) => event.date === key)
-    eventsTruncated.value = Boolean(body.truncated)
-  } catch (error) {
-    if (superseded()) return
-    console.error('Failed to load the daily note calendar sidebar:', error)
-  }
-}
-onBeforeUnmount(() => {
-  eventsSeq += 1
-  clearInterval(nowTimer)
-})
-watch(calendarOwnerSession, () => {
-  // The previous account's day is not shown while the new one loads.
-  events.value = []
-  eventsTruncated.value = false
-  loadCalendars()
-  loadEvents()
-})
-watch(selectedKey, loadEvents, { immediate: true })
-
-// A successful autosave may have synced a typed time-line into a linked
-// event server-side (Cookie-Worker's cookie-web-tasks/src/dailyEventSync.js) - refetch to pick it up.
-// saveState also turns 'saved' for edits with no time-line at all, which
-// just means one harmless extra fetch.
-watch(
-  () => documentsStore.saveState,
-  (state) => {
-    if (state === 'saved') loadEvents()
-  },
+const { rows: events, truncated: eventsTruncated } = toRefs(
+  inject(dailyEventsKey, null) ?? useDailyNoteEvents(selectedKey),
 )
+watch(calendarOwnerSession, () => loadCalendars())
+onBeforeUnmount(() => clearInterval(nowTimer))
 
 const allDayEvents = computed(() => events.value.filter((event) => event.allDay))
 const timedEvents = computed(() => events.value.filter((event) => !event.allDay))
