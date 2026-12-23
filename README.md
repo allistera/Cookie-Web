@@ -201,6 +201,11 @@ Cookie-Worker lives in the separate [Cookie-Worker repository](https://github.co
   deleting anything. The `data-enricher` Worker produces these records and
   Cookie-Web's browser SPA reads them directly from the `cookie-web-tasks`
   Cloudflare Worker (Cookie-Worker repo), not this app's own API.
+- **Evening Edition** opens on AI Today at 18:00 local time or on demand.
+  It reviews task completions, mail marked Done, meetings that ended and open
+  commitments, and surfaces one upcoming deadline. **Plan Tomorrow** previews
+  free slots from 09:00 to 17:00 around events, travel, preparation and timed
+  tasks. **Schedule** moves only the chosen task to its suggested date and time.
 - Settings → Personalisation edits the topics the news round-up is ranked
   against. Stored server-side in `users.prefs` rather than the browser, since
   the Worker reads them on its schedule with no browser open.

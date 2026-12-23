@@ -4,6 +4,7 @@ import { fixtureMessageId, fixtureThreadId } from '../scripts/localApi/fixtures/
 
 import {
   AI_API_URL,
+  CALENDAR_API_URL,
   DRAFTS_API_URL,
   EMAILS_API_URL,
   MESSAGES_API_URL,
@@ -799,6 +800,83 @@ test('Marking a triage group Done archives its emails and removes the group', as
     { id: fixtureMessageId(1), is_archived: true, is_unread: false },
     { id: fixtureMessageId(3), is_archived: true, is_unread: false },
   ])
+})
+
+test('Evening Edition previews a plan and rechecks the slot before moving a task', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date(2026, 6, 24, 18, 30))
+  const api = '/__e2e__/tasks-api/task-items'
+  const { item } = await (
+    await page.request.post(api, { data: { content: 'Check the report', dueDate: '2026-07-24' } })
+  ).json()
+  await page.request.post(api, { data: { content: 'Electricity bill', dueDate: '2026-07-30' } })
+  const events = [{ id: '1', title: 'Review', date: '2026-07-25', start: '09:00', duration: 60 }]
+  await page.route(`${CALENDAR_API_URL}/calendar-events**`, (route) =>
+    route.fulfill({ json: { events } }),
+  )
+  const writes = []
+  page.on('request', (request) => {
+    if (request.url() === `${TASKS_API_URL}/task-items` && request.method() === 'PATCH')
+      writes.push(request.postDataJSON())
+  })
+  await page.goto('/ai-today')
+  const card = page.getByRole('region', { name: 'Your day in review' })
+  await expect(card).toContainText('Electricity bill · Due Thursday')
+  await expect(card).toContainText('Tomorrow has 1 meeting and approximately 7 hours')
+  await card.getByRole('button', { name: 'Plan Tomorrow' }).click()
+  const suggestion = card.getByRole('button', { name: 'Schedule Check the report at 10:00' })
+  await expect(suggestion).toBeVisible()
+  expect(writes).toEqual([])
+  events.push({ ...events[0], id: '2', start: '10:00' })
+  await suggestion.click()
+  await expect(card).toContainText('The plan changed')
+  expect(writes).toEqual([])
+  await card.getByRole('button', { name: 'Schedule Check the report at 11:00' }).click()
+  await expect(card).toContainText('Scheduled “Check the report” for tomorrow at 11:00.')
+  expect(writes).toMatchObject([
+    {
+      id: item.id,
+      dueDate: '2026-07-25',
+      dueTime: '11:00',
+      ifUnscheduled: true,
+      ifDueDate: '2026-07-24',
+    },
+  ])
+  await page.reload()
+  await expect(card).toContainText('approximately 5½ hours')
+})
+
+test('Evening Edition opens on demand and keeps counts when the calendar is incomplete', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date(2026, 6, 24, 10, 30))
+  await page.route(`${TASKS_API_URL}/tasks/evening**`, (route) =>
+    route.fulfill({
+      json: {
+        completed: 8,
+        cleared: 34,
+        outstanding: 2,
+        reminder: null,
+        candidates: [],
+        reserved: [],
+      },
+    }),
+  )
+  await page.route(`${CALENDAR_API_URL}/calendar-events**`, (route) =>
+    route.fulfill({ json: { events: [], truncated: true } }),
+  )
+  await page.goto('/ai-today')
+  const toggle = page.getByRole('button', { name: 'Evening Edition' })
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await toggle.click()
+  const card = page.getByRole('region', { name: 'Your day in review' })
+  await expect(card).toContainText('You completed 8 tasks and cleared 34 emails.')
+  await expect(card).toContainText('2 commitments remain outstanding.')
+  await expect(card).toContainText('Calendar details and planning are unavailable.')
+  await expect(card.getByRole('button', { name: 'Plan Tomorrow' })).toHaveCount(0)
+  await toggle.click()
+  await expect(card).toHaveCount(0)
 })
 
 test('Marking a built-in task done removes it from AI Today and confirms with a toast', async ({

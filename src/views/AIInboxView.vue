@@ -6,6 +6,8 @@ import { useCalendars } from '../composables/useCalendars'
 import { useTodayCalendarEvents } from '../composables/useTodayCalendarEvents'
 import { useInboxStore } from '../stores/inbox'
 import { useToastStore } from '../stores/toasts'
+import EveningReview from '../components/EveningReview.vue'
+import { toIso } from '../features/tasks/taskSchedule'
 import ScheduleMenu from '../components/ScheduleMenu.vue'
 import { scheduleChoices } from '../utils/schedule'
 
@@ -18,6 +20,14 @@ const { user } = useAuth()
 // colours are loaded only once there is an event to show, and quietly: a
 // summary card must not raise calendar errors over the day.
 const { now: calendarNow, todayEvents } = useTodayCalendarEvents()
+const day = computed(() => toIso(calendarNow.value))
+const afterSix = computed(() => calendarNow.value.getHours() >= 18)
+const editionChoice = ref(null)
+const evening = computed(() => editionChoice.value ?? afterSix.value)
+const reviewVersion = ref(0)
+watch([day, afterSix, () => store.composeGeneration], () => {
+  editionChoice.value = null
+})
 const { calendars, loadCalendars } = useCalendars(
   (init) => store.authHeaders(init),
   () => {},
@@ -156,6 +166,7 @@ async function completeTask(task) {
   completingTaskIds.value = new Set(completingTaskIds.value).add(task.id)
   try {
     await store.completeTask(task.id)
+    reviewVersion.value++
     toasts.notify(`Marked "${task.content}" done.`)
   } catch {
     const next = new Set(completingTaskIds.value)
@@ -181,6 +192,7 @@ async function rescheduleTask(task, choice) {
   if (hidesToday) completingTaskIds.value = new Set(completingTaskIds.value).add(task.id)
   try {
     await store.rescheduleTask(task.id, dueDate)
+    reviewVersion.value++
     toasts.notify(`Moved "${task.content}" to ${choice.label.toLowerCase()}.`)
   } catch {
     if (hidesToday) {
@@ -202,6 +214,7 @@ async function markTopicDone(topic) {
   completingItemIds.value = new Set([...completingItemIds.value, ...ids])
   try {
     const marked = await store.markTopicDone(topic)
+    reviewVersion.value++
     if (marked < wanted) {
       toasts.notify('Some emails could not be marked done.', 'error')
     } else {
@@ -220,6 +233,7 @@ async function completeTopicItem(item) {
   completingItemIds.value = new Set(completingItemIds.value).add(item.message_id)
   try {
     await store.completeTopicItem(item)
+    reviewVersion.value++
     toasts.notify(`Marked "${item.headline}" done.`)
   } catch {
     const next = new Set(completingItemIds.value)
@@ -310,9 +324,24 @@ onUnmounted(() => {
         </template>
       </h1>
       <span class="beta-badge">Beta</span>
+      <button
+        type="button"
+        class="btn btn-secondary edition-toggle"
+        :aria-expanded="evening"
+        @click="editionChoice = !evening"
+      >
+        <span class="material-symbols-outlined" aria-hidden="true">dark_mode</span>
+        Evening Edition
+      </button>
     </div>
 
     <div class="ai-cards-container">
+      <EveningReview
+        v-if="evening"
+        :key="`${day}-${store.composeGeneration}`"
+        :now="calendarNow"
+        :version="reviewVersion"
+      />
       <!-- The greeting alone looks like "nothing to do", so say when the day
            is still loading or could not be prepared. -->
       <div
@@ -779,6 +808,10 @@ onUnmounted(() => {
   padding-bottom: 0;
   margin: 0;
   border: none;
+}
+
+.edition-toggle {
+  margin-left: auto;
 }
 
 .ai-state {
