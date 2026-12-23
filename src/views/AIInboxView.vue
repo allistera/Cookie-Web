@@ -152,12 +152,23 @@ function onDocumentClick(event) {
   reschedulingItemId.value = null
 }
 
-function toggleTaskReschedule(taskId) {
+// The review and events can push a row to the bottom of the scrolling
+// dashboard. Use the side of the button with more room for the menu.
+const scheduleUpward = ref(false)
+function positionScheduleMenu(button) {
+  const panel = button.closest('.ai-today-view').getBoundingClientRect()
+  const row = button.getBoundingClientRect()
+  scheduleUpward.value = row.top - panel.top > panel.bottom - row.bottom
+}
+
+function toggleTaskReschedule(taskId, button) {
+  positionScheduleMenu(button)
   reschedulingItemId.value = null
   reschedulingTaskId.value = reschedulingTaskId.value === taskId ? null : taskId
 }
 
-function toggleItemReschedule(messageId) {
+function toggleItemReschedule(messageId, button) {
+  positionScheduleMenu(button)
   reschedulingTaskId.value = null
   reschedulingItemId.value = reschedulingItemId.value === messageId ? null : messageId
 }
@@ -453,12 +464,12 @@ onUnmounted(() => {
                 <span class="material-symbols-outlined">edit</span>
                 <span>{{ store.followUpDraftTaskId === task.id ? 'Drafting…' : 'Draft' }}</span>
               </button>
-              <div class="ni-schedule-wrap">
+              <div class="ni-schedule-wrap" :class="{ 'ni-schedule-wrap-upward': scheduleUpward }">
                 <button
                   class="action-pill-btn"
                   aria-haspopup="menu"
                   :aria-expanded="reschedulingTaskId === task.id"
-                  @click="toggleTaskReschedule(task.id)"
+                  @click="toggleTaskReschedule(task.id, $event.currentTarget)"
                 >
                   <span class="material-symbols-outlined">schedule</span>
                   <span>Reschedule</span>
@@ -527,14 +538,18 @@ onUnmounted(() => {
                   >
                   <span v-if="item.unread" class="unread-dot"></span>
                 </p>
-                <div v-if="!isDone(item)" class="ni-schedule-wrap">
+                <div
+                  v-if="!isDone(item)"
+                  class="ni-schedule-wrap"
+                  :class="{ 'ni-schedule-wrap-upward': scheduleUpward }"
+                >
                   <button
                     class="todo-check-btn"
                     title="Reschedule"
                     :aria-label="`Reschedule: ${item.headline}`"
                     aria-haspopup="menu"
                     :aria-expanded="reschedulingItemId === item.message_id"
-                    @click="toggleItemReschedule(item.message_id)"
+                    @click="toggleItemReschedule(item.message_id, $event.currentTarget)"
                   >
                     <span class="material-symbols-outlined">schedule</span>
                   </button>

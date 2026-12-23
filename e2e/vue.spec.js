@@ -912,6 +912,8 @@ test('Marking a built-in task done removes it from AI Today and confirms with a 
 })
 
 test('AI Today reschedules a to-do through its day menu', async ({ page }) => {
+  const now = new Date(2026, 6, 24, 17, 30)
+  await page.clock.setFixedTime(now)
   const posts = []
   await page.route(`${TASKS_API_URL}/tasks`, async (route) => {
     if (route.request().method() === 'POST') {
@@ -924,8 +926,9 @@ test('AI Today reschedules a to-do through its day menu', async ({ page }) => {
 
   await page.goto('/ai-today')
   const todos = page.getByTestId('task-rows')
-  // The last row is the worst case: its menu opens past the bottom of both the
-  // row and the card, so an ancestor that clips leaves nothing to click.
+  // Wait for the evening review to take up its space before opening the
+  // lowest menu. Tomorrow must be clickable without scrolling.
+  await expect(page.getByRole('button', { name: 'Plan Tomorrow' })).toBeVisible()
   const lastTask = todos.locator('.todo-row').last()
   await expect(lastTask.locator('strong')).toHaveText('Confirm the revised floor plan')
   await lastTask.getByRole('button', { name: /Reschedule/ }).click()
@@ -952,7 +955,7 @@ test('AI Today reschedules a to-do through its day menu', async ({ page }) => {
   ).toBeVisible()
   expect(posts).toHaveLength(1)
   expect(posts[0]).toMatchObject({ id: 'stub-email-task-1', action: 'reschedule' })
-  const tomorrow = new Date()
+  const tomorrow = new Date(now)
   tomorrow.setDate(tomorrow.getDate() + 1)
   const expected = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`
   expect(posts[0].due_date).toBe(expected)
