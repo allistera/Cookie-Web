@@ -182,7 +182,13 @@ const days = computed(() => groupByDay(items.value, new Date()))
 const truncated = computed(() => weeks.value.some((week) => week.truncated))
 const meetingsIncomplete = computed(() => weeks.value.some((week) => week.meetingsIncomplete))
 const empty = computed(
-  () => !loading.value && !failed.value && weeks.value.length > 0 && !items.value.length,
+  () =>
+    !loading.value &&
+    !failed.value &&
+    weeks.value.length > 0 &&
+    !items.value.length &&
+    // Not "nothing happened" when the meetings couldn't all be read.
+    !meetingsIncomplete.value,
 )
 const rowTime = (entry) => TIME_FMT.format(new Date(entry.at))
 
@@ -191,8 +197,19 @@ const sentinel = ref(null)
 let observer = null
 // The observer reports only changes, so after a short or empty week leaves the
 // end of the list in view, observe it afresh to hear about it again.
+// Scrolling stops loading on its own after a run of empty weeks, so a quiet
+// stretch can't request week after week; Show earlier still goes further.
+const AUTO_EMPTY_WEEKS = 4
+const emptyRun = () => {
+  let run = 0
+  for (const week of weeks.value.slice(1).reverse()) {
+    if (week.items.length) break
+    run++
+  }
+  return run
+}
 function recheckEnd() {
-  if (!observer || !sentinel.value) return
+  if (!observer || !sentinel.value || emptyRun() >= AUTO_EMPTY_WEEKS) return
   observer.unobserve(sentinel.value)
   observer.observe(sentinel.value)
 }
@@ -203,7 +220,12 @@ onMounted(() => {
   const Observer = globalThis.IntersectionObserver
   if (!Observer || !sentinel.value) return
   observer = new Observer((entries) => {
-    if (entries.some((entry) => entry.isIntersecting) && weeks.value.length && !failed.value)
+    if (
+      entries.some((entry) => entry.isIntersecting) &&
+      weeks.value.length &&
+      !failed.value &&
+      emptyRun() < AUTO_EMPTY_WEEKS
+    )
       loadEarlier()
   })
   observer.observe(sentinel.value)

@@ -264,6 +264,44 @@ describe('TimelineView', () => {
     expect(observed.length).toBeGreaterThan(before)
   })
 
+  it('stops loading on its own after four empty weeks in a row', async () => {
+    timelineAnswer = (url) =>
+      url.searchParams.get('from') === '2026-12-21'
+        ? { items: ITEMS, truncated: false }
+        : { items: [], truncated: false }
+    calendarAnswer = () => ({ events: [], truncated: false })
+    let callback
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(fn) {
+          callback = fn
+        }
+        observe() {
+          // The end of the list stays in view: report it on every observe.
+          queueMicrotask(() => callback([{ isIntersecting: true }]))
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    )
+    await render()
+    for (let i = 0; i < 10; i++) await flushPromises()
+    // This week, then four empty weeks before it, then no more on its own.
+    expect(timelineCalls()).toHaveLength(5)
+    await wrapper.get('button.timeline-earlier').trigger('click')
+    await flushPromises()
+    expect(timelineCalls()).toHaveLength(6)
+  })
+
+  it('does not call a week empty when its meetings could not be read', async () => {
+    timelineAnswer = () => ({ items: [], truncated: false })
+    calendarAnswer = () => new Error('down')
+    await render()
+    expect(wrapper.text()).toContain('Some meetings may be missing.')
+    expect(wrapper.text()).not.toContain('Nothing happened in Cookie this week.')
+  })
+
   it('jumps to the week of a chosen date', async () => {
     await render()
     await wrapper.get('input[type="date"]').setValue('2026-12-02')
