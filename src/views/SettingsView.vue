@@ -19,6 +19,14 @@ import { getLegacySnippets, clearLegacySnippets } from '../features/mail/snippet
 import { replyCoverageEnabled, setReplyCoverageEnabled } from '../features/mail/replyCoverage'
 import { setSmartComposeEnabled, smartComposeEnabled } from '../features/mail/smartCompose'
 import ComposerEditor from '../components/ComposerEditor.vue'
+import RuleActionList from '../components/RuleActionList.vue'
+import {
+  actionSummaries,
+  cleanAction,
+  loadExpirySettings,
+  newAction,
+  ruleActions,
+} from '../lib/ruleActions'
 import { lazyComponent } from '../router/chunkReload'
 
 const CalendarSettings = lazyComponent(() => import('../components/CalendarSettings.vue'))
@@ -199,6 +207,7 @@ watch(
     else if (section === 'categories') store.loadCategories()
     else if (section === 'rules') {
       store.loadLabels()
+      store.loadCategories()
       store.loadRules()
     } else if (section === 'personalisation') store.loadInterests()
     else if (section === 'spam') store.loadSpamRetention()
@@ -565,14 +574,16 @@ function blankRuleDraft() {
     // prompt Cookie AI judges each new message against).
     kind: 'conditions',
     prompt: '',
-    action: 'apply_label',
-    label_id: '',
+    actions: [newAction('apply_label')],
     match_type: 'all',
     conditions: [blankCondition()],
   }
 }
 
 const ruleDraft = reactive(blankRuleDraft())
+// Counts drafts replaced whole (a generated draft, a rule opened, a reset),
+// so a hint that depends on the draft can reload for the new one.
+const ruleDraftVersion = ref(0)
 const enableOnCreate = ref(true)
 const isSavingRule = ref(false)
 const editingRuleId = ref(null)
@@ -595,9 +606,10 @@ async function generateRuleDraft() {
     const draft = await store.requestAiRuleDraft(ruleInstruction.value)
     if (version !== ruleGenerationVersion) return
     Object.assign(ruleDraft, blankRuleDraft(), draft, {
-      label_id: draft.label_id || '',
       prompt: draft.prompt || '',
+      actions: draftActions(draft),
     })
+    ruleDraftVersion.value++
     ruleDraftReady.value = true
     ruleError.value = ''
     await nextTick()
@@ -611,6 +623,26 @@ async function generateRuleDraft() {
 }
 
 const userLabels = computed(() => store.labels.filter((label) => label.kind === 'user'))
+const ruleCategories = computed(() =>
+  [...store.categories].sort((a, b) => a.name.localeCompare(b.name)),
+)
+const ruleLookups = computed(() => ({ labels: store.labels, categories: store.categories }))
+
+// An editable copy of a draft's or rule's actions. A tag the AI could not
+// resolve (label_id null) stays in the list with an empty picker, and an
+// empty list (a legacy apply_label without a label) starts as one tag to pick.
+function editableActions(actions) {
+  const copies = actions.map((action) =>
+    action.type === 'apply_label' ? { ...action, label_id: action.label_id || '' } : { ...action },
+  )
+  return copies.length ? copies : [newAction('apply_label')]
+}
+
+function draftActions(draft) {
+  return editableActions(
+    Array.isArray(draft.actions) ? draft.actions : ruleActions({ ...draft, actions: [] }),
+  )
+}
 
 function addRuleCondition() {
   if (ruleDraft.conditions.length >= 10) return
@@ -640,8 +672,8 @@ function editRule(rule) {
   ruleDraft.name = rule.name || ''
   ruleDraft.kind = rule.kind === 'ai' ? 'ai' : 'conditions'
   ruleDraft.prompt = rule.prompt || ''
-  ruleDraft.action = rule.action || 'apply_label'
-  ruleDraft.label_id = rule.label_id || ''
+  ruleDraft.actions = editableActions(ruleActions(rule))
+  ruleDraftVersion.value++
   ruleDraft.match_type = rule.match_type
   ruleDraft.conditions = rule.conditions.length
     ? rule.conditions.map((condition) => ({ ...condition }))
@@ -657,18 +689,24 @@ function editRule(rule) {
 
 watch(() => store.composeGeneration, resetRuleDraft)
 
+// A tag or category still to pick: Save waits for it, and the error shows
+// at once rather than on submit.
+const rulePickError = computed(() => {
+  const missing = (type, choices, key) =>
+    ruleDraft.actions.some(
+      (action) => action.type === type && !choices.some((item) => item.id === action[key]),
+    )
+  if (missing('apply_label', userLabels.value, 'label_id')) return 'Choose a label to apply.'
+  if (missing('set_category', store.categories, 'category_id')) return 'Choose a category.'
+  return ''
+})
+
 // Keep preview and save in sync, including the treatment of empty rows.
 const ruleInput = computed(() => {
-  if (
-    ruleDraft.action === 'apply_label' &&
-    !userLabels.value.some((label) => label.id === ruleDraft.label_id)
-  ) {
-    return { error: 'Choose a label to apply.' }
-  }
+  if (rulePickError.value) return { error: rulePickError.value }
   const payload = {
     name: ruleDraft.name.trim() || null,
     kind: ruleDraft.kind,
-    action: ruleDraft.action,
   }
   if (ruleDraft.kind === 'ai') {
     const prompt = ruleDraft.prompt.trim()
@@ -686,13 +724,32 @@ const ruleInput = computed(() => {
     payload.match_type = ruleDraft.match_type
     payload.conditions = conditions
   }
-
-  // label_id is omitted entirely for mark_done: the API treats the key's
-  // mere presence (even null) as "set this label", so switching a rule to
-  // mark_done must drop the key rather than null it out.
-  if (ruleDraft.action === 'apply_label') payload.label_id = ruleDraft.label_id
+  payload.actions = ruleDraft.actions.map(cleanAction)
   return { payload }
 })
+
+const ruleDraftSummaries = computed(() => actionSummaries(ruleDraft.actions, ruleLookups.value))
+const ruleMarksDone = computed(() => ruleDraft.actions.some((a) => a.type === 'mark_done'))
+
+// The expiry hint needs the owner's Email expiry settings. They are read
+// fresh each time a draft gains an expiry (adding one, or opening or
+// generating a draft that has one, even in place of another that had one),
+// so a change made in Settings → Email expiry shows up here.
+// Unknown means no hint.
+const expirySettings = ref(null)
+let expirySettingsRead = 0
+watch(
+  [() => ruleDraft.actions.some((action) => action.type === 'set_expiry'), ruleDraftVersion],
+  async ([needed]) => {
+    expirySettings.value = null
+    if (!needed) return
+    const read = ++expirySettingsRead
+    const generation = store.composeGeneration
+    const settings = await loadExpirySettings(store)
+    if (read !== expirySettingsRead || generation !== store.composeGeneration) return
+    expirySettings.value = settings
+  },
+)
 
 watch(ruleInput, () => {
   ruleError.value = ''
@@ -723,10 +780,6 @@ async function submitRule() {
   if (editingRuleId.value !== savingRuleId) return
   if (ok) resetRuleDraft()
   else ruleError.value = 'Failed to save the rule.'
-}
-
-function labelName(labelId) {
-  return store.labels.find((label) => label.id === labelId)?.name || 'Unknown label'
 }
 
 function fieldLabel(field) {
@@ -1372,23 +1425,12 @@ function toggleRuleEnabled(rule) {
                 <div class="rule-row-main">
                   <span class="rule-row-name">{{ rule.name || 'Untitled rule' }}</span>
                   <span
-                    v-if="rule.action === 'mark_done'"
                     class="ni-label-pill"
                     :style="{ color: '#64748b', backgroundColor: '#64748b1f' }"
                   >
-                    Mark done
-                  </span>
-                  <span
-                    v-else
-                    class="ni-label-pill"
-                    :style="{
-                      color: store.labels.find((l) => l.id === rule.label_id)?.color,
-                      backgroundColor:
-                        (store.labels.find((l) => l.id === rule.label_id)?.color || '#64748b') +
-                        '1f',
-                    }"
-                  >
-                    {{ labelName(rule.label_id) }}
+                    {{
+                      actionSummaries(ruleActions(rule), ruleLookups).join(' · ') || 'No actions'
+                    }}
                   </span>
                   <span
                     v-if="rule.kind === 'ai'"
@@ -1586,42 +1628,34 @@ function toggleRuleEnabled(rule) {
                 + Add condition
               </button>
 
-              <div class="rule-create-fields">
-                <label v-if="ruleDraft.kind === 'conditions'" class="settings-row">
+              <div v-if="ruleDraft.kind === 'conditions'" class="rule-create-fields">
+                <label class="settings-row">
                   <span>Match</span>
                   <select class="settings-select" v-model="ruleDraft.match_type">
                     <option value="all">All conditions</option>
                     <option value="any">Any condition</option>
                   </select>
                 </label>
-                <label class="settings-row">
-                  <span>Action</span>
-                  <select class="settings-select" v-model="ruleDraft.action">
-                    <option value="apply_label">Apply a label</option>
-                    <option value="mark_done">Mark done</option>
-                  </select>
-                </label>
-                <label v-if="ruleDraft.action === 'apply_label'" class="settings-row">
-                  <span>Apply label</span>
-                  <select class="settings-select" v-model="ruleDraft.label_id">
-                    <option value="" disabled>Choose a label</option>
-                    <option v-for="label in userLabels" :key="label.id" :value="label.id">
-                      {{ label.name }}
-                    </option>
-                  </select>
-                </label>
               </div>
+              <RuleActionList
+                v-model="ruleDraft.actions"
+                :labels="userLabels"
+                :categories="ruleCategories"
+                :expiry="expirySettings"
+              />
 
-              <p v-if="ruleError" class="snippet-error" role="alert">{{ ruleError }}</p>
-              <p v-if="ruleDraft.action === 'mark_done'" class="settings-section-hint">
+              <p v-if="ruleError || rulePickError" class="snippet-error" role="alert">
+                {{ ruleError || rulePickError }}
+              </p>
+              <p v-if="ruleMarksDone" class="settings-section-hint">
                 Matching mail will be archived and marked read. It remains available in Done.
               </p>
               <RuleSimulator
                 :key="editingRuleId"
                 :draft="ruleInput.payload"
-                :validation-error="ruleError ? '' : ruleInput.error"
+                :validation-error="ruleError || rulePickError ? '' : ruleInput.error"
                 :is-ai="ruleDraft.kind === 'ai'"
-                :label-name="labelName(ruleDraft.label_id)"
+                :action-summaries="ruleDraftSummaries"
                 :saving="isSavingRule"
               />
               <label v-if="!editingRuleId" class="settings-row">
@@ -1651,7 +1685,11 @@ function toggleRuleEnabled(rule) {
                 >
                   Back to description
                 </button>
-                <button type="submit" class="btn btn-primary" :disabled="isSavingRule">
+                <button
+                  type="submit"
+                  class="btn btn-primary"
+                  :disabled="isSavingRule || Boolean(rulePickError)"
+                >
                   {{ editingRuleId ? 'Save rule' : 'Create Rule' }}
                 </button>
               </div>

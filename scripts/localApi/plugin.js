@@ -4020,15 +4020,56 @@ export function localApiPlugin() {
           previewFixtureRule(await readBody(req), state, await ensureStubLabels(state)),
         )
       }
-      if (req.method === 'GET') return json(res, { rules: state.rules })
+      const { actionsFromLegacy, legacyColumns, parseActions, unownedError, validTimeZone } =
+        await import('./ruleActions.js')
+      // Rules made before actions existed (or by older fixtures) get theirs
+      // from the legacy pair when they are read.
+      const present = (rule) => {
+        const actions = rule.actions ?? actionsFromLegacy(rule.action, rule.label_id)
+        return { ...rule, actions, time_zone: rule.time_zone ?? 'UTC' }
+      }
+      if (req.method === 'GET') return json(res, { rules: state.rules.map(present) })
       const body = await readBody(req)
+      const known = async () => ({
+        labelIds: new Set((await ensureStubLabels(state)).map((label) => label.id)),
+        categoryIds: new Set(ensureStubCategories(state).map((category) => category.id)),
+      })
+      const badTimeZone = () =>
+        json(res, { error: 'time_zone must be an IANA time zone name' }, 400)
       if (req.method === 'POST') {
         const kind = body.kind === 'ai' ? 'ai' : 'conditions'
+        let actions
+        if (Object.hasOwn(body, 'actions')) {
+          const parsed = parseActions(body.actions, await known())
+          if (parsed.error) return json(res, { error: parsed.error }, parsed.status)
+          actions = parsed.actions
+        } else {
+          const action = ['apply_label', 'mark_done'].includes(body.action)
+            ? body.action
+            : 'apply_label'
+          const labelId = body.label_id || null
+          if ((action === 'apply_label' && !labelId) || (action === 'mark_done' && labelId)) {
+            return json(
+              res,
+              {
+                error:
+                  'A valid action (with label_id for apply_label) and either 1-10 valid conditions or an AI prompt (max 500 chars) are required',
+              },
+              400,
+            )
+          }
+          actions = actionsFromLegacy(action, labelId)
+          const unowned = unownedError(actions, await known())
+          if (unowned) return json(res, { error: unowned.error }, unowned.status)
+        }
+        const timeZone = Object.hasOwn(body, 'time_zone') ? validTimeZone(body.time_zone) : 'UTC'
+        if (!timeZone) return badTimeZone()
         const rule = {
           id: `stub-rule-${randomUUID()}`,
           name: body.name ?? null,
-          label_id: body.action === 'mark_done' ? null : (body.label_id ?? null),
-          action: body.action || 'apply_label',
+          ...legacyColumns(actions),
+          actions,
+          time_zone: timeZone,
           kind,
           prompt: kind === 'ai' ? (body.prompt ?? null) : null,
           match_type: body.match_type || 'all',
@@ -4048,12 +4089,45 @@ export function localApiPlugin() {
         return json(res, { ok: true })
       }
       if (req.method === 'PATCH') {
+        const current = present(state.rules[index])
         // body.id repeats the rule's own id, so spreading it changes nothing.
-        const rule = { ...state.rules[index], ...body }
-        // Matches the real handler: mark_done drops any label the rule carried,
-        // an AI rule keeps a prompt and no conditions (and vice versa), and
+        const rule = { ...current, ...body }
+        // Matches the real handler: actions replace the stored ones when
+        // present, and a legacy action/label_id is translated into them. A
+        // body with neither keeps what the rule has.
+        if (Object.hasOwn(body, 'actions')) {
+          const parsed = parseActions(body.actions, await known())
+          if (parsed.error) return json(res, { error: parsed.error }, parsed.status)
+          rule.actions = parsed.actions
+        } else if (Object.hasOwn(body, 'action') || Object.hasOwn(body, 'label_id')) {
+          const invalid = () => json(res, { error: 'id and a valid rule update are required' }, 400)
+          const hasAction = Object.hasOwn(body, 'action')
+          const hasLabelId = Object.hasOwn(body, 'label_id')
+          if (hasAction && !['apply_label', 'mark_done'].includes(body.action)) return invalid()
+          if (hasLabelId && !body.label_id) return invalid()
+          const action = hasAction ? body.action : current.action
+          // mark_done clears any label the rule carried.
+          const labelId =
+            action === 'mark_done' ? null : hasLabelId ? body.label_id : current.label_id
+          if ((action === 'apply_label' && !labelId) || (action === 'mark_done' && hasLabelId)) {
+            return json(
+              res,
+              { error: 'apply_label requires label_id; mark_done cannot set one' },
+              400,
+            )
+          }
+          rule.actions = actionsFromLegacy(action, labelId)
+          const unowned = unownedError(rule.actions, await known())
+          if (unowned) return json(res, { error: unowned.error }, unowned.status)
+        }
+        if (Object.hasOwn(body, 'time_zone')) {
+          const timeZone = validTimeZone(body.time_zone)
+          if (!timeZone) return badTimeZone()
+          rule.time_zone = timeZone
+        }
+        Object.assign(rule, legacyColumns(rule.actions))
+        // An AI rule keeps a prompt and no conditions (and vice versa), and
         // conditions are renumbered whenever they are replaced.
-        if (rule.action === 'mark_done') rule.label_id = null
         if (rule.kind === 'ai') {
           rule.conditions = []
         } else {

@@ -1,4 +1,5 @@
 import { fixtureEmails } from './fixtures/emails.js'
+import { actionsFromLegacy } from './ruleActions.js'
 
 function matches(email, { field, operator, value }) {
   const fields = {
@@ -18,7 +19,33 @@ function matches(email, { field, operator, value }) {
 }
 
 export function previewFixtureRule(draft, state, labels) {
-  const label = labels.find((item) => item.id === draft.label_id)
+  // The preview takes the new actions list or an older client's action/label_id.
+  const actions = Array.isArray(draft.actions)
+    ? draft.actions
+    : actionsFromLegacy(draft.action ?? 'apply_label', draft.label_id ?? null)
+  // As the real preview: every label, done, star and category the actions set
+  // must already hold; a rule of only snooze, expiry, task or push applies to
+  // nothing already.
+  const labelNames = actions
+    .filter((action) => action.type === 'apply_label')
+    .map((action) => labels.find((item) => item.id === action.label_id)?.name)
+  const applied = (email) => {
+    const checks = []
+    const names = (state.messageLabels.get(email.id) ?? email.labels).map((item) => item.name)
+    for (const name of labelNames) checks.push(names.includes(name))
+    for (const { type, category_id } of actions) {
+      if (type === 'mark_done') checks.push(state.archived.has(email.id) && !email.is_unread)
+      if (type === 'star') checks.push(state.stars.get(email.id) ?? email.is_starred)
+      if (type === 'set_category') {
+        const category = state.messageCategories.has(email.id)
+          ? state.messageCategories.get(email.id)
+          : email.category
+        checks.push((category?.id ?? null) === category_id)
+      }
+    }
+    return checks.length > 0 && checks.every(Boolean)
+  }
+  const expires = actions.some((action) => action.type === 'set_expiry')
   const results = fixtureEmails()
     .filter(
       (email) =>
@@ -33,17 +60,14 @@ export function previewFixtureRule(draft, state, labels) {
     })
     .sort((a, b) => Date.parse(b.sent_at) - Date.parse(a.sent_at))
     .map((email) => ({
+      ...(expires && { paper_trail: email.labels.some((item) => item.name === 'Paper Trail') }),
       id: email.id,
       sentAt: email.sent_at,
       fromName: email.from_name,
       fromAddress: email.from_address,
       subject: email.subject,
       snippet: email.snippet,
-      alreadyApplied: label
-        ? (state.messageLabels.get(email.id) ?? email.labels).some(
-            (item) => item.name === label.name,
-          )
-        : state.archived.has(email.id) && !email.is_unread,
+      alreadyApplied: applied(email),
     }))
   const start = Number(draft.after ?? 0)
   return {

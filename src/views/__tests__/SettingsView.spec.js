@@ -244,8 +244,7 @@ describe('SettingsView', () => {
           name: 'Generated rule',
           kind: 'conditions',
           prompt: null,
-          action: 'apply_label',
-          label_id: 'l1',
+          actions: [{ type: 'apply_label', label_id: 'l1' }],
           match_type: 'all',
           conditions: [{ field: 'subject', operator: 'contains', value: 'invoice' }],
           ...changes,
@@ -357,11 +356,27 @@ describe('SettingsView', () => {
   it('requires a tag selection when the generated tag is unresolved', async () => {
     const wrapper = await openView()
     await openRulesPane(wrapper)
-    await generateRule(wrapper, { label_id: null })
+    await generateRule(wrapper, {
+      actions: [{ type: 'apply_label', label_id: null }, { type: 'star' }],
+    })
     const calls = fetch.mock.calls.length
+    const save = wrapper.get('button[type="submit"].btn-primary')
+    // The unresolved tag shows an empty picker, and Save waits for a choice.
+    expect(wrapper.get('[aria-label="Action 1 tag"]').element.value).toBe('')
+    expect(wrapper.get('.snippet-error[role="alert"]').text()).toBe('Choose a label to apply.')
+    expect(save.element.disabled).toBe(true)
     await wrapper.get('.rule-editor-form').trigger('submit')
-    expect(wrapper.get('[role="alert"]').text()).toBe('Choose a label to apply.')
     expect(fetch.mock.calls).toHaveLength(calls)
+    await wrapper.get('[aria-label="Action 1 tag"]').setValue('l2')
+    expect(wrapper.find('.snippet-error').exists()).toBe(false)
+    expect(save.element.disabled).toBe(false)
+  })
+
+  it('opens an older draft that still names one action', async () => {
+    const wrapper = await openView()
+    await openRulesPane(wrapper)
+    await generateRule(wrapper, { actions: undefined, action: 'mark_done', label_id: null })
+    expect(wrapper.findAll('.rule-action-name').map((name) => name.text())).toEqual(['Mark done'])
   })
 
   it('preserves a corrected draft if saving fails', async () => {
@@ -1151,9 +1166,261 @@ describe('SettingsView', () => {
     const rows = wrapper.findAll('.rule-row')
     expect(rows).toHaveLength(1)
     expect(rows[0].find('.rule-row-name').text()).toBe('Bills')
-    expect(rows[0].find('.ni-label-pill').text()).toBe('Finance')
+    expect(rows[0].find('.ni-label-pill').text()).toBe('Tag Finance')
     expect(rows[0].find('.rule-row-summary').text()).toContain('Subject contains "invoice"')
     expect(rows[0].find('input[type="checkbox"]').element.checked).toBe(true)
+  })
+
+  it('rules list shows "Tag Receipts · Star · Push"', async () => {
+    const baseFetch = fetch.getMockImplementation()
+    fetch.mockImplementation(async (url, options) => {
+      if (url === `${LABELS_API_URL}/labels/rules`) {
+        return Response.json({
+          rules: [
+            {
+              ...FIXTURE_RULES[0],
+              label_id: 'l3',
+              actions: [
+                { type: 'apply_label', label_id: 'l3' },
+                { type: 'star' },
+                { type: 'send_push' },
+              ],
+            },
+          ],
+        })
+      }
+      if (String(url).split('?')[0] === `${LABELS_API_URL}/labels`) {
+        return Response.json({
+          labels: [...FIXTURE_LABELS, { ...FIXTURE_LABELS[0], id: 'l3', name: 'Receipts' }],
+        })
+      }
+      return baseFetch(url, options)
+    })
+    const wrapper = await openView()
+    await openRulesPane(wrapper)
+    await vi.waitFor(() =>
+      expect(wrapper.get('.rule-row .ni-label-pill').text()).toBe('Tag Receipts · Star · Push'),
+    )
+  })
+
+  it('a rule whose only tag was deleted shows "No actions"', async () => {
+    const baseFetch = fetch.getMockImplementation()
+    fetch.mockImplementation(async (url, options) => {
+      if (url === `${LABELS_API_URL}/labels/rules`) {
+        // Deleting the label nulled the mirror and removed the action row.
+        return Response.json({ rules: [{ ...FIXTURE_RULES[0], label_id: null, actions: [] }] })
+      }
+      return baseFetch(url, options)
+    })
+    const wrapper = await openView()
+    await openRulesPane(wrapper)
+    await vi.waitFor(() =>
+      expect(wrapper.get('.rule-row .ni-label-pill').text()).toBe('No actions'),
+    )
+  })
+
+  it('editing a legacy rule shows its single action', async () => {
+    const wrapper = await openView()
+    await openRulesPane(wrapper)
+    // FIXTURE_RULES[0] predates actions: only action/label_id.
+    await wrapper.get('[title="Edit Bills"]').trigger('click')
+    expect(wrapper.findAll('.rule-action-name').map((name) => name.text())).toEqual(['Add tag'])
+    expect(wrapper.get('[aria-label="Action 1 tag"]').element.value).toBe('l1')
+  })
+
+  it('loads categories for the category picker and sorts them by name', async () => {
+    const baseFetch = fetch.getMockImplementation()
+    fetch.mockImplementation(async (url, options) =>
+      String(url).split('?')[0] === `${LABELS_API_URL}/categories`
+        ? Response.json({
+            categories: [
+              { id: 'c2', name: 'Work' },
+              { id: 'c1', name: 'Projects' },
+            ],
+          })
+        : baseFetch(url, options),
+    )
+    const wrapper = await openView()
+    await openRulesPane(wrapper)
+    await generateRule(wrapper)
+    await wrapper.get('[aria-label="Add action"]').setValue('set_category')
+    expect(
+      wrapper
+        .findAll('[aria-label="Action 2 category"] option')
+        .filter((option) => option.element.value)
+        .map((option) => option.text()),
+    ).toEqual(['Projects', 'Work'])
+  })
+
+  it('loads categories on the Rules pane', async () => {
+    const wrapper = await openView()
+    await openRulesPane(wrapper)
+    await vi.waitFor(() => expect(store.categories).toHaveLength(1))
+    expect(wrapper.exists()).toBe(true)
+  })
+
+  it('warns when a rule sets an expiry type that is off in Email expiry', async () => {
+    const baseFetch = fetch.getMockImplementation()
+    fetch.mockImplementation(async (url, options) => {
+      if (url === `${EMAILS_API_URL}/emails/expiry`) {
+        return Response.json({
+          expiry: {
+            code: { enabled: false, days: 1 },
+            promotion: { enabled: true, days: 14 },
+            other: { enabled: false, days: 3 },
+          },
+          minDays: 1,
+          maxDays: 365,
+        })
+      }
+      return baseFetch(url, options)
+    })
+    const wrapper = await openView()
+    await openRulesPane(wrapper)
+    await generateRule(wrapper)
+    await wrapper.get('[aria-label="Add action"]').setValue('set_expiry')
+    await wrapper.get('[aria-label="Action 2 expiry type"]').setValue('other')
+    await vi.waitFor(() =>
+      expect(wrapper.text()).toContain(
+        "Short-lived expiry is off in Settings → Email expiry, so this won't delete anything.",
+      ),
+    )
+    expect(
+      fetch.mock.calls.filter(([url]) => url === `${EMAILS_API_URL}/emails/expiry`),
+    ).toHaveLength(1)
+  })
+
+  it('reads Email expiry again each time a draft gains an expiry', async () => {
+    const baseFetch = fetch.getMockImplementation()
+    let otherEnabled = false
+    fetch.mockImplementation(async (url, options) => {
+      if (url === `${EMAILS_API_URL}/emails/expiry`) {
+        return Response.json({
+          expiry: {
+            code: { enabled: true, days: 1 },
+            promotion: { enabled: true, days: 14 },
+            other: { enabled: otherEnabled, days: 3 },
+          },
+          minDays: 1,
+          maxDays: 365,
+        })
+      }
+      return baseFetch(url, options)
+    })
+    const warning =
+      "Short-lived expiry is off in Settings → Email expiry, so this won't delete anything."
+    const wrapper = await openView()
+    await openRulesPane(wrapper)
+    await generateRule(wrapper)
+    await wrapper.get('[aria-label="Add action"]').setValue('set_expiry')
+    await wrapper.get('[aria-label="Action 2 expiry type"]').setValue('other')
+    await vi.waitFor(() => expect(wrapper.text()).toContain(warning))
+
+    // The owner turns Short-lived expiry on elsewhere, then adds the expiry again.
+    otherEnabled = true
+    await wrapper.get('[aria-label="Remove action 2"]').trigger('click')
+    await wrapper.get('[aria-label="Add action"]').setValue('set_expiry')
+    await wrapper.get('[aria-label="Action 2 expiry type"]').setValue('other')
+    await vi.waitFor(() =>
+      expect(
+        fetch.mock.calls.filter(([url]) => url === `${EMAILS_API_URL}/emails/expiry`),
+      ).toHaveLength(2),
+    )
+    await flushPromises()
+    expect(wrapper.text()).not.toContain(warning)
+  })
+
+  it('reads Email expiry again when a new draft replaces one that also has an expiry', async () => {
+    const baseFetch = fetch.getMockImplementation()
+    let otherEnabled = false
+    fetch.mockImplementation(async (url, options) => {
+      if (url === `${EMAILS_API_URL}/emails/expiry`) {
+        return Response.json({
+          expiry: {
+            code: { enabled: true, days: 1 },
+            promotion: { enabled: true, days: 14 },
+            other: { enabled: otherEnabled, days: 3 },
+          },
+          minDays: 1,
+          maxDays: 365,
+        })
+      }
+      return baseFetch(url, options)
+    })
+    const warning =
+      "Short-lived expiry is off in Settings → Email expiry, so this won't delete anything."
+    const expiryDraft = {
+      actions: [
+        { type: 'apply_label', label_id: 'l1' },
+        { type: 'set_expiry', expiry_type: 'other' },
+      ],
+    }
+    const wrapper = await openView()
+    await openRulesPane(wrapper)
+    await generateRule(wrapper, expiryDraft)
+    await vi.waitFor(() => expect(wrapper.text()).toContain(warning))
+
+    // Short-lived expiry is turned on elsewhere; a fresh draft also sets expiry.
+    otherEnabled = true
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Back to description')
+      .trigger('click')
+    await generateRule(wrapper, expiryDraft)
+    await vi.waitFor(() =>
+      expect(
+        fetch.mock.calls.filter(([url]) => url === `${EMAILS_API_URL}/emails/expiry`),
+      ).toHaveLength(2),
+    )
+    await flushPromises()
+    expect(wrapper.text()).not.toContain(warning)
+  })
+
+  it('lists each action and Paper Trail under each preview match', async () => {
+    const wrapper = await openView()
+    await openRulesPane(wrapper)
+    await generateRule(wrapper)
+    await vi.dynamicImportSettled()
+    await wrapper.get('[aria-label="Add action"]').setValue('set_expiry')
+    // Adding an expiry reads the owner's Email expiry settings first.
+    await flushPromises()
+    fetch.mockResolvedValueOnce(
+      Response.json({
+        total: 2,
+        affected: 2,
+        matches: [
+          {
+            id: 'm1',
+            sentAt: '2026-03-01T10:00:00Z',
+            fromAddress: 'a@example.test',
+            subject: 'Receipt',
+            alreadyApplied: false,
+            paper_trail: true,
+          },
+          {
+            id: 'm2',
+            sentAt: '2026-03-01T10:00:00Z',
+            fromAddress: 'b@example.test',
+            subject: 'Sale',
+            alreadyApplied: false,
+            paper_trail: false,
+          },
+        ],
+      }),
+    )
+    await wrapper.get('.sim-header button').trigger('click')
+    await vi.waitFor(() => expect(wrapper.findAll('.rule-simulator li')).toHaveLength(2))
+    const [first, second] = wrapper.findAll('.rule-simulator li')
+    expect(first.findAll('.sim-action').map((action) => action.text())).toEqual([
+      'Tag Finance',
+      'Expire as promotion',
+    ])
+    expect(first.text()).toContain("won't expire: Paper Trail")
+    expect(second.text()).not.toContain('Paper Trail')
+    expect(JSON.parse(fetch.mock.calls.at(-1)[1].body).actions).toEqual([
+      { type: 'apply_label', label_id: 'l1' },
+      { type: 'set_expiry', expiry_type: 'promotion' },
+    ])
   })
 
   it('aborts a stale preview and ignores late replies after changes to the draft or account', async () => {
@@ -1223,34 +1490,41 @@ describe('SettingsView', () => {
     expect(store.rules).toHaveLength(1)
   })
 
-  it('switches a rule to mark_done and drops its label_id', async () => {
+  it('switches a rule to mark_done and drops its tag', async () => {
     const wrapper = await openView()
     await openRulesPane(wrapper)
 
     fetch.mockResolvedValueOnce({
       ok: true,
       json: async () => ({
-        rule: { ...FIXTURE_RULES[0], action: 'mark_done', label_id: null },
+        rule: {
+          ...FIXTURE_RULES[0],
+          action: 'mark_done',
+          label_id: null,
+          actions: [{ type: 'mark_done' }],
+        },
       }),
     })
 
     await wrapper.find('.rule-row .ni-action-btn').trigger('click')
-    await wrapper.findAll('.rule-create-fields select')[1].setValue('mark_done')
+    await wrapper.get('[aria-label="Add action"]').setValue('mark_done')
+    await wrapper.get('[aria-label="Remove action 1"]').trigger('click')
+    expect(wrapper.text()).toContain('Matching mail will be archived and marked read.')
     await wrapper.find('.rule-editor-form').trigger('submit')
 
     await vi.waitFor(() => expect(store.rules[0].action).toBe('mark_done'))
 
-    expect(fetch).toHaveBeenLastCalledWith(`${LABELS_API_URL}/labels/rules`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        id: 'r1',
-        name: 'Bills',
-        kind: 'conditions',
-        action: 'mark_done',
-        match_type: 'all',
-        conditions: [{ id: 'c1', field: 'subject', operator: 'contains', value: 'invoice' }],
-      }),
+    const [url, options] = fetch.mock.calls.at(-1)
+    expect(url).toBe(`${LABELS_API_URL}/labels/rules`)
+    expect(options.method).toBe('PATCH')
+    expect(JSON.parse(options.body)).toEqual({
+      id: 'r1',
+      name: 'Bills',
+      kind: 'conditions',
+      match_type: 'all',
+      conditions: [{ id: 'c1', field: 'subject', operator: 'contains', value: 'invoice' }],
+      actions: [{ type: 'mark_done' }],
+      time_zone: expect.any(String),
     })
   })
 
@@ -1298,23 +1572,25 @@ describe('SettingsView', () => {
     await wrapper.find('.rule-editor-form > input.label-input').setValue('Newsletters')
     await wrapper.find('.rule-condition-row select').setValue('from')
     await wrapper.find('.rule-condition-row input.label-input').setValue('news@')
-    await wrapper.findAll('.rule-create-fields select')[2].setValue('l2')
+    await wrapper.get('[aria-label="Action 1 tag"]').setValue('l2')
+    await wrapper.get('[aria-label="Add action"]').setValue('star')
+    await wrapper.get('[aria-label="Add action"]').setValue('send_push')
     await wrapper.find('.rule-editor-form').trigger('submit')
 
     await vi.waitFor(() => expect(store.rules).toHaveLength(2))
 
-    expect(fetch).toHaveBeenLastCalledWith(`${LABELS_API_URL}/labels/rules`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        name: 'Newsletters',
-        kind: 'conditions',
-        action: 'apply_label',
-        match_type: 'all',
-        conditions: [{ field: 'from', operator: 'contains', value: 'news@' }],
-        label_id: 'l2',
-      }),
+    const [url, options] = fetch.mock.calls.at(-1)
+    expect(url).toBe(`${LABELS_API_URL}/labels/rules`)
+    expect(options.method).toBe('POST')
+    expect(JSON.parse(options.body)).toEqual({
+      name: 'Newsletters',
+      kind: 'conditions',
+      match_type: 'all',
+      conditions: [{ field: 'from', operator: 'contains', value: 'news@' }],
+      actions: [{ type: 'apply_label', label_id: 'l2' }, { type: 'star' }, { type: 'send_push' }],
+      time_zone: expect.any(String),
     })
+    expect(wrapper.find('.rule-editor-form').exists()).toBe(false)
   })
 
   it('creates a Cookie AI rule from a plain-language prompt', async () => {
@@ -1345,21 +1621,18 @@ describe('SettingsView', () => {
     await wrapper
       .find('[aria-label="AI prompt"]')
       .setValue('Receipts and order confirmations from online shops')
-    await wrapper.findAll('.rule-create-fields select')[1].setValue('l2')
+    await wrapper.get('[aria-label="Action 1 tag"]').setValue('l2')
     await wrapper.find('.rule-editor-form').trigger('submit')
 
     await vi.waitFor(() => expect(store.rules).toHaveLength(2))
 
-    expect(fetch).toHaveBeenLastCalledWith(`${LABELS_API_URL}/labels/rules`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        name: 'Receipts',
-        kind: 'ai',
-        action: 'apply_label',
-        prompt: 'Receipts and order confirmations from online shops',
-        label_id: 'l2',
-      }),
+    const [, options] = fetch.mock.calls.at(-1)
+    expect(JSON.parse(options.body)).toEqual({
+      name: 'Receipts',
+      kind: 'ai',
+      prompt: 'Receipts and order confirmations from online shops',
+      actions: [{ type: 'apply_label', label_id: 'l2' }],
+      time_zone: expect.any(String),
     })
     const row = wrapper.findAll('.rule-row').find((node) => node.text().includes('Receipts'))
     expect(row.find('.rule-row-summary').text()).toContain(
@@ -1374,7 +1647,7 @@ describe('SettingsView', () => {
     const calls = fetch.mock.calls.length
 
     await wrapper.get('[aria-label="AI prompt"]').setValue('')
-    await wrapper.findAll('.rule-create-fields select')[1].setValue('l2')
+    await wrapper.get('[aria-label="Action 1 tag"]').setValue('l2')
     await wrapper.find('.rule-editor-form').trigger('submit')
 
     expect(wrapper.find('.snippet-error').text()).toBe('Describe the mail this rule should catch.')
@@ -1405,21 +1678,20 @@ describe('SettingsView', () => {
     await wrapper.find('.rule-editor-form > input.label-input').setValue('Spam')
     await wrapper.find('.rule-condition-row select').setValue('from')
     await wrapper.find('.rule-condition-row input.label-input').setValue('noreply@')
-    await wrapper.findAll('.rule-create-fields select')[1].setValue('mark_done')
+    await wrapper.get('[aria-label="Add action"]').setValue('mark_done')
+    await wrapper.get('[aria-label="Remove action 1"]').trigger('click')
     await wrapper.find('.rule-editor-form').trigger('submit')
 
     await vi.waitFor(() => expect(store.rules).toHaveLength(2))
 
-    expect(fetch).toHaveBeenLastCalledWith(`${LABELS_API_URL}/labels/rules`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        name: 'Spam',
-        kind: 'conditions',
-        action: 'mark_done',
-        match_type: 'all',
-        conditions: [{ field: 'from', operator: 'contains', value: 'noreply@' }],
-      }),
+    const [, options] = fetch.mock.calls.at(-1)
+    expect(JSON.parse(options.body)).toEqual({
+      name: 'Spam',
+      kind: 'conditions',
+      match_type: 'all',
+      conditions: [{ field: 'from', operator: 'contains', value: 'noreply@' }],
+      actions: [{ type: 'mark_done' }],
+      time_zone: expect.any(String),
     })
   })
 
