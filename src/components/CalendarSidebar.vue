@@ -1,4 +1,6 @@
 <script setup>
+import SidebarLayout from './SidebarLayout.vue'
+
 // The Calendar view's left sidebar: New event, each section's calendars to
 // show or hide, and the way to Settings.
 defineProps({
@@ -18,50 +20,57 @@ const emit = defineEmits(['new-event', 'toggle'])
       <span>New event</span>
     </button>
 
-    <div v-for="section in sections" :key="section.id" class="calendar-sidebar-section">
-      <div class="sb-section-label calendar-sidebar-label">
-        <span>{{ section.label }}</span>
-      </div>
-
-      <nav class="sidebar-nav calendar-list" :aria-label="section.label">
-        <div v-for="calendar in section.calendars" :key="calendar.id" class="calendar-list-row">
-          <button
-            type="button"
-            class="nav-item calendar-list-item"
-            :class="{ muted: !visible.has(calendar.id) }"
-            :aria-pressed="visible.has(calendar.id)"
-            @click="emit('toggle', calendar.id)"
-          >
-            <span
-              class="calendar-color"
-              :style="{ '--calendar-list-color': calendar.color }"
-              aria-hidden="true"
-            >
-              <svg v-if="visible.has(calendar.id)" viewBox="0 0 16 16">
-                <path d="m3.5 8 2.7 2.7 6.3-6.2" />
-              </svg>
-            </span>
-            <span class="nav-text">{{ calendar.name }}</span>
-          </button>
-        </div>
-      </nav>
-    </div>
-
-    <router-link
-      class="nav-item calendar-manage-link"
-      :to="{ name: 'settings', params: { section: 'calendar' } }"
+    <SidebarLayout
+      app="calendar"
+      :sections="[...sections, { id: 'manage', label: 'Manage calendars' }]"
     >
-      <span class="material-symbols-outlined" aria-hidden="true">settings</span>
-      <span class="nav-text">Manage calendars</span>
-    </router-link>
+      <template #default="{ section }">
+        <div
+          v-if="section.id === 'calendars' || section.calendars.length"
+          class="calendar-sidebar-section"
+        >
+          <div class="sb-section-label calendar-sidebar-label">
+            <span>{{ section.label }}</span>
+          </div>
+
+          <nav class="sidebar-nav calendar-list" :aria-label="section.label">
+            <div v-for="calendar in section.calendars" :key="calendar.id" class="calendar-list-row">
+              <button
+                type="button"
+                class="nav-item calendar-list-item"
+                :class="{ muted: !visible.has(calendar.id) }"
+                :aria-pressed="visible.has(calendar.id)"
+                @click="emit('toggle', calendar.id)"
+              >
+                <span
+                  class="calendar-color"
+                  :style="{ '--calendar-list-color': calendar.color }"
+                  aria-hidden="true"
+                >
+                  <svg v-if="visible.has(calendar.id)" viewBox="0 0 16 16">
+                    <path d="m3.5 8 2.7 2.7 6.3-6.2" />
+                  </svg>
+                </span>
+                <span class="nav-text">{{ calendar.name }}</span>
+              </button>
+            </div>
+          </nav>
+        </div>
+      </template>
+      <template #manage>
+        <router-link
+          class="nav-item calendar-manage-link"
+          :to="{ name: 'settings', params: { section: 'calendar' } }"
+        >
+          <span class="material-symbols-outlined" aria-hidden="true">settings</span>
+          <span class="nav-text">Manage calendars</span>
+        </router-link>
+      </template>
+    </SidebarLayout>
   </aside>
 </template>
 
 <style scoped>
-.calendar-sidebar.left-sidebar {
-  overflow-y: auto;
-}
-
 .calendar-sidebar-section {
   min-width: 0;
 }
@@ -119,7 +128,6 @@ const emit = defineEmits(['new-event', 'toggle'])
 }
 
 .calendar-manage-link {
-  margin-top: auto;
   color: var(--calendar-muted);
   text-decoration: none;
 }

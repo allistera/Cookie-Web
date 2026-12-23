@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 
+import SidebarLayout from './SidebarLayout.vue'
 import {
   AUTOMATION_SECTIONS,
   NEW_AUTOMATION_SECTION,
@@ -9,6 +10,7 @@ import {
   automationSection,
 } from '../features/automations/automations'
 
+const sections = [{ id: 'pages', label: 'Pages', items: AUTOMATION_SECTIONS }]
 const route = useRoute()
 // A connection's details belong to Connections, so that row stays lit.
 const activeId = computed(() => {
@@ -24,18 +26,22 @@ const activeId = computed(() => {
       <span>{{ NEW_AUTOMATION_SECTION.label }}</span>
     </router-link>
 
-    <nav class="sidebar-nav" aria-label="Automations">
-      <router-link
-        v-for="section in AUTOMATION_SECTIONS"
-        :key="section.id"
-        :to="automationRoute(section)"
-        class="nav-item"
-        :class="{ active: activeId === section.id }"
-      >
-        <span class="material-symbols-outlined" aria-hidden="true">{{ section.icon }}</span>
-        <span class="nav-text">{{ section.label }}</span>
-      </router-link>
-    </nav>
+    <SidebarLayout app="automations" :sections="sections">
+      <template #pages="{ items }">
+        <nav class="sidebar-nav" aria-label="Automations">
+          <router-link
+            v-for="section in items"
+            :key="section.id"
+            :to="automationRoute(section)"
+            class="nav-item"
+            :class="{ active: activeId === section.id }"
+          >
+            <span class="material-symbols-outlined" aria-hidden="true">{{ section.icon }}</span>
+            <span class="nav-text">{{ section.label }}</span>
+          </router-link>
+        </nav>
+      </template>
+    </SidebarLayout>
   </aside>
 </template>
 

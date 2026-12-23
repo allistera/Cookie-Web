@@ -624,6 +624,7 @@ body {
 
 /* Left Sidebar (Linear style: borderless, sits on the gray canvas) */
 .left-sidebar {
+  overflow-y: auto;
   /* --sidebar-width is set on .app-body while the user has dragged the
      sidebar to a temporary width (SidebarResizer). */
   width: var(--sidebar-width, 240px);

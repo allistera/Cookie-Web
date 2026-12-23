@@ -19,6 +19,7 @@ import { loadMaterialSymbols } from './lib/iconFont'
 import { PAPER_TRAIL_LABEL, PAPER_TRAIL_ROUTE } from './features/mail/paperTrail'
 import { FEED_ROUTE, isFeedQuery } from './features/mail/theFeed'
 import { scheduleIdleTask } from './lib/scheduleIdleTask'
+import SidebarLayout from './components/SidebarLayout.vue'
 import LoadingBar from './components/LoadingBar.vue'
 import { useAuth } from './composables/useAuth'
 import { useBucketPin } from './composables/useBucketCandidate'
@@ -170,6 +171,112 @@ const otherApps = computed(() =>
 // The bell and sidebar both point to pending sender reviews.
 const notificationCount = computed(() => (store.inboxPause ? 0 : store.screeningCount))
 const screeningRoute = '/inbox?filter=screening'
+
+// Keep conditional destinations in the editor so an empty folder keeps
+// its place. Drafts is a child of Sent and moves with it.
+const mailSections = computed(() => [
+  {
+    id: 'areas',
+    label: 'Areas',
+    items: [
+      {
+        id: 'ai',
+        label: 'AI Today',
+        icon: 'auto_awesome',
+        to: '/ai-today',
+        active: route.name === 'ai-inbox',
+      },
+      {
+        id: 'commitments',
+        label: 'Commitments',
+        icon: 'flag',
+        to: '/commitments',
+        active: route.name === 'commitments',
+      },
+      {
+        id: 'paper',
+        label: 'Paper Trail',
+        icon: 'receipt_long',
+        to: PAPER_TRAIL_ROUTE,
+        active: route.query.label === PAPER_TRAIL_LABEL,
+      },
+      {
+        id: 'feed',
+        label: 'The Feed',
+        icon: 'auto_stories',
+        to: FEED_ROUTE,
+        active: isFeedQuery(route.query),
+      },
+      {
+        id: 'screening',
+        label: 'New senders',
+        icon: 'person',
+        to: screeningRoute,
+        active: route.query.filter === 'screening',
+        hidden: !notificationCount.value && route.query.filter !== 'screening',
+      },
+    ],
+  },
+  {
+    id: 'boxes',
+    label: 'Boxes',
+    hint: 'Links below More start folded. Drafts moves with Sent.',
+    items: [
+      {
+        id: 'inbox',
+        label: 'Inbox',
+        icon: 'inbox',
+        to: '/inbox',
+        active: route.name === 'traditional-inbox' && !route.query.filter,
+      },
+      mailbox(
+        'starred',
+        'Starred',
+        'star',
+        !store.starredCount && route.query.filter !== 'starred',
+      ),
+      { id: 'more', label: 'More' },
+      mailbox('snoozed', 'Snoozed', 'schedule', !store.snoozedCount),
+      {
+        id: 'scheduled',
+        label: 'Scheduled',
+        icon: 'upcoming',
+        to: '/scheduled',
+        active: route.name === 'scheduled-sends',
+        hidden: !store.scheduledSendCount,
+      },
+      mailbox('done', 'Done', 'task_alt'),
+      mailbox('sent', 'Sent', 'send'),
+      mailbox('spam', 'Spam', 'report', !store.spamCount),
+      mailbox(
+        'blocked',
+        'Blocked',
+        'visibility_off',
+        !store.blockedCount && route.query.filter !== 'blocked',
+      ),
+    ],
+  },
+  { id: 'saved', label: 'Saved views' },
+  { id: 'labels', label: 'Labels' },
+])
+
+function mailbox(id, label, icon, hidden = false) {
+  return {
+    id,
+    label,
+    icon,
+    to: { path: '/inbox', query: { filter: id } },
+    active: route.query.filter === id,
+    hidden,
+  }
+}
+
+function visibleBoxes(items) {
+  const boxes = items.filter((box) => !box.hidden)
+  const more = boxes.findIndex((box) => box.id === 'more')
+  if (more === boxes.length - 1) return boxes.slice(0, more)
+  return showMoreNav.value ? boxes : boxes.slice(0, more + 1)
+}
 
 // Undo-send toast: hovering pauses the countdown and reveals the Undo button;
 // leaving resumes it. Undo cancels the send and reopens the composer.
@@ -899,199 +1006,115 @@ onUnmounted(() => {
             <span>Compose</span>
           </button>
 
-          <div class="sb-section-label">Areas</div>
-
-          <nav class="sidebar-nav">
-            <router-link
-              to="/ai-today"
-              class="nav-item"
-              :class="{ active: route.name === 'ai-inbox' }"
-            >
-              <span class="material-symbols-outlined fill-icon gemini-color">auto_awesome</span>
-              <span class="nav-text">AI Today</span>
-            </router-link>
-            <router-link
-              to="/commitments"
-              class="nav-item"
-              :class="{ active: route.name === 'commitments' }"
-            >
-              <span class="material-symbols-outlined" aria-hidden="true">flag</span>
-              <span class="nav-text">Commitments</span>
-            </router-link>
-            <!-- Receipts, confirmations and transactional mail, as flagged by
-                 the ingest classifier. The same mail is still in the inbox. -->
-            <router-link
-              :to="PAPER_TRAIL_ROUTE"
-              class="nav-item"
-              :class="{ active: route.query.label === PAPER_TRAIL_LABEL }"
-            >
-              <span class="material-symbols-outlined" aria-hidden="true">receipt_long</span>
-              <span class="nav-text">Paper Trail</span>
-            </router-link>
-            <!-- Today's newsletters (the Newsletters label), done or not. -->
-            <router-link
-              :to="FEED_ROUTE"
-              class="nav-item"
-              :class="{ active: isFeedQuery(route.query) }"
-            >
-              <span class="material-symbols-outlined" aria-hidden="true">auto_stories</span>
-              <span class="nav-text">The Feed</span>
-            </router-link>
-            <!-- New senders only shows while it holds mail (the count arrives
-                 with the inbox state), or while it is open. -->
-            <router-link
-              v-if="notificationCount || route.query.filter === 'screening'"
-              :to="screeningRoute"
-              class="nav-item"
-              :class="{ active: route.query.filter === 'screening' }"
-            >
-              <span class="material-symbols-outlined" aria-hidden="true">person</span
-              ><span class="nav-text">New senders</span>
-            </router-link>
-          </nav>
-
-          <div class="sb-section-label">Boxes</div>
-
-          <nav class="sidebar-nav">
-            <router-link
-              to="/inbox"
-              class="nav-item"
-              :class="{ active: route.name === 'traditional-inbox' && !route.query.filter }"
-            >
-              <span class="material-symbols-outlined nav-icon-red">inbox</span>
-              <span class="nav-text">Inbox</span>
-              <span class="nav-badge" v-if="store.visibleUnreadCount">{{
-                store.visibleUnreadCount
-              }}</span>
-            </router-link>
-            <!-- Starred only shows while it holds mail (the count arrives with
-                 the inbox state), or while it is open. -->
-            <router-link
-              v-if="store.starredCount || route.query.filter === 'starred'"
-              :to="{ path: '/inbox', query: { filter: 'starred' } }"
-              class="nav-item"
-              :class="{ active: route.query.filter === 'starred' }"
-            >
-              <span class="material-symbols-outlined">star</span>
-              <span class="nav-text">Starred</span>
-            </router-link>
-            <a href="#" class="nav-item" @click.prevent="showMoreNav = !showMoreNav">
-              <span class="material-symbols-outlined">{{
-                showMoreNav ? 'keyboard_arrow_up' : 'keyboard_arrow_down'
-              }}</span>
-              <span class="nav-text">{{ showMoreNav ? 'Less' : 'More' }}</span>
-            </a>
-            <template v-if="showMoreNav">
-              <!-- Snoozed and Scheduled only exist while they hold something:
-                   store.snoozedCount arrives with the inbox state, and the
-                   Send Later queue is loaded quietly on sign-in. -->
-              <router-link
-                v-if="store.snoozedCount"
-                :to="{ path: '/inbox', query: { filter: 'snoozed' } }"
-                class="nav-item"
-                :class="{ active: route.query.filter === 'snoozed' }"
-              >
-                <span class="material-symbols-outlined">schedule</span>
-                <span class="nav-text">Snoozed</span>
-              </router-link>
-              <router-link
-                v-if="store.scheduledSendCount"
-                :to="{ path: '/scheduled' }"
-                class="nav-item"
-                :class="{ active: route.name === 'scheduled-sends' }"
-              >
-                <span class="material-symbols-outlined">upcoming</span>
-                <span class="nav-text">Scheduled</span>
-              </router-link>
-              <router-link
-                :to="{ path: '/inbox', query: { filter: 'done' } }"
-                class="nav-item"
-                :class="{ active: route.query.filter === 'done' }"
-              >
-                <span class="material-symbols-outlined">task_alt</span>
-                <span class="nav-text">Done</span>
-              </router-link>
-              <router-link
-                :to="{ path: '/inbox', query: { filter: 'sent' } }"
-                class="nav-item"
-                :class="{ active: route.query.filter === 'sent' }"
-              >
-                <span class="material-symbols-outlined">send</span>
-                <span class="nav-text">Sent</span>
-              </router-link>
-              <!-- Drafts is a sub-folder of Sent and only exists while there
-                   is at least one saved draft (see store.draftCount). -->
-              <router-link
-                v-if="store.draftCount"
-                :to="{ path: '/drafts' }"
-                class="nav-item nav-item-nested"
-                :class="{ active: route.name === 'drafts' }"
-              >
-                <span class="material-symbols-outlined">draft</span>
-                <span class="nav-text">Drafts</span>
-                <span class="nav-badge">{{ store.draftCount }}</span>
-              </router-link>
-              <!-- Spam only exists while the folder holds something (see
-                   store.spamCount, server-provided with the inbox state). -->
-              <router-link
-                v-if="store.spamCount"
-                :to="{ path: '/inbox', query: { filter: 'spam' } }"
-                class="nav-item"
-                :class="{ active: route.query.filter === 'spam' }"
-              >
-                <span class="material-symbols-outlined">report</span>
-                <span class="nav-text">Spam</span>
-              </router-link>
-              <!-- Blocked likewise only exists while it holds mail. -->
-              <router-link
-                v-if="store.blockedCount || route.query.filter === 'blocked'"
-                :to="{ path: '/inbox', query: { filter: 'blocked' } }"
-                class="nav-item"
-                :class="{ active: route.query.filter === 'blocked' }"
-              >
-                <span class="material-symbols-outlined" aria-hidden="true">visibility_off</span>
-                <span class="nav-text">Blocked</span>
-              </router-link>
+          <SidebarLayout app="email" :sections="mailSections">
+            <template #areas="{ items }">
+              <div class="sb-section-label">Areas</div>
+              <nav class="sidebar-nav" aria-label="Areas">
+                <router-link
+                  v-for="area in items.filter((item) => !item.hidden)"
+                  :key="area.id"
+                  :to="area.to"
+                  class="nav-item"
+                  :class="{ active: area.active }"
+                >
+                  <span
+                    class="material-symbols-outlined"
+                    aria-hidden="true"
+                    :class="{ 'fill-icon gemini-color': area.id === 'ai' }"
+                    >{{ area.icon }}</span
+                  >
+                  <span class="nav-text">{{ area.label }}</span>
+                </router-link>
+              </nav>
             </template>
-          </nav>
+            <template #boxes="{ items }">
+              <div class="sb-section-label">Boxes</div>
+              <nav class="sidebar-nav" aria-label="Boxes">
+                <template v-for="box in visibleBoxes(items)" :key="box.id">
+                  <a
+                    v-if="box.id === 'more'"
+                    href="#"
+                    class="nav-item"
+                    @click.prevent="showMoreNav = !showMoreNav"
+                  >
+                    <span class="material-symbols-outlined">{{
+                      showMoreNav ? 'keyboard_arrow_up' : 'keyboard_arrow_down'
+                    }}</span>
+                    <span class="nav-text">{{ showMoreNav ? 'Less' : 'More' }}</span>
+                  </a>
 
-          <SavedViewsSidebar />
-
-          <template v-if="store.allLabels.length">
-            <div class="sb-section-label">
-              <button
-                type="button"
-                class="sb-section-toggle"
-                :aria-expanded="!labelsSection.collapsed.value"
-                aria-controls="mail-labels-nav"
-                @click="labelsSection.toggle()"
-              >
-                <span>Labels</span>
-                <span class="material-symbols-outlined" aria-hidden="true">
-                  {{
-                    labelsSection.collapsed.value ? 'keyboard_arrow_right' : 'keyboard_arrow_down'
-                  }}
-                </span>
-              </button>
-            </div>
-            <nav v-show="!labelsSection.collapsed.value" id="mail-labels-nav" class="sidebar-nav">
-              <router-link
-                v-for="label in store.allLabels"
-                :key="label.name"
-                :to="{ path: '/inbox', query: { filter: 'label', label: label.name } }"
-                class="nav-item"
-                :class="{
-                  active:
-                    route.query.filter === 'label' &&
-                    route.query.label === label.name &&
-                    !isFeedQuery(route.query),
-                }"
-              >
-                <span class="material-symbols-outlined" :style="{ color: label.color }">sell</span>
-                <span class="nav-text">{{ label.name }}</span>
-              </router-link>
-            </nav>
-          </template>
+                  <router-link v-else :to="box.to" class="nav-item" :class="{ active: box.active }">
+                    <span
+                      class="material-symbols-outlined"
+                      aria-hidden="true"
+                      :class="{ 'nav-icon-red': box.id === 'inbox' }"
+                      >{{ box.icon }}</span
+                    >
+                    <span class="nav-text">{{ box.label }}</span>
+                    <span class="nav-badge" v-if="box.id === 'inbox' && store.visibleUnreadCount">{{
+                      store.visibleUnreadCount
+                    }}</span>
+                  </router-link>
+                  <router-link
+                    v-if="box.id === 'sent' && store.draftCount"
+                    :to="{ path: '/drafts' }"
+                    class="nav-item nav-item-nested"
+                    :class="{ active: route.name === 'drafts' }"
+                  >
+                    <span class="material-symbols-outlined">draft</span>
+                    <span class="nav-text">Drafts</span>
+                    <span class="nav-badge">{{ store.draftCount }}</span>
+                  </router-link>
+                </template>
+              </nav>
+            </template>
+            <template #saved><SavedViewsSidebar /></template>
+            <template #labels>
+              <template v-if="store.allLabels.length">
+                <div class="sb-section-label">
+                  <button
+                    type="button"
+                    class="sb-section-toggle"
+                    :aria-expanded="!labelsSection.collapsed.value"
+                    aria-controls="mail-labels-nav"
+                    @click="labelsSection.toggle()"
+                  >
+                    <span>Labels</span>
+                    <span class="material-symbols-outlined" aria-hidden="true">
+                      {{
+                        labelsSection.collapsed.value
+                          ? 'keyboard_arrow_right'
+                          : 'keyboard_arrow_down'
+                      }}
+                    </span>
+                  </button>
+                </div>
+                <nav
+                  v-show="!labelsSection.collapsed.value"
+                  id="mail-labels-nav"
+                  class="sidebar-nav"
+                >
+                  <router-link
+                    v-for="label in store.allLabels"
+                    :key="label.name"
+                    :to="{ path: '/inbox', query: { filter: 'label', label: label.name } }"
+                    class="nav-item"
+                    :class="{
+                      active:
+                        route.query.filter === 'label' &&
+                        route.query.label === label.name &&
+                        !isFeedQuery(route.query),
+                    }"
+                  >
+                    <span class="material-symbols-outlined" :style="{ color: label.color }"
+                      >sell</span
+                    >
+                    <span class="nav-text">{{ label.name }}</span>
+                  </router-link>
+                </nav>
+              </template>
+            </template>
+          </SidebarLayout>
         </aside>
 
         <!-- Documents: the file tree replaces the mail sidebar -->
