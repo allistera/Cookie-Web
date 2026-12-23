@@ -1069,6 +1069,33 @@ describe('TraditionalInboxView inbox tabs', () => {
     lookup.mockRestore()
   })
 
+  it('cancels a dismissed file citation during lookup and allows retry after a missing result', async () => {
+    const wrapper = mountView()
+    const chat = await import('../../features/mail/assistantChat')
+    const pending = Promise.withResolvers()
+    const lookup = vi
+      .spyOn(chat, 'loadListedEmails')
+      .mockReturnValueOnce(pending.promise)
+      .mockResolvedValue([])
+    const target = { path: '/inbox', query: { open: 'missing', linked: '1' } }
+    store.openEmailId = 'missing'
+    await nextTick()
+    await router.replace(target)
+    await vi.waitFor(() => expect(lookup).toHaveBeenCalledOnce())
+    store.closeReader()
+    await flushPromises()
+    expect(router.currentRoute.value.query.open).toBeUndefined()
+    pending.resolve([{ id: 'missing' }])
+    await flushPromises()
+    expect(store.openEmailId).toBeNull()
+    await router.replace(target)
+    await vi.waitFor(() => expect(lookup).toHaveBeenCalledTimes(2))
+    await flushPromises()
+    expect(router.currentRoute.value.query.open).toBeUndefined()
+    wrapper.unmount()
+    lookup.mockRestore()
+  })
+
   it('moves to a tab holding a linked email that sits outside the saved tab', async () => {
     store.inboxTab = 'category:c-docs'
     await router.replace({ path: '/inbox', query: { open: 'plain-1' } })

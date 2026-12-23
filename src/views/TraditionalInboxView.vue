@@ -216,6 +216,16 @@ const dockedLink = computed(() =>
 )
 let openedFromRoute = ''
 
+// Clear a dismissed or unavailable citation so clicking it again navigates
+// even when we are still on the same inbox page.
+function clearLinkedRequest(id) {
+  if (!linkedRequest.value || requestedEmailId.value !== id) return
+  const query = { ...route.query }
+  delete query.open
+  delete query.linked
+  router.replace({ query })
+}
+
 // File search and restored dock tabs may link to sent, archived or older
 // messages outside every loaded list. Hydrate by id without adding a list row.
 async function restoreLinkedEmail(id, tab) {
@@ -241,7 +251,10 @@ async function restoreLinkedEmail(id, tab) {
       store.openReader(mapEmailRow(row), { linked: true })
     }
   } catch {
-    if (current()) store.notify('Could not reopen this message. Try again.', 'error')
+    if (current()) {
+      clearLinkedRequest(id)
+      store.notify('Could not reopen this message. Try again.', 'error')
+    }
   }
 }
 
@@ -306,18 +319,7 @@ function closeReader() {
 watch(
   () => store.openEmailId,
   (id, previous) => {
-    if (
-      !id &&
-      previous === openedFromRoute &&
-      linkedRequest.value &&
-      requestedEmailId.value === previous
-    ) {
-      // Consume the link on close so the same citation can be used again.
-      const query = { ...route.query }
-      delete query.open
-      delete query.linked
-      router.replace({ query })
-    }
+    if (previous && previous !== id) clearLinkedRequest(previous)
     if (id) {
       highlightedId.value = id
       nextTick(() => mailList.value?.scrollToKey(`email:${id}`))
