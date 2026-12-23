@@ -4,13 +4,11 @@ export const dateKey = (date) =>
 export function normalizeCalendarEvent(event) {
   return {
     ...event,
+    // Infer a holiday only for legacy responses that lack the flag.
+    // Explicit false also covers a timed visit spanning a full day.
     allDay:
-      event.allDay === true ||
-      // Older holidays come back with allDay false. A personal buffer
-      // distinguishes a timed midnight appointment from those rows.
-      (!(event.prepMinutes || event.travelBeforeMinutes || event.travelAfterMinutes) &&
-        String(event.start).startsWith('00:00') &&
-        Number(event.duration) >= 24 * 60),
+      event.allDay ??
+      (String(event.start).startsWith('00:00') && Number(event.duration) >= 24 * 60),
   }
 }
 
