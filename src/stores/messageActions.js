@@ -144,7 +144,13 @@ export const messageActions = {
     const headers = await this.authHeaders({ 'Content-Type': 'application/json' })
     if (owner !== offlineOwner()) throw new Error('The signed-in account changed')
     const result = await writeMessages(headers, 'PATCH', { id, ...changes })
-    if (result?.message && wasWaiting !== undefined) {
+    // Digest and outbox replay may know only the id. In that case the
+    // cache can infer membership from its own pages. Null means excluded.
+    if (
+      result?.message &&
+      wasWaiting !== null &&
+      ('smart_snooze' in changes || 'scheduled_for' in changes)
+    ) {
       await cacheMailSchedule(id, result.message, owner, wasWaiting)
     }
     return result
@@ -403,6 +409,7 @@ export const messageActions = {
       if (wasUnreadInbox) this.unreadInboxCount++
     }
 
+    const owner = offlineOwner()
     const changes = { scheduled_for: scheduledFor }
     const { persistence, undo } = reversibleMessageUpdate(this, {
       email,
@@ -420,11 +427,15 @@ export const messageActions = {
         if (condition && next === changes) return Promise.resolve()
         // Undo has already restored the local row. Capture the transition
         // from the operation, even when neither cached page contains it.
-        if (!eligible) return persist ? persist(email, next) : this.updateMessage(email.id, next)
-        const wasWaiting = next === changes ? previouslySnoozed : willBeSnoozed
-        if (next.smart_snooze)
-          return this.sendMessagePatch(email.id, next, offlineOwner(), wasWaiting)
-        return persist ? persist(email, next) : this.updateMessage(email.id, next, wasWaiting)
+        const wasWaiting = !eligible ? null : next === changes ? previouslySnoozed : willBeSnoozed
+        if (next.smart_snooze) return this.sendMessagePatch(email.id, next, owner, wasWaiting)
+        if (!persist || next !== changes) return this.updateMessage(email.id, next, wasWaiting)
+        return persist(email, next).then(async (result) => {
+          if (eligible && result?.ids?.includes(email.id)) {
+            await cacheMailSchedule(email.id, next, owner, wasWaiting)
+          }
+          return result
+        })
       },
     })
     if (inboxIndex > -1) trackInboxRemoval(email.id, persistence)

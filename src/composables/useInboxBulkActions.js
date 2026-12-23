@@ -142,8 +142,7 @@ export function useInboxBulkActions({ selection, screening }) {
           { scheduled_for: scheduledFor },
         )
       : Promise.resolve()
-    const persist = (email, changes) =>
-      changes.scheduled_for === scheduledFor ? batchWrite : store.updateMessage(email.id, changes)
+    const persist = () => batchWrite
     const results = await Promise.all(
       emails.map((email) =>
         store.scheduleEmail(email, scheduledFor, choice.label, false, undoActions, persist),

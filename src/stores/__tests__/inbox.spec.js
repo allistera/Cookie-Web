@@ -5245,6 +5245,35 @@ describe('Inbox Store', () => {
       expect(store.snoozedCount).toBe(0)
     })
 
+    it('keeps confirmed digest, replay and bulk schedules in the offline pages', async () => {
+      setOfflineDb(createOfflineDb({ indexedDB: new IDBFactory() }))
+      try {
+        const store = useInboxStore()
+        const date = future()
+        const emails = [{ id: 'digest' }, { id: 'queued' }, { id: 'bulk', scheduledFor: null }]
+        await writeOfflineCache('inbox:page', { emails, snoozedCount: 0 })
+        await writeOfflineCache('folder:snoozed:', { emails: [] })
+        fetch.mockImplementation(async (_, options) => ({
+          ok: true,
+          json: async () => ({ message: JSON.parse(options.body) }),
+        }))
+        await store.rescheduleDigestItem({ message_id: 'digest' }, date)
+        await store.replayMessagePatch({ id: 'queued', scheduled_for: date })
+        const undo = []
+        await store.scheduleEmail(emails[2], date, 'Later', false, undo, async () => ({
+          ids: ['bulk'],
+        }))
+        expect((await readOfflineCache('inbox:page')).value.snoozedCount).toBe(3)
+        await undo[0]()
+        expect((await readOfflineCache('inbox:page')).value.snoozedCount).toBe(2)
+        expect(
+          (await readOfflineCache('folder:snoozed:')).value.emails.map((row) => row.id),
+        ).toEqual(['queued', 'digest'])
+      } finally {
+        setOfflineDb(null)
+      }
+    })
+
     it('keeps mail excluded from Snoozed out of the offline count', async () => {
       setOfflineDb(createOfflineDb({ indexedDB: new IDBFactory() }))
       try {
