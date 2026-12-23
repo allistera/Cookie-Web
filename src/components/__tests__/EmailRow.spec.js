@@ -5,6 +5,7 @@ import { nextTick, reactive } from 'vue'
 
 import EmailRow from '../EmailRow.vue'
 import { useInboxStore } from '../../stores/inbox'
+import { EMAIL_DRAG_TYPE, draggedEmail } from '../../features/calendar/emailDrag'
 
 const email = {
   id: 'm1',
@@ -33,6 +34,25 @@ describe('EmailRow', () => {
     expect(row.attributes('tabindex')).toBe('0')
     expect(row.attributes('aria-label')).toContain('Ada Lovelace')
     expect(row.attributes('aria-label')).toContain('Quarterly numbers')
+  })
+
+  it('can be dragged, carrying the email for the calendar sidebar', async () => {
+    const data = new Map()
+    const dataTransfer = {
+      types: [],
+      setData: (type, value) => {
+        data.set(type, value)
+        dataTransfer.types.push(type)
+      },
+      getData: (type) => data.get(type),
+    }
+    const row = mountRow().get('.ni-row')
+    expect(row.attributes('draggable')).toBe('true')
+    await row.trigger('dragstart', { dataTransfer })
+    expect(JSON.parse(data.get(EMAIL_DRAG_TYPE))).toEqual({ id: 'm1', subject: 'Quarterly numbers' })
+    expect(draggedEmail.value).toEqual({ id: 'm1', subject: 'Quarterly numbers' })
+    await row.trigger('dragend')
+    expect(draggedEmail.value).toBeNull()
   })
 
   it('shows the preview under the subject, and no empty line without one', () => {

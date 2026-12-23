@@ -29,6 +29,7 @@ function useExpiryClock() {
 // arrows, which get a new identity per parent render and would defeat the
 // props-equality skip); the row emits its email as the payload instead.
 import { useInboxStore } from '../stores/inbox'
+import { endEmailDrag, startEmailDrag } from '../features/calendar/emailDrag'
 
 defineProps({
   email: { type: Object, required: true },
@@ -82,6 +83,9 @@ function followUpTitle(followUpAt) {
     role="button"
     tabindex="0"
     :aria-label="`${sender}: ${email.subject}`"
+    draggable="true"
+    @dragstart="startEmailDrag($event.dataTransfer, email)"
+    @dragend="endEmailDrag"
     @click="$emit('open', email)"
     @keydown.enter.self.prevent="$emit('open', email)"
     @keydown.space.self.prevent="selectable && $emit('toggle-select', email)"

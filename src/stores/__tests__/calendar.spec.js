@@ -185,9 +185,18 @@ describe('calendar store writes', () => {
     stubFetch(async () => ok({ event: { id: 'made', date: '2026-07-25' } }))
     expect(
       await store.createEvent({ title: 'Lunch', date: '2026-07-25' }, { sourceMessageId: 'm1' }),
-    ).toBe(true)
+    ).toEqual({ id: 'made', date: '2026-07-25' })
     expect(requests()[0].body).toEqual({ title: 'Lunch', date: '2026-07-25', tone: 'accepted' })
     expect(rememberedEmailCalendarEvent('m1')).toMatchObject({ id: 'made', date: '2026-07-25' })
+  })
+
+  it('resolves to the event it filed, or null when the answer names none', async () => {
+    stubFetch(async () => ok({ event: { id: 'e1', date: '2026-07-25' } }))
+    expect(await store.createEvent({ title: 'Lunch', date: '2026-07-25' })).toMatchObject({
+      id: 'e1',
+    })
+    stubFetch(async () => ok({}))
+    expect(await store.createEvent({ title: 'Lunch', date: '2026-07-25' })).toBeNull()
   })
 
   it('moves an email link with the event it points at', async () => {
