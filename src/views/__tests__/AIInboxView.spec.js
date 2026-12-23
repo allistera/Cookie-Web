@@ -860,8 +860,8 @@ describe("Today's Events card", () => {
     vi.useRealTimers()
   })
 
-  it('opens the review at six, then returns to the morning dashboard at local midnight', async () => {
-    vi.setSystemTime(new Date(2026, 10, 3, 17, 59, 50))
+  it('opens the review at 17:00 and returns to the morning dashboard at local midnight', async () => {
+    vi.setSystemTime(new Date(2026, 10, 3, 16, 59, 45))
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url) => ({

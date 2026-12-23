@@ -805,7 +805,7 @@ test('Marking a triage group Done archives its emails and removes the group', as
 test('Evening Edition previews a plan and rechecks the slot before moving a task', async ({
   page,
 }) => {
-  await page.clock.setFixedTime(new Date(2026, 6, 24, 18, 30))
+  await page.clock.setFixedTime(new Date(2026, 6, 24, 17, 30))
   const api = '/__e2e__/tasks-api/task-items'
   const { item } = await (
     await page.request.post(api, { data: { content: 'Check the report', dueDate: '2026-07-24' } })

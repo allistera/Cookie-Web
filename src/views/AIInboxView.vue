@@ -21,11 +21,11 @@ const { user } = useAuth()
 // summary card must not raise calendar errors over the day.
 const { now: calendarNow, todayEvents } = useTodayCalendarEvents()
 const day = computed(() => toIso(calendarNow.value))
-const afterSix = computed(() => calendarNow.value.getHours() >= 18)
+const isEvening = computed(() => calendarNow.value.getHours() >= 17)
 const editionChoice = ref(null)
-const evening = computed(() => editionChoice.value ?? afterSix.value)
+const evening = computed(() => editionChoice.value ?? isEvening.value)
 const reviewVersion = ref(0)
-watch([day, afterSix, () => store.composeGeneration], () => {
+watch([day, isEvening, () => store.composeGeneration], () => {
   editionChoice.value = null
 })
 const { calendars, loadCalendars } = useCalendars(
