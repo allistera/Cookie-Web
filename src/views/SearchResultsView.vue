@@ -340,7 +340,7 @@ const errorMessage = computed(() => {
           v-else-if="row.type === 'file'"
           type="button"
           class="search-result-file"
-          @click="router.push(fileRoute(row))"
+          @click.stop="router.push(fileRoute(row))"
         >
           <span class="material-symbols-outlined" aria-hidden="true">{{
             row.messageId ? 'attach_file' : 'description'
