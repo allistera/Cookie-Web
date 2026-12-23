@@ -29,6 +29,10 @@ import {
 import { subscribeTaskMutations } from '../features/tasks/taskMutationRefresh'
 import { addDays } from '../features/tasks/taskSchedule'
 import {
+  rememberedEmailCalendarEvent,
+  restoreEmailCalendarEvent,
+} from '../features/calendar/emailCalendarEvents'
+import {
   draggedEmail,
   dropMinute,
   emailEventFields,
@@ -320,6 +324,8 @@ async function dropOnTimeline(event) {
   dropPreviewMinute.value = null
   endEmailDrag()
   if (!email) return
+  // A drop made while the calendar list is still loading waits for it.
+  if (!writableCalendars.value.length) await loadCalendars({ force: true })
   const calendar = newEventCalendarId(defaultCalendarId.value, writableCalendars.value)
   if (!calendar) {
     toasts.notify('Add a calendar you can edit first.', 'error')
@@ -333,6 +339,7 @@ async function dropOnTimeline(event) {
     timeZone: browserTimeZone(),
     origin: window.location.origin,
   })
+  const previousLink = rememberedEmailCalendarEvent(email.id)
   let created
   try {
     created = await calendarStore.createEvent(fields, { sourceMessageId: email.id })
@@ -345,11 +352,11 @@ async function dropOnTimeline(event) {
   if (!created) return
   toasts.notify(`Added "${fields.title}" at ${timeLabel(minute)}`, 'success', {
     label: 'Undo',
-    run: () => removeDroppedEvent(created.id),
+    run: () => removeDroppedEvent(created.id, email.id, previousLink),
   })
 }
 
-async function removeDroppedEvent(id) {
+async function removeDroppedEvent(id, messageId, previousLink) {
   try {
     await calendarStore.deleteEvent(id)
   } catch (error) {
@@ -357,6 +364,7 @@ async function removeDroppedEvent(id) {
     toasts.notify("Couldn't remove the event.", 'error')
     return
   }
+  restoreEmailCalendarEvent(messageId, id, previousLink)
   void loadEvents()
 }
 

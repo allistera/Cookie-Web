@@ -10,7 +10,10 @@ import { useTaskItemsStore } from '../../stores/taskItems'
 import { CALENDAR_API_URL, TASKS_API_URL } from '../../lib/apiWorkers'
 import { addDays } from '../../features/tasks/taskSchedule'
 import { endEmailDrag, startEmailDrag } from '../../features/calendar/emailDrag'
-import { rememberedEmailCalendarEvent } from '../../features/calendar/emailCalendarEvents'
+import {
+  rememberEmailCalendarEvent,
+  rememberedEmailCalendarEvent,
+} from '../../features/calendar/emailCalendarEvents'
 import { useToastStore } from '../../stores/toasts'
 
 const timeAt = (hour, minute) =>
@@ -627,6 +630,23 @@ describe('CalendarRail: an email dropped on the timeline', () => {
     await useToastStore().runToastAction(lastToast().id)
     await flushPromises()
     expect(writes.at(-1)).toEqual({ method: 'DELETE', body: { id: 'e1' } })
+  })
+
+  it('undo gives the email back the event it was linked to before', async () => {
+    rememberEmailCalendarEvent('m1', { id: 'earlier', date: '2026-11-01' })
+    await render()
+    await dropAt(14.5)
+    expect(rememberedEmailCalendarEvent('m1')).toMatchObject({ id: 'e1' })
+    await useToastStore().runToastAction(lastToast().id)
+    await flushPromises()
+    expect(rememberedEmailCalendarEvent('m1')).toEqual({ id: 'earlier', date: '2026-11-01' })
+  })
+
+  it('waits for the calendar list rather than refusing a drop made before it loads', async () => {
+    await render()
+    useCalendars(vi.fn(), vi.fn()).calendars.value = []
+    await dropAt(14.5)
+    expect(posts()[0].body).toMatchObject({ calendar: 'work' })
   })
 
   it('undo that fails says so', async () => {
