@@ -9,6 +9,7 @@ import {
   fixtureAttachmentId,
   fixtureCategoryId,
   fixtureMessageId,
+  fixtureSentMessageId,
   fixtureThreadId,
 } from './fixtures/ids.js'
 import { jsonbOrder } from './jsonb.js'
@@ -1089,11 +1090,14 @@ export function localApiPlugin() {
   }
   // GET /timeline: the spec's example day on Wednesday 23 December 2026
   // (e2e/timeline.spec.js fixes the clock there), nothing in other weeks.
+  // Mail and the document are real fixture rows, so their links open; the
+  // fixture starts with no tasks, so the task rows are ones deleted since.
   // Honours types, person and project the way the Worker does.
   const handleTimeline = (req, res) => {
     const url = new URL(req.url, 'http://localhost')
     const at = (hour, minute) => new Date(2026, 11, 23, hour, minute).toISOString()
-    const james = { name: 'James Ward', address: 'james@example.com' }
+    const builder = { name: 'City Construction', address: 'updates@cityconstruction.com' }
+    const tiler = { name: null, address: 'info@citytileandstone.com' }
     const website = { id: 'project-website', name: 'Website' }
     const day = [
       {
@@ -1104,17 +1108,17 @@ export function localApiPlugin() {
         person: null,
         project: website,
         ai: false,
-        ref: 'task-review',
+        ref: null,
       },
       {
         id: 'mail:m2',
         kind: 'mail_sent',
         at: at(11, 45),
-        title: 'Revised proposal',
-        person: james,
+        title: 'Re: Kitchen Renovation - Tile Selection Due',
+        person: tiler,
         project: null,
         ai: false,
-        ref: 'timeline-sent',
+        ref: fixtureSentMessageId(1),
       },
       {
         id: 'document:d1',
@@ -1134,17 +1138,17 @@ export function localApiPlugin() {
         person: null,
         project: website,
         ai: false,
-        ref: 'task-review',
+        ref: null,
       },
       {
         id: 'mail:m1',
         kind: 'mail_received',
         at: at(9, 0),
-        title: 'Proposal',
-        person: james,
+        title: 'Revised Floor Plan - Natural Light adjustments',
+        person: builder,
         project: null,
         ai: false,
-        ref: 'timeline-received',
+        ref: fixtureMessageId(1),
       },
     ]
     const types = url.searchParams.get('types')?.split(',')

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useInboxStore } from '../stores/inbox'
 import { useProjectsStore } from '../stores/projects'
@@ -99,9 +99,11 @@ async function fetchWeek(monday) {
     wantsMeetings.value
       ? jsonRequest(calendarEventsUrl(from, shiftDays(to, -1)), { ...UNTRACKED, headers }).catch(
           (error) => {
-            // Meetings are a bonus: the rest of the week still shows.
+            // Meetings alone failing fails the week; otherwise the rest
+            // still shows, with a note that meetings may be missing.
+            if (!kinds.length) throw error
             console.error('Failed to load meetings for the timeline:', error)
-            return { events: [] }
+            return { events: [], failed: true }
           },
         )
       : { events: [] },
@@ -111,6 +113,7 @@ async function fetchWeek(monday) {
     monday,
     items: mergeItems(timeline.items ?? [], eventItems(events, Date.now())),
     truncated: Boolean(timeline.truncated),
+    meetingsIncomplete: Boolean(calendar.failed || calendar.truncated || calendar.googleError),
   }
 }
 
@@ -122,6 +125,7 @@ async function loadWeek(monday, { reset = false } = {}) {
     const week = await fetchWeek(monday)
     if (run !== generation) return
     weeks.value = reset ? [week] : [...weeks.value, week]
+    void nextTick(recheckEnd)
   } catch (error) {
     if (run !== generation) return
     console.error('Failed to load the timeline:', error)
@@ -150,13 +154,20 @@ function toggle(group) {
   enabled.value = next
   void reload()
 }
+// Person matches mail and project matches tasks, so together they would
+// match nothing: choosing one clears the other.
 function applyPerson() {
   const next = person.value.trim().toLowerCase()
   if (next === appliedPerson.value) return
   appliedPerson.value = next
+  if (next) project.value = ''
   void reload()
 }
 function applyProject() {
+  if (project.value) {
+    person.value = ''
+    appliedPerson.value = ''
+  }
   void reload()
 }
 function applyDate() {
@@ -169,6 +180,7 @@ function applyDate() {
 const items = computed(() => weeks.value.flatMap((week) => week.items))
 const days = computed(() => groupByDay(items.value, new Date()))
 const truncated = computed(() => weeks.value.some((week) => week.truncated))
+const meetingsIncomplete = computed(() => weeks.value.some((week) => week.meetingsIncomplete))
 const empty = computed(
   () => !loading.value && !failed.value && weeks.value.length > 0 && !items.value.length,
 )
@@ -177,6 +189,13 @@ const rowTime = (entry) => TIME_FMT.format(new Date(entry.at))
 // Scrolling near the end loads the week before; the button does the same.
 const sentinel = ref(null)
 let observer = null
+// The observer reports only changes, so after a short or empty week leaves the
+// end of the list in view, observe it afresh to hear about it again.
+function recheckEnd() {
+  if (!observer || !sentinel.value) return
+  observer.unobserve(sentinel.value)
+  observer.observe(sentinel.value)
+}
 onMounted(() => {
   void projects.loadProjects()
   void reload()
@@ -245,6 +264,7 @@ onUnmounted(() => {
 
       <p v-if="filterNote" class="timeline-note" role="status">{{ filterNote }}</p>
       <p v-if="truncated" class="timeline-note">Some activity in this week isn't shown.</p>
+      <p v-if="meetingsIncomplete" class="timeline-note">Some meetings may be missing.</p>
 
       <section v-for="day in days" :key="day.key" class="timeline-day">
         <h2>{{ day.label }}</h2>

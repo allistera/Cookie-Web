@@ -206,6 +206,64 @@ describe('TimelineView', () => {
     expect(wrapper.text()).toContain('Showing tasks only: a project filter matches tasks.')
   })
 
+  it('keeps person and project apart, since together they match nothing', async () => {
+    await render()
+    await wrapper.get('select[aria-label="Project"]').setValue('p1')
+    await flushPromises()
+    const input = wrapper.get('input[aria-label="Person"]')
+    await input.setValue('james@example.com')
+    await input.trigger('change')
+    await flushPromises()
+    const params = timelineCalls().at(-1).searchParams
+    expect(params.get('person')).toBe('james@example.com')
+    expect(params.get('project')).toBeNull()
+    expect(wrapper.get('select[aria-label="Project"]').element.value).toBe('')
+    await wrapper.get('select[aria-label="Project"]').setValue('p1')
+    await flushPromises()
+    expect(timelineCalls().at(-1).searchParams.get('person')).toBeNull()
+    expect(wrapper.get('input[aria-label="Person"]').element.value).toBe('')
+  })
+
+  it('says meetings may be missing when the calendar fails or is cut short', async () => {
+    calendarAnswer = () => ({ events: EVENTS, truncated: true })
+    await render()
+    expect(wrapper.text()).toContain('Some meetings may be missing.')
+  })
+
+  it('offers to try again when only meetings are on and the calendar fails', async () => {
+    calendarAnswer = () => new Error('down')
+    await render()
+    for (const kind of ['mail', 'tasks', 'documents'])
+      await wrapper.get(`button[data-kind="${kind}"]`).trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('Nothing happened in Cookie this week.')
+    expect(wrapper.get('[role="alert"]').text()).toContain("Couldn't load your timeline.")
+  })
+
+  it('keeps loading earlier weeks while the end of the list stays in view', async () => {
+    const observed = []
+    let callback
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(fn) {
+          callback = fn
+        }
+        observe(node) {
+          observed.push(node)
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    )
+    await render()
+    const before = observed.length
+    callback([{ isIntersecting: true }])
+    await flushPromises()
+    // Re-observing makes the observer report the still-visible end again.
+    expect(observed.length).toBeGreaterThan(before)
+  })
+
   it('jumps to the week of a chosen date', async () => {
     await render()
     await wrapper.get('input[type="date"]').setValue('2026-12-02')

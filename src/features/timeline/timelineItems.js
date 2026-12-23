@@ -46,6 +46,13 @@ const DAY_FMT = new Intl.DateTimeFormat('en-GB', {
   day: 'numeric',
   month: 'short',
 })
+// Days outside the current year name it, so a jump back a year reads clearly.
+const DAY_YEAR_FMT = new Intl.DateTimeFormat('en-GB', {
+  weekday: 'short',
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+})
 
 export function groupByDay(items, now = new Date()) {
   const today = dateKey(now)
@@ -55,7 +62,8 @@ export function groupByDay(items, now = new Date()) {
     const at = new Date(entry.at)
     const key = dateKey(at)
     if (!days.has(key)) {
-      const label = key === today ? 'Today' : key === yesterday ? 'Yesterday' : DAY_FMT.format(at)
+      const format = at.getFullYear() === now.getFullYear() ? DAY_FMT : DAY_YEAR_FMT
+      const label = key === today ? 'Today' : key === yesterday ? 'Yesterday' : format.format(at)
       days.set(key, { key, label, items: [] })
     }
     days.get(key).items.push(entry)

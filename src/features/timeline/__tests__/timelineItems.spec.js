@@ -107,6 +107,16 @@ describe('mergeItems and groupByDay', () => {
   })
 })
 
+describe('groupByDay in another year', () => {
+  it('names the year on days outside the current one', () => {
+    const days = groupByDay(
+      [item({ at: local(2025, 3, 4, 9).toISOString() })],
+      local(2026, 12, 23, 15),
+    )
+    expect(days[0].label).toBe('Tue, 4 Mar 2025')
+  })
+})
+
 describe('itemLine', () => {
   it.each([
     [
