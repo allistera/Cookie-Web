@@ -228,6 +228,7 @@ function formatUpdated(epochMs) {
 
 const errorMessage = computed(() => {
   if (store.error === 'unavailable') return 'Search is temporarily unavailable.'
+  if (store.error === 'query') return store.queryError
   if (store.error === 'invalid') return 'Enter a longer search term.'
   if (store.error === 'failed') return 'Search failed. Please try again.'
   return ''

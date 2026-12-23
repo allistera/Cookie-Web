@@ -1,3 +1,4 @@
+import { searchQueryError } from '../lib/searchQueryError'
 import { startTiming } from '../lib/performance'
 import { defineStore, getActivePinia } from 'pinia'
 
@@ -30,8 +31,10 @@ export const useSearchStore = defineStore('search', {
     limit: DEFAULT_SEARCH_LIMIT,
     offset: 0,
     loading: false,
-    // null | 'unavailable' (503) | 'invalid' (400) | 'failed' (anything else)
+    // null | 'unavailable' (503) | 'invalid' (400) | 'query' (a query the
+    // Worker can't read; queryError says why) | 'failed' (anything else)
     error: null,
+    queryError: '',
     // Guards every async search() response the same way inbox.js's listSeq
     // guards loadEmails: only the response whose seq still matches this one
     // when it resolves is allowed to touch state.
@@ -104,8 +107,14 @@ export const useSearchStore = defineStore('search', {
         } catch (error) {
           if (!error.status) throw error
           if (seq !== this.seq) return
-          this.error =
-            error.status === 503 ? 'unavailable' : error.status === 400 ? 'invalid' : 'failed'
+          this.queryError = searchQueryError(error) ?? ''
+          this.error = this.queryError
+            ? 'query'
+            : error.status === 503
+              ? 'unavailable'
+              : error.status === 400
+                ? 'invalid'
+                : 'failed'
           this.results = []
           this.estimatedTotalHits = 0
           return

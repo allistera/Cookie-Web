@@ -5,7 +5,12 @@ import { useRoute, useRouter } from 'vue-router'
 import { SEARCH_API_URL } from '../lib/apiWorkers'
 import { authHeaders } from '../lib/authHeaders'
 import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
-import { SAVED_VIEW_FOLDERS, savedViewRoute } from '../features/mail/savedViews'
+import {
+  SAVED_VIEW_FOLDERS,
+  savedViewRoute,
+  savedViewSearchQuery,
+} from '../features/mail/savedViews'
+import { searchQueryError } from '../lib/searchQueryError'
 import { useSavedViewsStore } from '../stores/savedViews'
 
 // The one create/edit form for saved mail views. Opened from Search ("Save
@@ -61,7 +66,7 @@ async function runPreview() {
   preview.value = { loading: true, rows: [], error: '' }
   try {
     const params = new URLSearchParams({
-      q: `${fields.query.trim()} in:${fields.folder}`,
+      q: savedViewSearchQuery(fields.query, fields.folder),
       scope: 'mail',
       mode: 'keyword',
       limit: String(PREVIEW_LIMIT),
@@ -80,8 +85,13 @@ async function runPreview() {
     }
   } catch (error) {
     if (seq !== previewSeq) return
-    console.error('Saved view preview failed:', error)
-    preview.value = { loading: false, rows: [], error: 'Could not preview this search.' }
+    const queryError = searchQueryError(error)
+    if (!queryError) console.error('Saved view preview failed:', error)
+    preview.value = {
+      loading: false,
+      rows: [],
+      error: queryError ?? 'Could not preview this search.',
+    }
   }
 }
 
@@ -132,8 +142,9 @@ async function save({ asNew = false } = {}) {
         </select>
       </label>
       <p class="saved-view-editor-hint">
-        Supported: from:, sender:, to:, tag:, has:attachment, before:YYYY-MM-DD, after:YYYY-MM-DD,
-        and words. Use each filter once. AND/OR and is:starred are unsupported.
+        Words, "phrases", from:, to:, tag:, has:attachment, is:starred, is:unread, is:read,
+        before:/after:YYYY-MM-DD, larger:/smaller:5M and filename:pdf. Combine them with OR, NOT (or
+        -) and brackets.
       </p>
 
       <div class="saved-view-preview">

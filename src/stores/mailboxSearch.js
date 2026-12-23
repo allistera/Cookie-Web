@@ -1,3 +1,4 @@
+import { searchQueryError } from '../lib/searchQueryError'
 import { SEARCH_API_URL } from '../lib/apiWorkers'
 import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import { mapEmailRow } from './mailboxModel'
@@ -45,6 +46,11 @@ export const mailboxSearch = {
     } catch (error) {
       if (seq !== this.listSeq) return
       if (error?.name === 'AbortError') return
+      const queryError = searchQueryError(error)
+      if (queryError) {
+        this.notify(queryError, 'error')
+        return
+      }
       console.error('Search failed:', error)
       this.notify('Search failed. Please try again.', 'error')
     } finally {

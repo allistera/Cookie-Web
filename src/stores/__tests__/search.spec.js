@@ -164,6 +164,25 @@ describe('search store', () => {
     expect(store.results).toEqual([])
   })
 
+  it('keeps the message of a query the Worker cannot read', async () => {
+    stubFetch({
+      GET: () => ({
+        ok: false,
+        status: 400,
+        headers: new Headers({ 'Content-Type': 'application/json' }),
+        json: async () => ({
+          error: 'OR needs a search term on both sides.',
+          code: 'invalid_query',
+        }),
+      }),
+    })
+
+    await store.search('invoice OR')
+
+    expect(store.error).toBe('query')
+    expect(store.queryError).toBe('OR needs a search term on both sides.')
+  })
+
   it('sets a 400 error as "invalid"', async () => {
     stubFetch({ GET: () => fail(400) })
 
