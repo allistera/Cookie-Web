@@ -5,7 +5,9 @@ import { nextTick, reactive } from 'vue'
 
 import EmailRow from '../EmailRow.vue'
 import { useInboxStore } from '../../stores/inbox'
-import { EMAIL_DRAG_TYPE, draggedEmail } from '../../features/calendar/emailDrag'
+import { draggedEmail } from '../../features/calendar/emailDrag'
+
+const EMAIL_DRAG_TYPE = 'application/x-cookie-email'
 
 const email = {
   id: 'm1',

@@ -32,11 +32,13 @@
 ### Task 1: Drag payload and event fields
 
 **Files:**
+
 - Create: `src/features/calendar/emailDrag.js`
 - Test: `src/features/calendar/__tests__/emailDrag.spec.js`
 - Modify: `src/composables/useCalendars.js`, `src/views/CalendarView.vue`
 
 **Interfaces:**
+
 - Produces:
   - `EMAIL_DRAG_TYPE: string`
   - `draggedEmail: Ref<{id: string, subject: string} | null>` (module-level)
@@ -57,10 +59,12 @@
 ### Task 2: Inbox rows are draggable; createEvent returns the event
 
 **Files:**
+
 - Modify: `src/components/EmailRow.vue`, `src/stores/calendar.js`
 - Test: `src/components/__tests__/EmailRow.spec.js`, `src/stores/__tests__/calendar.spec.js`
 
 **Interfaces:**
+
 - Consumes: `startEmailDrag`, `endEmailDrag` (Task 1).
 - Produces: `calendar.createEvent(fields, opts): Promise<object | null>` — the created event from the response body (`{ event }`), or `null` when the body has none or the op went stale. The editor ignores the value; `sourceMessageId` linking is unchanged.
 
@@ -73,10 +77,12 @@
 ### Task 3: The rail timeline takes the drop
 
 **Files:**
+
 - Modify: `src/components/CalendarRail.vue`
 - Test: `src/components/__tests__/CalendarRail.spec.js`
 
 **Interfaces:**
+
 - Consumes: Task 1 (`isEmailDrag`, `readEmailDrag`, `draggedEmail`, `dropMinute`, `emailEventFields`, `newEventCalendarId`), Task 2 (`createEvent` returning the event), `useCalendarStore().deleteEvent(id)`, the rail's `writableCalendars`/`defaultCalendarId` from `useCalendars`, `loadDay()`, `TIME_FMT`, `HOUR_HEIGHT`.
 - Produces: on `.cr-timeline-body`: `@dragover` (only when `isEmailDrag`: `preventDefault`, `dropEffect='copy'`, set `dropPreview = { minute }` from `event.offsetY` relative to the body via `getBoundingClientRect`), `@dragleave` (clears when leaving the body), `@drop`. Preview element `.cr-drop-preview` (`aria-hidden`, top/height from minute and 30 min, text = `draggedEmail.subject || '(no subject)'`).
 
@@ -97,6 +103,7 @@
 ### Task 4: End to end, docs, ship
 
 **Files:**
+
 - Modify: `e2e/calendar-rail.spec.js`; Cookie-Docs `docs/02-components/01-cookie-web.mdx` (calendar sidebar section).
 
 - [ ] **Step 1: Write the e2e test** `an email dragged onto the calendar sidebar becomes an event at that time`: open the rail in the inbox, `dragTo` the first row onto `.cr-timeline-body` at a known position, expect the toast `Added "…" at …`, the event in the rail, Undo removes it.

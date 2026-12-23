@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import {
-  EMAIL_DRAG_TYPE,
   draggedEmail,
   dropMinute,
   emailEventFields,
@@ -10,6 +9,8 @@ import {
   startEmailDrag,
 } from '../emailDrag'
 import { newEventCalendarId } from '../../../composables/useCalendars'
+
+const EMAIL_DRAG_TYPE = 'application/x-cookie-email'
 
 function fakeTransfer() {
   const data = new Map()

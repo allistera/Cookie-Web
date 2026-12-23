@@ -4,7 +4,7 @@
 import { ref } from 'vue'
 import { minutesToTimeString } from '../../utils/calendarTime'
 
-export const EMAIL_DRAG_TYPE = 'application/x-cookie-email'
+const EMAIL_DRAG_TYPE = 'application/x-cookie-email'
 const BLOCK_MINUTES = 30
 const SNAP_MINUTES = 15
 const LAST_START = 24 * 60 - BLOCK_MINUTES
