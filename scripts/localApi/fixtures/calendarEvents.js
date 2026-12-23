@@ -73,8 +73,8 @@ const rows = [
     date: '2026-07-24',
     start: '00:00',
     duration: 1440,
-    // Exercises the compatibility path for rows created before all_day was
-    // added to the calendar schema.
+    // Date-only holidays arrive from calendar sync with this flag set.
+    allDay: true,
     calendar: 'holidays',
   },
 ]

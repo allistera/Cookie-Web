@@ -1,5 +1,6 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 
+import { bufferValues, hasBuffers, validBuffers } from '../features/calendar/travelTime'
 import { eventBucketItem } from '../lib/bucketItems'
 import { useAppBusStore } from '../stores/appBus'
 import { useCalendarStore } from '../stores/calendar'
@@ -144,6 +145,7 @@ export function useCalendarEventEditor(view) {
     const start = prefill?.start ?? (prefill ? minutesToTimeString(prefill.startMinutes) : '14:00')
     const end = prefill?.end ?? (prefill ? minutesToTimeString(prefill.endMinutes) : '14:30')
     eventForm.value = {
+      ...bufferValues(prefill),
       title: prefill?.title || '',
       description: prefill?.description || '',
       location: prefill?.location || '',
@@ -209,6 +211,7 @@ export function useCalendarEventEditor(view) {
       ? Math.max(Math.ceil(duration / DAY_MINUTES), 1) * DAY_MINUTES - 1
       : timeStringToMinutes(event.start) + duration
     eventForm.value = {
+      ...bufferValues(event),
       title: event.title,
       description: event.description || '',
       location: event.location || '',
@@ -391,6 +394,15 @@ export function useCalendarEventEditor(view) {
     if (effectiveRepeat === 'monthly' && monthlyPosition)
       fields.repeatMonthly = monthlyPosition + monthlyWeekday
     if (keepsAllDay) fields.allDay = true
+    else if (!isGoogleCalendarId(target)) {
+      if (!validBuffers(eventForm.value)) {
+        toasts.notify('Enter whole minutes from 0 to 720 for preparation and travel.', 'error')
+        return
+      }
+      if (hasBuffers(eventForm.value) || hasBuffers(editingEvent.value)) {
+        Object.assign(fields, bufferValues(eventForm.value))
+      }
+    }
 
     // Captured before the first await so the request always targets the
     // event the dialog was opened on.

@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 
+import { hasBuffers } from '../features/calendar/travelTime'
 import { gapLabel, gapsBetween } from '../utils/calendarGaps'
 import { assignLanes } from '../utils/calendarLanes'
 import {
@@ -211,10 +212,17 @@ defineExpose({ revealDayTime })
             `tone-${item.event.tone || 'default'}`,
             {
               'task-event': item.event.kind === 'task',
+              'travel-buffer': item.event.bufferFor,
+              'has-travel': hasBuffers(item.event),
               'task-done': item.event.done,
               moving: dayMovePreview?.event.id === item.event.id,
             },
           ]"
+          :title="
+            item.event.bufferFor
+              ? item.event.title + ' · ' + item.event.duration + ' min'
+              : undefined
+          "
           :style="dayEventStyle(item)"
           @mousedown="(event) => drag.beginEventMove(event, item)"
           @click="emit('open', item.event)"

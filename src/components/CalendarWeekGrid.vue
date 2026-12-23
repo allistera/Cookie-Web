@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 
+import { hasBuffers } from '../features/calendar/travelTime'
 import { dateKey } from '../utils/calendarDates'
 import { assignLanes } from '../utils/calendarLanes'
 import {
@@ -69,7 +70,7 @@ const eventPosition = (event, hourHeight) => {
 
   return {
     top: `${((clippedStart - visibleStart) / 60) * hourHeight}px`,
-    height: `${Math.max(((clippedEnd - clippedStart) / 60) * hourHeight, 38)}px`,
+    height: `${Math.max(((clippedEnd - clippedStart) / 60) * hourHeight, event.bufferFor || hasBuffers(event) ? 2 : 38)}px`,
     ...colorVars(event),
   }
 }
@@ -220,8 +221,17 @@ const weekCurrentTimeStyle = computed(() => ({
           class="calendar-event week-event"
           :class="[
             `tone-${item.event.tone || 'default'}`,
-            { 'task-event': item.event.kind === 'task', 'task-done': item.event.done },
+            {
+              'task-event': item.event.kind === 'task',
+              'travel-buffer': item.event.bufferFor,
+              'task-done': item.event.done,
+            },
           ]"
+          :title="
+            item.event.bufferFor
+              ? item.event.title + ' · ' + item.event.duration + ' min'
+              : undefined
+          "
           :style="weekEventStyle(item)"
           @click="emit('edit', item.event)"
         >

@@ -431,6 +431,54 @@ describe('CalendarView', () => {
     )
   }
 
+  it('reports a conflict even when only the journey overlaps another meeting', async () => {
+    const common = { calendar: 'work', date: '2026-07-24', duration: 30 }
+    stubEventsOnly([
+      { ...common, id: 'call', title: 'Call', start: '10:00' },
+      { ...common, id: 'visit', title: 'Visit', start: '11:00', travelBeforeMinutes: 40 },
+    ])
+    const wrapper = await mountCalendar()
+    expect(wrapper.text()).toContain('"Visit" overlaps "Call" by 10 min on Fri.')
+    expect(wrapper.get('.day-event.travel-buffer').text()).toContain('Travel there')
+    wrapper.unmount()
+  })
+
+  it('includes a conflict spilling into today when both busy intervals start yesterday', async () => {
+    stubEventsOnly([
+      {
+        id: 'late',
+        title: 'Late shift',
+        calendar: 'work',
+        date: '2026-07-23',
+        start: '23:30',
+        duration: 45,
+      },
+      {
+        id: 'visit',
+        title: 'Visit',
+        calendar: 'work',
+        date: '2026-07-24',
+        start: '00:30',
+        duration: 30,
+        travelBeforeMinutes: 45,
+      },
+    ])
+    const wrapper = await mountCalendar()
+    expect(wrapper.text()).toContain('by 15 min on Fri.')
+    wrapper.unmount()
+  })
+
+  it('keeps the full final day of the conflict window', async () => {
+    const common = { calendar: 'work', date: '2026-08-23', duration: 30 }
+    stubEventsOnly([
+      { ...common, id: 'call', title: 'Call', start: '18:00' },
+      { ...common, id: 'visit', title: 'Visit', start: '19:00', prepMinutes: 45 },
+    ])
+    const wrapper = await mountCalendar()
+    expect(wrapper.text()).toContain('by 15 min on Sun.')
+    wrapper.unmount()
+  })
+
   it('shows the scheduling conflict card with a real detected overlap', async () => {
     const wrapper = await mountCalendar()
 

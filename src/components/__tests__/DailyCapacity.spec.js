@@ -57,7 +57,20 @@ describe('DailyCapacity', () => {
     expect(line(wrapper).classes()).not.toContain('over')
     // The week is asked for once, from a week back for events still running.
     expect(fetch).toHaveBeenCalledOnce()
-    expect(fetch.mock.calls[0][0]).toContain('from=2026-12-11&to=2026-12-24')
+    expect(fetch.mock.calls[0][0]).toContain('from=2026-12-11&to=2026-12-25')
+  })
+
+  it('reserves preparation and both journeys without counting overlapping time twice', async () => {
+    events = [
+      event(TOMORROW, '11:00', 60, {
+        prepMinutes: 15,
+        travelBeforeMinutes: 30,
+        travelAfterMinutes: 15,
+      }),
+      event(TOMORROW, '10:30', 15),
+    ]
+    const wrapper = await show({ date: TOMORROW, tasks: [{ durationMinutes: 45 }] })
+    expect(shown(wrapper)).toContain('6h free')
   })
 
   it('counts only the rest of today and warns when the tasks do not fit', async () => {
@@ -128,7 +141,7 @@ describe('DailyCapacity', () => {
     await third.setProps({ today: TOMORROW })
     await flushPromises()
     expect(fetch).toHaveBeenCalledTimes(2)
-    expect(fetch.mock.calls[1][0]).toContain('from=2026-12-12&to=2026-12-25')
+    expect(fetch.mock.calls[1][0]).toContain('from=2026-12-12&to=2026-12-26')
   })
 
   it('does not ask again within the minute after a failure', async () => {

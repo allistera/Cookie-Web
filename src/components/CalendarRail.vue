@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { dateKey, meetingLink, monthGrid, normalizeCalendarEvent } from '../utils/calendarDates'
-import { eventDaySegments } from '../utils/calendarEventSegments'
+import { hasBuffers, timelineSegments } from '../features/calendar/travelTime'
 import { assignLanes } from '../utils/calendarLanes'
 import { useInboxStore } from '../stores/inbox'
 import { useToastStore } from '../stores/toasts'
@@ -141,15 +141,15 @@ async function loadEvents() {
     const headers = await store.authHeaders()
     if (disposed || seq !== request || !isCalendarSessionCurrent(session)) return
     // From a week before: an event that runs past midnight, or over several
-    // days, leaves its remainder on this day.
-    const body = await jsonRequest(calendarEventsUrl(addDays(key, -7), key), {
+    // days, leaves its remainder on this day. Tomorrow can need travel today.
+    const body = await jsonRequest(calendarEventsUrl(addDays(key, -7), addDays(key, 1)), {
       ...UNTRACKED,
       headers,
     })
     if (disposed || seq !== request || !isCalendarSessionCurrent(session)) return
     events.value = (Array.isArray(body.events) ? body.events : [])
       .map(normalizeCalendarEvent)
-      .flatMap(eventDaySegments)
+      .flatMap(timelineSegments)
       .filter((event) => event.date === key)
     truncated.value = Boolean(body.truncated)
     loadFailed.value = false
@@ -233,7 +233,11 @@ const timedEvents = computed(() =>
       .filter((event) => !event.allDay)
       .map((event) => {
         const start = minutesOf(event.start)
-        const end = Math.min(start + Math.max(Number(event.duration) || 0, 15), 24 * 60)
+        const end = Math.min(
+          start +
+            Math.max(Number(event.duration) || 0, event.bufferFor || hasBuffers(event) ? 1 : 15),
+          24 * 60,
+        )
         return { event, start, end }
       }),
   ),
@@ -246,7 +250,7 @@ function eventColor(event) {
 function eventStyle(item) {
   const style = {
     top: `${(item.start * HOUR_HEIGHT) / 60}px`,
-    height: `${Math.max(((item.end - item.start) * HOUR_HEIGHT) / 60 - 2, 18)}px`,
+    height: `${Math.max(((item.end - item.start) * HOUR_HEIGHT) / 60 - 2, item.event.bufferFor || hasBuffers(item.event) ? 2 : 18)}px`,
     left: `calc(44px + (100% - 44px) * ${item.lane / item.lanes})`,
     width: `calc(${100 / item.lanes}% - ${44 / item.lanes + 2}px)`,
   }
@@ -266,7 +270,7 @@ const upNext = computed(() => {
   if (!isToday.value) return null
   // A task with a due time is not something to join or turn up to.
   const next = timedEvents.value.find(
-    (item) => item.start > nowMinutes.value && !isTask(item.event),
+    (item) => item.start > nowMinutes.value && !isTask(item.event) && !item.event.bufferFor,
   )
   if (!next) return null
   const minutes = next.start - nowMinutes.value
@@ -281,11 +285,15 @@ const upNext = computed(() => {
 const openEvent = ref(null)
 const openEventDetails = computed(() => {
   // A day's piece of an event past midnight shows the whole event.
-  const event = openEvent.value?.segmentOf ?? openEvent.value
+  const event = openEvent.value?.bufferFor ?? openEvent.value?.segmentOf ?? openEvent.value
   if (!event) return null
   const start = minutesOf(event.start)
   return {
     event,
+    day:
+      event.date === selectedKey.value
+        ? dayLabel.value
+        : FULL_DATE_FMT.format(new Date(`${event.date}T12:00:00`)),
     when: event.allDay
       ? 'All day'
       : `${timeLabel(start)} – ${timeLabel(start + (Number(event.duration) || 0))}`,
@@ -555,7 +563,13 @@ onUnmounted(() => {
           :key="item.event.id"
           type="button"
           class="cr-event"
-          :class="{ past: isPast(item), task: isTask(item.event), done: item.event.done }"
+          :class="{
+            past: isPast(item),
+            task: isTask(item.event),
+            done: item.event.done,
+            buffer: item.event.bufferFor,
+          }"
+          :title="item.event.bufferFor ? item.event.title : undefined"
           :style="eventStyle(item)"
           @click="openEvent = item.event"
         >
@@ -610,7 +624,7 @@ onUnmounted(() => {
       <h3><span class="cr-swatch" aria-hidden="true"></span>{{ openEventDetails.event.title }}</h3>
       <dl>
         <dt>When</dt>
-        <dd>{{ dayLabel }}, {{ openEventDetails.when }}</dd>
+        <dd>{{ openEventDetails.day }}, {{ openEventDetails.when }}</dd>
         <template v-if="openEventDetails.calendarName">
           <dt>Calendar</dt>
           <dd>{{ openEventDetails.calendarName }}</dd>
@@ -1060,6 +1074,11 @@ onUnmounted(() => {
   cursor: pointer;
 }
 
+.cr-event.buffer {
+  border-left-style: dashed;
+  padding-block: 0;
+  font-size: 11px;
+}
 .cr-event:hover {
   background: color-mix(in srgb, var(--event-color, var(--text-blue)) 26%, var(--bg-card));
 }
