@@ -4,6 +4,7 @@ import { flushPromises } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 
+import * as snoozeActions from '../../stores/snoozeActions'
 import { useInboxStore } from '../../stores/inbox'
 import { useToastStore } from '../../stores/toasts'
 import { scheduleChoices } from '../../utils/schedule'
@@ -437,8 +438,8 @@ describe('TraditionalInboxView list and reader action coverage', () => {
     async (successes) => {
       const undo = vi.fn().mockResolvedValue()
       let attempts = 0
-      vi.spyOn(store, 'scheduleEmail').mockImplementation(
-        async (_email, _date, _label, _notify, actions) => {
+      vi.spyOn(snoozeActions, 'scheduleEmail').mockImplementation(
+        async (_store, _email, _date, _label, _notify, actions) => {
           if (attempts++ >= successes) return false
           actions.push(undo)
           return true
@@ -448,7 +449,7 @@ describe('TraditionalInboxView list and reader action coverage', () => {
       await button(wrapper.get('.ni-bulk-bar'), 'Reschedule').trigger('click')
       await button(wrapper.get('.ni-bulk-bar .ni-schedule-menu'), 'Tomorrow').trigger('click')
       await flushPromises()
-      expect(store.scheduleEmail).toHaveBeenCalledTimes(2)
+      expect(snoozeActions.scheduleEmail).toHaveBeenCalledTimes(2)
       if (successes) {
         await toastStore.notify.mock.calls.at(-1)[2].run()
       }

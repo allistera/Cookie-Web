@@ -4,6 +4,7 @@
 // New senders decisions (useSenderScreening) and the reading panel
 // (ReaderPane.vue, with the inline reply). What lives here is what joins
 // them: the list's keyboard, opening an email and moving on from it.
+import { scheduleEmail, smartSnoozeEmail, unsnoozeEmail } from '../stores/snoozeActions'
 import {
   computed,
   nextTick,
@@ -385,12 +386,12 @@ async function scheduleOpenEmail(choice) {
   const email = openEmail.value
   const index = openIndex.value
   if (choice.clear) {
-    await store.unsnoozeEmail(email)
+    await unsnoozeEmail(store, email)
     return
   }
   const scheduled = choice.smartSnooze
-    ? await store.smartSnoozeEmail(email, choice.smartSnooze)
-    : await store.scheduleEmail(email, choice.date.toISOString(), choice.label)
+    ? await smartSnoozeEmail(store, email, choice.smartSnooze)
+    : await scheduleEmail(store, email, choice.date.toISOString(), choice.label)
   if (scheduled) advanceReader(index)
 }
 
