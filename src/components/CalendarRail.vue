@@ -7,6 +7,7 @@ import { assignLanes } from '../utils/calendarLanes'
 import { useInboxStore } from '../stores/inbox'
 import { useToastStore } from '../stores/toasts'
 import { useTaskItemsStore } from '../stores/taskItems'
+import { useDatedCommitments } from '../composables/useDatedCommitments'
 import { useCalendarRailCalendars } from '../composables/useCalendarRailCalendars'
 import {
   calendarEventsUrl,
@@ -204,12 +205,17 @@ watch(calendarSession, () => {
 // its sidebar) is read back straight away.
 const stopTaskMutations = subscribeTaskMutations(useTaskItemsStore(), () => void loadTasks())
 
+const { calendarCommitments, refresh: refreshCommitments } = useDatedCommitments({
+  refreshOnFocus: false,
+})
 const isTask = (event) => event.kind === 'task'
 const taskIcon = (event) => (event.done ? 'check_box' : 'check_box_outline_blank')
 const dayItems = computed(() =>
-  [...events.value, ...tasks.value].filter((item) =>
-    isCalendarShown(isTask(item) ? TASKS_CALENDAR_ID : item.calendar),
-  ),
+  [
+    ...events.value,
+    ...tasks.value,
+    ...calendarCommitments.value.filter((item) => item.date === selectedKey.value),
+  ].filter((item) => isCalendarShown(isTask(item) ? TASKS_CALENDAR_ID : item.calendar)),
 )
 
 const minutesOf = (value) => {
@@ -234,7 +240,7 @@ const timedEvents = computed(() =>
 )
 
 function eventColor(event) {
-  if (isTask(event)) return TASKS_CALENDAR_COLOR
+  if (event.calendar === TASKS_CALENDAR_ID) return TASKS_CALENDAR_COLOR
   return calendarById.value.get(event.calendar)?.color || null
 }
 function eventStyle(item) {
@@ -283,10 +289,11 @@ const openEventDetails = computed(() => {
     when: event.allDay
       ? 'All day'
       : `${timeLabel(start)} – ${timeLabel(start + (Number(event.duration) || 0))}`,
-    calendarName: isTask(event)
-      ? TASKS_CALENDAR_NAME
-      : (calendarById.value.get(event.calendar)?.name ?? null),
-    link: isTask(event) ? null : meetingLink(event),
+    calendarName:
+      event.calendar === TASKS_CALENDAR_ID
+        ? TASKS_CALENDAR_NAME
+        : (calendarById.value.get(event.calendar)?.name ?? null),
+    link: event.calendar === TASKS_CALENDAR_ID ? null : meetingLink(event),
   }
 })
 watch(selectedKey, () => {
@@ -331,6 +338,7 @@ function tick() {
   else if (Date.now() - lastRefresh >= 300_000) refresh()
 }
 function refresh() {
+  void refreshCommitments()
   const previousDay = todayKey.value
   lastRefresh = Date.now()
   now.value = new Date()
@@ -636,6 +644,15 @@ onUnmounted(() => {
             },
           }"
           >Open task</RouterLink
+        >
+        <RouterLink
+          v-else-if="openEventDetails.event.kind === 'commitment'"
+          class="cr-secondary"
+          :to="{
+            path: '/inbox',
+            query: { open: openEventDetails.event.commitment.message.id, linked: '1' },
+          }"
+          >Open email</RouterLink
         >
         <RouterLink
           v-else

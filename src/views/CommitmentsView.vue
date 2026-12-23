@@ -7,6 +7,9 @@ import { jsonRequest } from '../lib/jsonRequest'
 import { mapEmailRow, useInboxStore } from '../stores/inbox'
 import { useToastStore } from '../stores/toasts'
 import { draftCommitmentReply } from '../stores/commitmentReply'
+import { commitmentsChanged } from '../composables/useDatedCommitments'
+import CommitmentTaskAction from '../components/CommitmentTaskAction.vue'
+import { commitmentPerson } from '../features/tasks/commitmentPerson'
 
 const store = useInboxStore()
 const toasts = useToastStore()
@@ -17,7 +20,8 @@ const commitments = ref([])
 const loading = ref(false)
 const scanning = ref(false)
 const saving = ref(false)
-const busy = computed(() => loading.value || scanning.value || saving.value)
+const creating = ref(false)
+const busy = computed(() => loading.value || scanning.value || saving.value || creating.value)
 const drafting = ref('')
 const error = ref('')
 const scanResult = ref('')
@@ -59,13 +63,6 @@ const groups = computed(() => {
   ]
 })
 
-function person(message) {
-  if (!message.is_sent) return message.from_name || message.from_address
-  return (
-    message.recipients?.to?.map((entry) => entry.name || entry.address).join(', ') || 'Recipient'
-  )
-}
-
 function dateLabel(item) {
   if (!item.dueOn) return 'No deadline'
   if (item.dueOn === today.value) return 'Due today'
@@ -103,6 +100,7 @@ async function load(scan = false) {
     const data = await request('GET')
     if (!Array.isArray(data?.commitments)) throw new Error('Invalid response')
     commitments.value = data.commitments
+    if (scan) commitmentsChanged()
     if (result)
       scanResult.value = result.more
         ? 'More mail to check. Check again to continue.'
@@ -126,6 +124,7 @@ async function change(item, status) {
     await request('PATCH', { id: item.id, status })
     item.status = status
     item.autoCompleted = false
+    commitmentsChanged()
   } catch {
     if (!controller.signal.aborted)
       toasts.notify('Could not update this commitment. Try again.', 'error')
@@ -173,6 +172,7 @@ onUnmounted(() => {
             type="button"
             :class="{ active: history }"
             :aria-pressed="history"
+            :disabled="creating"
             @click="history = true"
           >
             History
@@ -217,7 +217,7 @@ onUnmounted(() => {
                     item.message.is_sent ? 'You promised' : 'Waiting on'
                   }}</template>
                   <template v-else>{{ item.message.is_sent ? 'To' : 'From' }}</template>
-                  {{ person(item.message) }}
+                  {{ commitmentPerson(item.message) }}
                 </span>
                 <span v-if="!history" class="deadline" :class="{ late: group.late }">{{
                   dateLabel(item)
@@ -246,6 +246,13 @@ onUnmounted(() => {
                     Reopen
                   </button>
                   <template v-else>
+                    <CommitmentTaskAction
+                      :item="item"
+                      :disabled="busy"
+                      @creating="creating = $event"
+                      @created="item.taskId = $event.id"
+                      @refresh="load()"
+                    />
                     <button
                       v-if="group.late"
                       type="button"

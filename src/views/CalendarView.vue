@@ -30,6 +30,8 @@ import {
 import { useCalendarDrag } from '../composables/useCalendarDrag'
 import { EVENT_EDITOR, useCalendarEventEditor } from '../composables/useCalendarEventEditor'
 import { useCalendarTasks } from '../composables/useCalendarTasks'
+import CommitmentRow from '../components/CommitmentRow.vue'
+import { useDatedCommitments } from '../composables/useDatedCommitments'
 import CalendarDayGrid from '../components/CalendarDayGrid.vue'
 import CalendarEventDialog from '../components/CalendarEventDialog.vue'
 import CalendarInsights from '../components/CalendarInsights.vue'
@@ -228,8 +230,9 @@ function onMinuteTick() {
   refreshStaleGoogleEvents(calendar.lastGoogleError ? EVENTS_STALE_AFTER_MS : GOOGLE_REFRESH_MS)
 }
 
+const { calendarCommitments, refresh: refreshCommitments, removeLinked } = useDatedCommitments()
 const visibleEvents = computed(() =>
-  [...calendar.events, ...calendarTasks.value].filter((event) =>
+  [...calendar.events, ...calendarTasks.value, ...calendarCommitments.value].filter((event) =>
     visibleCalendars.value.has(event.calendar),
   ),
 )
@@ -417,7 +420,25 @@ const editor = useCalendarEventEditor({
   isUnmounted,
 })
 provide(EVENT_EDITOR, editor)
-const { openNewEvent, editEvent, closeNewEvent, consumeNewEventRequest } = editor
+const { openNewEvent, editEvent: editCalendarEvent, closeNewEvent, consumeNewEventRequest } = editor
+const promiseDialog = ref(null)
+const promiseId = ref(null)
+const selectedPromise = computed(
+  () => calendarCommitments.value.find((event) => event.id === promiseId.value)?.commitment,
+)
+watch(
+  selectedPromise,
+  (item) => {
+    if (item && !promiseDialog.value.open) promiseDialog.value.showModal()
+    else if (!item && promiseDialog.value.open) promiseDialog.value.close()
+  },
+  { flush: 'post' },
+)
+
+function editEvent(event) {
+  if (event.kind !== 'commitment') return editCalendarEvent(event)
+  promiseId.value = event.id
+}
 
 // Palette navigation for this view. Immediate so a request raised just
 // before the view mounted is honoured on arrival.
@@ -640,11 +661,46 @@ onUnmounted(() => {
       @close="openTaskId = ''"
     />
 
+    <dialog
+      ref="promiseDialog"
+      class="promise-dialog"
+      aria-label="Commitment"
+      @close="promiseId = null"
+    >
+      <template v-if="selectedPromise">
+        <header>
+          <strong>Commitment</strong>
+          <button class="btn btn-text" type="button" @click="promiseDialog.close()">Close</button>
+        </header>
+        <CommitmentRow
+          :item="selectedPromise"
+          @linked="removeLinked"
+          @refresh="refreshCommitments"
+        />
+      </template>
+    </dialog>
     <CalendarEventDialog />
   </section>
 </template>
 
 <style scoped>
+.promise-dialog {
+  width: min(460px, 90vw);
+  padding: 18px;
+  background: var(--bg-card);
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-card);
+}
+.promise-dialog::backdrop {
+  background: rgb(0 0 0 / 35%);
+}
+.promise-dialog header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
 .calendar-view {
   /* Local stacking inside the calendar grid: events, a drag preview over
      them, then the current-time line over both. */

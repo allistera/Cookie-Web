@@ -587,6 +587,7 @@ export const useTaskItemsStore = defineStore('taskItems', {
           'priority',
           'labels',
           'sourceDocumentId',
+          'sourceCommitmentId',
         ]) {
           if (fields[key] !== undefined) body[key] = fields[key]
         }

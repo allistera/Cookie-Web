@@ -28,7 +28,8 @@ test('Upcoming shows the week ahead and reschedules a task dragged to another da
   await expect(days.nth(0).locator('.task-column-title')).toContainText('Today ·')
   await expect(days.nth(1).locator('.task-column-title')).toContainText('Tomorrow ·')
   await expect(days.nth(0).locator('.task-content')).toHaveText(['Pay rent', 'Book dentist'])
-  await expect(days.nth(2)).toContainText('No tasks')
+  await expect(days.nth(2).locator('.task-row')).toHaveCount(0)
+  await expect(days.nth(5)).toContainText('No tasks')
 
   // Dragged onto the third day, the task is due that day — on the server
   // too, so it is still there after a reload.

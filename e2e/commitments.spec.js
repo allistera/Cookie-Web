@@ -185,3 +185,68 @@ test('the follow-up draft and Send control fit on a narrow phone', async ({ page
     ratio: 1,
   })
 })
+
+const commitmentsApi = '/__e2e__/messages-api/messages/commitments'
+
+async function proposalDay(page) {
+  const { commitments } = await (await page.request.get(commitmentsApi)).json()
+  return commitments.find((entry) => entry.id === 'proposal').dueOn
+}
+
+test('Upcoming and Today show a promise on its due day until a task takes its place', async ({
+  page,
+}) => {
+  const due = await proposalDay(page)
+  const [year, month, day] = due.split('-').map(Number)
+  await page.clock.setFixedTime(new Date(year, month - 1, day - 2, 12))
+  await page.goto('/tasks?project=upcoming')
+  const promises = page.locator('.commitment-row')
+  await expect(promises).toHaveCount(1)
+  const dueDay = page.locator('.task-day').nth(2)
+  await expect(dueDay.locator('.commitment-row')).toContainText('You promised James Miller')
+  await expect(dueDay).not.toContainText('No tasks')
+
+  await page.clock.setFixedTime(new Date(year, month - 1, day, 12))
+  await page.goto('/tasks?project=today')
+  const today = page.getByRole('region', { name: 'Commitments' })
+  await expect(today).toContainText('Design proposal')
+  await expect(promises).toHaveCount(1)
+  await today.getByRole('button', { name: 'Turn into task' }).click()
+  const task = page.locator('.task-row', { hasText: 'send you the proposal by Friday' })
+  await expect(task).toBeVisible()
+  await expect(promises).toHaveCount(0)
+  await page.reload()
+  await expect(task).toHaveCount(1)
+  await page.goto('/commitments')
+  await page
+    .getByRole('region', { name: 'You promised' })
+    .getByRole('link', { name: 'Open task' })
+    .click()
+  await page.locator('.task-panel-source').getByRole('link', { name: 'Design proposal' }).click()
+  await expect(page.locator('.ni-reader-subject')).toContainText('Design proposal')
+})
+
+test('the calendar replaces a promise with its task and completing it closes the promise', async ({
+  page,
+}) => {
+  const due = await proposalDay(page)
+  await page.clock.setFixedTime(new Date(due + 'T12:00:00'))
+  await page.goto('/calendar')
+  await page.getByRole('button', { name: 'Day', exact: true }).click()
+  const allDay = page.getByRole('group', { name: 'All-day events' })
+  const promise = allDay.getByRole('button', { name: /You promised.*proposal/ })
+  await promise.click()
+  const dialog = page.getByRole('dialog', { name: 'Commitment' })
+  await expect(dialog).toContainText('James Miller')
+  await dialog.getByRole('button', { name: 'Turn into task' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(promise).toHaveCount(0)
+  const check = allDay.getByRole('checkbox', { name: /proposal/ })
+  await check.click()
+  await expect
+    .poll(async () => {
+      const { commitments } = await (await page.request.get(commitmentsApi)).json()
+      return commitments.find((entry) => entry.id === 'proposal').status
+    })
+    .toBe('completed')
+})

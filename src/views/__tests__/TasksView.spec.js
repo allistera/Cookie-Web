@@ -39,6 +39,42 @@ beforeEach(async () => {
 })
 
 describe('TasksView', () => {
+  it('only shows dated open promises without a task and keeps the row after a failed conversion', async () => {
+    const items = useTaskItemsStore()
+    vi.spyOn(items, 'authHeaders').mockResolvedValue({})
+    const create = vi.spyOn(items, 'createItem').mockResolvedValue(null)
+    const dueOn = addDays(localToday(), 1)
+    const message = { id: 'mail', subject: 'Travel plans', from_name: 'Sam' }
+    const promise = { id: 'open', status: 'open', quote: 'I will book the tickets', dueOn, message }
+    const commitments = [
+      promise,
+      { ...promise, id: 'done', status: 'completed' },
+      { ...promise, id: 'ignored', status: 'dismissed' },
+      { ...promise, id: 'converted', taskId: 'task' },
+      { ...promise, id: 'undated', dueOn: null },
+      { ...promise, id: 'later', dueOn: addDays(localToday(), 7) },
+    ]
+    vi.mocked(fetch).mockResolvedValue({ ok: true, json: async () => ({ items: [], commitments }) })
+    await router.push('/tasks?project=upcoming&layout=board')
+    const wrapper = mountView()
+    await flushPromises()
+    expect(wrapper.findAll('.commitment-row')).toHaveLength(1)
+    const tomorrow = wrapper.findAll('.task-day')[1]
+    expect(tomorrow.text()).toContain('Waiting on Sam')
+    await tomorrow.get('.commitment-row button').trigger('click')
+    await flushPromises()
+    expect(create).toHaveBeenCalledWith({
+      content: promise.quote,
+      dueDate: dueOn,
+      sourceCommitmentId: 'open',
+    })
+    expect(tomorrow.get('.commitment-row button').element.disabled).toBe(false)
+    await router.push('/tasks?project=inbox')
+    await flushPromises()
+    expect(wrapper.find('.commitment-row').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
   it('switches between priority and label boards while keeping task actions available', async () => {
     const wrapper = mountView()
     await flushPromises()

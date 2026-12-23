@@ -72,6 +72,13 @@ Cookie-Worker lives in the separate [Cookie-Worker repository](https://github.co
   to correct mistakes. Requires Cookie-Worker migration `0128_commitments.sql`
   and the updated `cookie-web-messages` and `data-enricher` Workers.
 
+  Dated open promises appear on their due day in **Today**, **Upcoming** and
+  Calendar under **Tasks**. Select **Turn into task** to put the quote and
+  due date in your Tasks Inbox. The task replaces the promise on the schedule
+  and links back to the email. Completing it closes the promise.
+  This requires `0147_task_source_commitment.sql` and the corresponding
+  `cookie-web-tasks` and `cookie-web-messages` Workers.
+
 - Settings → Calendars → **Private calendar feeds** generates a read-only
   subscription URL for each native Cookie calendar. Copy it into another app's
   calendar-subscription field. Links are shown only when generated; replacing

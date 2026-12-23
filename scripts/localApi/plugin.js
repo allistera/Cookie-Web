@@ -3285,6 +3285,21 @@ export function localApiPlugin() {
           completedAt: null,
           createdAt: new Date().toISOString(),
         }
+        if (body.sourceCommitmentId) {
+          const source = state.commitments?.find((entry) => entry.id === body.sourceCommitmentId)
+          if (!source) return json(res, { error: 'Commitment not found' }, 404)
+          if (
+            source.status !== 'open' ||
+            state.taskItems.some((task) => task.sourceCommitment?.id === source.id)
+          ) {
+            return json(res, { error: 'Commitment unavailable' }, 409)
+          }
+          item.sourceCommitment = {
+            id: source.id,
+            messageId: source.message.id,
+            subject: source.message.subject,
+          }
+        }
         // Mirrors sourceDocumentId: the notes a task was suggested from,
         // which the detail read names.
         if (body.sourceDocumentId) {
@@ -3453,6 +3468,16 @@ export function localApiPlugin() {
           item.completedAt = null
         } else if (hasCompleted) {
           item.completedAt = body.completed ? new Date().toISOString() : null
+        }
+        if (hasCompleted && item.sourceCommitment) {
+          const source = state.commitments.find((entry) => entry.id === item.sourceCommitment.id)
+          if (
+            (body.completed && source.status === 'open') ||
+            (!body.completed && source.completedByTask)
+          ) {
+            source.status = body.completed ? 'completed' : 'open'
+            source.completedByTask = body.completed
+          }
         }
         refreshTaskBlockers()
         return json(res, { item })
@@ -3849,9 +3874,14 @@ export function localApiPlugin() {
         const item = state.commitments.find((entry) => entry.id === id)
         if (!item) return json(res, { error: 'Commitment not found' }, 404)
         item.status = status
+        item.completedByTask = false
         return json(res, { id, status })
       }
-      return json(res, { commitments: state.commitments })
+      const commitments = state.commitments.map((entry) => ({
+        ...entry,
+        taskId: state.taskItems?.find((task) => task.sourceCommitment?.id === entry.id)?.id ?? null,
+      }))
+      return json(res, { commitments })
     }
     if (sub === 'read-later') {
       const state = fixtureMailboxState(req, res)
