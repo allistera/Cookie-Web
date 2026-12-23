@@ -397,6 +397,15 @@ const CASES = {
       ),
   },
 
+  'timeline.items': {
+    week: async (api) => api.get(SEARCH, '/timeline?from=2026-12-21&to=2026-12-28'),
+  },
+  'tasks.evening': {
+    review: async (api) => {
+      await newTask(api)
+      return api.get(TASKS, `/tasks/evening?date=${TODAY}&timeZone=UTC`)
+    },
+  },
   'taskItems.list': {
     inbox: async (api) => {
       await newTask(api)

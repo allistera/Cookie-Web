@@ -3516,6 +3516,16 @@ export function localApiPlugin() {
         const item = state.taskItems.find((row) => row.id === body.id)
         if (!item) return json(res, { error: 'Task not found' }, 404)
 
+        if (
+          body.ifUnscheduled &&
+          (item.completedAt ||
+            item.dueTime ||
+            item.recurrence ||
+            item.blockedBy?.length ||
+            item.dueDate !== body.ifDueDate)
+        ) {
+          return json(res, { error: 'Task has changed' }, 409)
+        }
         const hasContent = Object.hasOwn(body, 'content')
         const hasDescription = Object.hasOwn(body, 'description')
         const hasProject = Object.hasOwn(body, 'projectId')
@@ -3685,6 +3695,54 @@ export function localApiPlugin() {
     }
     if (segments[0] !== 'tasks') return json(res, { error: 'Not Found' }, 404)
     const sub = segments[1]
+    if (sub === 'evening') {
+      const day = url.searchParams.get('date')
+      if (!isTaskCalendarDate(day)) return json(res, { error: 'Invalid day' }, 400)
+      const dateAfter = (offset) =>
+        new Date(Date.parse(day) + offset * 86400000).toISOString().slice(0, 10)
+      const tomorrow = dateAfter(1)
+      refreshTaskBlockers()
+      const { fixtureCommitments } = await import('./fixtures/commitments.js')
+      state.commitments ??= fixtureCommitments()
+      const promises = state.commitments.filter((item) => item.status === 'open')
+      const open = state.taskItems.filter(
+        (item) => item.kind === 'task' && !item.completedAt && item.dueDate,
+      )
+      const reminders = [
+        ...open.map((task) => ({ title: task.content, date: task.dueDate })),
+        ...promises.map((item) => ({ title: item.quote, date: item.dueOn })),
+      ]
+        .filter((item) => item.date >= tomorrow && item.date <= dateAfter(7))
+        .sort((a, b) => a.date.localeCompare(b.date))
+      return json(res, {
+        completed: state.taskItems.filter((item) => item.completedAt?.slice(0, 10) === day).length,
+        cleared: state.archived.size,
+        outstanding: promises.length,
+        reminder:
+          reminders.find((item) => /bill|invoice|payment/i.test(item.title)) ??
+          reminders[0] ??
+          null,
+        reserved: open
+          .filter((task) => task.dueTime && [day, tomorrow].includes(task.dueDate))
+          .map(({ dueDate, dueTime, durationMinutes }) => ({ dueDate, dueTime, durationMinutes })),
+        candidates: open
+          .filter(
+            (task) =>
+              task.dueDate <= tomorrow &&
+              !task.dueTime &&
+              !task.recurrence &&
+              !task.blockedBy.length,
+          )
+          .sort((a, b) => a.priority - b.priority || a.dueDate.localeCompare(b.dueDate))
+          .slice(0, 50)
+          .map(({ id, content, dueDate, durationMinutes }) => ({
+            id,
+            content,
+            dueDate,
+            durationMinutes,
+          })),
+      })
+    }
     if (sub === 'todoist') {
       // Todoist sync (cookie-web-tasks/src/todoistSettings.js + todoistSync.js)
       // with the fixture standing in for Todoist: any token but "bad-token"
