@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { expandEventsPage } from '../localApi/recurrence.js'
-import { parseFederatedSearchQuery } from '../localApi/query-parse.js'
+import { planMailQuery } from '../localApi/mailQuery.js'
 import { fixtureCalendarEvents } from '../localApi/fixtures/calendarEvents.js'
 
 describe('review fixture parity', () => {
@@ -30,11 +30,14 @@ describe('review fixture parity', () => {
     expect(page.truncated).toBe(true)
   })
   it('recognizes federated starred search along with mail operators', () => {
-    expect(parseFederatedSearchQuery('is:starred from:alice meeting')).toEqual({
+    expect(planMailQuery('is:starred from:alice meeting').simple).toEqual({
       text: 'meeting',
       filters: { starred: true, from: 'alice' },
     })
-    expect(parseFederatedSearchQuery('is:unknown')).toEqual({ text: 'is:unknown', filters: {} })
+    expect(planMailQuery('is:unknown')).toEqual({
+      ok: false,
+      error: 'is: must be starred, unread or read.',
+    })
   })
   it('does not advertise automatic scheduling absent from production', () => {
     expect(fixtureCalendarEvents().some((event) => event.autoScheduled)).toBe(false)

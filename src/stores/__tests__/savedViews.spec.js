@@ -10,6 +10,7 @@ import {
   savedViewPageState,
   savedViewPreviousPageQuery,
   savedViewRoute,
+  savedViewSearchQuery,
 } from '../../features/mail/savedViews'
 import { useSavedViewsStore } from '../savedViews'
 
@@ -275,6 +276,33 @@ describe('saved view navigation', () => {
     })
     expect(savedViewMatchesRoute(view, target)).toBe(true)
     expect(savedViewMatchesRoute(view, { query: { ...target.query, q: 'other' } })).toBe(false)
+  })
+
+  it('groups a query with OR before adding the folder', () => {
+    expect(savedViewSearchQuery('from:a OR from:b', 'inbox')).toBe('(from:a OR from:b) in:inbox')
+    expect(savedViewSearchQuery('invoice | receipt', 'all')).toBe('(invoice | receipt) in:all')
+    expect(savedViewSearchQuery('is:unread -tag:News', 'inbox')).toBe(
+      'is:unread -tag:News in:inbox',
+    )
+    expect(savedViewSearchQuery('or ORegon "this OR that"', 'done')).toBe(
+      'or ORegon "this OR that" in:done',
+    )
+    expect(savedViewRoute({ ...view, query: 'a OR b' }).query.q).toBe('(a OR b) in:inbox')
+  })
+
+  it('unwraps an open OR view route back into its query and folder', () => {
+    const route = savedViewRoute({ ...view, query: 'from:a OR from:b', folder: 'done' })
+    expect(savedViewDraftFromQuery(route.query.q)).toEqual({
+      query: 'from:a OR from:b',
+      folder: 'done',
+    })
+  })
+
+  it('leaves in: inside a query with OR for validation to explain', () => {
+    expect(savedViewDraftFromQuery('a OR b in:done')).toEqual({
+      query: 'a OR b in:done',
+      folder: 'all',
+    })
   })
 
   it('moves an existing in: folder out of the search query for the save form', () => {

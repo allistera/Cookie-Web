@@ -7,11 +7,22 @@ export const SAVED_VIEW_FOLDERS = [
   { value: 'done', label: 'Done' },
 ]
 
+// A view runs as its query plus the folder. OR binds loosest in mail search,
+// so `a OR b in:inbox` would mean `a OR (b in:inbox)`: a query with OR (or |)
+// outside quotes is grouped first. Other queries keep their plain form, so
+// existing view links stay the same.
+export function savedViewSearchQuery(query, folder) {
+  const trimmed = query.trim()
+  const unquoted = trimmed.replace(/"[^"]*"/g, '""')
+  const grouped = /\|/.test(unquoted) || /(^|[\s()])OR(?=$|[\s()])/.test(unquoted)
+  return `${grouped ? `(${trimmed})` : trimmed} in:${folder}`
+}
+
 export function savedViewRoute(view) {
   return {
     name: 'search',
     query: {
-      q: `${view.query} in:${view.folder}`,
+      q: savedViewSearchQuery(view.query, view.folder),
       scope: 'mail',
       mode: 'keyword',
       view: view.id,
@@ -30,6 +41,17 @@ export function savedViewMatchesRoute(view, route) {
 // Ad-hoc search can contain in: directly. Move a recognized folder into the
 // explicit selector when saving, leaving all other query text for validation.
 export function savedViewDraftFromQuery(query) {
+  // An open OR view's route query is savedViewSearchQuery's grouped form:
+  // unwrap it back into the view's query and folder.
+  const grouped = /^\((.*)\) in:(all|inbox|sent|spam|snoozed|done)$/is.exec(query.trim())
+  if (grouped && savedViewSearchQuery(grouped[1], grouped[2]) === query.trim()) {
+    return { query: grouped[1].trim(), folder: grouped[2].toLowerCase() }
+  }
+  // Any other query with OR: moving in: out would change what it means; leave
+  // it for the editor's validation to explain.
+  if (savedViewSearchQuery(query, 'all') !== `${query.trim()} in:all`) {
+    return { query: query.trim(), folder: 'all' }
+  }
   let tokenStart = -1
   let quoted = false
   let match = null

@@ -262,6 +262,23 @@ const CASES = {
     },
     'verified mail page': (api) =>
       api.get(SEARCH, '/search?scope=mail&mode=keyword&pagination=verified&q=the&limit=2'),
+    'richer mail operators': async (api) => {
+      const get = (q) => api.get(SEARCH, `/search?scope=mail&q=${encodeURIComponent(q)}`)
+      const pdf = await get('filename:pdf')
+      expect(pdf.body.results.length).toBeGreaterThan(0)
+      // The floor plan's PDF is 240 KB, so it is larger than 200K, not 300K.
+      const ids = (response) => response.body.results.map((row) => row.id)
+      expect(ids(await get('filename:floor')).length).toBeGreaterThan(0)
+      expect(ids(await get('larger:200K filename:pdf'))).toEqual(
+        expect.arrayContaining(ids(await get('filename:floor'))),
+      )
+      expect(ids(await get('larger:300K filename:floor'))).toEqual([])
+      const either = await get('filename:floor OR filename:contract')
+      expect(either.body.results.length).toBeGreaterThanOrEqual(
+        (await get('filename:floor')).body.results.length,
+      )
+      return either
+    },
   },
 
   'messages.get': {

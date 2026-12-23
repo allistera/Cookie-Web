@@ -662,47 +662,98 @@ export function localApiPlugin() {
   // copies included). No fixture mail is classified as spam. Shared by both
   // handleSearch (the legacy, mail-only shape) and handleCombinedSearch (the
   // scoped mail+documents shape) below.
-  function matchFixtureEmails({ emails, filters, terms, schedules, archived }) {
+  // Mail matching for both search endpoints: the query tree from
+  // mailQuery.js, evaluated leaf by leaf against fixture mail. With no in:
+  // anywhere in the query, Done mail stays out, as the fixture always did.
+  function matchFixtureEmails({
+    emails,
+    ast,
+    schedules,
+    archived,
+    matchesMailQuery,
+    usesFolder,
+    attachmentFixtures,
+  }) {
     const now = Date.now()
-    const inFolder = (email) => {
+    const inFolder = (email, folder) => {
       const scheduledFor = schedules.get(email.id)
       const snoozed = Boolean(scheduledFor) && Date.parse(scheduledFor) > now
-      if (filters.in === 'all') return true
-      if (filters.in === 'done') return archived.has(email.id)
-      if (filters.in === 'sent') return Boolean(email.is_sent)
-      if (filters.in === 'spam') return false
-      if (filters.in === 'snoozed') return !archived.has(email.id) && snoozed
-      if (filters.in === 'inbox') {
+      if (folder === 'all') return true
+      if (folder === 'done') return archived.has(email.id)
+      if (folder === 'sent') return Boolean(email.is_sent)
+      if (folder === 'spam') return false
+      if (folder === 'snoozed') return !archived.has(email.id) && snoozed
+      if (folder === 'inbox') {
         return !archived.has(email.id) && !email.is_sent && !snoozed
       }
       return !archived.has(email.id)
     }
+    const defaultFolder = !usesFolder(ast)
+    // Fixture mail rows carry no attachment names or sizes; the attachments
+    // fixture has both, keyed by message. Size falls back to the attachments'
+    // total, as the Worker's index does when raw_size is missing.
+    const files = new Map()
+    for (const file of attachmentFixtures) {
+      files.set(file.messageId, [...(files.get(file.messageId) ?? []), file])
+    }
     return emails.filter((email) => {
-      if (!inFolder(email)) return false
-      if (filters.starred && !email.is_starred) return false
+      if (defaultFolder && !inFolder(email)) return false
       const sender = [email.from_name, email.from_address].join(' ').toLowerCase()
       const haystack = [sender, email.subject, email.body_text].join(' ').toLowerCase()
-      if (!terms.every((term) => haystack.includes(term))) return false
-      if (filters.from && !sender.includes(filters.from.toLowerCase())) return false
-      if (
-        filters.to &&
-        !JSON.stringify(email.recipients || {})
-          .toLowerCase()
-          .includes(filters.to.toLowerCase())
-      ) {
-        return false
-      }
-      if (
-        filters.tag &&
-        !email.labels.some((label) => label.name.toLowerCase().includes(filters.tag.toLowerCase()))
-      ) {
-        return false
-      }
-      if (filters.hasAttachment && !email.has_attachments) return false
-      if (filters.before && email.sent_at >= `${filters.before}T00:00:00.000Z`) return false
-      if (filters.after && email.sent_at < `${filters.after}T00:00:00.000Z`) return false
-      return true
+      const attached = files.get(email.id) ?? []
+      const filenames = attached.map((file) => String(file.filename || '').toLowerCase())
+      const size =
+        email.size_bytes ?? attached.reduce((total, file) => total + (file.sizeBytes ?? 0), 0)
+      return matchesMailQuery(ast, (leaf) => {
+        // Text and from:/to:/tag: compare case-insensitively; the parser
+        // already lowercases in: and filename: values.
+        const value = String(leaf.value).toLowerCase()
+        if (leaf.type === 'text') {
+          if (leaf.phrase) return haystack.includes(value)
+          const words = value.match(/[\p{L}\p{N}]+/gu) || []
+          return words.every((word) => haystack.includes(word))
+        }
+        switch (leaf.key) {
+          case 'from':
+            return sender.includes(value)
+          case 'to':
+            return JSON.stringify(email.recipients || {})
+              .toLowerCase()
+              .includes(value)
+          case 'tag':
+            return email.labels.some((label) => label.name.toLowerCase().includes(value))
+          case 'has':
+            return Boolean(email.has_attachments)
+          case 'before':
+            return email.sent_at < `${leaf.value}T00:00:00.000Z`
+          case 'after':
+            return email.sent_at >= `${leaf.value}T00:00:00.000Z`
+          case 'in':
+            return inFolder(email, value)
+          case 'starred':
+            return Boolean(email.is_starred)
+          case 'unread':
+            return Boolean(email.is_unread) === leaf.value
+          case 'larger':
+            return size > leaf.value
+          case 'smaller':
+            return size < leaf.value
+          default: // filename
+            return filenames.some(
+              (name) =>
+                name === value ||
+                name.split(/[^\p{L}\p{N}]+/u).includes(value) ||
+                name.endsWith(`.${value}`),
+            )
+        }
+      })
     })
+  }
+
+  const invalidQuery = (res, error) => {
+    res.statusCode = 400
+    res.setHeader('Content-Type', 'application/json')
+    res.end(JSON.stringify({ error, code: 'invalid_query' }))
   }
 
   // Combined header search. Event matches use the calendar fixture and
@@ -734,10 +785,22 @@ export function localApiPlugin() {
       }
     }
 
-    const { parseFederatedSearchQuery } = await import('./query-parse.js')
-    const { text, filters } = parseFederatedSearchQuery(rawQuery)
+    const { matchesMailQuery, planMailQuery, usesFolder } = await import('./mailQuery.js')
+    const plan = planMailQuery(rawQuery)
+    if (!plan.ok) return invalidQuery(res, plan.error)
+    if (plan.empty) {
+      res.setHeader('Content-Type', 'application/json')
+      res.end(
+        JSON.stringify({ query: rawQuery, results: [], estimatedTotalHits: 0, limit, offset }),
+      )
+      return
+    }
+    // As on the Worker: legs other than mail run only for a plain AND of the
+    // older operators (plan.simple).
+    const { text, filters } = plan.simple ?? { text: '', filters: {} }
     const terms = text.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []
     const hasMailOnlyOperator = Boolean(
+      !plan.simple ||
       filters.from ||
       filters.to ||
       filters.hasAttachment ||
@@ -756,8 +819,12 @@ export function localApiPlugin() {
           ...email,
           is_starred: state.stars.get(email.id) ?? email.is_starred,
         })),
-        filters,
-        terms,
+        ast: plan.ast,
+        matchesMailQuery,
+        usesFolder,
+        attachmentFixtures: (
+          await import('./fixtures/emailAttachments.js')
+        ).fixtureEmailAttachments({ embedded: true }).attachments,
         schedules,
         archived,
       }).map((email) => ({
@@ -807,7 +874,11 @@ export function localApiPlugin() {
     // Only top-level, uncompleted tasks are searchable — a sub-task title
     // matches through its parent, which is the row a person can open.
     let taskResults = []
-    if ((scope === 'all' || scope === 'tasks') && Object.keys(filters).length === 0) {
+    if (
+      (scope === 'all' || scope === 'tasks') &&
+      plan.simple &&
+      Object.keys(filters).length === 0
+    ) {
       taskResults = state.taskItems
         .filter((item) => item.kind !== 'divider' && !item.parentId && !item.completedAt)
         .filter((item) => {
@@ -830,7 +901,12 @@ export function localApiPlugin() {
     }
 
     const combined = [...emailResults, ...docResults, ...taskResults]
-    if ((scope === 'files' || scope === 'all') && !Object.keys(filters).length && terms.length) {
+    if (
+      (scope === 'files' || scope === 'all') &&
+      plan.simple &&
+      !Object.keys(filters).length &&
+      terms.length
+    ) {
       const { fixtureFileMatches } = await import('./fixtures/emailAttachments.js')
       fixtureFileMatches(terms, state.docFiles ?? []).forEach((file, index) =>
         combined.splice(1 + 4 * index, 0, file),
@@ -838,6 +914,7 @@ export function localApiPlugin() {
     }
     if (
       (scope === 'events' || scope === 'all') &&
+      plan.simple &&
       Object.keys(filters).every((key) => ['before', 'after'].includes(key))
     ) {
       await ensureCalendarEvents(state)
@@ -903,18 +980,27 @@ export function localApiPlugin() {
       res.end(JSON.stringify({ emails }))
       return
     }
-    const { parseSearchQuery } = await import('./query-parse.js')
+    const { matchesMailQuery, planMailQuery, usesFolder } = await import('./mailQuery.js')
     const rawQuery = url.searchParams.get('q') || ''
-    const { text, filters } = parseSearchQuery(rawQuery)
-    const terms = text.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []
+    const plan = planMailQuery(rawQuery)
+    if (!plan.ok) return invalidQuery(res, plan.error)
+    if (plan.empty) {
+      res.setHeader('Content-Type', 'application/json')
+      res.end(JSON.stringify({ emails: [] }))
+      return
+    }
     const { summaries, archived, schedules, followUps, stars } = fixtureMailboxState(req, res)
     const emails = matchFixtureEmails({
       emails: [...fixtureEmails(), ...fixtureSentEmails()].map((email) => ({
         ...email,
         is_starred: stars.get(email.id) ?? email.is_starred,
       })),
-      filters,
-      terms,
+      ast: plan.ast,
+      matchesMailQuery,
+      usesFolder,
+      attachmentFixtures: (await import('./fixtures/emailAttachments.js')).fixtureEmailAttachments({
+        embedded: true,
+      }).attachments,
       schedules,
       archived,
     }).map((email) => ({
@@ -1011,6 +1097,7 @@ export function localApiPlugin() {
       res.end(JSON.stringify({ error: 'Method not allowed' }))
       return
     }
+    const { savedQueryError } = await import('./mailQuery.js')
     let body
     try {
       body = await readBody(req)
@@ -1029,12 +1116,18 @@ export function localApiPlugin() {
           !view?.id ||
           !view?.name?.trim() ||
           !view?.query?.trim() ||
-          !['all', 'inbox', 'sent', 'spam', 'snoozed', 'done'].includes(view.folder) ||
-          /\b(?:AND|OR|NOT)\b|\b(?:in|is):/i.test(view.query),
+          !['all', 'inbox', 'sent', 'spam', 'snoozed', 'done'].includes(view.folder),
       )
     ) {
       res.statusCode = 400
       res.end(JSON.stringify({ error: 'Invalid saved view' }))
+      return
+    }
+    // As on the Worker, a query it can't save answers with the reason.
+    const queryError = body.views.map((view) => savedQueryError(view.query)).find(Boolean)
+    if (queryError) {
+      res.statusCode = 400
+      res.end(JSON.stringify({ error: queryError }))
       return
     }
     if (body.revision !== state.savedViews.revision) {
