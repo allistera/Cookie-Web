@@ -427,6 +427,24 @@ export function useRealtimeInbox(
     { immediate: true },
   )
 
+  // A meeting ending changes folder membership without a database write.
+  // Re-arm for long waits without overflowing the browser timer.
+  watch(
+    () => store.nextMeetingWake,
+    (wake, _, onCleanup) => {
+      if (!wake) return
+      let timer
+      function arm() {
+        const remaining = Date.parse(wake) - Date.now()
+        if (remaining > 0) timer = setTimeout(arm, Math.min(remaining + 250, 2_000_000_000))
+        else if (isAuthenticated.value) void store.refreshInbox()
+      }
+      arm()
+      onCleanup(() => clearTimeout(timer))
+    },
+    { immediate: true },
+  )
+
   // Browsers may freeze a background tab without reporting a Realtime
   // disconnect. In that case broadcasts sent while suspended cannot be
   // replayed, so refetch once when the tab resumes — but only after a spell

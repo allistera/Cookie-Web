@@ -310,7 +310,24 @@ const CASES = {
   'messages.expiry': {
     expiry: async (api) => api.get(MESSAGES, `/messages/expiry?id=${(await firstEmail(api)).id}`),
   },
+  'messages.snoozeTasks': {
+    open: async (api) => {
+      await newTask(api)
+      return api.get(MESSAGES, `/messages/snooze-tasks?message=${(await firstEmail(api)).id}`)
+    },
+  },
   'messages.patch': {
+    'smart snooze': async (api) => {
+      const { id } = await firstEmail(api)
+      return api.patch(
+        MESSAGES,
+        '/messages',
+        send('messages.patch.request', {
+          id,
+          smart_snooze: { kind: 'reply', target: 'ada@example.org' },
+        }),
+      )
+    },
     star: async (api) => {
       const { id } = await firstEmail(api)
       return api.patch(

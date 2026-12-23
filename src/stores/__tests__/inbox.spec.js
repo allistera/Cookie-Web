@@ -5185,6 +5185,19 @@ describe('Inbox Store', () => {
     })
   })
 
+  it('leaves mail in place when the snooze target has already closed', async () => {
+    const store = useInboxStore()
+    store.traditionalEmails = [{ id: 'mail', unread: false }]
+    vi.spyOn(store, 'sendMessagePatch').mockRejectedValue(new Error('completed'))
+    const notify = vi.spyOn(store, 'notify').mockImplementation(() => {})
+    expect(
+      await store.smartSnoozeEmail(store.traditionalEmails[0], { kind: 'task', target: 'task' }),
+    ).toBe(false)
+    expect(store.traditionalEmails).toHaveLength(1)
+    expect(store.snoozedCount).toBe(0)
+    expect(notify).toHaveBeenCalledWith(expect.any(String), 'error')
+  })
+
   describe('snoozedCount', () => {
     const future = () => new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
 

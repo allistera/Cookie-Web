@@ -1,3 +1,4 @@
+import { snoozeLabel } from '../features/mail/smartSnooze'
 import { offlineOwner } from '../lib/offlineCache'
 import { isNetworkError, noteNetworkFailure } from '../lib/connectivity'
 import { OUTBOX_STORE, getOfflineDb } from '../lib/offlineDb'
@@ -275,6 +276,52 @@ export const messageActions = {
     )
   },
 
+  // A condition starts when accepted by the server. Never replay a wait
+  // from the offline outbox after the reply or completion already happened.
+  async smartSnoozeEmail(email, condition) {
+    const generation = this.composeGeneration
+    try {
+      const { message } = await this.sendMessagePatch(email.id, { smart_snooze: condition })
+      if (generation !== this.composeGeneration) return false
+      if (
+        condition.kind === 'event' &&
+        (!this.nextMeetingWake || message.scheduled_for < this.nextMeetingWake)
+      ) {
+        this.nextMeetingWake = message.scheduled_for
+      }
+      return this.scheduleEmail(
+        email,
+        message.scheduled_for,
+        snoozeLabel(message.smart_snooze),
+        true,
+        null,
+        null,
+        message.smart_snooze,
+      )
+    } catch (error) {
+      if (generation === this.composeGeneration)
+        this.notify(
+          error.userMessage || 'Could not snooze this email. Check your connection and try again.',
+          'error',
+        )
+      return false
+    }
+  },
+
+  async unsnoozeEmail(email) {
+    const generation = this.composeGeneration
+    try {
+      await this.sendMessagePatch(email.id, { scheduled_for: new Date().toISOString() })
+      if (generation !== this.composeGeneration) return
+      this.releaseEmail(email.id)
+      await this.refreshInbox()
+      this.notify('Returned to Inbox.', 'info')
+    } catch {
+      if (generation === this.composeGeneration)
+        this.notify('Could not return this email to Inbox.', 'error')
+    }
+  },
+
   // Moves an inbox message out of sight until its scheduled time. Future
   // messages live in the Snoozed folder; the inbox API returns them again
   // once due, when the view places them in the Due Today group.
@@ -285,12 +332,14 @@ export const messageActions = {
     shouldNotify = true,
     undoActions = null,
     persist = null,
+    condition = null,
   ) {
     if (!email) return false
     const inboxIndex = this.traditionalEmails.findIndex((item) => item.id === email.id)
     const inboxItem = inboxIndex > -1 ? this.traditionalEmails[inboxIndex] : null
     const snoozedIndex = this.snoozedEmails.findIndex((item) => item.id === email.id)
     const previousScheduledFor = email.scheduledFor
+    const previousCondition = email.smartSnooze
     const wasUnreadInbox = inboxIndex > -1 && email.unread && isInboxRow(this, email)
     const willBeSnoozed =
       !email.isSpam && !email.isArchived && !isWithheld(email) && isSnoozedAt(scheduledFor)
@@ -306,6 +355,7 @@ export const messageActions = {
       applied = true
       for (const copy of matchingEmailCopies(this, email)) {
         copy.scheduledFor = scheduledFor
+        copy.smartSnooze = condition
       }
       this.snoozedCount = Math.max(0, this.snoozedCount + snoozedDelta)
       if (inboxIndex > -1) {
@@ -329,6 +379,7 @@ export const messageActions = {
       untrackInboxRemoval(email.id)
       for (const copy of matchingEmailCopies(this, email)) {
         copy.scheduledFor = previousScheduledFor
+        copy.smartSnooze = previousCondition
       }
       this.snoozedCount = Math.max(0, this.snoozedCount - snoozedDelta)
       if (inboxIndex > -1 && !this.traditionalEmails.some((item) => item.id === email.id)) {
@@ -350,11 +401,18 @@ export const messageActions = {
       apply,
       restore,
       changes: { scheduled_for: scheduledFor },
-      undoChanges: { scheduled_for: previousScheduledFor },
-      message: `Scheduled for ${label}.`,
+      undoChanges: previousCondition
+        ? { smart_snooze: previousCondition }
+        : { scheduled_for: previousScheduledFor },
+      message: condition ? `Snoozed · ${label}` : `Scheduled for ${label}.`,
       errorMessage: 'Failed to schedule email.',
       shouldNotify,
-      persist: persist ? (next) => persist(email, next) : undefined,
+      persist: (next) => {
+        // Smart Snooze already persisted the initial change above.
+        if (condition && next.scheduled_for === scheduledFor) return Promise.resolve()
+        if (next.smart_snooze) return this.sendMessagePatch(email.id, next)
+        return persist ? persist(email, next) : this.updateMessage(email.id, next)
+      },
     })
     if (inboxIndex > -1) trackInboxRemoval(email.id, persistence)
     const success = await persistence

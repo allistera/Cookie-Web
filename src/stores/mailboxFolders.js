@@ -140,12 +140,14 @@ export const mailboxFolders = {
   applyFolderCounts({
     spamCount,
     snoozedCount,
+    nextMeetingWake,
     scheduledCount,
     starredCount,
     screeningCount,
     blockedCount,
   }) {
     if (Number.isFinite(spamCount)) this.spamCount = spamCount
+    if (nextMeetingWake !== undefined) this.nextMeetingWake = nextMeetingWake
     if (Number.isFinite(snoozedCount)) this.snoozedCount = snoozedCount
     if (Number.isFinite(scheduledCount)) this.scheduledCountHint = scheduledCount
     if (Number.isFinite(starredCount)) this.starredCount = starredCount
@@ -270,6 +272,7 @@ export const mailboxFolders = {
     return Promise.all([
       this.isInboxLoaded ? this.refreshInboxEmails() : this.loadInboxState({ force: true }),
       this.loadDrafts({ silent: true }),
+      this.isSnoozedLoaded ? this.loadSnoozedEmails() : Promise.resolve(),
       this.isScreeningLoaded ? this.loadFolder('screening') : Promise.resolve(),
       this.isBlockedLoaded ? this.loadFolder('blocked') : Promise.resolve(),
     ])

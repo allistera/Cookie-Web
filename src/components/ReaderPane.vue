@@ -33,6 +33,8 @@ import ReplyComposer from './ReplyComposer.vue'
 import ScheduleMenu from './ScheduleMenu.vue'
 import ThreadMessage from './ThreadMessage.vue'
 
+const SmartSnoozeDialog = lazyComponent(() => import('./SmartSnoozeDialog.vue'))
+const smartOpen = ref(false)
 const ExpiryNotice = lazyComponent(() => import('./ExpiryNotice.vue'))
 const DocumentMentions = lazyComponent(() => import('./DocumentMentions.vue'))
 const PrivateNotes = lazyComponent(() => import('./PrivateNotes.vue'))
@@ -277,6 +279,8 @@ function minimizeReader() {
 watch(
   () => store.openEmailId,
   (id) => {
+    smartOpen.value = false
+    readerScheduleOpen.value = false
     readerFollowUpOpen.value = false
     readerTagOpen.value = false
     readerMoreOpen.value = false
@@ -498,6 +502,33 @@ onUnmounted(() => {
             <ScheduleMenu
               v-if="readerScheduleOpen"
               :choices="scheduleOptions"
+              @select="snoozeOpenEmail"
+              :clear-label="activeFilter === 'snoozed' ? 'Unsnooze' : ''"
+              @clear="snoozeOpenEmail({ clear: true })"
+            >
+              <button
+                v-if="
+                  !openEmail.isSpam &&
+                  !openEmail.isArchived &&
+                  !['held', 'blocked'].includes(openEmail.screeningStatus)
+                "
+                type="button"
+                role="menuitem"
+                aria-haspopup="dialog"
+                @click="
+                  readerScheduleOpen = false;
+                  smartOpen = true
+                "
+              >
+                <span>Smart Snooze</span>
+                <span class="material-symbols-outlined" aria-hidden="true">bolt</span>
+              </button>
+            </ScheduleMenu>
+            <SmartSnoozeDialog
+              v-if="smartOpen"
+              :key="openEmail.id"
+              :email="openEmail"
+              @close="smartOpen = false"
               @select="snoozeOpenEmail"
             />
           </div>
