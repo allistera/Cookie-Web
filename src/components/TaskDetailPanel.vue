@@ -849,6 +849,17 @@ onBeforeUnmount(() => {
             </button>
           </div>
 
+          <p v-if="item.sourceCommitment" class="task-panel-source">
+            <span class="material-symbols-outlined" aria-hidden="true">flag</span>
+            From commitment
+            <router-link
+              :to="{
+                path: '/inbox',
+                query: { linked: '1', open: item.sourceCommitment.messageId },
+              }"
+              >{{ item.sourceCommitment.subject || '(no subject)' }}</router-link
+            >
+          </p>
           <p v-if="item.sourceDocument" class="task-panel-source">
             <span class="material-symbols-outlined" aria-hidden="true">description</span>
             From notes:

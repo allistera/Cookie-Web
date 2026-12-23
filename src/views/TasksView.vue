@@ -10,6 +10,8 @@ import {
 } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
+import CommitmentRow from '../components/CommitmentRow.vue'
+import { useDatedCommitments } from '../composables/useDatedCommitments'
 import DailyCapacity from '../components/DailyCapacity.vue'
 import TaskActivity from '../components/TaskActivity.vue'
 import TaskDetailPanel from '../components/TaskDetailPanel.vue'
@@ -76,6 +78,11 @@ const isToday = computed(() => project.value === 'today')
 // project. Its rows are ordered by day and time, so a drag there does not
 // re-arrange them; it moves a task to another day.
 const isUpcoming = computed(() => project.value === UPCOMING)
+const {
+  byDay: commitments,
+  refresh: refreshCommitments,
+  removeLinked,
+} = useDatedCommitments({ enabled: () => isToday.value || isUpcoming.value })
 // A label view is a rule too: it lists every task carrying the label,
 // across projects, so there is nothing to rename or describe and no single
 // project a divider could belong to.
@@ -889,6 +896,16 @@ async function submitDraft() {
     />
     <div v-if="historyOpen" id="task-history"><TaskActivity /></div>
     <TaskHabits v-if="isToday" :today="today" />
+    <section v-if="isToday && commitments.has(today)" aria-label="Commitments">
+      <h2 class="task-column-title">Commitments</h2>
+      <CommitmentRow
+        v-for="item in commitments.get(today)"
+        :key="item.id"
+        :item="item"
+        @linked="removeLinked"
+        @refresh="refreshCommitments"
+      />
+    </section>
 
     <textarea
       v-if="descriptionEdit.editing.value"
@@ -1131,7 +1148,9 @@ async function submitDraft() {
       No tasks match this filter.
     </p>
     <p
-      v-else-if="isToday && taskLayout === 'list' && !topLevelItems.length"
+      v-else-if="
+        isToday && taskLayout === 'list' && !topLevelItems.length && !commitments.has(today)
+      "
       class="tasks-empty empty-state"
     >
       No tasks due today.
@@ -1159,7 +1178,10 @@ async function submitDraft() {
             :style="{ backgroundColor: group.style.color }"
             aria-hidden="true"
           ></span>
-          {{ group.name }} <span>{{ group.items.length }}</span>
+          {{ group.name }}
+          <span>{{
+            group.items.length + (isUpcoming ? (commitments.get(group.date)?.length ?? 0) : 0)
+          }}</span>
         </h2>
         <DailyCapacity
           v-if="isUpcoming && group.items.length"
@@ -1168,7 +1190,19 @@ async function submitDraft() {
           :more="Boolean(items.nextCursor)"
           :tasks="capacityTasksByDay.get(group.date) ?? group.items"
         />
-        <p v-if="(taskLayout === 'board' || isUpcoming) && !group.items.length" class="tasks-empty">
+        <template v-if="isUpcoming && commitments.has(group.date)">
+          <CommitmentRow
+            v-for="item in commitments.get(group.date)"
+            :key="item.id"
+            :item="item"
+            @linked="removeLinked"
+            @refresh="refreshCommitments"
+          />
+        </template>
+        <p
+          v-else-if="(taskLayout === 'board' || isUpcoming) && !group.items.length"
+          class="tasks-empty"
+        >
           No tasks
         </p>
         <ul class="task-rows">
