@@ -67,6 +67,7 @@ afterEach(async () => {
   wrapper?.unmount()
   await vi.dynamicImportSettled()
   document.body.innerHTML = ''
+  localStorage.removeItem('cookie-sidebar-order-email')
   useSidebarWidth().resetWidth()
   useCalendarRail().setOpen(false)
   useTasksRail().setOpen(false)
@@ -80,7 +81,7 @@ async function render(path = '/') {
     global: {
       plugins: [router],
       provide: { [AUTH0_INJECTION_KEY]: auth },
-      stubs: { RouterLink: false },
+      stubs: { RouterLink: false, SidebarLayout: false },
     },
   })
   await flushPromises()
@@ -404,6 +405,28 @@ describe('application shell', () => {
         .slice(0, 5)
         .map((node) => node.text()),
     ).toEqual(['AI Today', 'Commitments', 'Paper Trail', 'The Feed', 'Inbox'])
+  })
+
+  it('restores conditional boxes in place and keeps Drafts with Sent across More', async () => {
+    localStorage.setItem(
+      'cookie-sidebar-order-email',
+      JSON.stringify({
+        boxes: ['starred', 'sent', 'inbox', 'more'],
+      }),
+    )
+    await render()
+    store.drafts = [{ id: 'draft' }]
+    store.starredCount = 0
+    await nextTick()
+    const boxes = () =>
+      wrapper.findAll('nav[aria-label="Boxes"] .nav-text').map((node) => node.text())
+    expect(boxes()).toEqual(['Sent', 'Drafts', 'Inbox', 'More'])
+    store.starredCount = 1
+    await nextTick()
+    expect(boxes()).toEqual(['Starred', 'Sent', 'Drafts', 'Inbox', 'More'])
+    store.starredCount = 0
+    await nextTick()
+    expect(boxes()).toEqual(['Sent', 'Drafts', 'Inbox', 'More'])
   })
 
   it('folds the Labels section down to its heading', async () => {
