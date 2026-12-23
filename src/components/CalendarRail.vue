@@ -7,12 +7,15 @@ import { assignLanes } from '../utils/calendarLanes'
 import { useInboxStore } from '../stores/inbox'
 import { useToastStore } from '../stores/toasts'
 import { useTaskItemsStore } from '../stores/taskItems'
+import { useCalendarStore } from '../stores/calendar'
 import { useDatedCommitments } from '../composables/useDatedCommitments'
 import { useCalendarRailCalendars } from '../composables/useCalendarRailCalendars'
 import {
+  browserTimeZone,
   calendarEventsUrl,
   calendarSession,
   isCalendarSessionCurrent,
+  newEventCalendarId,
   useCalendars,
 } from '../composables/useCalendars'
 import { TASKS_API_URL } from '../lib/apiWorkers'
@@ -25,6 +28,15 @@ import {
 } from '../features/calendar/taskCalendarItems'
 import { subscribeTaskMutations } from '../features/tasks/taskMutationRefresh'
 import { addDays } from '../features/tasks/taskSchedule'
+import {
+  draggedEmail,
+  dropMinute,
+  emailEventFields,
+  emailEventTitle,
+  endEmailDrag,
+  isEmailDrag,
+  readEmailDrag,
+} from '../features/calendar/emailDrag'
 
 // Read-only day calendar docked on the right of Mail, Documents and Tasks,
 // toggled from the header (useCalendarRail). Shows one day: a mini month to
@@ -41,7 +53,7 @@ const emit = defineEmits(['close'])
 
 const store = useInboxStore()
 const toasts = useToastStore()
-const { calendars, loadCalendars } = useCalendars(
+const { calendars, defaultCalendarId, writableCalendars, loadCalendars } = useCalendars(
   (init) => store.authHeaders(init),
   (message, kind) => toasts.notify(message, kind),
 )
@@ -265,6 +277,88 @@ const TIME_FMT = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '
 const HOUR_FMT = new Intl.DateTimeFormat(undefined, { hour: 'numeric' })
 const timeLabel = (minutes) => TIME_FMT.format(new Date(2000, 0, 1, 0, minutes))
 const hourLabel = (hour) => HOUR_FMT.format(new Date(2000, 0, 1, hour))
+
+// --- Dropping an email ---------------------------------------------------
+// An inbox row dragged here becomes a 30-minute event at the quarter hour
+// under the pointer, on the day shown (features/calendar/emailDrag.js). The
+// preview follows the pointer; Undo on the toast takes the event away again.
+const calendarStore = useCalendarStore()
+const dropPreviewMinute = ref(null)
+const DROP_MINUTES = 30
+const dropPreviewStyle = computed(() => ({
+  top: `${(dropPreviewMinute.value * HOUR_HEIGHT) / 60}px`,
+  height: `${(DROP_MINUTES * HOUR_HEIGHT) / 60 - 2}px`,
+}))
+const dropPreviewTitle = computed(() =>
+  draggedEmail.value ? emailEventTitle(draggedEmail.value) : '',
+)
+// A drag that ends anywhere else leaves no preview behind.
+watch(draggedEmail, (email) => {
+  if (!email) dropPreviewMinute.value = null
+})
+
+const minuteUnderPointer = (event) =>
+  dropMinute(event.clientY - event.currentTarget.getBoundingClientRect().top, HOUR_HEIGHT)
+
+function overTimeline(event) {
+  if (!isEmailDrag(event.dataTransfer)) return
+  event.preventDefault()
+  event.dataTransfer.dropEffect = 'copy'
+  dropPreviewMinute.value = minuteUnderPointer(event)
+}
+
+function leaveTimeline(event) {
+  // Passing over an event inside the timeline is not leaving it.
+  if (!event.currentTarget.contains(event.relatedTarget)) dropPreviewMinute.value = null
+}
+
+async function dropOnTimeline(event) {
+  if (!isEmailDrag(event.dataTransfer)) return
+  event.preventDefault()
+  const minute = minuteUnderPointer(event)
+  const email = readEmailDrag(event.dataTransfer)
+  dropPreviewMinute.value = null
+  endEmailDrag()
+  if (!email) return
+  const calendar = newEventCalendarId(defaultCalendarId.value, writableCalendars.value)
+  if (!calendar) {
+    toasts.notify('Add a calendar you can edit first.', 'error')
+    return
+  }
+  const fields = emailEventFields({
+    email,
+    date: selectedKey.value,
+    minute,
+    calendar,
+    timeZone: browserTimeZone(),
+    origin: window.location.origin,
+  })
+  let created
+  try {
+    created = await calendarStore.createEvent(fields, { sourceMessageId: email.id })
+  } catch (error) {
+    console.error('Failed to add an email to the calendar:', error)
+    toasts.notify("Couldn't add the email to your calendar.", 'error')
+    return
+  }
+  void loadEvents()
+  if (!created) return
+  toasts.notify(`Added "${fields.title}" at ${timeLabel(minute)}`, 'success', {
+    label: 'Undo',
+    run: () => removeDroppedEvent(created.id),
+  })
+}
+
+async function removeDroppedEvent(id) {
+  try {
+    await calendarStore.deleteEvent(id)
+  } catch (error) {
+    console.error('Failed to remove a dropped email event:', error)
+    toasts.notify("Couldn't remove the event.", 'error')
+    return
+  }
+  void loadEvents()
+}
 
 const upNext = computed(() => {
   if (!isToday.value) return null
@@ -549,7 +643,13 @@ onUnmounted(() => {
     </div>
 
     <div ref="timeline" class="cr-timeline">
-      <div class="cr-timeline-body" :style="{ height: `${24 * HOUR_HEIGHT}px` }">
+      <div
+        class="cr-timeline-body"
+        :style="{ height: `${24 * HOUR_HEIGHT}px` }"
+        @dragover="overTimeline"
+        @dragleave="leaveTimeline"
+        @drop="dropOnTimeline"
+      >
         <div
           v-for="hour in hours"
           :key="hour"
@@ -587,6 +687,15 @@ onUnmounted(() => {
             }}<template v-if="item.event.location"> · {{ item.event.location }}</template></small
           >
         </button>
+        <div
+          v-if="dropPreviewMinute !== null"
+          class="cr-event cr-drop-preview"
+          :style="dropPreviewStyle"
+          aria-hidden="true"
+        >
+          <strong>{{ dropPreviewTitle }}</strong>
+          <small>{{ timeLabel(dropPreviewMinute) }}</small>
+        </div>
         <div
           v-if="isToday"
           class="cr-now"
@@ -1079,6 +1188,16 @@ onUnmounted(() => {
   padding-block: 0;
   font-size: 11px;
 }
+
+/* Where a dragged email will land: the event it would become, outlined. */
+.cr-event.cr-drop-preview {
+  left: 0;
+  right: 0;
+  border: 1px dashed var(--text-blue);
+  background: color-mix(in srgb, var(--text-blue) 12%, var(--bg-card));
+  pointer-events: none;
+}
+
 .cr-event:hover {
   background: color-mix(in srgb, var(--event-color, var(--text-blue)) 26%, var(--bg-card));
 }
