@@ -3137,7 +3137,6 @@ button.ni-attachment:hover {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  margin-left: auto;
   font-size: 13px;
   color: var(--text-secondary);
   cursor: pointer;
@@ -4828,8 +4827,14 @@ body:has(.window-dock) .ni-reader {
 
 /* The AI icon at the footer's right edge; pressing it swaps the whole row
    for the prompt above. */
-.composer-ai-toggle {
+.composer-ai-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin-left: auto;
+}
+
+.composer-ai-toggle {
   display: flex;
   align-items: center;
   padding: 8px;

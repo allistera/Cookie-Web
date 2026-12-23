@@ -226,15 +226,17 @@ const scheduleOptions = computed(() => (replyFollowUpOpen.value ? scheduleChoice
         <button class="btn btn-text" :disabled="isSendingReply" @click="discardReply">
           Discard
         </button>
-        <label v-if="store.signatureHtml" class="ni-reply-signature">
-          <input
-            type="checkbox"
-            :checked="includeReplySignature"
-            :disabled="isSendingReply"
-            @change="setIncludeReplySignature"
-          />
-          <span>Include signature</span>
-        </label>
+        <template #before-toggle>
+          <label v-if="store.signatureHtml" class="ni-reply-signature">
+            <input
+              type="checkbox"
+              :checked="includeReplySignature"
+              :disabled="isSendingReply"
+              @change="setIncludeReplySignature"
+            />
+            <span>Include signature</span>
+          </label>
+        </template>
       </ComposerAiFooter>
     </div>
   </Transition>

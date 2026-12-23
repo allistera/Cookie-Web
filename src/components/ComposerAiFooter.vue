@@ -42,16 +42,21 @@ function submit(event) {
     </div>
     <template v-else>
       <slot />
-      <button
-        type="button"
-        class="composer-ai-toggle"
-        title="Write with Cookie AI"
-        aria-label="Write with Cookie AI"
-        @click="open = true"
-        :disabled="disabled"
-      >
-        <span class="material-symbols-outlined gemini-color" aria-hidden="true">auto_fix_high</span>
-      </button>
+      <div class="composer-ai-actions">
+        <slot name="before-toggle" />
+        <button
+          type="button"
+          class="composer-ai-toggle"
+          title="Write with Cookie AI"
+          aria-label="Write with Cookie AI"
+          @click="open = true"
+          :disabled="disabled"
+        >
+          <span class="material-symbols-outlined gemini-color" aria-hidden="true"
+            >auto_fix_high</span
+          >
+        </button>
+      </div>
     </template>
   </div>
 </template>
