@@ -665,7 +665,15 @@ export function localApiPlugin() {
   // Mail matching for both search endpoints: the query tree from
   // mailQuery.js, evaluated leaf by leaf against fixture mail. With no in:
   // anywhere in the query, Done mail stays out, as the fixture always did.
-  function matchFixtureEmails({ emails, ast, schedules, archived, matchesMailQuery, usesFolder }) {
+  function matchFixtureEmails({
+    emails,
+    ast,
+    schedules,
+    archived,
+    matchesMailQuery,
+    usesFolder,
+    attachmentFixtures,
+  }) {
     const now = Date.now()
     const inFolder = (email, folder) => {
       const scheduledFor = schedules.get(email.id)
@@ -681,11 +689,21 @@ export function localApiPlugin() {
       return !archived.has(email.id)
     }
     const defaultFolder = !usesFolder(ast)
+    // Fixture mail rows carry no attachment names or sizes; the attachments
+    // fixture has both, keyed by message. Size falls back to the attachments'
+    // total, as the Worker's index does when raw_size is missing.
+    const files = new Map()
+    for (const file of attachmentFixtures) {
+      files.set(file.messageId, [...(files.get(file.messageId) ?? []), file])
+    }
     return emails.filter((email) => {
       if (defaultFolder && !inFolder(email)) return false
       const sender = [email.from_name, email.from_address].join(' ').toLowerCase()
       const haystack = [sender, email.subject, email.body_text].join(' ').toLowerCase()
-      const filenames = (email.attachments || []).map((a) => String(a.filename || '').toLowerCase())
+      const attached = files.get(email.id) ?? []
+      const filenames = attached.map((file) => String(file.filename || '').toLowerCase())
+      const size =
+        email.size_bytes ?? attached.reduce((total, file) => total + (file.sizeBytes ?? 0), 0)
       return matchesMailQuery(ast, (leaf) => {
         // Text and from:/to:/tag: compare case-insensitively; the parser
         // already lowercases in: and filename: values.
@@ -717,9 +735,9 @@ export function localApiPlugin() {
           case 'unread':
             return Boolean(email.is_unread) === leaf.value
           case 'larger':
-            return (email.size_bytes ?? 0) > leaf.value
+            return size > leaf.value
           case 'smaller':
-            return (email.size_bytes ?? 0) < leaf.value
+            return size < leaf.value
           default: // filename
             return filenames.some(
               (name) =>
@@ -804,6 +822,9 @@ export function localApiPlugin() {
         ast: plan.ast,
         matchesMailQuery,
         usesFolder,
+        attachmentFixtures: (
+          await import('./fixtures/emailAttachments.js')
+        ).fixtureEmailAttachments({ embedded: true }).attachments,
         schedules,
         archived,
       }).map((email) => ({
@@ -977,6 +998,9 @@ export function localApiPlugin() {
       ast: plan.ast,
       matchesMailQuery,
       usesFolder,
+      attachmentFixtures: (await import('./fixtures/emailAttachments.js')).fixtureEmailAttachments({
+        embedded: true,
+      }).attachments,
       schedules,
       archived,
     }).map((email) => ({
@@ -1073,6 +1097,7 @@ export function localApiPlugin() {
       res.end(JSON.stringify({ error: 'Method not allowed' }))
       return
     }
+    const { savedQueryError } = await import('./mailQuery.js')
     let body
     try {
       body = await readBody(req)
@@ -1092,7 +1117,7 @@ export function localApiPlugin() {
           !view?.name?.trim() ||
           !view?.query?.trim() ||
           !['all', 'inbox', 'sent', 'spam', 'snoozed', 'done'].includes(view.folder) ||
-          /\b(?:AND|OR|NOT)\b|\b(?:in|is):/i.test(view.query),
+          savedQueryError(view.query),
       )
     ) {
       res.statusCode = 400

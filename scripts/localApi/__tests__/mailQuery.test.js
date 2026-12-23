@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { matchesMailQuery, planMailQuery, usesFolder } from '../mailQuery.js'
+import { matchesMailQuery, planMailQuery, savedQueryError, usesFolder } from '../mailQuery.js'
 
 const email = { words: ['invoice', 'shop'], starred: true }
 const matchLeaf = (leaf) =>
@@ -43,5 +43,22 @@ describe('fixture mail query (mirror of the Worker parser)', () => {
       filters: { tag: 'Work' },
     })
     expect(planMailQuery('a OR b').simple).toBeNull()
+  })
+})
+
+describe('fixture saved-view rules', () => {
+  it.each(['from:a OR from:b', 'is:unread -tag:News', 'NOT invoice', 'larger:5M filename:pdf'])(
+    'accepts %s',
+    (query) => {
+      expect(savedQueryError(query)).toBeNull()
+    },
+  )
+
+  it.each([
+    ['in:done', 'Choose the folder with the folder selector, not in:.'],
+    ['re:meeting', 're: is not a supported saved-view operator.'],
+    ['invoice OR', 'OR needs a search term on both sides.'],
+  ])('rejects %s', (query, error) => {
+    expect(savedQueryError(query)).toBe(error)
   })
 })

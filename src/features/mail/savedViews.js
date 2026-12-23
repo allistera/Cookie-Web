@@ -41,8 +41,14 @@ export function savedViewMatchesRoute(view, route) {
 // Ad-hoc search can contain in: directly. Move a recognized folder into the
 // explicit selector when saving, leaving all other query text for validation.
 export function savedViewDraftFromQuery(query) {
-  // With OR in the query, moving in: out would change what it means; leave it
-  // for the editor's validation to explain.
+  // An open OR view's route query is savedViewSearchQuery's grouped form:
+  // unwrap it back into the view's query and folder.
+  const grouped = /^\((.*)\) in:(all|inbox|sent|spam|snoozed|done)$/is.exec(query.trim())
+  if (grouped && savedViewSearchQuery(grouped[1], grouped[2]) === query.trim()) {
+    return { query: grouped[1].trim(), folder: grouped[2].toLowerCase() }
+  }
+  // Any other query with OR: moving in: out would change what it means; leave
+  // it for the editor's validation to explain.
   if (savedViewSearchQuery(query, 'all') !== `${query.trim()} in:all`) {
     return { query: query.trim(), folder: 'all' }
   }

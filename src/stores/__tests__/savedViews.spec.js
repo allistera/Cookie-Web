@@ -290,6 +290,14 @@ describe('saved view navigation', () => {
     expect(savedViewRoute({ ...view, query: 'a OR b' }).query.q).toBe('(a OR b) in:inbox')
   })
 
+  it('unwraps an open OR view route back into its query and folder', () => {
+    const route = savedViewRoute({ ...view, query: 'from:a OR from:b', folder: 'done' })
+    expect(savedViewDraftFromQuery(route.query.q)).toEqual({
+      query: 'from:a OR from:b',
+      folder: 'done',
+    })
+  })
+
   it('leaves in: inside a query with OR for validation to explain', () => {
     expect(savedViewDraftFromQuery('a OR b in:done')).toEqual({
       query: 'a OR b in:done',

@@ -312,3 +312,21 @@ export function planMailQuery(raw) {
   if (!parsed.ast) return { ok: true, empty: true, ast: null, simple: null }
   return { ok: true, empty: false, ast: parsed.ast, simple: legacyQuery(parsed.ast) }
 }
+
+/**
+ * The saved-view rules of Cookie-Worker's savedViews.js savedQueryError: the
+ * mail search language, minus in: (the folder selector owns it) and unknown
+ * key: operators (search would keep them as words). Returns the error, or
+ * null when the query is a valid saved view.
+ * @param {string} query
+ */
+export function savedQueryError(query) {
+  if (!query || query.length > 470) return 'Enter a search query of 1–470 characters.'
+  const parsed = parseMailQuery(query)
+  if (!parsed.ok) return parsed.error
+  if (!parsed.ast) return 'Enter search words or a supported filter.'
+  if (parsed.unknownOperators.length)
+    return `${parsed.unknownOperators[0]} is not a supported saved-view operator.`
+  if (usesFolder(parsed.ast)) return 'Choose the folder with the folder selector, not in:.'
+  return null
+}
