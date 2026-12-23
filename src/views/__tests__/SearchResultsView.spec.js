@@ -75,6 +75,33 @@ describe('search results page', () => {
     expect(store.clear).toHaveBeenCalled()
   })
 
+  it.each([
+    [null, 'Uploaded file', '/documents/file/paper?page=2'],
+    ['msg', 'Email attachment', '/inbox?open=msg'],
+  ])('opens a file result in its original context (%s)', async (messageId, origin, destination) => {
+    store.results = [
+      {
+        type: 'file',
+        id: 'paper',
+        title: 'Invoice.pdf',
+        messageId,
+        page: 2,
+        snippet: '<b>Orchard</b> delivery',
+      },
+    ]
+    await render({ q: 'orchard' })
+    await button('Files').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query.scope).toBe('files')
+    const row = wrapper.get('.search-result-file')
+    expect(row.text()).toContain(origin + ' · Page 2')
+    expect(row.text()).toContain('<b>Orchard</b> delivery')
+    expect(row.find('b').exists()).toBe(false)
+    await row.trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe(destination)
+  })
+
   it('narrows to Events and opens the exact occurrence from the search results', async () => {
     store.results = [
       {

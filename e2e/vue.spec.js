@@ -362,6 +362,21 @@ test('Day view runs down to the foot of the page however tall the window is', as
   expect(Math.round(laneBox.height)).toBeGreaterThanOrEqual(340)
 })
 
+test('Header search finds text inside an attachment and opens the email', async ({ page }) => {
+  await page.goto('/inbox')
+  const search = page.locator('.search-input')
+  await search.fill('skylight')
+  await search.press('Enter')
+  const file = page.locator('.search-result-file')
+  await expect(file).toContainText('Revised-Floor-Plan.pdf')
+  await expect(file).toContainText('Email attachment · Page 2')
+  await expect(file).toContainText('1200 mm')
+  await page.getByRole('tab', { name: 'Files', exact: true }).click()
+  await expect(page.locator('.search-results-tab.active')).toHaveText('Files')
+  await file.click()
+  await expect(page).toHaveURL(new RegExp(`/inbox\\?open=${fixtureMessageId(1)}`))
+})
+
 test('Header search finds an event and opens its original calendar date', async ({ page }) => {
   await page.goto('/inbox')
   const search = page.locator('.search-input')

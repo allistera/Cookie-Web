@@ -12,6 +12,7 @@ const files = [
   {
     id: fixtureAttachmentId(1),
     filename: 'Revised-Floor-Plan.pdf',
+    passage: { page: 2, snippet: 'The skylight above the stairwell measures 1200 mm.' },
     contentType: 'application/pdf',
     sizeBytes: 245_760,
     direction: 'received',
@@ -96,6 +97,34 @@ const files = [
   },
 ]
 
+export function fixtureFileMatches(terms, uploads) {
+  const attachments = files
+    .filter((file) => file.passage)
+    .map((file) => ({
+      type: 'file',
+      id: file.id,
+      messageId: file.messageId,
+      title: file.filename,
+      ...file.passage,
+    }))
+  const saved = uploads
+    .filter((file) => /\.(pdf|docx?)$/i.test(file.name))
+    .map((file) => {
+      const passage = attachments.find((item) => item.id === file.source_attachment_id)
+      return {
+        type: 'file',
+        id: file.id,
+        messageId: null,
+        title: file.name,
+        page: passage?.page ?? null,
+        snippet: passage?.snippet ?? '',
+      }
+    })
+  return [...attachments, ...saved].filter((file) =>
+    terms.every((term) => (file.title + ' ' + file.snippet).toLowerCase().includes(term)),
+  )
+}
+
 // `direction` keeps one side ('received' or 'sent'); `embedded` also lists the
 // pictures that belong to an email's body; `q` keeps the files whose name,
 // email subject or correspondent contains the words, whatever their case.
@@ -104,7 +133,13 @@ export function fixtureEmailAttachments({ direction = '', embedded = false, q = 
   const now = fixtureNow()
   const words = q.trim().toLowerCase()
   const searched = (file) =>
-    [file.filename, file.subject, file.correspondent?.name, file.correspondent?.address]
+    [
+      file.filename,
+      file.passage?.snippet,
+      file.subject,
+      file.correspondent?.name,
+      file.correspondent?.address,
+    ]
       .filter(Boolean)
       .join('\n')
       .toLowerCase()
@@ -113,7 +148,7 @@ export function fixtureEmailAttachments({ direction = '', embedded = false, q = 
       .filter((file) => !direction || file.direction === direction)
       .filter((file) => embedded || !file.embedded)
       .filter((file) => !words || searched(file).includes(words))
-      .map(({ ageMs, ...file }) => ({
+      .map(({ ageMs, passage: _passage, ...file }) => ({
         downloadable: true,
         embedded: false,
         unread: false,

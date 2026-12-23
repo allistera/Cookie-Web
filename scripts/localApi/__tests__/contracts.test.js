@@ -253,6 +253,13 @@ const CASES = {
       ])
       return response
     },
+    files: async (api) => {
+      const response = await api.get(SEARCH, '/search?scope=files&q=skylight')
+      expect(response.body.results).toMatchObject([
+        { type: 'file', page: 2, title: 'Revised-Floor-Plan.pdf' },
+      ])
+      return response
+    },
     'verified mail page': (api) =>
       api.get(SEARCH, '/search?scope=mail&mode=keyword&pagination=verified&q=the&limit=2'),
   },

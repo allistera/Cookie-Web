@@ -6,7 +6,11 @@ System-wide architecture, component, data-model, AI, and operations guides live 
 
 ![Cookie’s AI Today dashboard with suggested to-dos, email triage, and daily news](docs/images/ai-today.png)
 
-Header search combines mail, documents, open tasks and stored calendar events.
+Header search combines mail, documents, open tasks, stored calendar events and files.
+Choose **Files** to search the text of PDF and Word uploads and email attachments.
+A result opens the original message or uploaded file. The assistant can also
+cite a matching passage. Indexing runs in the background, including English
+text recognition for scanned PDF pages.
 Choose **Events** to search titles, locations and descriptions. Use
 `after:2026-01-01 before:2027-01-01 dentist` for appointments in 2026, or ask
 the assistant “When did I last see the dentist?” Select a result or dated
