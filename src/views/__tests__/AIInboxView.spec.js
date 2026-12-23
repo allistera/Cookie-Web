@@ -681,6 +681,19 @@ describe('AIInboxView (AI Today)', () => {
     expect(wrapper.get('.ai-greeting').text()).not.toContain('to-dos')
   })
 
+  it('keeps the reschedule choices scrollable inside a short dashboard', async () => {
+    store.tasks = [{ id: 'task-1', source: 'task', content: 'Book dentist', url: null }]
+    const wrapper = mountView()
+    const anchor = wrapper.get('.ni-schedule-wrap')
+    vi.spyOn(wrapper.element, 'getBoundingClientRect').mockReturnValue({ top: 50, bottom: 300 })
+    vi.spyOn(anchor.element, 'getBoundingClientRect').mockReturnValue({ top: 200, bottom: 230 })
+    await anchor.get('button').trigger('click')
+    expect(anchor.classes()).toContain('ni-schedule-wrap-upward')
+    const menu = anchor.get('.ni-schedule-menu').element
+    expect(menu.style.maxHeight).toBe('142px')
+    expect(menu.style.overflowY).toBe('auto')
+  })
+
   // Attached to the document so the toggle's own click really reaches the
   // document listener: a guard that missed it would open the menu and close it
   // again in the same click, which an unattached mount can never show.
@@ -860,8 +873,8 @@ describe("Today's Events card", () => {
     vi.useRealTimers()
   })
 
-  it('opens the review at six, then returns to the morning dashboard at local midnight', async () => {
-    vi.setSystemTime(new Date(2026, 10, 3, 17, 59, 50))
+  it('opens the review at 17:00 and returns to the morning dashboard at local midnight', async () => {
+    vi.setSystemTime(new Date(2026, 10, 3, 16, 59, 45))
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url) => ({
