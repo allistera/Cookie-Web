@@ -26,7 +26,7 @@ it('links file citations to the matching PDF page or parent message', () => {
   const file = { index: 'files', id: 'book', page: 4, title: 'Rental.pdf' }
   expect(sourceLabel(file)).toBe('Rental.pdf · Uploaded file · Page 4')
   expect(sourceRoute(file)).toBe('/documents/file/book?page=4')
-  expect(sourceRoute({ ...file, messageId: 'receipt' })).toBe('/inbox?open=receipt')
+  expect(sourceRoute({ ...file, messageId: 'receipt' })).toBe('/inbox?open=receipt&linked=1')
   expect(searchingLabel('files')).toBe('Searching files…')
   expect(isEmailList('1. Rental', [file])).toBe(false)
 })

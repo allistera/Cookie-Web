@@ -77,7 +77,7 @@ describe('search results page', () => {
 
   it.each([
     [null, 'Uploaded file', '/documents/file/paper?page=2'],
-    ['msg', 'Email attachment', '/inbox?open=msg'],
+    ['msg', 'Email attachment', '/inbox?open=msg&linked=1'],
   ])('opens a file result in its original context (%s)', async (messageId, origin, destination) => {
     store.results = [
       {

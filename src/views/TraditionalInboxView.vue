@@ -214,9 +214,9 @@ const dockedLink = computed(() =>
 )
 let openedFromRoute = ''
 
-// Dock storage carries only metadata. Rehydrate a linked message by id when
-// the tab is restored after a reload and no mailbox holds the row.
-async function restoreLinkedEmail(tab) {
+// File search and restored dock tabs may link to sent, archived or older
+// messages outside every loaded list. Hydrate by id without adding a list row.
+async function restoreLinkedEmail(id, tab) {
   const controller = new AbortController()
   onWatcherCleanup(() => controller.abort())
   const { signal } = controller
@@ -230,10 +230,14 @@ async function restoreLinkedEmail(tab) {
       store.authHeaders(),
     ])
     if (!current()) return
-    const [row] = await loadListedEmails([tab.item.id], headers, signal)
+    const [row] = await loadListedEmails([id], headers, signal)
     if (!current()) return
-    if (row?.id !== tab.item.id) throw new Error('Missing linked message')
-    tab.linkedEmail = mapEmailRow(row)
+    if (row?.id !== id) throw new Error('Missing linked message')
+    if (tab) tab.linkedEmail = mapEmailRow(row)
+    else {
+      openedFromRoute = id
+      store.openReader(mapEmailRow(row), { linked: true })
+    }
   } catch {
     if (current()) store.notify('Could not reopen this message. Try again.', 'error')
   }
@@ -245,17 +249,17 @@ watch(
     () => store.emailById(requestedEmailId.value) ?? dockedLink.value?.linkedEmail,
     () => appBus.emailOpenRequests,
     dockedLink,
+    () => route.query.linked === '1',
   ],
-  ([id, email, requests, tab], [, , previousRequests] = []) => {
+  ([id, email, requests, tab, linked], [, , previousRequests] = []) => {
     if (!id || requests !== previousRequests) openedFromRoute = ''
     if (!id || openedFromRoute === id) return
     if (!email) {
-      if (tab) void restoreLinkedEmail(tab)
+      if (tab || linked) void restoreLinkedEmail(id, tab)
       return
     }
     openedFromRoute = id
-    // A docked commitment has no inbox tab of its own.
-    if (tab) {
+    if (tab || linked) {
       store.openReader(email, { linked: true })
       return
     }

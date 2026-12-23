@@ -374,7 +374,8 @@ test('Header search finds text inside an attachment and opens the email', async 
   await page.getByRole('tab', { name: 'Files', exact: true }).click()
   await expect(page.locator('.search-results-tab.active')).toHaveText('Files')
   await file.click()
-  await expect(page).toHaveURL(new RegExp(`/inbox\\?open=${fixtureMessageId(1)}`))
+  await expect(page).toHaveURL(new RegExp(`/inbox\\?open=${fixtureMessageId(1)}&linked=1`))
+  await expect(page.locator('.ni-email-card').first()).toBeVisible()
 })
 
 test('Header search finds an event and opens its original calendar date', async ({ page }) => {

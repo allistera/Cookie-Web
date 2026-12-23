@@ -1033,6 +1033,27 @@ describe('TraditionalInboxView inbox tabs', () => {
     expect(wrapper.find('.ni-inbox-zero').exists()).toBe(true)
   })
 
+  it('opens the parent of an attachment outside the loaded mailbox without seeding the inbox', async () => {
+    const row = {
+      id: 'older',
+      subject: 'Older file',
+      from_address: 'a@example.org',
+      sent_at: '2025-01-03T00:00:00Z',
+      is_archived: true,
+    }
+    const wrapper = mountView()
+    const chat = await import('../../features/mail/assistantChat')
+    const lookup = vi.spyOn(chat, 'loadListedEmails').mockResolvedValue([row])
+    await router.replace({ path: '/inbox', query: { open: 'older', linked: '1' } })
+    await vi.waitFor(() => expect(store.openEmailId).toBe('older'))
+    expect(lookup).toHaveBeenCalledWith(['older'], expect.anything(), expect.anything())
+    expect(store.linkedEmail?.subject).toBe('Older file')
+    expect(store.traditionalEmails.some((email) => email.id === 'older')).toBe(false)
+    expect(wrapper.find('.ni-reader').exists()).toBe(true)
+    wrapper.unmount()
+    lookup.mockRestore()
+  })
+
   it('moves to a tab holding a linked email that sits outside the saved tab', async () => {
     store.inboxTab = 'category:c-docs'
     await router.replace({ path: '/inbox', query: { open: 'plain-1' } })
