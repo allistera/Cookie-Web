@@ -1116,12 +1116,18 @@ export function localApiPlugin() {
           !view?.id ||
           !view?.name?.trim() ||
           !view?.query?.trim() ||
-          !['all', 'inbox', 'sent', 'spam', 'snoozed', 'done'].includes(view.folder) ||
-          savedQueryError(view.query),
+          !['all', 'inbox', 'sent', 'spam', 'snoozed', 'done'].includes(view.folder),
       )
     ) {
       res.statusCode = 400
       res.end(JSON.stringify({ error: 'Invalid saved view' }))
+      return
+    }
+    // As on the Worker, a query it can't save answers with the reason.
+    const queryError = body.views.map((view) => savedQueryError(view.query)).find(Boolean)
+    if (queryError) {
+      res.statusCode = 400
+      res.end(JSON.stringify({ error: queryError }))
       return
     }
     if (body.revision !== state.savedViews.revision) {
