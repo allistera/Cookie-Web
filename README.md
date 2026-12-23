@@ -58,6 +58,11 @@ Cookie-Worker lives in the separate [Cookie-Worker repository](https://github.co
 
 ## Features
 
+- Choose **Customise sidebar** in Email, Tasks, Calendar, Documents or Automations.
+  Drag sections or built-in links within their lists, or use the arrow buttons,
+  then **Save**. Each app remembers its order in this browser. In Email, move
+  folders above **More** to keep them in view. **Reset order** followed by
+  **Save** restores that app's defaults.
 - Open **Email → Commitments** or choose **Go to Commitments** in the command
   palette. Cookie looks for promises you made and promises from others.
   **Check mail** checks another batch of recent mail (last 30 days). AI Today

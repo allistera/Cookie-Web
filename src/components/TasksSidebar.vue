@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
+import SidebarLayout from './SidebarLayout.vue'
 import AddTaskDialog from './AddTaskDialog.vue'
 import AiTaskDialog from './AiTaskDialog.vue'
 import TaskFilterEditor from './TaskFilterEditor.vue'
@@ -20,6 +21,21 @@ import { useProjectsStore } from '../stores/projects'
 import { useTaskFiltersStore } from '../stores/taskFilters'
 import { useTaskItemsStore } from '../stores/taskItems'
 import { useTaskLabelsStore } from '../stores/taskLabels'
+
+const taskSections = [
+  {
+    id: 'views',
+    label: 'Task views',
+    items: [
+      { id: 'inbox', label: 'Inbox', icon: 'inbox' },
+      { id: 'today', label: 'Today', icon: 'today' },
+      { id: 'upcoming', label: 'Upcoming', icon: 'calendar_month' },
+    ],
+  },
+  { id: 'favorites', label: 'Favorites' },
+  { id: 'projects', label: 'My Projects' },
+  { id: 'labels', label: 'Labels' },
+]
 
 const EXPANDED_KEY = 'cookie-tasks-expanded-projects'
 
@@ -519,371 +535,360 @@ function onLabelDrop(label, event) {
 
     <AddTaskDialog v-if="addingTask" @close="addingTask = false" />
 
-    <!-- Inbox is a rule, not a project: it names the tasks that belong to no
-       project, so there is no row behind it to rename, recolour or delete.
-       It sits above My Projects, unlabelled, because it is not one of them. -->
-    <nav class="sidebar-nav tasks-views-nav" aria-label="Task views">
-      <router-link
-        :to="{ path: '/tasks', query: { project: 'inbox' } }"
-        class="nav-item"
-        :class="{ active: selectedProject === 'inbox', 'drop-target': taskDropTarget === 'inbox' }"
-        @dragover="onTaskDragOver('inbox', $event)"
-        @dragleave="onTaskDragLeave('inbox')"
-        @drop.prevent="onTaskDrop('inbox', $event)"
-      >
-        <span class="material-symbols-outlined nav-icon-red" aria-hidden="true">inbox</span>
-        <span class="nav-text">Inbox</span>
-      </router-link>
-
-      <!-- Today is a rule like Inbox, not a project: it names the tasks due
-           on the current date, wherever they live. -->
-      <router-link
-        :to="{ path: '/tasks', query: { project: 'today' } }"
-        class="nav-item"
-        :class="{ active: selectedProject === 'today', 'drop-target': taskDropTarget === 'today' }"
-        @dragover="onTaskDragOver('today', $event)"
-        @dragleave="onTaskDragLeave('today')"
-        @drop.prevent="onTaskDrop('today', $event)"
-      >
-        <span class="material-symbols-outlined" aria-hidden="true">today</span>
-        <span class="nav-text">Today</span>
-      </router-link>
-
-      <!-- Upcoming is the week ahead, a day at a time. A task is given a day
-           by dropping it on that day in the list, so the row itself takes no
-           drop. -->
-      <router-link
-        :to="{ path: '/tasks', query: { project: 'upcoming' } }"
-        class="nav-item"
-        :class="{ active: selectedProject === 'upcoming' }"
-      >
-        <span class="material-symbols-outlined" aria-hidden="true">calendar_month</span>
-        <span class="nav-text">Upcoming</span>
-      </router-link>
-    </nav>
-
-    <!-- Favorites gathers the shortcuts: saved filters first, then the
+    <SidebarLayout app="tasks" :sections="taskSections">
+      <template #views="{ items }">
+        <nav class="sidebar-nav tasks-views-nav" aria-label="Task views">
+          <!-- Upcoming takes drops on individual days only. -->
+          <router-link
+            v-for="view in items"
+            :key="view.id"
+            :to="{ path: '/tasks', query: { project: view.id } }"
+            class="nav-item"
+            :class="{
+              active: selectedProject === view.id,
+              'drop-target': taskDropTarget === view.id,
+            }"
+            @dragover="view.id !== 'upcoming' && onTaskDragOver(view.id, $event)"
+            @dragleave="onTaskDragLeave(view.id)"
+            @drop.prevent="view.id !== 'upcoming' && onTaskDrop(view.id, $event)"
+          >
+            <span
+              class="material-symbols-outlined"
+              :class="{ 'nav-icon-red': view.id === 'inbox' }"
+              aria-hidden="true"
+              >{{ view.icon }}</span
+            >
+            <span class="nav-text">{{ view.label }}</span>
+          </router-link>
+        </nav>
+      </template>
+      <template #favorites>
+        <!-- Favorites gathers the shortcuts: saved filters first, then the
        projects starred from the tree below. A filter is a rule like Inbox
        and Today, collecting tasks from across the projects; a favorite
        project is a second way to its row in My Projects. -->
-    <div class="sb-section-label tasks-projects-label">
-      <span>Favorites</span>
-      <button
-        class="new-filter-btn"
-        type="button"
-        title="New filter"
-        aria-label="New filter"
-        @click.stop="filtersStore.openEditor()"
-      >
-        <span class="material-symbols-outlined" aria-hidden="true">add</span>
-      </button>
-    </div>
-    <nav class="sidebar-nav tasks-favorites-nav" aria-label="Favorites">
-      <router-link
-        v-for="filter in filtersStore.filters"
-        :key="filter.id"
-        :to="filterRoute(filter)"
-        class="nav-item project-item filter-item"
-        :class="{ active: selectedProject === `filter:${filter.id}` }"
-        @dblclick.prevent="startRenameFilter(filter)"
-      >
-        <span class="material-symbols-outlined" aria-hidden="true">filter_alt</span>
-        <input
-          v-if="renamingFilterId === filter.id"
-          ref="renameFilterInput"
-          v-model="renameFilterName"
-          class="project-rename-input"
-          :aria-label="`Rename ${filter.name}`"
-          maxlength="60"
-          @click.prevent.stop
-          @keydown.enter.prevent="submitRenameFilter(filter)"
-          @keydown.escape="renamingFilterId = null"
-          @blur="submitRenameFilter(filter)"
-        />
-        <span v-else class="nav-text">{{ filter.name }}</span>
-        <span class="row-actions" @click.prevent.stop>
+        <div class="sb-section-label tasks-projects-label">
+          <span>Favorites</span>
           <button
-            class="row-action-btn"
-            data-action="edit"
-            :title="`Edit ${filter.name}`"
-            :aria-label="`Edit filter ${filter.name}`"
-            @click="filtersStore.openEditor({ filter })"
-          >
-            <span class="material-symbols-outlined" aria-hidden="true">edit</span>
-          </button>
-          <button
-            class="row-action-btn"
-            data-action="delete"
-            :title="`Delete ${filter.name}`"
-            :aria-label="`Delete filter ${filter.name}`"
-            @click="removeFilter(filter)"
-          >
-            <span class="material-symbols-outlined" aria-hidden="true">delete</span>
-          </button>
-        </span>
-      </router-link>
-      <router-link
-        v-for="project in favoriteProjects"
-        :key="project.id"
-        :to="{ path: '/tasks', query: { project: project.id } }"
-        class="nav-item project-item"
-        :class="{
-          active: selectedProject === project.id,
-          'drop-target': taskDropTarget === project.id,
-        }"
-        @dragover="onTaskDragOver(project.id, $event)"
-        @dragleave="onTaskDragLeave(project.id)"
-        @drop.prevent="onTaskDrop(project.id, $event)"
-      >
-        <span class="project-arrow-spacer" aria-hidden="true"></span>
-        <span class="project-symbol" aria-hidden="true"></span>
-        <span class="nav-text">{{ project.name }}</span>
-        <span
-          v-if="project.taskCount > 0"
-          class="project-task-count"
-          :aria-label="`${project.taskCount} unfinished tasks`"
-          >{{ project.taskCount }}</span
-        >
-        <span class="row-actions" @click.prevent.stop>
-          <button
-            class="row-action-btn"
+            class="new-filter-btn"
             type="button"
-            :aria-label="`More actions for ${project.name}`"
-            aria-haspopup="menu"
-            :aria-expanded="projectMenu?.project.id === project.id"
-            @click="openProjectMenu(project, $event)"
+            title="New filter"
+            aria-label="New filter"
+            @click.stop="filtersStore.openEditor()"
           >
-            <span class="material-symbols-outlined" aria-hidden="true">more_horiz</span>
+            <span class="material-symbols-outlined" aria-hidden="true">add</span>
           </button>
-        </span>
-      </router-link>
-      <p
-        v-if="!filtersStore.filters.length && !favoriteProjects.length"
-        class="tasks-favorites-empty"
-      >
-        No favorites yet
-      </p>
-    </nav>
-    <TaskFilterEditor v-if="filtersStore.editor" />
-
-    <div
-      class="sb-section-label tasks-projects-label"
-      :class="{ 'drop-target': dropId === null }"
-      @dragover="onDragOver(null, $event)"
-      @dragleave="dropId = undefined"
-      @drop.prevent="onDrop(null, $event)"
-    >
-      <span>My Projects</span>
-      <button
-        class="new-project-btn"
-        type="button"
-        title="New project"
-        aria-label="New project"
-        @click.stop="showNewProject(null)"
-      >
-        <span class="material-symbols-outlined" aria-hidden="true">add</span>
-      </button>
-    </div>
-    <nav class="sidebar-nav tasks-projects-nav" aria-label="My projects">
-      <router-link
-        v-for="row in rows"
-        :key="row.item.id"
-        :to="{ path: '/tasks', query: { project: row.item.id } }"
-        class="nav-item project-item"
-        :class="{
-          active: selectedProject === row.item.id,
-          dragging: dragId === row.item.id,
-          'drop-target': dropId === row.item.id || taskDropTarget === row.item.id,
-        }"
-        :style="{ paddingLeft: `${10 + row.depth * 14}px` }"
-        draggable="true"
-        @dblclick.prevent="startRename(row.item)"
-        @dragstart="onDragStart(row.item, $event)"
-        @dragover="onDragOver(row.item.id, $event)"
-        @dragleave="((dropId = undefined), onTaskDragLeave(row.item.id))"
-        @drop.prevent="onDrop(row.item.id, $event)"
-        @dragend="onDragEnd"
-      >
-        <button
-          v-if="row.hasChildren"
-          class="project-arrow"
-          type="button"
-          :aria-expanded="row.expanded"
-          :aria-label="`${row.expanded ? 'Collapse' : 'Expand'} ${row.item.name}`"
-          @click.prevent.stop="toggle(row.item.id)"
-        >
-          <span class="material-symbols-outlined" aria-hidden="true">
-            {{ row.expanded ? 'keyboard_arrow_down' : 'keyboard_arrow_right' }}
-          </span>
-        </button>
-        <span v-else class="project-arrow-spacer" aria-hidden="true"></span>
-        <span class="project-symbol" aria-hidden="true"></span>
-        <input
-          v-if="renamingId === row.item.id"
-          ref="renameInput"
-          v-model="renameName"
-          class="project-rename-input"
-          :aria-label="`Rename ${row.item.name}`"
-          @click.prevent.stop
-          @keydown.enter.prevent="submitRename(row.item)"
-          @keydown.escape="renamingId = null"
-          @blur="submitRename(row.item)"
-        />
-        <span v-else class="nav-text">{{ row.item.name }}</span>
-        <span
-          v-if="row.item.taskCount > 0"
-          class="project-task-count"
-          :aria-label="`${row.item.taskCount} unfinished tasks`"
-          >{{ row.item.taskCount }}</span
-        >
-        <span class="row-actions" @click.prevent.stop>
-          <button
-            class="row-action-btn"
-            type="button"
-            :aria-label="`More actions for ${row.item.name}`"
-            aria-haspopup="menu"
-            :aria-expanded="projectMenu?.project.id === row.item.id"
-            @click="openProjectMenu(row.item, $event)"
-          >
-            <span class="material-symbols-outlined" aria-hidden="true">more_horiz</span>
-          </button>
-        </span>
-      </router-link>
-      <form
-        v-if="newProjectFor !== null"
-        class="new-project-row"
-        @submit.prevent="submitNewProject"
-      >
-        <input
-          ref="newProjectInput"
-          v-model="newProjectName"
-          class="project-rename-input"
-          placeholder="Project name"
-          aria-label="New project name"
-          @keydown.enter.prevent="submitNewProject"
-          @keydown.escape="newProjectFor = null"
-          @blur="submitNewProject"
-        />
-      </form>
-      <p v-if="!rows.length && newProjectFor === null" class="tasks-projects-empty">
-        No projects yet
-      </p>
-    </nav>
-
-    <div class="sb-section-label tasks-projects-label">
-      <button
-        type="button"
-        class="sb-section-toggle"
-        :aria-expanded="!labelsSection.collapsed.value"
-        aria-controls="tasks-labels-nav"
-        @click="labelsSection.toggle()"
-      >
-        <span>Labels</span>
-        <span class="material-symbols-outlined" aria-hidden="true">
-          {{ labelsSection.collapsed.value ? 'keyboard_arrow_right' : 'keyboard_arrow_down' }}
-        </span>
-      </button>
-      <button
-        class="new-label-btn"
-        type="button"
-        title="New label"
-        aria-label="New label"
-        @click.stop="showNewLabel"
-      >
-        <span class="material-symbols-outlined" aria-hidden="true">add</span>
-      </button>
-    </div>
-    <nav
-      v-show="!labelsSection.collapsed.value"
-      id="tasks-labels-nav"
-      class="sidebar-nav tasks-labels-nav"
-      aria-label="Labels"
-    >
-      <template v-for="label in labelsStore.labels" :key="label.id">
-        <router-link
-          :to="{ path: '/tasks', query: { project: `label:${label.name}` } }"
-          class="nav-item project-item label-item"
-          :class="{
-            active: selectedProject === `label:${label.name}`,
-            'drop-target': taskDropTarget === `label:${label.name}`,
-          }"
-          @dblclick.prevent="startRenameLabel(label)"
-          @dragover="onLabelDragOver(label, $event)"
-          @dragleave="onTaskDragLeave(`label:${label.name}`)"
-          @drop.prevent="onLabelDrop(label, $event)"
-        >
-          <button
-            type="button"
-            class="label-dot"
-            :style="{ backgroundColor: label.color }"
-            :aria-label="`Change colour of ${label.name}`"
-            :aria-expanded="recolouringId === label.id"
-            @click.prevent.stop="toggleSwatches(label)"
-          ></button>
-          <input
-            v-if="renamingLabelId === label.id"
-            ref="renameLabelInput"
-            v-model="renameLabelName"
-            class="project-rename-input"
-            :aria-label="`Rename ${label.name}`"
-            @click.prevent.stop
-            @keydown.enter.prevent="submitRenameLabel(label)"
-            @keydown.escape="renamingLabelId = null"
-            @blur="submitRenameLabel(label)"
-          />
-          <span v-else class="nav-text">{{ label.name }}</span>
-          <span v-if="label.taskCount" class="nav-badge">{{ label.taskCount }}</span>
-          <span class="row-actions" @click.prevent.stop>
-            <button
-              class="row-action-btn"
-              data-action="delete"
-              :title="`Delete ${label.name}`"
-              :aria-label="`Delete label ${label.name}`"
-              @click="removeLabel(label)"
-            >
-              <span class="material-symbols-outlined" aria-hidden="true">delete</span>
-            </button>
-          </span>
-        </router-link>
-        <div
-          v-if="recolouringId === label.id"
-          class="label-swatches"
-          role="group"
-          :aria-label="`Colour for ${label.name}`"
-        >
-          <button
-            v-for="color in LABEL_PALETTE"
-            :key="color"
-            type="button"
-            class="label-color-swatch"
-            :class="{ selected: label.color === color }"
-            :style="{ backgroundColor: color }"
-            :title="color"
-            :aria-label="`Use ${color}`"
-            @click="pickLabelColour(label, color)"
-          ></button>
         </div>
+        <nav class="sidebar-nav tasks-favorites-nav" aria-label="Favorites">
+          <router-link
+            v-for="filter in filtersStore.filters"
+            :key="filter.id"
+            :to="filterRoute(filter)"
+            class="nav-item project-item filter-item"
+            :class="{ active: selectedProject === `filter:${filter.id}` }"
+            @dblclick.prevent="startRenameFilter(filter)"
+          >
+            <span class="material-symbols-outlined" aria-hidden="true">filter_alt</span>
+            <input
+              v-if="renamingFilterId === filter.id"
+              ref="renameFilterInput"
+              v-model="renameFilterName"
+              class="project-rename-input"
+              :aria-label="`Rename ${filter.name}`"
+              maxlength="60"
+              @click.prevent.stop
+              @keydown.enter.prevent="submitRenameFilter(filter)"
+              @keydown.escape="renamingFilterId = null"
+              @blur="submitRenameFilter(filter)"
+            />
+            <span v-else class="nav-text">{{ filter.name }}</span>
+            <span class="row-actions" @click.prevent.stop>
+              <button
+                class="row-action-btn"
+                data-action="edit"
+                :title="`Edit ${filter.name}`"
+                :aria-label="`Edit filter ${filter.name}`"
+                @click="filtersStore.openEditor({ filter })"
+              >
+                <span class="material-symbols-outlined" aria-hidden="true">edit</span>
+              </button>
+              <button
+                class="row-action-btn"
+                data-action="delete"
+                :title="`Delete ${filter.name}`"
+                :aria-label="`Delete filter ${filter.name}`"
+                @click="removeFilter(filter)"
+              >
+                <span class="material-symbols-outlined" aria-hidden="true">delete</span>
+              </button>
+            </span>
+          </router-link>
+          <router-link
+            v-for="project in favoriteProjects"
+            :key="project.id"
+            :to="{ path: '/tasks', query: { project: project.id } }"
+            class="nav-item project-item"
+            :class="{
+              active: selectedProject === project.id,
+              'drop-target': taskDropTarget === project.id,
+            }"
+            @dragover="onTaskDragOver(project.id, $event)"
+            @dragleave="onTaskDragLeave(project.id)"
+            @drop.prevent="onTaskDrop(project.id, $event)"
+          >
+            <span class="project-arrow-spacer" aria-hidden="true"></span>
+            <span class="project-symbol" aria-hidden="true"></span>
+            <span class="nav-text">{{ project.name }}</span>
+            <span
+              v-if="project.taskCount > 0"
+              class="project-task-count"
+              :aria-label="`${project.taskCount} unfinished tasks`"
+              >{{ project.taskCount }}</span
+            >
+            <span class="row-actions" @click.prevent.stop>
+              <button
+                class="row-action-btn"
+                type="button"
+                :aria-label="`More actions for ${project.name}`"
+                aria-haspopup="menu"
+                :aria-expanded="projectMenu?.project.id === project.id"
+                @click="openProjectMenu(project, $event)"
+              >
+                <span class="material-symbols-outlined" aria-hidden="true">more_horiz</span>
+              </button>
+            </span>
+          </router-link>
+          <p
+            v-if="!filtersStore.filters.length && !favoriteProjects.length"
+            class="tasks-favorites-empty"
+          >
+            No favorites yet
+          </p>
+        </nav>
       </template>
-      <form
-        v-if="newLabelOpen"
-        class="new-project-row new-label-row"
-        @submit.prevent="submitNewLabel"
-      >
-        <input
-          ref="newLabelInput"
-          v-model="newLabelName"
-          class="project-rename-input"
-          placeholder="Label name"
-          aria-label="New label name"
-          @keydown.enter.prevent="submitNewLabel"
-          @keydown.escape="newLabelOpen = false"
-          @blur="submitNewLabel"
-        />
-      </form>
-      <p v-if="!labelsStore.labels.length && !newLabelOpen" class="tasks-labels-empty">
-        No labels yet
-      </p>
-    </nav>
+      <template #projects>
+        <div
+          class="sb-section-label tasks-projects-label"
+          :class="{ 'drop-target': dropId === null }"
+          @dragover="onDragOver(null, $event)"
+          @dragleave="dropId = undefined"
+          @drop.prevent="onDrop(null, $event)"
+        >
+          <span>My Projects</span>
+          <button
+            class="new-project-btn"
+            type="button"
+            title="New project"
+            aria-label="New project"
+            @click.stop="showNewProject(null)"
+          >
+            <span class="material-symbols-outlined" aria-hidden="true">add</span>
+          </button>
+        </div>
+        <nav class="sidebar-nav tasks-projects-nav" aria-label="My projects">
+          <router-link
+            v-for="row in rows"
+            :key="row.item.id"
+            :to="{ path: '/tasks', query: { project: row.item.id } }"
+            class="nav-item project-item"
+            :class="{
+              active: selectedProject === row.item.id,
+              dragging: dragId === row.item.id,
+              'drop-target': dropId === row.item.id || taskDropTarget === row.item.id,
+            }"
+            :style="{ paddingLeft: `${10 + row.depth * 14}px` }"
+            draggable="true"
+            @dblclick.prevent="startRename(row.item)"
+            @dragstart="onDragStart(row.item, $event)"
+            @dragover="onDragOver(row.item.id, $event)"
+            @dragleave="((dropId = undefined), onTaskDragLeave(row.item.id))"
+            @drop.prevent="onDrop(row.item.id, $event)"
+            @dragend="onDragEnd"
+          >
+            <button
+              v-if="row.hasChildren"
+              class="project-arrow"
+              type="button"
+              :aria-expanded="row.expanded"
+              :aria-label="`${row.expanded ? 'Collapse' : 'Expand'} ${row.item.name}`"
+              @click.prevent.stop="toggle(row.item.id)"
+            >
+              <span class="material-symbols-outlined" aria-hidden="true">
+                {{ row.expanded ? 'keyboard_arrow_down' : 'keyboard_arrow_right' }}
+              </span>
+            </button>
+            <span v-else class="project-arrow-spacer" aria-hidden="true"></span>
+            <span class="project-symbol" aria-hidden="true"></span>
+            <input
+              v-if="renamingId === row.item.id"
+              ref="renameInput"
+              v-model="renameName"
+              class="project-rename-input"
+              :aria-label="`Rename ${row.item.name}`"
+              @click.prevent.stop
+              @keydown.enter.prevent="submitRename(row.item)"
+              @keydown.escape="renamingId = null"
+              @blur="submitRename(row.item)"
+            />
+            <span v-else class="nav-text">{{ row.item.name }}</span>
+            <span
+              v-if="row.item.taskCount > 0"
+              class="project-task-count"
+              :aria-label="`${row.item.taskCount} unfinished tasks`"
+              >{{ row.item.taskCount }}</span
+            >
+            <span class="row-actions" @click.prevent.stop>
+              <button
+                class="row-action-btn"
+                type="button"
+                :aria-label="`More actions for ${row.item.name}`"
+                aria-haspopup="menu"
+                :aria-expanded="projectMenu?.project.id === row.item.id"
+                @click="openProjectMenu(row.item, $event)"
+              >
+                <span class="material-symbols-outlined" aria-hidden="true">more_horiz</span>
+              </button>
+            </span>
+          </router-link>
+          <form
+            v-if="newProjectFor !== null"
+            class="new-project-row"
+            @submit.prevent="submitNewProject"
+          >
+            <input
+              ref="newProjectInput"
+              v-model="newProjectName"
+              class="project-rename-input"
+              placeholder="Project name"
+              aria-label="New project name"
+              @keydown.enter.prevent="submitNewProject"
+              @keydown.escape="newProjectFor = null"
+              @blur="submitNewProject"
+            />
+          </form>
+          <p v-if="!rows.length && newProjectFor === null" class="tasks-projects-empty">
+            No projects yet
+          </p>
+        </nav>
+      </template>
+      <template #labels>
+        <div class="sb-section-label tasks-projects-label">
+          <button
+            type="button"
+            class="sb-section-toggle"
+            :aria-expanded="!labelsSection.collapsed.value"
+            aria-controls="tasks-labels-nav"
+            @click="labelsSection.toggle()"
+          >
+            <span>Labels</span>
+            <span class="material-symbols-outlined" aria-hidden="true">
+              {{ labelsSection.collapsed.value ? 'keyboard_arrow_right' : 'keyboard_arrow_down' }}
+            </span>
+          </button>
+          <button
+            class="new-label-btn"
+            type="button"
+            title="New label"
+            aria-label="New label"
+            @click.stop="showNewLabel"
+          >
+            <span class="material-symbols-outlined" aria-hidden="true">add</span>
+          </button>
+        </div>
+        <nav
+          v-show="!labelsSection.collapsed.value"
+          id="tasks-labels-nav"
+          class="sidebar-nav tasks-labels-nav"
+          aria-label="Labels"
+        >
+          <template v-for="label in labelsStore.labels" :key="label.id">
+            <router-link
+              :to="{ path: '/tasks', query: { project: `label:${label.name}` } }"
+              class="nav-item project-item label-item"
+              :class="{
+                active: selectedProject === `label:${label.name}`,
+                'drop-target': taskDropTarget === `label:${label.name}`,
+              }"
+              @dblclick.prevent="startRenameLabel(label)"
+              @dragover="onLabelDragOver(label, $event)"
+              @dragleave="onTaskDragLeave(`label:${label.name}`)"
+              @drop.prevent="onLabelDrop(label, $event)"
+            >
+              <button
+                type="button"
+                class="label-dot"
+                :style="{ backgroundColor: label.color }"
+                :aria-label="`Change colour of ${label.name}`"
+                :aria-expanded="recolouringId === label.id"
+                @click.prevent.stop="toggleSwatches(label)"
+              ></button>
+              <input
+                v-if="renamingLabelId === label.id"
+                ref="renameLabelInput"
+                v-model="renameLabelName"
+                class="project-rename-input"
+                :aria-label="`Rename ${label.name}`"
+                @click.prevent.stop
+                @keydown.enter.prevent="submitRenameLabel(label)"
+                @keydown.escape="renamingLabelId = null"
+                @blur="submitRenameLabel(label)"
+              />
+              <span v-else class="nav-text">{{ label.name }}</span>
+              <span v-if="label.taskCount" class="nav-badge">{{ label.taskCount }}</span>
+              <span class="row-actions" @click.prevent.stop>
+                <button
+                  class="row-action-btn"
+                  data-action="delete"
+                  :title="`Delete ${label.name}`"
+                  :aria-label="`Delete label ${label.name}`"
+                  @click="removeLabel(label)"
+                >
+                  <span class="material-symbols-outlined" aria-hidden="true">delete</span>
+                </button>
+              </span>
+            </router-link>
+            <div
+              v-if="recolouringId === label.id"
+              class="label-swatches"
+              role="group"
+              :aria-label="`Colour for ${label.name}`"
+            >
+              <button
+                v-for="color in LABEL_PALETTE"
+                :key="color"
+                type="button"
+                class="label-color-swatch"
+                :class="{ selected: label.color === color }"
+                :style="{ backgroundColor: color }"
+                :title="color"
+                :aria-label="`Use ${color}`"
+                @click="pickLabelColour(label, color)"
+              ></button>
+            </div>
+          </template>
+          <form
+            v-if="newLabelOpen"
+            class="new-project-row new-label-row"
+            @submit.prevent="submitNewLabel"
+          >
+            <input
+              ref="newLabelInput"
+              v-model="newLabelName"
+              class="project-rename-input"
+              placeholder="Label name"
+              aria-label="New label name"
+              @keydown.enter.prevent="submitNewLabel"
+              @keydown.escape="newLabelOpen = false"
+              @blur="submitNewLabel"
+            />
+          </form>
+          <p v-if="!labelsStore.labels.length && !newLabelOpen" class="tasks-labels-empty">
+            No labels yet
+          </p>
+        </nav>
+      </template>
+    </SidebarLayout>
+    <TaskFilterEditor v-if="filtersStore.editor" />
     <div
       v-if="projectMenu"
       ref="projectMenuElement"

@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
+import SidebarLayout from './SidebarLayout.vue'
 import DocumentIcon from './DocumentIcon.vue'
 import VirtualList from './VirtualList.vue'
 import { useDocumentsStore } from '../stores/documents'
@@ -22,6 +23,13 @@ import {
   getStoredExpandedFolderIds,
   saveExpandedFolderIds,
 } from '../features/documents/documentsSidebarFolders'
+
+const documentSections = [
+  { id: 'starred', label: 'Starred' },
+  { id: 'time', label: 'Time Management' },
+  { id: 'documents', label: 'Documents' },
+  { id: 'tags', label: 'Tags' },
+]
 
 const store = useDocumentsStore()
 const templates = useDocumentTemplatesStore()
@@ -263,241 +271,248 @@ function onDragEnd() {
       <span>New doc</span>
     </button>
 
-    <template v-if="store.starredDocuments.length">
-      <div class="sb-section-label documents-starred-label">Starred</div>
-      <nav class="sidebar-nav documents-starred-nav" aria-label="Starred documents">
-        <VirtualList
-          :items="starredRows"
-          :style="{ height: `${Math.min(starredRows.length * 40, 240)}px` }"
-        >
-          <template #default="{ item: doc }">
-            <router-link
-              :to="`/documents/${doc.id}`"
-              class="nav-item doc-item"
-              :class="{ active: route.params.id === doc.id }"
+    <SidebarLayout app="documents" :sections="documentSections">
+      <template #starred>
+        <template v-if="store.starredDocuments.length">
+          <div class="sb-section-label documents-starred-label">Starred</div>
+          <nav class="sidebar-nav documents-starred-nav" aria-label="Starred documents">
+            <VirtualList
+              :items="starredRows"
+              :style="{ height: `${Math.min(starredRows.length * 40, 240)}px` }"
             >
-              <DocumentIcon class="doc-emoji" :value="doc.emoji" />
-              <span class="nav-text">{{ doc.title || 'Untitled' }}</span>
-            </router-link>
-          </template>
-        </VirtualList>
-        <button
-          v-if="store.pageFor({ starred: true })?.nextCursor"
-          class="nav-item"
-          :disabled="store.pageFor({ starred: true })?.loading"
-          @click="store.loadDocumentPage({ starred: true }, { more: true })"
-        >
-          More starred documents
-        </button>
-      </nav>
-    </template>
-
-    <div class="sb-section-label time-management-label">Time Management</div>
-    <nav class="sidebar-nav time-management-nav" aria-label="Time management">
-      <button type="button" class="nav-item" :disabled="openingToday" @click="openToday">
-        <span class="material-symbols-outlined" aria-hidden="true">today</span>
-        <span class="nav-text">Today</span>
-      </button>
-    </nav>
-
-    <div
-      class="sb-section-label documents-root-label"
-      :class="{ 'drop-target': dropFolderId === null }"
-      @dragover="onDragOver(null, $event)"
-      @dragleave="onDragLeave"
-      @drop="onDrop(null, $event)"
-    >
-      <span>Documents</span>
-      <button
-        class="new-folder-btn"
-        title="New folder"
-        aria-label="New folder"
-        @click.stop="showNewFolder(null)"
-      >
-        <span class="material-symbols-outlined" aria-hidden="true">create_new_folder</span>
-      </button>
-    </div>
-    <nav
-      class="sidebar-nav documents-tree"
-      :class="{ 'drop-target': dropFolderId === null }"
-      aria-label="Documents"
-      @dragover="onTreeDragOver"
-      @dragleave="onDragLeave"
-      @drop="onDrop(treeDropTarget($event), $event)"
-    >
-      <!-- The built-in folder of the mailbox's files, ahead of the person's own. -->
-      <router-link
-        :to="EMAIL_ATTACHMENTS_ROUTE"
-        class="nav-item email-attachments-item"
-        :class="{ active: !route.params.id && route.query.folder === EMAIL_ATTACHMENTS_FOLDER }"
-      >
-        <span class="material-symbols-outlined" aria-hidden="true">attach_file</span>
-        <span class="nav-text">{{ EMAIL_ATTACHMENTS_TITLE }}</span>
-      </router-link>
-      <VirtualList class="document-tree-window" :items="treeRows">
-        <template #default="{ item: row }">
-          <div
-            v-if="row.kind === 'folder'"
-            class="nav-item folder-item"
-            :class="{ 'drop-target': dropFolderId === row.item.id }"
-            :style="{ paddingLeft: `${10 + row.depth * 14}px` }"
-            role="button"
-            tabindex="0"
-            :aria-expanded="row.expanded"
-            @click="toggleFolder(row.item.id)"
-            @keydown.enter.prevent="toggleFolder(row.item.id)"
-            @dblclick="startRename(row.item)"
-            @dragover.stop="onDragOver(row.item.id, $event)"
-            @dragleave="onDragLeave"
-            @drop.stop="onDrop(row.item.id, $event)"
-          >
-            <span class="material-symbols-outlined folder-arrow" aria-hidden="true">
-              {{ row.expanded ? 'keyboard_arrow_down' : 'keyboard_arrow_right' }}
-            </span>
-            <span class="doc-emoji" aria-hidden="true">{{ row.item.emoji }}</span>
-            <input
-              v-if="renamingFolderId === row.item.id"
-              ref="renameInput"
-              v-model="renameTitle"
-              class="folder-rename-input"
-              :aria-label="`Rename ${row.item.title}`"
-              @click.stop
-              @keydown.enter.prevent="submitRename(row.item)"
-              @keydown.escape="renamingFolderId = null"
-              @blur="submitRename(row.item)"
-            />
-            <span v-else class="nav-text" :title="row.item.title">{{ row.item.title }}</span>
-            <span class="row-actions" @click.stop>
-              <button
-                class="row-action-btn"
-                :title="`New document in ${row.item.title}`"
-                :aria-label="`New document in ${row.item.title}`"
-                @click="newDocument(row.item.id)"
-              >
-                <span class="material-symbols-outlined">note_add</span>
-              </button>
-              <button
-                class="row-action-btn"
-                :title="`New folder in ${row.item.title}`"
-                :aria-label="`New folder in ${row.item.title}`"
-                @click="showNewFolder(row.item.id)"
-              >
-                <span class="material-symbols-outlined">create_new_folder</span>
-              </button>
-              <button
-                class="row-action-btn"
-                :title="`Delete ${row.item.title}`"
-                :aria-label="`Delete ${row.item.title}`"
-                @click="deleteFolder(row.item)"
-              >
-                <span class="material-symbols-outlined">delete</span>
-              </button>
-            </span>
-          </div>
-          <button
-            v-else-if="row.kind === 'more'"
-            class="nav-item"
-            :disabled="row.loading"
-            :style="{ paddingLeft: `${10 + row.depth * 14}px` }"
-            @click="
-              store.loadDocumentPage(
-                { folder: row.item.id },
-                { more: Boolean(store.pageFor({ folder: row.item.id })?.nextCursor) },
-              )
-            "
-          >
-            {{ row.loading ? 'Loading…' : 'More documents' }}
-          </button>
-          <router-link
-            v-else
-            :to="`/documents/${row.item.id}`"
-            class="nav-item doc-item"
-            :class="{
-              active: route.params.id === row.item.id,
-              dragging: dragDocId === row.item.id,
-            }"
-            :style="{ paddingLeft: `${10 + row.depth * 14}px` }"
-            :data-folder-id="row.item.folder_id ?? ''"
-            draggable="true"
-            @dragstart="onDragStart(row.item, $event)"
-            @dragend="onDragEnd"
-          >
-            <DocumentIcon class="doc-emoji" :value="row.item.emoji" />
-            <span class="nav-text" :title="row.item.title || 'Untitled'">{{
-              row.item.title || 'Untitled'
-            }}</span>
-            <span class="row-actions" @click.prevent.stop>
-              <button
-                class="row-action-btn"
-                :class="{ 'is-starred': row.item.starred }"
-                :title="row.item.starred ? 'Unstar document' : 'Star document'"
-                :aria-label="`${row.item.starred ? 'Unstar' : 'Star'} ${row.item.title || 'Untitled'}`"
-                @click="store.toggleStar(row.item.id)"
-              >
-                <span class="material-symbols-outlined">star</span>
-              </button>
-              <button
-                class="row-action-btn"
-                :title="`Delete ${row.item.title || 'Untitled'}`"
-                :aria-label="`Delete ${row.item.title || 'Untitled'}`"
-                @click="deleteDocument(row.item)"
-              >
-                <span class="material-symbols-outlined">delete</span>
-              </button>
-            </span>
-          </router-link>
+              <template #default="{ item: doc }">
+                <router-link
+                  :to="`/documents/${doc.id}`"
+                  class="nav-item doc-item"
+                  :class="{ active: route.params.id === doc.id }"
+                >
+                  <DocumentIcon class="doc-emoji" :value="doc.emoji" />
+                  <span class="nav-text">{{ doc.title || 'Untitled' }}</span>
+                </router-link>
+              </template>
+            </VirtualList>
+            <button
+              v-if="store.pageFor({ starred: true })?.nextCursor"
+              class="nav-item"
+              :disabled="store.pageFor({ starred: true })?.loading"
+              @click="store.loadDocumentPage({ starred: true }, { more: true })"
+            >
+              More starred documents
+            </button>
+          </nav>
         </template>
-      </VirtualList>
-
-      <form
-        v-if="openNewFolderFor !== null"
-        class="new-folder-row"
-        @submit.prevent="submitNewFolder"
-      >
-        <span class="doc-emoji" aria-hidden="true">📁</span>
-        <input
-          ref="newFolderInput"
-          v-model="newFolderTitle"
-          class="folder-rename-input"
-          placeholder="Folder name"
-          aria-label="New folder name"
-          @keydown.escape="openNewFolderFor = null"
-          @blur="submitNewFolder"
-        />
-      </form>
-    </nav>
-
-    <template v-if="store.documentTags.length">
-      <div class="sb-section-label document-tags-label">Tags</div>
-      <nav class="sidebar-nav document-tags-nav" aria-label="Document tags">
-        <router-link
-          v-for="tag in store.documentTags"
-          :key="tag.name"
-          :to="{ path: '/documents', query: { tag: tag.name } }"
-          class="nav-item document-tag-item"
-          :class="{ active: !route.params.id && route.query.tag === tag.name }"
-          :aria-label="`#${tag.name}, ${tag.count} document${tag.count === 1 ? '' : 's'}`"
+      </template>
+      <template #time>
+        <div class="sb-section-label time-management-label">Time Management</div>
+        <nav class="sidebar-nav time-management-nav" aria-label="Time management">
+          <button type="button" class="nav-item" :disabled="openingToday" @click="openToday">
+            <span class="material-symbols-outlined" aria-hidden="true">today</span>
+            <span class="nav-text">Today</span>
+          </button>
+        </nav>
+      </template>
+      <template #documents>
+        <div
+          class="sb-section-label documents-root-label"
+          :class="{ 'drop-target': dropFolderId === null }"
+          @dragover="onDragOver(null, $event)"
+          @dragleave="onDragLeave"
+          @drop="onDrop(null, $event)"
         >
-          <span
-            class="document-tag-symbol"
-            aria-hidden="true"
-            :style="
-              store.tagStyles[tag.name]?.color
-                ? { color: store.tagStyles[tag.name].color }
-                : undefined
-            "
+          <span>Documents</span>
+          <button
+            class="new-folder-btn"
+            title="New folder"
+            aria-label="New folder"
+            @click.stop="showNewFolder(null)"
           >
-            <DocumentIcon
-              v-if="store.tagStyles[tag.name]?.icon"
-              :value="store.tagStyles[tag.name].icon"
+            <span class="material-symbols-outlined" aria-hidden="true">create_new_folder</span>
+          </button>
+        </div>
+        <nav
+          class="sidebar-nav documents-tree"
+          :class="{ 'drop-target': dropFolderId === null }"
+          aria-label="Documents"
+          @dragover="onTreeDragOver"
+          @dragleave="onDragLeave"
+          @drop="onDrop(treeDropTarget($event), $event)"
+        >
+          <!-- The built-in folder of the mailbox's files, ahead of the person's own. -->
+          <router-link
+            :to="EMAIL_ATTACHMENTS_ROUTE"
+            class="nav-item email-attachments-item"
+            :class="{ active: !route.params.id && route.query.folder === EMAIL_ATTACHMENTS_FOLDER }"
+          >
+            <span class="material-symbols-outlined" aria-hidden="true">attach_file</span>
+            <span class="nav-text">{{ EMAIL_ATTACHMENTS_TITLE }}</span>
+          </router-link>
+          <VirtualList class="document-tree-window" :items="treeRows">
+            <template #default="{ item: row }">
+              <div
+                v-if="row.kind === 'folder'"
+                class="nav-item folder-item"
+                :class="{ 'drop-target': dropFolderId === row.item.id }"
+                :style="{ paddingLeft: `${10 + row.depth * 14}px` }"
+                role="button"
+                tabindex="0"
+                :aria-expanded="row.expanded"
+                @click="toggleFolder(row.item.id)"
+                @keydown.enter.prevent="toggleFolder(row.item.id)"
+                @dblclick="startRename(row.item)"
+                @dragover.stop="onDragOver(row.item.id, $event)"
+                @dragleave="onDragLeave"
+                @drop.stop="onDrop(row.item.id, $event)"
+              >
+                <span class="material-symbols-outlined folder-arrow" aria-hidden="true">
+                  {{ row.expanded ? 'keyboard_arrow_down' : 'keyboard_arrow_right' }}
+                </span>
+                <span class="doc-emoji" aria-hidden="true">{{ row.item.emoji }}</span>
+                <input
+                  v-if="renamingFolderId === row.item.id"
+                  ref="renameInput"
+                  v-model="renameTitle"
+                  class="folder-rename-input"
+                  :aria-label="`Rename ${row.item.title}`"
+                  @click.stop
+                  @keydown.enter.prevent="submitRename(row.item)"
+                  @keydown.escape="renamingFolderId = null"
+                  @blur="submitRename(row.item)"
+                />
+                <span v-else class="nav-text" :title="row.item.title">{{ row.item.title }}</span>
+                <span class="row-actions" @click.stop>
+                  <button
+                    class="row-action-btn"
+                    :title="`New document in ${row.item.title}`"
+                    :aria-label="`New document in ${row.item.title}`"
+                    @click="newDocument(row.item.id)"
+                  >
+                    <span class="material-symbols-outlined">note_add</span>
+                  </button>
+                  <button
+                    class="row-action-btn"
+                    :title="`New folder in ${row.item.title}`"
+                    :aria-label="`New folder in ${row.item.title}`"
+                    @click="showNewFolder(row.item.id)"
+                  >
+                    <span class="material-symbols-outlined">create_new_folder</span>
+                  </button>
+                  <button
+                    class="row-action-btn"
+                    :title="`Delete ${row.item.title}`"
+                    :aria-label="`Delete ${row.item.title}`"
+                    @click="deleteFolder(row.item)"
+                  >
+                    <span class="material-symbols-outlined">delete</span>
+                  </button>
+                </span>
+              </div>
+              <button
+                v-else-if="row.kind === 'more'"
+                class="nav-item"
+                :disabled="row.loading"
+                :style="{ paddingLeft: `${10 + row.depth * 14}px` }"
+                @click="
+                  store.loadDocumentPage(
+                    { folder: row.item.id },
+                    { more: Boolean(store.pageFor({ folder: row.item.id })?.nextCursor) },
+                  )
+                "
+              >
+                {{ row.loading ? 'Loading…' : 'More documents' }}
+              </button>
+              <router-link
+                v-else
+                :to="`/documents/${row.item.id}`"
+                class="nav-item doc-item"
+                :class="{
+                  active: route.params.id === row.item.id,
+                  dragging: dragDocId === row.item.id,
+                }"
+                :style="{ paddingLeft: `${10 + row.depth * 14}px` }"
+                :data-folder-id="row.item.folder_id ?? ''"
+                draggable="true"
+                @dragstart="onDragStart(row.item, $event)"
+                @dragend="onDragEnd"
+              >
+                <DocumentIcon class="doc-emoji" :value="row.item.emoji" />
+                <span class="nav-text" :title="row.item.title || 'Untitled'">{{
+                  row.item.title || 'Untitled'
+                }}</span>
+                <span class="row-actions" @click.prevent.stop>
+                  <button
+                    class="row-action-btn"
+                    :class="{ 'is-starred': row.item.starred }"
+                    :title="row.item.starred ? 'Unstar document' : 'Star document'"
+                    :aria-label="`${row.item.starred ? 'Unstar' : 'Star'} ${row.item.title || 'Untitled'}`"
+                    @click="store.toggleStar(row.item.id)"
+                  >
+                    <span class="material-symbols-outlined">star</span>
+                  </button>
+                  <button
+                    class="row-action-btn"
+                    :title="`Delete ${row.item.title || 'Untitled'}`"
+                    :aria-label="`Delete ${row.item.title || 'Untitled'}`"
+                    @click="deleteDocument(row.item)"
+                  >
+                    <span class="material-symbols-outlined">delete</span>
+                  </button>
+                </span>
+              </router-link>
+            </template>
+          </VirtualList>
+
+          <form
+            v-if="openNewFolderFor !== null"
+            class="new-folder-row"
+            @submit.prevent="submitNewFolder"
+          >
+            <span class="doc-emoji" aria-hidden="true">📁</span>
+            <input
+              ref="newFolderInput"
+              v-model="newFolderTitle"
+              class="folder-rename-input"
+              placeholder="Folder name"
+              aria-label="New folder name"
+              @keydown.escape="openNewFolderFor = null"
+              @blur="submitNewFolder"
             />
-            <template v-else>#</template>
-          </span>
-          <span class="nav-text">{{ tag.name }}</span>
-          <span class="nav-badge">{{ tag.count }}</span>
-        </router-link>
-      </nav>
-    </template>
+          </form>
+        </nav>
+      </template>
+      <template #tags>
+        <template v-if="store.documentTags.length">
+          <div class="sb-section-label document-tags-label">Tags</div>
+          <nav class="sidebar-nav document-tags-nav" aria-label="Document tags">
+            <router-link
+              v-for="tag in store.documentTags"
+              :key="tag.name"
+              :to="{ path: '/documents', query: { tag: tag.name } }"
+              class="nav-item document-tag-item"
+              :class="{ active: !route.params.id && route.query.tag === tag.name }"
+              :aria-label="`#${tag.name}, ${tag.count} document${tag.count === 1 ? '' : 's'}`"
+            >
+              <span
+                class="document-tag-symbol"
+                aria-hidden="true"
+                :style="
+                  store.tagStyles[tag.name]?.color
+                    ? { color: store.tagStyles[tag.name].color }
+                    : undefined
+                "
+              >
+                <DocumentIcon
+                  v-if="store.tagStyles[tag.name]?.icon"
+                  :value="store.tagStyles[tag.name].icon"
+                />
+                <template v-else>#</template>
+              </span>
+              <span class="nav-text">{{ tag.name }}</span>
+              <span class="nav-badge">{{ tag.count }}</span>
+            </router-link>
+          </nav>
+        </template>
+      </template>
+    </SidebarLayout>
   </aside>
 </template>
 

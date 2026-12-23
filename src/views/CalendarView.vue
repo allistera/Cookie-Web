@@ -121,18 +121,12 @@ const TASKS_PSEUDO_CALENDAR = {
 
 const calendarSections = computed(() => [
   { id: 'calendars', label: 'Calendars', calendars: localCalendars.value },
-  ...(subscribedCalendars.value.length
-    ? [
-        {
-          id: 'subscribed-calendars',
-          label: 'Subscribed calendars',
-          calendars: subscribedCalendars.value,
-        },
-      ]
-    : []),
-  ...(googleCalendars.value.length
-    ? [{ id: 'google-calendars', label: 'Google Calendar', calendars: googleCalendars.value }]
-    : []),
+  {
+    id: 'subscribed-calendars',
+    label: 'Subscribed calendars',
+    calendars: subscribedCalendars.value,
+  },
+  { id: 'google-calendars', label: 'Google Calendar', calendars: googleCalendars.value },
   { id: 'tasks', label: 'Tasks', calendars: [TASKS_PSEUDO_CALENDAR] },
 ])
 
