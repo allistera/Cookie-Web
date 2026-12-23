@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { busyWindow, timelineSegments, validBuffers } from '../travelTime'
+import { busyMinutes, busyWindow, timelineSegments, validBuffers } from '../travelTime'
 
 const visit = {
   id: 'series:2026-01-01',
@@ -32,6 +32,14 @@ describe('travel time', () => {
     const blocks = timelineSegments(appointment).filter((item) => item.bufferFor)
     expect(blocks).toHaveLength(1)
     expect(blocks[0]).toMatchObject({ date: '2026-01-02', start: '00:15', duration: 20 })
+  })
+
+  it('measures busy time on the calendar clock on daylight-saving dates', () => {
+    for (const date of ['2026-03-29', '2026-10-25']) {
+      const trip = { ...visit, date, start: '02:15', prepMinutes: 15, travelBeforeMinutes: 90 }
+      expect(busyMinutes(trip).from).toBe(30)
+      expect(busyWindow(trip).from).toEqual({ date, start: '00:30' })
+    }
   })
 
   it('allows cleared fields and rejects fractional, negative and excessive minutes', () => {

@@ -1,8 +1,10 @@
 <script setup>
 import { dateKey } from '../utils/calendarDates'
-import { bufferValues, timelineSegments } from '../features/calendar/travelTime'
+import { busyMinutes, timelineSegments } from '../features/calendar/travelTime'
 import {
   addDays,
+  DAY_MINUTES,
+  daysBetween,
   formatLongDate,
   formatMonth,
   formatShortMonthDay,
@@ -272,15 +274,6 @@ const autoScheduledCount = computed(
     ).length,
 )
 
-const eventInterval = (event) => {
-  const start = new Date(`${event.date}T${String(event.start).slice(0, 5)}:00`)
-  const { prepMinutes, travelBeforeMinutes, travelAfterMinutes } = bufferValues(event)
-  return {
-    start: new Date(start.getTime() - (prepMinutes + travelBeforeMinutes) * 60_000),
-    end: new Date(start.getTime() + (Number(event.duration) + travelAfterMinutes) * 60_000),
-  }
-}
-
 // Overlaps the user has dismissed from the insight card, kept in this browser.
 const dismissedConflicts = ref(loadDismissedConflicts())
 
@@ -291,12 +284,16 @@ const dismissedConflicts = ref(loadDismissedConflicts())
 // scheduling sense. The card reads "<later event>" overlaps "<earlier event>"
 // by N min on <day>, and its action opens `date` in the day view.
 const detectedConflict = computed(() => {
-  const windowStart = referenceDate.value
-  const windowEnd = addDays(referenceDate.value, CONFLICT_WINDOW_DAYS)
+  // Today and the following 30 calendar days, through the final midnight.
+  const windowEnd = (CONFLICT_WINDOW_DAYS + 1) * DAY_MINUTES
   const candidates = visibleEvents.value
     .filter((event) => !event.allDay && event.kind !== 'task')
-    .map((event) => ({ event, ...eventInterval(event) }))
-    .filter(({ start, end }) => end > windowStart && start < windowEnd)
+    .map((event) => {
+      const offset = daysBetween(todayKey.value, event.date) * DAY_MINUTES
+      const { from, to } = busyMinutes(event)
+      return { event, start: Math.max(0, offset + from), end: Math.min(windowEnd, offset + to) }
+    })
+    .filter(({ start, end }) => end > start)
     .sort((a, b) => a.start - b.start)
 
   for (let i = 0; i < candidates.length; i += 1) {
@@ -307,18 +304,17 @@ const detectedConflict = computed(() => {
       // every later candidate does too — the no-conflict common case is
       // linear instead of scanning all pairs.
       if (later.start >= earlier.end) break
-      if (later.start < windowStart) continue
       const key = conflictKey(earlier.event, later.event)
       if (earlier.start < later.end && !dismissedConflicts.value.has(key)) {
-        const overlapMs = Math.min(earlier.end, later.end) - Math.max(earlier.start, later.start)
+        const date = addDays(referenceDate.value, Math.floor(later.start / DAY_MINUTES))
         return {
           key,
           earlierTitle: earlier.event.title,
           laterTitle: later.event.title,
-          overlapMinutes: Math.round(overlapMs / 60_000),
-          dayLabel: formatWeekdayShort(later.start),
-          date: new Date(later.start.getFullYear(), later.start.getMonth(), later.start.getDate()),
-          startMinutes: later.start.getHours() * 60 + later.start.getMinutes(),
+          overlapMinutes: Math.min(earlier.end, later.end) - later.start,
+          dayLabel: formatWeekdayShort(date),
+          date,
+          startMinutes: later.start % DAY_MINUTES,
         }
       }
     }

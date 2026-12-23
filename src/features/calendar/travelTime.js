@@ -38,13 +38,25 @@ function atMinute(date, minute) {
   }
 }
 
-export function busyWindow(event) {
+// Minutes from midnight on the appointment's day, including negative
+// offsets. Conflicts and the drawn timeline use the same floating clock
+// even on dates where a local DST change skips or repeats an hour.
+export function busyMinutes(event) {
   const { prepMinutes, travelBeforeMinutes, travelAfterMinutes } = bufferValues(event)
   const start = timeStringToMinutes(event.start)
+  const departure = start - travelBeforeMinutes
+  const returnStart = start + Number(event.duration)
   return {
-    from: atMinute(event.date, start - prepMinutes - travelBeforeMinutes),
-    to: atMinute(event.date, start + Number(event.duration) + travelAfterMinutes),
+    from: departure - prepMinutes,
+    departure,
+    returnStart,
+    to: returnStart + travelAfterMinutes,
   }
+}
+
+export function busyWindow(event) {
+  const { from, to } = busyMinutes(event)
+  return { from: atMinute(event.date, from), to: atMinute(event.date, to) }
 }
 
 // Derived blocks live only in the timeline. Editing any piece opens its
@@ -52,12 +64,11 @@ export function busyWindow(event) {
 export function timelineSegments(event) {
   const pieces = eventDaySegments(event)
   if (event.allDay || !hasBuffers(event)) return pieces
-  const { prepMinutes, travelBeforeMinutes } = bufferValues(event)
-  const start = timeStringToMinutes(event.start)
+  const { from, departure, returnStart } = busyMinutes(event)
   const starts = {
-    prepMinutes: start - travelBeforeMinutes - prepMinutes,
-    travelBeforeMinutes: start - travelBeforeMinutes,
-    travelAfterMinutes: start + Number(event.duration),
+    prepMinutes: from,
+    travelBeforeMinutes: departure,
+    travelAfterMinutes: returnStart,
   }
   for (const { key, label } of bufferFields) {
     if (!event[key]) continue

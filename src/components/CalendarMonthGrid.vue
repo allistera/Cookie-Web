@@ -100,7 +100,7 @@ const eventsForDate = (date) => eventsByDate.value.get(dateKey(date)) ?? EMPTY_E
               class="material-symbols-outlined task-event-icon"
               aria-label="Includes preparation or travel time"
               title="Includes preparation or travel time"
-              >commute</span
+              >schedule</span
             >
             {{ event.title }}
           </button>
