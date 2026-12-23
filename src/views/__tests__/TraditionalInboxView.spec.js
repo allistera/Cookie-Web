@@ -1041,7 +1041,9 @@ describe('TraditionalInboxView inbox tabs', () => {
       sent_at: '2025-01-03T00:00:00Z',
       is_archived: true,
     }
+    store.activeSearchQuery = 'previous search'
     const wrapper = mountView()
+    store.openReader(store.traditionalEmails[0])
     const chat = await import('../../features/mail/assistantChat')
     const lookup = vi.spyOn(chat, 'loadListedEmails').mockResolvedValue([row])
     await router.replace({ path: '/inbox', query: { open: 'older', linked: '1' } })
@@ -1050,6 +1052,14 @@ describe('TraditionalInboxView inbox tabs', () => {
     expect(store.linkedEmail?.subject).toBe('Older file')
     expect(store.traditionalEmails.some((email) => email.id === 'older')).toBe(false)
     expect(wrapper.find('.ni-reader').exists()).toBe(true)
+    store.traditionalEmails = []
+    await nextTick()
+    expect(store.openEmailId).toBe('older')
+    store.closeReader()
+    await flushPromises()
+    expect(router.currentRoute.value.query.open).toBeUndefined()
+    await router.replace({ path: '/inbox', query: { open: 'older', linked: '1' } })
+    await vi.waitFor(() => expect(store.openEmailId).toBe('older'))
     wrapper.unmount()
     lookup.mockRestore()
   })

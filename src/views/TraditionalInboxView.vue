@@ -14,7 +14,7 @@ import {
   shallowRef,
   watch,
 } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { FEED_ROUTE } from '../features/mail/theFeed'
 import { useInboxStore, mapEmailRow } from '../stores/inbox'
 import { useAppBusStore } from '../stores/appBus'
@@ -67,6 +67,7 @@ const appBus = useAppBusStore()
 const { isOpen: calendarRailOpen } = useCalendarRail()
 const contactInsights = useContactInsightsStore()
 const route = useRoute()
+const router = useRouter()
 const { user } = useAuth()
 const { showsRemoteImages, emailHasAiSummary } = useEmailDisplay()
 
@@ -209,6 +210,7 @@ const { decidingSenders, decidingOpenSender, decideOpenSender } = screening
 // closing the reader does not immediately reopen it; a tab in the window dock
 // asks again (emailOpenRequests) to bring its email back.
 const requestedEmailId = computed(() => (route.query.open ? String(route.query.open) : ''))
+const linkedRequest = computed(() => route.query.linked === '1' && !!requestedEmailId.value)
 const dockedLink = computed(() =>
   store.dockTabs.find((tab) => tab.item?.meta?.linked && tab.item.id === requestedEmailId.value),
 )
@@ -249,12 +251,15 @@ watch(
     () => store.emailById(requestedEmailId.value) ?? dockedLink.value?.linkedEmail,
     () => appBus.emailOpenRequests,
     dockedLink,
-    () => route.query.linked === '1',
+    linkedRequest,
   ],
   ([id, email, requests, tab, linked], [, , previousRequests] = []) => {
     if (!id || requests !== previousRequests) openedFromRoute = ''
     if (!id || openedFromRoute === id) return
     if (!email) {
+      // Close the displaced reader before the async lookup captures its
+      // state. A subsequent choice of a different message still wins.
+      if (linked && store.openEmailId) store.closeReader()
       if (tab || linked) void restoreLinkedEmail(id, tab)
       return
     }
@@ -300,7 +305,14 @@ function closeReader() {
 // body, on the same change (ReaderPane.vue).
 watch(
   () => store.openEmailId,
-  (id) => {
+  (id, previous) => {
+    if (!id && linkedRequest.value && requestedEmailId.value === previous) {
+      // Consume the link on close so the same citation can be used again.
+      const query = { ...route.query }
+      delete query.open
+      delete query.linked
+      router.replace({ query })
+    }
     if (id) {
       highlightedId.value = id
       nextTick(() => mailList.value?.scrollToKey(`email:${id}`))
@@ -311,7 +323,13 @@ watch(
 watch(filteredEmails, (emails) => {
   // A commitment or saved newsletter can open before the first page
   // arrives, and its source need not be in the selected tab or Today.
-  if (store.linkedEmail && (showInboxTabs.value || readingList.value)) return
+  if (
+    store.linkedEmail &&
+    (showInboxTabs.value ||
+      readingList.value ||
+      (linkedRequest.value && store.linkedEmail.id === requestedEmailId.value))
+  )
+    return
   if (openEmail.value && !emails.some((email) => email.id === openEmail.value.id)) {
     closeReader()
   }
