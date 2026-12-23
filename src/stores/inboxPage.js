@@ -71,7 +71,7 @@ export async function reconcileRefresh(store, snapshot, superseded) {
 export function applyInboxPage(
   store,
   mode,
-  { page, queued, fetchSeq, before, owner, retainedReads, recheckTotal },
+  { page, queued, fetchSeq, before, owner, retainedReads, recheckTotal, requestedAt },
 ) {
   const { emails, nextCursor, unreadCount } = page
   const incoming = dropPendingRemovals(emails.map(mapEmailRow), fetchSeq)
@@ -153,7 +153,7 @@ export function applyInboxPage(
     if (page.userId) store.userId = page.userId
     store.isInboxStateLoaded = true
     if (!refresh) store.isInboxLoaded = true
-    writeOfflineCache('inbox:page', page, owner)
+    writeOfflineCache('inbox:page', page, owner, requestedAt)
   }
 }
 

@@ -37,24 +37,32 @@ describe('offline cache', () => {
     expect(await readOfflineCache('categories')).toBeNull()
   })
 
-  it('records accepted snoozes and cancellations on cached mail for the current account', async () => {
-    const page = { emails: [{ id: 'mail' }, { id: 'other' }] }
-    await writeOfflineCache('inbox:page', page)
-    await writeOfflineCache('folder:snoozed:', page)
+  it('preserves a confirmed snooze over a slow fetch and restores it on Undo after refresh', async () => {
+    const owner = 'auth0|alice'
+    const page = { emails: [{ id: 'mail' }, { id: 'other' }], snoozedCount: 0 }
+    const now = vi.spyOn(Date, 'now').mockReturnValue(100)
+    await writeOfflineCache('inbox:page', page, owner, 50)
     const wait = {
       scheduled_for: '9999-01-01T00:00:00Z',
       smart_snooze: { kind: 'reply', target: 'ada@example.org' },
     }
-    await cacheMailSchedule('mail', wait, 'auth0|alice')
-    expect((await readOfflineCache('inbox:page')).value.emails).toEqual([
-      { id: 'mail', ...wait },
-      { id: 'other' },
-    ])
-    await cacheMailSchedule('mail', { scheduled_for: null }, 'auth0|alice')
-    expect((await readOfflineCache('folder:snoozed:')).value.emails[0]).toMatchObject({
-      scheduled_for: null,
-      smart_snooze: null,
+    await cacheMailSchedule('mail', wait, owner)
+    await writeOfflineCache('inbox:page', page, owner, 80)
+    expect((await readOfflineCache('inbox:page')).value).toEqual({
+      emails: [{ id: 'other' }],
+      snoozedCount: 1,
     })
+    expect((await readOfflineCache('folder:snoozed:')).value.emails).toEqual([
+      { id: 'mail', ...wait },
+    ])
+    now.mockReturnValue(200)
+    await writeOfflineCache('inbox:page', { emails: [{ id: 'new' }] }, owner, 150)
+    await cacheMailSchedule('mail', { scheduled_for: null }, owner)
+    expect((await readOfflineCache('folder:snoozed:')).value.emails).toEqual([])
+    expect((await readOfflineCache('inbox:page')).value.emails).toEqual([
+      { id: 'mail', scheduled_for: null, smart_snooze: null },
+      { id: 'new' },
+    ])
   })
 
   it('keeps each account to its own entries', async () => {

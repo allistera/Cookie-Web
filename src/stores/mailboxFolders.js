@@ -225,13 +225,14 @@ export const mailboxFolders = {
     // A full page also replaces the badge state requested during bootstrap.
     this.inboxRefreshSeq++
     const seq = ++this.listSeq
+    const requestedAt = Date.now()
     const fetchSeq = inboxFetchSeq()
     const owner = offlineOwner()
     this.isRefreshing = true
     try {
       const [page, queued, { applyInboxPage }] = await fetchInboxPage(this)
       if (seq !== this.listSeq) return
-      applyInboxPage(this, 'load', { page, queued, fetchSeq, owner })
+      applyInboxPage(this, 'load', { page, queued, fetchSeq, owner, requestedAt })
     } catch (error) {
       if (seq !== this.listSeq) return
       if (isNetworkError(error)) {
@@ -286,6 +287,7 @@ export const mailboxFolders = {
     const queueGeneration = this.senderQueueGeneration
     const refresh = ++this.inboxRefreshSeq
     const seq = this.listSeq
+    const requestedAt = Date.now()
     const fetchSeq = inboxFetchSeq()
     const owner = offlineOwner()
     const superseded = () =>
@@ -299,7 +301,7 @@ export const mailboxFolders = {
       if (superseded()) return
       const snapshot = await reconcileRefresh(this, { page: first, queued, fetchSeq }, superseded)
       if (superseded()) return
-      applyInboxPage(this, 'refresh', { ...snapshot, owner })
+      applyInboxPage(this, 'refresh', { ...snapshot, owner, requestedAt })
     } catch (error) {
       if (superseded()) return
       // A refresh runs on every focus and Realtime ping; offline, the list
@@ -321,6 +323,7 @@ export const mailboxFolders = {
   // bump also strands any in-flight loadMoreFolder page for this folder.
   async loadFolder(folder, extra = {}) {
     const keys = FOLDER_STATE[folder]
+    const requestedAt = Date.now()
     const generation = this.composeGeneration
     const queueGeneration = this.senderQueueGeneration
     const seq = (folderLoadSeq[folder] = (folderLoadSeq[folder] ?? 0) + 1)
@@ -334,7 +337,7 @@ export const mailboxFolders = {
       if (seq !== folderLoadSeq[folder]) return
       if (generation !== this.composeGeneration || queueGeneration !== this.senderQueueGeneration)
         return
-      writeOfflineCache(folderCacheKey(folder, extra.label), { emails }, owner)
+      writeOfflineCache(folderCacheKey(folder, extra.label), { emails }, owner, requestedAt)
       this[keys.list] = emails.map(mapEmailRow)
       if (folder === 'sent' && readReceiptsAvailable) {
         await this.loadReadReceipts(this[keys.list])
