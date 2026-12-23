@@ -1,3 +1,6 @@
+import { IDBFactory } from 'fake-indexeddb'
+import { createOfflineDb, setOfflineDb } from '../../lib/offlineDb'
+import { readOfflineCache, writeOfflineCache } from '../../lib/offlineCache'
 import { setActivePinia, createPinia } from 'pinia'
 import { isProxy } from 'vue'
 import { describe, beforeEach, afterEach, it, expect, vi } from 'vitest'
@@ -5242,6 +5245,31 @@ describe('Inbox Store', () => {
       expect(store.snoozedCount).toBe(0)
     })
 
+    it('reverses the cached count on Undo outside both cached mail pages', async () => {
+      setOfflineDb(createOfflineDb({ indexedDB: new IDBFactory() }))
+      try {
+        const store = useInboxStore()
+        const email = { id: 'outside', scheduledFor: null, unread: false }
+        const condition = { kind: 'reply', target: 'ada@example.org' }
+        await writeOfflineCache('inbox:page', { emails: [], snoozedCount: 2 })
+        fetch
+          .mockResolvedValueOnce({
+            ok: true,
+            json: async () => ({ message: { scheduled_for: future(), smart_snooze: condition } }),
+          })
+          .mockResolvedValueOnce({
+            ok: true,
+            json: async () => ({ message: { scheduled_for: null } }),
+          })
+        expect(await store.smartSnoozeEmail(email, condition)).toBe(true)
+        expect((await readOfflineCache('inbox:page')).value.snoozedCount).toBe(3)
+        await useToastStore().runToastAction(useToastStore().toasts.at(-1).id)
+        expect((await readOfflineCache('inbox:page')).value.snoozedCount).toBe(2)
+      } finally {
+        setOfflineDb(null)
+      }
+    })
+
     it('writes the original date on Undo even when it matches the new meeting end', async () => {
       const store = useInboxStore()
       const end = '2099-04-02T10:00:00Z'
@@ -5256,7 +5284,12 @@ describe('Inbox Store', () => {
       expect(store.nextMeetingWake).toBe(end)
       expect(patch).toHaveBeenCalledTimes(1)
       await useToastStore().runToastAction(useToastStore().toasts.at(-1).id)
-      expect(patch).toHaveBeenLastCalledWith(email.id, { scheduled_for: end })
+      expect(patch).toHaveBeenLastCalledWith(
+        email.id,
+        { scheduled_for: end },
+        expect.any(String),
+        true,
+      )
       expect(email.smartSnooze).toBeUndefined()
     })
 
@@ -5276,7 +5309,12 @@ describe('Inbox Store', () => {
       expect(email.smartSnooze).toBeNull()
       await useToastStore().runToastAction(useToastStore().toasts.at(-1).id)
       expect(email.smartSnooze).toEqual(condition)
-      expect(patch).toHaveBeenLastCalledWith(email.id, { smart_snooze: condition })
+      expect(patch).toHaveBeenLastCalledWith(
+        email.id,
+        { smart_snooze: condition },
+        expect.any(String),
+        true,
+      )
       expect(store.snoozedCount).toBe(1)
     })
 

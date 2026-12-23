@@ -123,11 +123,11 @@ export const messageActions = {
   // the optimistic state stays on screen and the PATCH goes out on
   // reconnect (replayMessagePatch). HTTP failures still reject, so the
   // callers' rollbacks run for a change the server actually refused.
-  async updateMessage(id, changes) {
+  async updateMessage(id, changes, wasWaiting) {
     const owner = offlineOwner()
     try {
       return await writeWithQueuedReads(owner, [id], changes, () =>
-        this.sendMessagePatch(id, changes),
+        this.sendMessagePatch(id, changes, owner, wasWaiting),
       )
     } catch (error) {
       if (!isNetworkError(error)) throw error
@@ -140,11 +140,9 @@ export const messageActions = {
     }
   },
 
-  async sendMessagePatch(id, changes, owner = offlineOwner()) {
+  async sendMessagePatch(id, changes, owner = offlineOwner(), wasWaiting) {
     const headers = await this.authHeaders({ 'Content-Type': 'application/json' })
     if (owner !== offlineOwner()) throw new Error('The signed-in account changed')
-    const wasWaiting =
-      'smart_snooze' in changes ? isSnoozedAt(this.emailById(id)?.scheduledFor) : undefined
     const result = await writeMessages(headers, 'PATCH', { id, ...changes })
     if (result?.message && ('smart_snooze' in changes || 'scheduled_for' in changes)) {
       await cacheMailSchedule(id, result.message, owner, wasWaiting)
@@ -287,7 +285,12 @@ export const messageActions = {
   async smartSnoozeEmail(email, condition) {
     const generation = this.composeGeneration
     try {
-      const { message } = await this.sendMessagePatch(email.id, { smart_snooze: condition })
+      const { message } = await this.sendMessagePatch(
+        email.id,
+        { smart_snooze: condition },
+        offlineOwner(),
+        isSnoozedAt(email.scheduledFor),
+      )
       if (generation !== this.composeGeneration) return false
       if (
         condition.kind === 'event' &&
@@ -318,7 +321,7 @@ export const messageActions = {
   async unsnoozeEmail(email) {
     const generation = this.composeGeneration
     try {
-      await this.sendMessagePatch(email.id, { smart_snooze: null })
+      await this.sendMessagePatch(email.id, { smart_snooze: null }, offlineOwner(), true)
       if (generation !== this.composeGeneration) return
       this.releaseEmail(email.id)
       await this.refreshInbox()
@@ -418,8 +421,12 @@ export const messageActions = {
       persist: (next) => {
         // Smart Snooze already persisted the initial change above.
         if (condition && next === changes) return Promise.resolve()
-        if (next.smart_snooze) return this.sendMessagePatch(email.id, next)
-        return persist ? persist(email, next) : this.updateMessage(email.id, next)
+        // Undo has already restored the local row. Capture the transition
+        // from the operation, even when neither cached page contains it.
+        const wasWaiting = next === changes ? isSnoozedAt(previousScheduledFor) : willBeSnoozed
+        if (next.smart_snooze)
+          return this.sendMessagePatch(email.id, next, offlineOwner(), wasWaiting)
+        return persist ? persist(email, next) : this.updateMessage(email.id, next, wasWaiting)
       },
     })
     if (inboxIndex > -1) trackInboxRemoval(email.id, persistence)
