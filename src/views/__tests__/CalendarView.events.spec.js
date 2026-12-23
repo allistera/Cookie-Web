@@ -840,16 +840,48 @@ describe('CalendarView events', () => {
     wrapper.unmount()
   })
 
-  it('leaves a repeating event where it is when dragged, since that would move the series', async () => {
+  it('drags just the selected occurrence and keeps its own date', async () => {
     const wrapper = await mountCalendar({ attachTo: document.body })
     mockDayLane(wrapper.get('.day-event-lane').element)
-
     await dragChip(dayChip(wrapper, 'Recurring review'), 900, 700)
-    expect(wrapper.find('.day-event.move-preview').exists()).toBe(false)
+    expect(wrapper.find('.day-event.move-preview').exists()).toBe(true)
     await dayChip(wrapper, 'Recurring review').trigger('mouseup', { clientX: 700, button: 0 })
     await flushPromises()
+    expect(eventWrites()).toMatchObject([
+      { id: 'recurring-review:2026-07-24', date: '2026-07-24', start: '14:00', repeat: 'none' },
+    ])
+    wrapper.unmount()
+  })
 
-    expect(eventWrites()).toEqual([])
+  it('defaults to editing one occurrence without sending the series repeat', async () => {
+    const wrapper = await mountCalendar({ attachTo: document.body })
+    await dayChip(wrapper, 'Recurring review').trigger('click')
+    expect(wrapper.get('[aria-label="Edit scope"]').element.value).toBe('occurrence')
+    expect(wrapper.find('[aria-label="Event repeats"]').exists()).toBe(false)
+    await wrapper.get('input[type="date"]').setValue('2026-07-25')
+    await wrapper.get('.new-event-title-input').setValue('Moved review')
+    await wrapper.get('.new-event-create').trigger('click')
+    await flushPromises()
+    expect(eventWrites()).toMatchObject([
+      {
+        id: 'recurring-review:2026-07-24',
+        date: '2026-07-25',
+        title: 'Moved review',
+        repeat: 'none',
+      },
+    ])
+    wrapper.unmount()
+  })
+
+  it('repeats monthly on the last Friday', async () => {
+    const wrapper = await mountCalendar({ attachTo: document.body })
+    await dayChip(wrapper, 'Standup').trigger('click')
+    await wrapper.get('[aria-label="Event repeats"]').setValue('monthly')
+    await wrapper.get('[aria-label="Monthly pattern"]').setValue('-1')
+    await wrapper.get('[aria-label="Monthly weekday"]').setValue('FR')
+    await wrapper.get('.new-event-create').trigger('click')
+    await flushPromises()
+    expect(eventWrites()).toMatchObject([{ repeat: 'monthly', repeatMonthly: '-1FR' }])
     wrapper.unmount()
   })
 
@@ -890,6 +922,7 @@ describe('CalendarView events', () => {
       .findAll('.day-event')
       .find((event) => event.text().includes('Recurring review'))
     await occurrence.trigger('click')
+    await wrapper.get('[aria-label="Edit scope"]').setValue('series')
     await wrapper.get('select[aria-label="Event repeats"]').setValue('none')
     const before = fetch.mock.calls.filter(
       ([url, options]) =>
@@ -949,6 +982,7 @@ describe('CalendarView events', () => {
       .findAll('.day-event')
       .find((event) => event.text().includes('Recurring review'))
     await occurrence.trigger('click')
+    await wrapper.get('[aria-label="Edit scope"]').setValue('series')
 
     expect(wrapper.get('input[type="date"]').element.value).toBe('2026-07-10')
     await wrapper.get('.new-event-title-input').setValue('Recurring review updated')
@@ -960,6 +994,8 @@ describe('CalendarView events', () => {
       .mock.calls.find(([url, options]) => url === EVENTS_ENDPOINT && options?.method === 'PATCH')
     expect(JSON.parse(updateCall[1].body)).toMatchObject({
       id: 'recurring-review',
+      repeat: 'weekly',
+      repeatInterval: 2,
       date: '2026-07-10',
       title: 'Recurring review updated',
     })

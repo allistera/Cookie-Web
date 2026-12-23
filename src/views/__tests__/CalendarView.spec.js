@@ -33,7 +33,7 @@ describe('CalendarView', () => {
     expect(wrapper.get('.day-calendar > h2').text()).toContain('25')
     expect(wrapper.get('.new-event-title-input').element.value).toBe('Design review')
     expect(wrapper.get('input[type="date"]').element.value).toBe('2026-07-25')
-    await router.push('/calendar?date=2026-07-24&event=recurring-review-2026-07-24')
+    await router.push('/calendar?date=2026-07-24&event=recurring-review:2026-07-24')
     await flushPromises()
     expect(wrapper.get('.new-event-title-input').element.value).toBe('Recurring review')
     expect(wrapper.get('.day-calendar > h2').text()).toContain('24')

@@ -105,14 +105,16 @@ export function useCalendarDrag({
   // The click that follows the mouseup of a drag must not open the event.
   let moveClickSuppressed = false
 
-  // A repeating Cookie event is one series, so dragging one occurrence would
-  // move them all; that stays a deliberate edit in the dialog. A task running
-  // past midnight shows its remainder on the next day, which is not a start;
-  // the same goes for an event's pieces after its first day.
+  // Only the first segment can move. A recurring event must identify one
+  // exact date so a drag can never remove the master's repeat rule.
   function canMoveEvent(event) {
     if (movingIds.has(event.id) || isContinuationSegment(event)) return false
     if (event.kind === 'task') return !event.id.endsWith(':continuation')
-    return !event.recurrenceRule && canWrite(event.calendar)
+    return (
+      (!event.recurrenceRule ||
+        (event.seriesDate && event.id === `${event.seriesId}:${event.date}`)) &&
+      canWrite(event.calendar)
+    )
   }
 
   function beginEventMove(event, item) {

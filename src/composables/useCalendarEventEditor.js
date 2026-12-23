@@ -67,6 +67,24 @@ export function useCalendarEventEditor(view) {
   // where it comes from (Google or Cookie), its Google link, whether it
   // repeats.
   const editingEvent = ref(null)
+  const occurrenceOnly = ref(false)
+  const canChooseScope = computed(() => {
+    const event = editingEvent.value
+    return Boolean(
+      event?.recurrenceRule &&
+      event.seriesDate &&
+      event.id === `${event.seriesId}:${event.date}` &&
+      event.source !== 'google' &&
+      !eventFormReadOnly.value,
+    )
+  })
+  function setEditScope(scope) {
+    occurrenceOnly.value = scope === 'occurrence'
+    moveEventDate(occurrenceOnly.value ? editingEvent.value.date : editingEvent.value.seriesDate)
+  }
+  function targetEventId() {
+    return occurrenceOnly.value ? editingEvent.value.id : editingEventId.value
+  }
   const eventFormReadOnly = ref(false)
   const eventSaving = ref(false)
   const eventCreationMode = ref('ai')
@@ -112,6 +130,7 @@ export function useCalendarEventEditor(view) {
     if (eventSaving.value) return
     editingEventId.value = null
     editingEvent.value = null
+    occurrenceOnly.value = false
     eventFormReadOnly.value = false
     newEventSourceMessageId = prefill?.sourceMessageId ?? null
     eventCreationMode.value = prefill ? 'advanced' : 'ai'
@@ -137,6 +156,9 @@ export function useCalendarEventEditor(view) {
       repeat: 'none',
       repeatUntil: '',
       repeatDays: [],
+      repeatInterval: 1,
+      monthlyPosition: '',
+      monthlyWeekday: 'FR',
     }
     showNewEvent.value = true
   }
@@ -177,7 +199,9 @@ export function useCalendarEventEditor(view) {
     eventFormReadOnly.value = !writableCalendars.value.some(
       (option) => option.id === event.calendar,
     )
-    const date = event.seriesDate ?? event.date
+    occurrenceOnly.value = canChooseScope.value
+    const date = occurrenceOnly.value ? event.date : (event.seriesDate ?? event.date)
+    const monthly = event.recurrenceRule?.match(/BYDAY=(-1|[1-4])([A-Z]{2})/)
     const duration = Math.max(Number(event.duration) || 0, 0)
     // An all-day event shows 00:00 to 23:59 on its last day; saving those
     // times keeps it all-day.
@@ -197,6 +221,9 @@ export function useCalendarEventEditor(view) {
       repeat: parseRepeatFrequency(event.recurrenceRule),
       repeatUntil: parseRepeatUntil(event.recurrenceRule),
       repeatDays: parseRepeatDays(event.recurrenceRule),
+      repeatInterval: Number(event.recurrenceRule?.match(/INTERVAL=(\d+)/)?.[1] ?? 1),
+      monthlyPosition: monthly?.[1] ?? '',
+      monthlyWeekday: monthly?.[2] ?? 'FR',
     }
     showNewEvent.value = true
   }
@@ -271,6 +298,7 @@ export function useCalendarEventEditor(view) {
     eventForm.value = null
     editingEventId.value = null
     editingEvent.value = null
+    occurrenceOnly.value = false
     newEventSourceMessageId = null
     eventAiInput.value = ''
     eventAiError.value = ''
@@ -344,7 +372,7 @@ export function useCalendarEventEditor(view) {
 
     // A Google-bound event takes no repeat rule from here; the browser's zone
     // tells Google what wall-clock time the date and start mean.
-    const effectiveRepeat = isGoogleCalendarId(target) ? 'none' : repeat
+    const effectiveRepeat = occurrenceOnly.value || isGoogleCalendarId(target) ? 'none' : repeat
     const fields = {
       title,
       date,
@@ -358,11 +386,15 @@ export function useCalendarEventEditor(view) {
       repeatDays: effectiveRepeat === 'weekly' && repeatDays.length ? repeatDays : null,
       timeZone: browserTimeZone(),
     }
+    const { repeatInterval, monthlyPosition, monthlyWeekday } = eventForm.value
+    if (effectiveRepeat === 'weekly' && repeatInterval > 1) fields.repeatInterval = repeatInterval
+    if (effectiveRepeat === 'monthly' && monthlyPosition)
+      fields.repeatMonthly = monthlyPosition + monthlyWeekday
     if (keepsAllDay) fields.allDay = true
 
     // Captured before the first await so the request always targets the
     // event the dialog was opened on.
-    const editingId = editingEventId.value
+    const editingId = targetEventId()
     const session = calendarSession()
     linkedEventWaitingForDialog = true
     eventSaving.value = true
@@ -396,7 +428,7 @@ export function useCalendarEventEditor(view) {
 
   async function deleteEvent() {
     if (!editingEventId.value || eventSaving.value) return
-    const id = editingEventId.value
+    const id = targetEventId()
     const session = calendarSession()
     linkedEventWaitingForDialog = true
     eventSaving.value = true
@@ -471,6 +503,9 @@ export function useCalendarEventEditor(view) {
     eventForm,
     editingEventId,
     editingEvent,
+    occurrenceOnly,
+    canChooseScope,
+    setEditScope,
     eventFormReadOnly,
     eventSaving,
     eventCreationMode,
