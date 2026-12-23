@@ -121,7 +121,7 @@ watch(
               class="chat-source"
               :type="sourceRoute(source) ? 'button' : null"
               :title="source.subtitle || sourceLabel(source)"
-              @click="openSource(source)"
+              @click.stop="openSource(source)"
             >
               <span class="material-symbols-outlined" aria-hidden="true">{{
                 sourceIcon(source)

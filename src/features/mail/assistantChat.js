@@ -1,3 +1,4 @@
+import { fileRoute, fileOrigin } from '../documents/fileSearch'
 import { eventWhen, eventRoute } from '../calendar/eventSearch'
 import { SEARCH_API_URL } from '../../lib/apiWorkers'
 import { jsonRequest, UNTRACKED } from '../../lib/jsonRequest'
@@ -29,6 +30,7 @@ const SEARCH_LABELS = {
   documents: 'Searching documents…',
   task_items: 'Searching tasks…',
   calendar_events: 'Searching calendar…',
+  files: 'Searching files…',
 }
 
 // What the drawer shows while Meilisearch runs a search for the model.
@@ -42,6 +44,7 @@ const SOURCE_ICONS = {
   documents: 'description',
   task_items: 'task_alt',
   calendar_events: 'calendar_month',
+  files: 'attach_file',
 }
 
 export function sourceIcon(source) {
@@ -50,12 +53,14 @@ export function sourceIcon(source) {
 
 export function sourceRoute(source) {
   if (!source.id) return null
+  if (source.index === 'files') return fileRoute(source)
   if (source.index === 'documents') return `/documents/${source.id}`
   if (source.index === 'calendar_events' && source.date) return eventRoute(source)
   return null
 }
 
 export function sourceLabel(source) {
+  if (source.index === 'files') return `${source.title} · ${fileOrigin(source)}`
   if (source.index === 'calendar_events' && source.date)
     return `${eventWhen(source)} · ${source.title || 'Untitled event'}`
   return source.title
@@ -120,7 +125,8 @@ export async function readAssistantEvents(body, onEvent) {
 // drawer bubble.
 /** @internal */
 export function isEmailList(text, sources) {
-  if (sources?.some((source) => source.index === 'calendar_events')) return false
+  if (sources?.some((source) => source.index === 'calendar_events' || source.index === 'files'))
+    return false
   if (mailSourcesOf(sources).length < 2) return false
   const items = String(text ?? '')
     .split('\n')

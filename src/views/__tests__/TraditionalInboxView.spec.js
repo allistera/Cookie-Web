@@ -1033,6 +1033,69 @@ describe('TraditionalInboxView inbox tabs', () => {
     expect(wrapper.find('.ni-inbox-zero').exists()).toBe(true)
   })
 
+  it('opens the parent of an attachment outside the loaded mailbox without seeding the inbox', async () => {
+    const row = {
+      id: 'older',
+      subject: 'Older file',
+      from_address: 'a@example.org',
+      sent_at: '2025-01-03T00:00:00Z',
+      is_archived: true,
+    }
+    store.activeSearchQuery = 'previous search'
+    const wrapper = mountView()
+    store.openReader(store.traditionalEmails[0])
+    const chat = await import('../../features/mail/assistantChat')
+    const lookup = vi.spyOn(chat, 'loadListedEmails').mockResolvedValue([row])
+    await router.replace({ path: '/inbox', query: { open: 'older', linked: '1' } })
+    await vi.waitFor(() => expect(store.openEmailId).toBe('older'))
+    expect(lookup).toHaveBeenCalledWith(['older'], expect.anything(), expect.anything())
+    expect(store.linkedEmail?.subject).toBe('Older file')
+    expect(store.traditionalEmails.some((email) => email.id === 'older')).toBe(false)
+    expect(wrapper.find('.ni-reader').exists()).toBe(true)
+    store.traditionalEmails = []
+    await nextTick()
+    expect(store.openEmailId).toBe('older')
+    store.closeReader()
+    await flushPromises()
+    expect(router.currentRoute.value.query.open).toBeUndefined()
+    // A mailbox refresh can leave the same ID selected without its row.
+    store.openEmailId = row.id
+    await nextTick()
+    await router.replace({ path: '/inbox', query: { open: 'older', linked: '1' } })
+    await vi.waitFor(() => expect(store.linkedEmail?.id).toBe(row.id))
+    expect(router.currentRoute.value.query.open).toBe(row.id)
+    expect(store.openEmailId).toBe(row.id)
+    wrapper.unmount()
+    lookup.mockRestore()
+  })
+
+  it('cancels a dismissed file citation during lookup and allows retry after a missing result', async () => {
+    const wrapper = mountView()
+    const chat = await import('../../features/mail/assistantChat')
+    const pending = Promise.withResolvers()
+    const lookup = vi
+      .spyOn(chat, 'loadListedEmails')
+      .mockReturnValueOnce(pending.promise)
+      .mockResolvedValue([])
+    const target = { path: '/inbox', query: { open: 'missing', linked: '1' } }
+    store.openEmailId = 'missing'
+    await nextTick()
+    await router.replace(target)
+    await vi.waitFor(() => expect(lookup).toHaveBeenCalledOnce())
+    store.closeReader()
+    await flushPromises()
+    expect(router.currentRoute.value.query.open).toBeUndefined()
+    pending.resolve([{ id: 'missing' }])
+    await flushPromises()
+    expect(store.openEmailId).toBeNull()
+    await router.replace(target)
+    await vi.waitFor(() => expect(lookup).toHaveBeenCalledTimes(2))
+    await flushPromises()
+    expect(router.currentRoute.value.query.open).toBeUndefined()
+    wrapper.unmount()
+    lookup.mockRestore()
+  })
+
   it('moves to a tab holding a linked email that sits outside the saved tab', async () => {
     store.inboxTab = 'category:c-docs'
     await router.replace({ path: '/inbox', query: { open: 'plain-1' } })

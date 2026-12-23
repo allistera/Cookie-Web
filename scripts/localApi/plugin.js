@@ -830,6 +830,12 @@ export function localApiPlugin() {
     }
 
     const combined = [...emailResults, ...docResults, ...taskResults]
+    if ((scope === 'files' || scope === 'all') && !Object.keys(filters).length && terms.length) {
+      const { fixtureFileMatches } = await import('./fixtures/emailAttachments.js')
+      fixtureFileMatches(terms, state.docFiles ?? []).forEach((file, index) =>
+        combined.splice(1 + 4 * index, 0, file),
+      )
+    }
     if (
       (scope === 'events' || scope === 'all') &&
       Object.keys(filters).every((key) => ['before', 'after'].includes(key))
@@ -2917,7 +2923,11 @@ export function localApiPlugin() {
         const item = state.taskItems.find((row) => row.id === id)
         if (!item) return json(res, { error: 'Task not found' }, 404)
         // A detail read is the one that names the source document, or null.
-        const detailed = (row) => ({ ...row, sourceDocument: row.sourceDocument ?? null })
+        const detailed = (row) => ({
+          ...row,
+          sourceDocument: row.sourceDocument ?? null,
+          sourceCommitment: row.sourceCommitment ?? null,
+        })
         const subtasks = state.taskItems
           .filter((row) => row.parentId === id)
           .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))

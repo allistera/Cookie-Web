@@ -1,5 +1,5 @@
 <script setup>
-import { onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useDocumentFilesStore } from '../stores/documentFiles'
 import { useInboxStore } from '../stores/inbox'
@@ -18,6 +18,10 @@ const router = useRouter()
 
 const file = ref(null)
 const objectUrl = ref('')
+const pdfUrl = computed(() => {
+  const page = String(router.currentRoute.value.query.page ?? '')
+  return /^[1-9]\d{0,7}$/.test(page) ? `${objectUrl.value}#page=${page}` : objectUrl.value
+})
 const error = ref('')
 const loading = ref(false)
 let loadedBlob = null
@@ -157,7 +161,7 @@ onBeforeUnmount(() => {
         :src="objectUrl"
         :alt="file.name"
       />
-      <iframe v-else :src="objectUrl" :title="file.name"></iframe>
+      <iframe v-else :src="pdfUrl" :title="file.name"></iframe>
     </div>
     <p v-else class="file-preview-error">
       This file type has no preview. Its download has started.

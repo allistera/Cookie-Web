@@ -5,6 +5,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useSearchStore, DEFAULT_SEARCH_LIMIT } from '../stores/search'
 import { useInboxStore, mapEmailRow } from '../stores/inbox'
 import { useSavedViewsStore } from '../stores/savedViews'
+import { fileRoute, fileOrigin } from '../features/documents/fileSearch'
 import { eventRoute, eventWhen } from '../features/calendar/eventSearch'
 import { isSomeday } from '../features/tasks/taskSomeday'
 import {
@@ -34,6 +35,7 @@ const SCOPES = [
   { key: 'documents', label: 'Docs' },
   { key: 'tasks', label: 'Tasks' },
   { key: 'events', label: 'Events' },
+  { key: 'files', label: 'Files' },
 ]
 
 const currentQuery = computed(() => {
@@ -335,6 +337,21 @@ const errorMessage = computed(() => {
           @toggle-unread="toggleUnreadRow"
         />
         <button
+          v-else-if="row.type === 'file'"
+          type="button"
+          class="search-result-file"
+          @click.stop="router.push(fileRoute(row))"
+        >
+          <span class="material-symbols-outlined" aria-hidden="true">{{
+            row.messageId ? 'attach_file' : 'description'
+          }}</span>
+          <span class="search-result-file-body">
+            <span class="search-result-file-title">{{ row.title }}</span>
+            <span class="search-result-file-origin">{{ fileOrigin(row) }}</span>
+            <span v-if="row.snippet" class="search-result-file-snippet">{{ row.snippet }}</span>
+          </span>
+        </button>
+        <button
           v-else-if="row.type === 'event'"
           type="button"
           class="search-result-event"
@@ -452,6 +469,11 @@ const errorMessage = computed(() => {
   margin: 20px 0;
 }
 
+.search-results-tabs .segmented {
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
 .search-results-ask {
   margin-left: auto;
 }
@@ -523,7 +545,26 @@ const errorMessage = computed(() => {
   color: var(--accent);
 }
 
-/* Task and calendar rows share the document row's anatomy — icon, title, one-line meta. */
+.search-result-file-origin {
+  color: var(--accent);
+  font-size: 12px;
+}
+
+.search-result-file-snippet {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.search-result-file-body {
+  overflow-wrap: anywhere;
+}
+
+.search-result-file,
 .search-result-event,
 .search-result-task {
   display: flex;
@@ -539,16 +580,19 @@ const errorMessage = computed(() => {
   font: inherit;
 }
 
+.search-result-file:hover,
 .search-result-event:hover,
 .search-result-task:hover {
   background-color: var(--bg-hover);
 }
 
+.search-result-file .material-symbols-outlined,
 .search-result-event .material-symbols-outlined,
 .search-result-task-icon {
   color: var(--accent);
 }
 
+.search-result-file-body,
 .search-result-event-body,
 .search-result-task-body {
   display: flex;
@@ -557,6 +601,7 @@ const errorMessage = computed(() => {
   min-width: 0;
 }
 
+.search-result-file-title,
 .search-result-event-title,
 .search-result-task-title {
   font-size: 14px;
