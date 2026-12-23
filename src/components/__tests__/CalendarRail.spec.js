@@ -3,7 +3,11 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import CalendarRail from '../CalendarRail.vue'
-import { calendarEventsUrl, useCalendars } from '../../composables/useCalendars'
+import {
+  calendarEventsUrl,
+  resetCalendarsStateForTests,
+  useCalendars,
+} from '../../composables/useCalendars'
 import { useCalendarRailCalendars } from '../../composables/useCalendarRailCalendars'
 import { useInboxStore } from '../../stores/inbox'
 import { useTaskItemsStore } from '../../stores/taskItems'
@@ -15,6 +19,7 @@ import {
   rememberedEmailCalendarEvent,
 } from '../../features/calendar/emailCalendarEvents'
 import { useToastStore } from '../../stores/toasts'
+import { useCalendarStore } from '../../stores/calendar'
 
 const timeAt = (hour, minute) =>
   new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(
@@ -524,8 +529,11 @@ describe('CalendarRail: an email dropped on the timeline', () => {
   let writes
   let postAnswer
   let deleteAnswer
+  // Set to hold GET /calendars until the test lets it answer.
+  let calendarsGate
 
   beforeEach(() => {
+    calendarsGate = null
     writes = []
     postAnswer = { ok: true, status: 200, json: async () => ({ event: { id: 'e1', date: TODAY } }) }
     deleteAnswer = { ok: true, status: 204, json: async () => null }
@@ -533,6 +541,7 @@ describe('CalendarRail: an email dropped on the timeline', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url, init = {}) => {
+        if (url === CALENDARS_ENDPOINT && calendarsGate) await calendarsGate
         if (url === EVENTS_ENDPOINT && init.method) {
           writes.push({ method: init.method, body: JSON.parse(init.body) })
           return init.method === 'POST' ? postAnswer : deleteAnswer
@@ -647,6 +656,51 @@ describe('CalendarRail: an email dropped on the timeline', () => {
     useCalendars(vi.fn(), vi.fn()).calendars.value = []
     await dropAt(14.5)
     expect(posts()[0].body).toMatchObject({ calendar: 'work' })
+  })
+
+  function holdCalendars() {
+    let release
+    calendarsGate = new Promise((resolve) => (release = resolve))
+    useCalendars(vi.fn(), vi.fn()).calendars.value = []
+    return release
+  }
+
+  async function startDrop(hours) {
+    const body = wrapper.get('.cr-timeline-body')
+    body.element.getBoundingClientRect = () => ({ top: 0, left: 0, height: 24 * HOUR })
+    const transfer = emailTransfer()
+    await body.trigger('dragover', { dataTransfer: transfer, clientY: hours * HOUR })
+    await body.trigger('drop', { dataTransfer: transfer, clientY: hours * HOUR })
+  }
+
+  it('files on the day that took the drop, even if the rail moves on while calendars load', async () => {
+    await render()
+    const release = holdCalendars()
+    await startDrop(9)
+    await wrapper.get('[aria-label="Next day"]').trigger('click')
+    release()
+    await flushPromises()
+    expect(posts()[0].body).toMatchObject({ date: TODAY, start: '09:00' })
+  })
+
+  it('files nothing when the account changes while calendars load', async () => {
+    await render()
+    const release = holdCalendars()
+    await startDrop(9)
+    resetCalendarsStateForTests()
+    useCalendars(vi.fn(), vi.fn()).calendars.value = DEFAULT_CALENDARS
+    release()
+    await flushPromises()
+    expect(posts()).toEqual([])
+  })
+
+  it('keeps the link when undo skipped the delete', async () => {
+    await render()
+    await dropAt(14.5)
+    vi.spyOn(useCalendarStore(), 'deleteEvent').mockResolvedValue(false)
+    await useToastStore().runToastAction(lastToast().id)
+    await flushPromises()
+    expect(rememberedEmailCalendarEvent('m1')).toMatchObject({ id: 'e1' })
   })
 
   it('undo that fails says so', async () => {

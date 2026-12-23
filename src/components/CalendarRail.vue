@@ -319,13 +319,19 @@ function leaveTimeline(event) {
 async function dropOnTimeline(event) {
   if (!isEmailDrag(event.dataTransfer)) return
   event.preventDefault()
+  // Where and for whom it was dropped, fixed before anything is awaited.
   const minute = minuteUnderPointer(event)
+  const date = selectedKey.value
+  const session = calendarSession()
   const email = readEmailDrag(event.dataTransfer)
   dropPreviewMinute.value = null
   endEmailDrag()
   if (!email) return
   // A drop made while the calendar list is still loading waits for it.
-  if (!writableCalendars.value.length) await loadCalendars({ force: true })
+  if (!writableCalendars.value.length) {
+    await loadCalendars({ force: true })
+    if (!isCalendarSessionCurrent(session)) return
+  }
   const calendar = newEventCalendarId(defaultCalendarId.value, writableCalendars.value)
   if (!calendar) {
     toasts.notify('Add a calendar you can edit first.', 'error')
@@ -333,7 +339,7 @@ async function dropOnTimeline(event) {
   }
   const fields = emailEventFields({
     email,
-    date: selectedKey.value,
+    date,
     minute,
     calendar,
     timeZone: browserTimeZone(),
@@ -357,13 +363,16 @@ async function dropOnTimeline(event) {
 }
 
 async function removeDroppedEvent(id, messageId, previousLink) {
+  let deleted
   try {
-    await calendarStore.deleteEvent(id)
+    deleted = await calendarStore.deleteEvent(id)
   } catch (error) {
     console.error('Failed to remove a dropped email event:', error)
     toasts.notify("Couldn't remove the event.", 'error')
     return
   }
+  // False: the account changed first, so nothing was deleted.
+  if (!deleted) return
   restoreEmailCalendarEvent(messageId, id, previousLink)
   void loadEvents()
 }
