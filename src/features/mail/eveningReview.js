@@ -36,9 +36,12 @@ export function eveningPlan(review, events, now) {
     end.setMinutes(end.getMinutes() + Number(event.duration))
     return toIso(end) === day && end <= now
   }).length
-  const meetings = timed.filter((event) => event.date === tomorrow).length
+  const pieces = timed.flatMap(timelineSegments)
+  const meetings = pieces.filter(
+    (piece) => piece.date === tomorrow && piece.kind !== 'buffer',
+  ).length
   const slots = availableSlots(
-    [...timed.flatMap(timelineSegments), ...review.reserved.flatMap(taskToCalendarItems)],
+    [...pieces, ...review.reserved.flatMap(taskToCalendarItems)],
     tomorrow,
   )
   const free = slots.reduce((sum, slot) => sum + slot.end - slot.start, 0)

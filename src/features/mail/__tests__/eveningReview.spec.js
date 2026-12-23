@@ -22,6 +22,14 @@ describe('Evening Edition', () => {
       tomorrow,
     })
   })
+  it('counts an overnight meeting once and leaves its travel out of the count', () => {
+    const meetings = [{ ...event('23:30', 630, today), travelAfterMinutes: 30 }]
+    expect(eveningPlan({ reserved: [], candidates: [] }, meetings, now)).toMatchObject({
+      ended: 0,
+      meetings: 1,
+      free: 390,
+    })
+  })
   it('counts overlapping busy time once and fits tasks around travel, preparation and timed work', () => {
     const events = [
       { ...event('10:00', 60), prepMinutes: 10, travelBeforeMinutes: 20, travelAfterMinutes: 30 },

@@ -22,6 +22,7 @@ function makeRouter() {
     routes: [
       { path: '/', name: 'ai-inbox', component: { template: '<div />' } },
       { path: '/inbox', name: 'traditional-inbox', component: { template: '<div />' } },
+      { path: '/commitments', name: 'commitments', component: { template: '<div />' } },
       { path: '/tasks', name: 'tasks', component: { template: '<div />' } },
       { path: '/calendar', name: 'calendar', component: { template: '<div />' } },
     ],
@@ -857,6 +858,37 @@ describe("Today's Events card", () => {
 
   afterEach(() => {
     vi.useRealTimers()
+  })
+
+  it('opens the review at six, then returns to the morning dashboard at local midnight', async () => {
+    vi.setSystemTime(new Date(2026, 10, 3, 17, 59, 50))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url) => ({
+        ok: true,
+        json: async () =>
+          String(url).includes('/tasks/evening?')
+            ? {
+                completed: 1,
+                cleared: 2,
+                outstanding: 1,
+                reserved: [],
+                candidates: [],
+                reminder: null,
+              }
+            : { events: [] },
+      })),
+    )
+    const wrapper = mountView()
+    await flushPromises()
+    expect(wrapper.find('.evening-review').exists()).toBe(false)
+    await vi.advanceTimersByTimeAsync(15000)
+    await flushPromises()
+    expect(wrapper.get('.evening-review').text()).toContain('1 commitment remains outstanding.')
+    vi.setSystemTime(new Date(2026, 10, 4, 0, 0))
+    await vi.advanceTimersByTimeAsync(15000)
+    await flushPromises()
+    expect(wrapper.find('.evening-review').exists()).toBe(false)
   })
 
   it('lists the day’s events above the to-dos, all-day first, with their calendars', async () => {
