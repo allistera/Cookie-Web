@@ -4281,7 +4281,10 @@ export function localApiPlugin() {
       // One message by id, or up to 100 by ids, as the Worker takes them.
       const ids = Array.isArray(body.ids) ? body.ids : [body.id]
       for (const id of ids) {
-        if (body.smart_snooze) {
+        if (body.smart_snooze === null) {
+          state.smartSnoozes.delete(id)
+          schedules.set(id, new Date().toISOString())
+        } else if (body.smart_snooze) {
           const condition = body.smart_snooze
           let until = '9999-01-01T00:00:00.000Z'
           if (condition.kind === 'event') {

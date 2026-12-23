@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
   cacheDocumentUpdate,
+  cacheMailSchedule,
   clearOfflineData,
   readOfflineCache,
   removeOfflineCache,
@@ -34,6 +35,26 @@ describe('offline cache', () => {
 
     expect(await readOfflineCache('labels')).toEqual({ value: [{ name: 'Home' }], savedAt: 1_000 })
     expect(await readOfflineCache('categories')).toBeNull()
+  })
+
+  it('records accepted snoozes and cancellations on cached mail for the current account', async () => {
+    const page = { emails: [{ id: 'mail' }, { id: 'other' }] }
+    await writeOfflineCache('inbox:page', page)
+    await writeOfflineCache('folder:snoozed:', page)
+    const wait = {
+      scheduled_for: '9999-01-01T00:00:00Z',
+      smart_snooze: { kind: 'reply', target: 'ada@example.org' },
+    }
+    await cacheMailSchedule('mail', wait, 'auth0|alice')
+    expect((await readOfflineCache('inbox:page')).value.emails).toEqual([
+      { id: 'mail', ...wait },
+      { id: 'other' },
+    ])
+    await cacheMailSchedule('mail', { scheduled_for: null }, 'auth0|alice')
+    expect((await readOfflineCache('folder:snoozed:')).value.emails[0]).toMatchObject({
+      scheduled_for: null,
+      smart_snooze: null,
+    })
   })
 
   it('keeps each account to its own entries', async () => {

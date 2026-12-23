@@ -66,6 +66,23 @@ export async function writeOfflineCache(name, value, owner = offlineOwner()) {
   }
 }
 
+// Keep the row so Undo can restore it even without a fresh inbox fetch.
+// Cached lists check its new schedule when hydrating offline.
+export function cacheMailSchedule(id, message, owner) {
+  return Promise.all(
+    ['inbox:page', 'folder:snoozed:'].map((name) =>
+      getOfflineDb().mutate(CACHE_STORE, cacheKey(name, owner), (entry) => {
+        if (owner !== offlineOwner()) return
+        const row = entry?.value?.emails?.find((item) => item.id === id)
+        if (!row) return
+        row.scheduled_for = message.scheduled_for
+        row.smart_snooze = message.smart_snooze ?? null
+        return entry
+      }),
+    ),
+  )
+}
+
 // PATCH returns metadata even for a content save. A later star or move
 // can arrive first, so track the last confirmed body separately. A full
 // document GET supplies both versions. Compare and write in one transaction

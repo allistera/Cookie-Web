@@ -1,5 +1,5 @@
 import { snoozeLabel } from '../features/mail/smartSnooze'
-import { offlineOwner } from '../lib/offlineCache'
+import { cacheMailSchedule, offlineOwner } from '../lib/offlineCache'
 import { isNetworkError, noteNetworkFailure } from '../lib/connectivity'
 import { OUTBOX_STORE, getOfflineDb } from '../lib/offlineDb'
 import { enqueueOutbox, enqueueOutboxBatch, refreshOutboxPending, stillQueued } from '../lib/outbox'
@@ -143,7 +143,11 @@ export const messageActions = {
   async sendMessagePatch(id, changes, owner = offlineOwner()) {
     const headers = await this.authHeaders({ 'Content-Type': 'application/json' })
     if (owner !== offlineOwner()) throw new Error('The signed-in account changed')
-    return await writeMessages(headers, 'PATCH', { id, ...changes })
+    const result = await writeMessages(headers, 'PATCH', { id, ...changes })
+    if (result?.message && ('smart_snooze' in changes || 'scheduled_for' in changes)) {
+      await cacheMailSchedule(id, result.message, owner)
+    }
+    return result
   },
 
   async sendMessagesPatch(ids, changes, owner = offlineOwner()) {
@@ -285,7 +289,8 @@ export const messageActions = {
       if (generation !== this.composeGeneration) return false
       if (
         condition.kind === 'event' &&
-        (!this.nextMeetingWake || message.scheduled_for < this.nextMeetingWake)
+        (!this.nextMeetingWake ||
+          Date.parse(message.scheduled_for) < Date.parse(this.nextMeetingWake))
       ) {
         this.nextMeetingWake = message.scheduled_for
       }
@@ -311,7 +316,7 @@ export const messageActions = {
   async unsnoozeEmail(email) {
     const generation = this.composeGeneration
     try {
-      await this.sendMessagePatch(email.id, { scheduled_for: new Date().toISOString() })
+      await this.sendMessagePatch(email.id, { smart_snooze: null })
       if (generation !== this.composeGeneration) return
       this.releaseEmail(email.id)
       await this.refreshInbox()
@@ -396,11 +401,12 @@ export const messageActions = {
       if (wasUnreadInbox) this.unreadInboxCount++
     }
 
+    const changes = { scheduled_for: scheduledFor }
     const { persistence, undo } = reversibleMessageUpdate(this, {
       email,
       apply,
       restore,
-      changes: { scheduled_for: scheduledFor },
+      changes,
       undoChanges: previousCondition
         ? { smart_snooze: previousCondition }
         : { scheduled_for: previousScheduledFor },
@@ -409,7 +415,7 @@ export const messageActions = {
       shouldNotify,
       persist: (next) => {
         // Smart Snooze already persisted the initial change above.
-        if (condition && next.scheduled_for === scheduledFor) return Promise.resolve()
+        if (condition && next === changes) return Promise.resolve()
         if (next.smart_snooze) return this.sendMessagePatch(email.id, next)
         return persist ? persist(email, next) : this.updateMessage(email.id, next)
       },

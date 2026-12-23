@@ -203,7 +203,9 @@ export const mailboxFolders = {
     const queued = await pendingOutboxEntries(MESSAGE_PATCH)
     if (seq !== this.listSeq) return true
     const page = cached.value
-    const rows = applyQueuedMessageChanges(page.emails, queued, { inboxPage: true })
+    const rows = applyQueuedMessageChanges(page.emails, queued, { inboxPage: true }).filter(
+      (row) => !row.scheduled_for || Date.parse(row.scheduled_for) <= Date.now(),
+    )
     this.traditionalEmails = dropPendingRemovals(rows.map(mapEmailRow), fetchSeq)
     // One page is all there is offline.
     this.emailsCursor = null
@@ -379,9 +381,9 @@ export const mailboxFolders = {
     if (!cached) return false
     const queued = await pendingOutboxEntries(MESSAGE_PATCH)
     if (seq !== folderLoadSeq[folder]) return true
-    this[keys.list] = applyQueuedMessageChanges(cached.value.emails, queued, { folder }).map(
-      mapEmailRow,
-    )
+    this[keys.list] = applyQueuedMessageChanges(cached.value.emails, queued, { folder })
+      .filter((row) => folder !== 'snoozed' || Date.parse(row.scheduled_for) > Date.now())
+      .map(mapEmailRow)
     this[keys.cursor] = null
     this[keys.hasMore] = false
     if (keys.loaded) this[keys.loaded] = true

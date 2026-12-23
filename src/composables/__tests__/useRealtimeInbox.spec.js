@@ -110,6 +110,12 @@ describe('useRealtimeInbox', () => {
     expect(store.refreshInbox).not.toHaveBeenCalled()
     vi.advanceTimersByTime(1500)
     expect(store.refreshInbox).toHaveBeenCalledTimes(1)
+    vi.advanceTimersByTime(30_000)
+    expect(store.refreshInbox).toHaveBeenCalledTimes(2)
+    store.nextMeetingWake = null
+    await nextTick()
+    vi.advanceTimersByTime(30_000)
+    expect(store.refreshInbox).toHaveBeenCalledTimes(2)
   })
 
   it('refreshes the inbox after a debounce once a ping arrives', async () => {

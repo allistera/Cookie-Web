@@ -851,6 +851,7 @@ describe('Inbox Store', () => {
         unread: true,
         starred: false,
         scheduledFor: null,
+        smartSnooze: null,
         followUpAt: '2026-08-20T09:00:00.000Z',
         expiresAt: null,
         readAt: null,
@@ -5239,6 +5240,44 @@ describe('Inbox Store', () => {
       )
       await useToastStore().runToastAction(toast.id)
       expect(store.snoozedCount).toBe(0)
+    })
+
+    it('writes the original date on Undo even when it matches the new meeting end', async () => {
+      const store = useInboxStore()
+      const end = '2099-04-02T10:00:00Z'
+      const email = { id: 'mail', scheduledFor: end }
+      store.snoozedEmails = [email]
+      store.nextMeetingWake = '2099-04-02T10:00:00.500Z'
+      const condition = { kind: 'event', target: 'meeting', title: 'Design', timeZone: 'UTC' }
+      const patch = vi
+        .spyOn(store, 'sendMessagePatch')
+        .mockResolvedValue({ message: { scheduled_for: end, smart_snooze: condition } })
+      expect(await store.smartSnoozeEmail(email, condition)).toBe(true)
+      expect(store.nextMeetingWake).toBe(end)
+      expect(patch).toHaveBeenCalledTimes(1)
+      await useToastStore().runToastAction(useToastStore().toasts.at(-1).id)
+      expect(patch).toHaveBeenLastCalledWith(email.id, { scheduled_for: end })
+      expect(email.smartSnooze).toBeUndefined()
+    })
+
+    it('restores the condition when a dated snooze is undone', async () => {
+      const store = useInboxStore()
+      const condition = { kind: 'reply', target: 'alex@example.org' }
+      const email = {
+        id: 'abc-123',
+        unread: false,
+        scheduledFor: '9999-01-01T00:00:00.000Z',
+        smartSnooze: condition,
+      }
+      store.snoozedEmails = [email]
+      store.snoozedCount = 1
+      const patch = vi.spyOn(store, 'sendMessagePatch').mockResolvedValue({ message: {} })
+      await store.scheduleEmail(email, future(), 'Tomorrow')
+      expect(email.smartSnooze).toBeNull()
+      await useToastStore().runToastAction(useToastStore().toasts.at(-1).id)
+      expect(email.smartSnooze).toEqual(condition)
+      expect(patch).toHaveBeenLastCalledWith(email.id, { smart_snooze: condition })
+      expect(store.snoozedCount).toBe(1)
     })
 
     it('does not double-count a re-snooze of an already snoozed email', async () => {
