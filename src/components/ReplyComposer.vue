@@ -11,6 +11,8 @@ import { unresolvedSnippetWarning } from '../features/mail/snippetVariables'
 import { scheduleChoices } from '../utils/schedule'
 import { lazyInPlace } from '../router/chunkReload'
 import AttachMenu from './AttachMenu.vue'
+import ComposerAiFooter from './ComposerAiFooter.vue'
+import ComposerAiPreview from './ComposerAiPreview.vue'
 import ComposerEditor from './ComposerEditor.vue'
 import EmojiPicker from './EmojiPicker.vue'
 import ScheduleMenu from './ScheduleMenu.vue'
@@ -59,6 +61,11 @@ const {
   removeReplyAttachment,
   selectReplyFollowUp,
   clearReplyFollowUp,
+  replyAiPromptOpen,
+  replyAiInstruction,
+  replyAiPreview,
+  closeReplyAiPreview,
+  insertReplyAiDraft,
   generateInlineReply,
   generateReplyDraft,
   replyWarnings,
@@ -98,27 +105,38 @@ const scheduleOptions = computed(() => (replyFollowUpOpen.value ? scheduleChoice
           @exit="replyEditorRef?.focus()"
         />
       </div>
-      <!-- Locked while sending: the mail carries what was there when Send
+      <div class="ni-reply-body">
+        <!-- Locked while sending: the mail carries what was there when Send
            was pressed, so later edits would silently go nowhere. -->
-      <div class="ni-reply-compose" :inert="isSendingReply || isCheckingReply || undefined">
-        <ComposerEditor
-          ref="replyEditorRef"
-          v-model="replyHtml"
-          placeholder="Write your reply, or type “/” for commands…"
-          :snippets="store.snippets"
-          :recipient-values="replyRecipientValues"
-          :smart-compose="{
-            subject: replySubject,
-            to: replyTo,
-            replyToMessageId: store.openEmail?.id,
-          }"
-          @update:text="replyTextPlain = $event"
-          @preview-state="replySnippetPreviewOpen = $event"
-          @generate="generateReplyDraft"
-        />
-        <ShareAvailability
-          @insert="replyEditorRef?.insertAvailability($event)"
-          @preview-state="replyAvailabilityPreviewOpen = $event"
+        <div class="ni-reply-compose" :inert="isSendingReply || isCheckingReply || undefined">
+          <ComposerEditor
+            ref="replyEditorRef"
+            v-model="replyHtml"
+            placeholder="Write your reply, or type “/” for commands…"
+            :snippets="store.snippets"
+            :recipient-values="replyRecipientValues"
+            :smart-compose="{
+              subject: replySubject,
+              to: replyTo,
+              replyToMessageId: store.openEmail?.id,
+            }"
+            @update:text="replyTextPlain = $event"
+            @preview-state="replySnippetPreviewOpen = $event"
+            @generate="generateReplyDraft"
+          />
+          <ShareAvailability
+            @insert="replyEditorRef?.insertAvailability($event)"
+            @preview-state="replyAvailabilityPreviewOpen = $event"
+          />
+        </div>
+        <ComposerAiPreview
+          v-if="isGeneratingReply || replyAiPreview"
+          :loading="isGeneratingReply"
+          :preview="replyAiPreview"
+          :highlighted="isReplySendDisabled"
+          :disabled="isSendingReply || isCheckingReply"
+          @close="closeReplyAiPreview"
+          @insert="insertReplyAiDraft"
         />
       </div>
       <p v-if="unresolvedReplyFields.length" class="snippet-unresolved-warning" role="alert">
@@ -157,7 +175,14 @@ const scheduleOptions = computed(() => (replyFollowUpOpen.value ? scheduleChoice
         @dismiss="keepEditingReply"
         @show="$emit('show-question', $event)"
       />
-      <div class="ni-reply-footer">
+      <ComposerAiFooter
+        class="ni-reply-footer"
+        v-model:open="replyAiPromptOpen"
+        v-model="replyAiInstruction"
+        label="Describe your reply"
+        :disabled="isSendingReply || isCheckingReply"
+        @generate="generateInlineReply"
+      >
         <button
           class="btn btn-primary"
           :disabled="isReplySendDisabled || isCheckingReply"
@@ -165,17 +190,6 @@ const scheduleOptions = computed(() => (replyFollowUpOpen.value ? scheduleChoice
           @click="checkThenSendReply(sendReply)"
         >
           {{ isSendingReply ? 'Sending…' : isCheckingReply ? 'Checking…' : 'Send' }}
-        </button>
-        <button
-          type="button"
-          class="btn btn-text ni-reply-ai-btn"
-          :disabled="isGeneratingReply || isSendingReply || isCheckingReply"
-          :aria-busy="isGeneratingReply"
-          title="Generate a reply with AI"
-          @click="generateInlineReply"
-        >
-          <span class="material-symbols-outlined" aria-hidden="true">auto_awesome</span>
-          <span>{{ isGeneratingReply ? 'Generating…' : 'AI' }}</span>
         </button>
         <AttachMenu
           button-class="ni-reply-attach-btn"
@@ -221,15 +235,31 @@ const scheduleOptions = computed(() => (replyFollowUpOpen.value ? scheduleChoice
           />
           <span>Include signature</span>
         </label>
-      </div>
+      </ComposerAiFooter>
     </div>
   </Transition>
 </template>
 
 <style scoped>
-/* Groups the reply editor so it can be made inert as one, without adding
-   a box to the reply's flex layout. */
+/* The reading pane can be narrow even on a large screen. Wrap the
+   preview below the editor whenever the two no longer fit side by side. */
+.ni-reply-body {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
 .ni-reply-compose {
-  display: contents;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 300px;
+  min-width: 0;
+  gap: 12px;
+}
+.ni-reply-body .composer-ai-sidebar {
+  flex: 1 1 280px;
+  min-width: 0;
+  max-height: 45vh;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
 }
 </style>

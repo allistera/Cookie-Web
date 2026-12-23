@@ -3128,12 +3128,6 @@ button.ni-attachment:hover {
   gap: 8px;
 }
 
-.ni-reply-ai-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-
 .ni-reply-footer .btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
@@ -4595,6 +4589,9 @@ body:has(.window-dock) .ni-reader {
 }
 
 .gemini-draft-preview {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow-y: auto;
   font-size: 13.5px;
   line-height: 1.5;
   color: var(--text-primary);

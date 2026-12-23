@@ -15,7 +15,7 @@ let toastStore
 
 setupInboxViewTests()
 
-describe('inline AI reply button', () => {
+describe('inline AI reply prompt', () => {
   let store
   let wrapper
   let finishGeneration
@@ -58,8 +58,15 @@ describe('inline AI reply button', () => {
     await editor.trigger('input')
   }
 
-  async function clickAi() {
-    await wrapper.get('.ni-reply-ai-btn').trigger('click')
+  const toggle = '.ni-reply-footer .composer-ai-toggle'
+  const prompt = '.ni-reply-footer .composer-ai-inline-input'
+  const preview = '.ni-reply-box .gemini-draft-preview'
+  const insert = '.ni-reply-box .gemini-draft-actions button'
+
+  async function requestPreview() {
+    await wrapper.get(toggle).trigger('click')
+    await wrapper.get(prompt).setValue('  Ask politely for the price.  ')
+    await wrapper.get(prompt).trigger('keydown', { key: 'Enter' })
     // The reply action loads on demand. Wait for its observable request,
     // rather than assuming a promise flush also finishes the module import.
     await vi.waitFor(() => expect(requests.length).toBeGreaterThan(0))
@@ -81,16 +88,35 @@ describe('inline AI reply button', () => {
     outside.remove()
   })
 
+  it('swaps the send row for a focused prompt and returns on Escape without losing the reply', async () => {
+    await typeReply('Draft')
+    await wrapper.get(toggle).trigger('click')
+    await nextTick()
+    expect(document.activeElement).toBe(wrapper.get(prompt).element)
+    expect(wrapper.find('.ni-reply-footer .btn-primary').exists()).toBe(false)
+    expect(requests).toHaveLength(0)
+    await wrapper.get(prompt).setValue('  ')
+    await wrapper.get(prompt).trigger('keydown', { key: 'Enter' })
+    await wrapper.get(prompt).trigger('keydown', { key: 'Escape' })
+    await flushPromises()
+    expect(requests).toHaveLength(0)
+    expect(wrapper.get('.ni-reply-box .composer-editor').text()).toBe('Draft')
+    expect(wrapper.find(prompt).exists()).toBe(false)
+    expect(wrapper.find(toggle).exists()).toBe(true)
+  })
+
   it('inserts an editable response to the current email and schedules autosave without sending', async () => {
     const save = vi.spyOn(store, 'scheduleReplyDraftSave')
     await typeReply('Please ask about the price.')
-    await clickAi()
+    await requestPreview()
     expect(requests[0]).toMatchObject({
+      instruction: 'Ask politely for the price.',
       replyToMessageId: 'reply-1',
       to: 'sender-reply-1@example.com',
       subject: 'Re: Subject reply-1',
       existingText: 'Please ask about the price.',
     })
+    save.mockClear()
     finishGeneration(
       Response.json({
         draft: {
@@ -100,6 +126,12 @@ describe('inline AI reply button', () => {
       }),
     )
     await flushPromises()
+    expect(wrapper.get(preview).text()).toBe('Could you confirm the price for <2 items>?')
+    expect(wrapper.get('.ni-reply-box .composer-editor').text()).toBe('Please ask about the price.')
+    expect(save).not.toHaveBeenCalled()
+    await wrapper.get(insert).trigger('click')
+    await flushPromises()
+    expect(wrapper.find(preview).exists()).toBe(false)
     expect(wrapper.get('.ni-reply-box .composer-editor').text()).toBe(
       'Could you confirm the price for <2 items>?',
     )
@@ -115,16 +147,18 @@ describe('inline AI reply button', () => {
 
   it('shows progress and prevents duplicate requests or sending during generation', async () => {
     await typeReply('Keep this while waiting.')
-    await clickAi()
-    await clickAi()
+    await requestPreview()
+    await wrapper.get(prompt).trigger('keydown', { key: 'Enter' })
     expect(requests).toHaveLength(1)
-    expect(wrapper.get('.ni-reply-ai-btn').text()).toContain('Generating…')
-    expect(wrapper.get('.ni-reply-ai-btn').attributes('aria-busy')).toBe('true')
+    expect(wrapper.get(preview).text()).toContain('Drafting…')
+    expect(wrapper.get(preview).attributes('aria-busy')).toBe('true')
+    expect(wrapper.get(insert).attributes()).toHaveProperty('disabled')
+    await wrapper.get('.ni-reply-box .composer-ai-close').trigger('click')
     expect(wrapper.get('.ni-reply-footer .btn-primary').attributes()).toHaveProperty('disabled')
     expect(wrapper.get('.ni-reply-box .composer-editor').text()).toBe('Keep this while waiting.')
     finishGeneration(Response.json({ draft: { text: 'Generated reply' } }))
     await flushPromises()
-    expect(wrapper.get('.ni-reply-ai-btn').attributes()).not.toHaveProperty('disabled')
+    expect(wrapper.get(toggle).attributes()).not.toHaveProperty('disabled')
     expect(wrapper.get('.ni-reply-footer .btn-primary').attributes()).not.toHaveProperty('disabled')
   })
 
@@ -132,7 +166,7 @@ describe('inline AI reply button', () => {
     'preserves the current reply when generation is %s',
     async (failure) => {
       await typeReply('My current reply')
-      await clickAi()
+      await requestPreview()
       finishGeneration(
         failure === 'unavailable'
           ? new Response('', { status: 503 })
@@ -141,25 +175,49 @@ describe('inline AI reply button', () => {
       await flushPromises()
       expect(wrapper.get('.ni-reply-box .composer-editor').text()).toBe('My current reply')
       expect(toastStore.toasts.some((toast) => toast.kind === 'error')).toBe(true)
-      expect(wrapper.get('.ni-reply-ai-btn').attributes()).not.toHaveProperty('disabled')
+      expect(wrapper.find(preview).exists()).toBe(false)
+      expect(wrapper.get(prompt).attributes()).not.toHaveProperty('disabled')
     },
   )
 
   it('keeps edits made while AI is generating', async () => {
-    await clickAi()
+    await requestPreview()
     await typeReply('I wrote this while waiting.')
     finishGeneration(Response.json({ draft: { text: 'Late generated reply' } }))
     await flushPromises()
     expect(wrapper.get('.ni-reply-box .composer-editor').text()).toBe('I wrote this while waiting.')
+    expect(wrapper.find(preview).exists()).toBe(false)
+  })
+
+  it('drops a closed request and allows another prompt without overwriting the draft', async () => {
+    await typeReply('Existing text')
+    await requestPreview()
+    const finishFirst = finishGeneration
+    await wrapper.get('.ni-reply-box [aria-label="Close Cookie AI"]').trigger('click')
+    await wrapper.get(prompt).setValue('Make it shorter.')
+    await wrapper.get(prompt).trigger('keydown', { key: 'Enter' })
+    await vi.waitFor(() => expect(requests).toHaveLength(2))
+    finishFirst(Response.json({ draft: { text: 'Stale preview' } }))
+    await flushPromises()
+    expect(wrapper.get(preview).text()).toBe('Drafting…')
+    finishGeneration(Response.json({ draft: { text: 'New preview' } }))
+    await flushPromises()
+    expect(wrapper.get(preview).text()).toBe('New preview')
+    await typeReply('New text')
+    expect(wrapper.find(preview).exists()).toBe(false)
+    expect(wrapper.get('.ni-reply-box .composer-editor').text()).toBe('New text')
   })
 
   it('shows the generated response when the editor has focus while waiting', async () => {
-    await clickAi()
+    await requestPreview()
     const editor = wrapper.get('.ni-reply-box .composer-editor')
     editor.element.focus()
     expect(document.activeElement).toBe(editor.element)
     finishGeneration(Response.json({ draft: { text: 'Visible generated reply' } }))
     await flushPromises()
+    expect(wrapper.get(preview).text()).toBe('Visible generated reply')
+    expect(editor.text()).toBe('')
+    await wrapper.get(insert).trigger('click')
     expect(editor.text()).toBe('Visible generated reply')
     await wrapper.get('.ni-reply-footer .btn-primary').trigger('click')
     await flushPromises()
@@ -209,8 +267,9 @@ describe('inline AI reply button', () => {
   it.each(['discard', 'navigate'])(
     'ignores late responses after %s and reopening the same email',
     async (action) => {
-      await clickAi()
+      await requestPreview()
       if (action === 'discard') {
+        await wrapper.get(prompt).trigger('keydown', { key: 'Escape' })
         await wrapper
           .findAll('.ni-reply-footer button')
           .find((button) => button.text() === 'Discard')
@@ -225,7 +284,8 @@ describe('inline AI reply button', () => {
       finishGeneration(Response.json({ draft: { text: 'Late generated reply' } }))
       await flushPromises()
       expect(wrapper.get('.ni-reply-box .composer-editor').text()).toBe('')
-      expect(wrapper.get('.ni-reply-ai-btn').attributes()).not.toHaveProperty('disabled')
+      expect(wrapper.find(preview).exists()).toBe(false)
+      expect(wrapper.get(toggle).attributes()).not.toHaveProperty('disabled')
     },
   )
 })

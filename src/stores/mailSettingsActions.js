@@ -183,17 +183,14 @@ export const mailSettingsActions = {
     }
   },
 
-  async requestAiReply({ replyToMessageId, to, subject, existingText }) {
+  async requestAiReply({ instruction, replyToMessageId, to, subject, existingText }) {
     const generation = this.composeGeneration
     const data = await accountRequest(this, generation, `${AI_API_URL}/compose`, {
       method: 'POST',
       signal: AbortSignal.timeout(25_000),
       body: {
-        instruction:
-          'Write a concise, helpful reply to this email in its language. ' +
-          'Use the existing draft as guidance and preserve its meaning. ' +
-          'Keep facts and commitments grounded in the supplied context; ask for missing information when needed. ' +
-          'Return the reply body without a quoted original, signature, or placeholders.',
+        instruction,
+        tone: 'Reply in kind, without a quote or signature.',
         replyToMessageId,
         to,
         subject,

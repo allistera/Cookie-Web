@@ -1935,7 +1935,7 @@ test('Reply slides an inline reply box above the conversation instead of opening
 })
 
 for (const width of [1280, 390]) {
-  test(`Reply AI button generates inline, saves, and waits for Send at ${width}px`, async ({
+  test(`Reply AI previews inline, waits for Insert, and saves before Send at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 844 })
@@ -1966,13 +1966,31 @@ for (const width of [1280, 390]) {
     const reply = page.locator('.ni-reply-box')
     const editor = reply.locator('.composer-editor')
     await editor.fill('Ask about the dimensions and price.')
-    await reply.getByRole('button', { name: 'AI', exact: true }).click()
-    await expect(reply.getByRole('button', { name: 'Generating…' })).toBeDisabled()
-    await expect(reply.getByRole('button', { name: 'Send', exact: true })).toBeDisabled()
+    const toggle = reply.getByRole('button', { name: 'Write with Cookie AI' })
+    await toggle.click()
+    const prompt = reply.getByRole('textbox', { name: 'Describe your reply' })
+    await expect(prompt).toBeFocused()
+    await expect(reply.getByRole('button', { name: 'Send', exact: true })).toHaveCount(0)
+    await prompt.fill('Ask politely.')
+    await prompt.press('Enter')
+    const panel = reply.getByRole('complementary', { name: 'Cookie AI' })
+    await expect(panel).toContainText('Drafting…')
+    const insert = panel.getByRole('button', { name: 'Insert' })
+    await expect(insert).toBeDisabled()
     await editor.focus()
     releaseGeneration()
+    await expect(panel).toContainText('Could you confirm the updated dimensions and price?')
+    await expect(editor).toHaveText('Ask about the dimensions and price.')
+    expect(saved.some((draft) => draft.text.includes('updated dimensions and price'))).toBe(false)
+    expect(sends).toBe(0)
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true)
+    await insert.click()
+    await expect(panel).toHaveCount(0)
     await expect(editor).toHaveText('Could you confirm the updated dimensions and price?')
     expect(aiRequest).toMatchObject({
+      instruction: 'Ask politely.',
       replyToMessageId: fixtureMessageId(1),
       existingText: 'Ask about the dimensions and price.',
     })
@@ -1980,7 +1998,7 @@ for (const width of [1280, 390]) {
       .poll(() => saved.some((draft) => draft.text.includes('updated dimensions and price')))
       .toBe(true)
     expect(sends).toBe(0)
-    await expect(reply.getByRole('button', { name: 'AI', exact: true })).toBeEnabled()
+    await expect(toggle).toBeEnabled()
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     ).toBe(true)
