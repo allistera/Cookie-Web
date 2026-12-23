@@ -581,6 +581,9 @@ function blankRuleDraft() {
 }
 
 const ruleDraft = reactive(blankRuleDraft())
+// Counts drafts replaced whole (a generated draft, a rule opened, a reset),
+// so a hint that depends on the draft can reload for the new one.
+const ruleDraftVersion = ref(0)
 const enableOnCreate = ref(true)
 const isSavingRule = ref(false)
 const editingRuleId = ref(null)
@@ -606,6 +609,7 @@ async function generateRuleDraft() {
       prompt: draft.prompt || '',
       actions: draftActions(draft),
     })
+    ruleDraftVersion.value++
     ruleDraftReady.value = true
     ruleError.value = ''
     await nextTick()
@@ -669,6 +673,7 @@ function editRule(rule) {
   ruleDraft.kind = rule.kind === 'ai' ? 'ai' : 'conditions'
   ruleDraft.prompt = rule.prompt || ''
   ruleDraft.actions = editableActions(ruleActions(rule))
+  ruleDraftVersion.value++
   ruleDraft.match_type = rule.match_type
   ruleDraft.conditions = rule.conditions.length
     ? rule.conditions.map((condition) => ({ ...condition }))
@@ -727,14 +732,15 @@ const ruleDraftSummaries = computed(() => actionSummaries(ruleDraft.actions, rul
 const ruleMarksDone = computed(() => ruleDraft.actions.some((a) => a.type === 'mark_done'))
 
 // The expiry hint needs the owner's Email expiry settings. They are read
-// fresh each time a draft gains an expiry (adding one, or opening a rule that
-// has one), so a change made in Settings → Email expiry shows up here.
+// fresh each time a draft gains an expiry (adding one, or opening or
+// generating a draft that has one, even in place of another that had one),
+// so a change made in Settings → Email expiry shows up here.
 // Unknown means no hint.
 const expirySettings = ref(null)
 let expirySettingsRead = 0
 watch(
-  () => ruleDraft.actions.some((action) => action.type === 'set_expiry'),
-  async (needed) => {
+  [() => ruleDraft.actions.some((action) => action.type === 'set_expiry'), ruleDraftVersion],
+  async ([needed]) => {
     expirySettings.value = null
     if (!needed) return
     const read = ++expirySettingsRead

@@ -1330,6 +1330,52 @@ describe('SettingsView', () => {
     expect(wrapper.text()).not.toContain(warning)
   })
 
+  it('reads Email expiry again when a new draft replaces one that also has an expiry', async () => {
+    const baseFetch = fetch.getMockImplementation()
+    let otherEnabled = false
+    fetch.mockImplementation(async (url, options) => {
+      if (url === `${EMAILS_API_URL}/emails/expiry`) {
+        return Response.json({
+          expiry: {
+            code: { enabled: true, days: 1 },
+            promotion: { enabled: true, days: 14 },
+            other: { enabled: otherEnabled, days: 3 },
+          },
+          minDays: 1,
+          maxDays: 365,
+        })
+      }
+      return baseFetch(url, options)
+    })
+    const warning =
+      "Short-lived expiry is off in Settings → Email expiry, so this won't delete anything."
+    const expiryDraft = {
+      actions: [
+        { type: 'apply_label', label_id: 'l1' },
+        { type: 'set_expiry', expiry_type: 'other' },
+      ],
+    }
+    const wrapper = await openView()
+    await openRulesPane(wrapper)
+    await generateRule(wrapper, expiryDraft)
+    await vi.waitFor(() => expect(wrapper.text()).toContain(warning))
+
+    // Short-lived expiry is turned on elsewhere; a fresh draft also sets expiry.
+    otherEnabled = true
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Back to description')
+      .trigger('click')
+    await generateRule(wrapper, expiryDraft)
+    await vi.waitFor(() =>
+      expect(
+        fetch.mock.calls.filter(([url]) => url === `${EMAILS_API_URL}/emails/expiry`),
+      ).toHaveLength(2),
+    )
+    await flushPromises()
+    expect(wrapper.text()).not.toContain(warning)
+  })
+
   it('lists each action and Paper Trail under each preview match', async () => {
     const wrapper = await openView()
     await openRulesPane(wrapper)
