@@ -5245,6 +5245,37 @@ describe('Inbox Store', () => {
       expect(store.snoozedCount).toBe(0)
     })
 
+    it('keeps mail excluded from Snoozed out of the offline count', async () => {
+      setOfflineDb(createOfflineDb({ indexedDB: new IDBFactory() }))
+      try {
+        const store = useInboxStore()
+        const date = future()
+        await writeOfflineCache('inbox:page', { emails: [], snoozedCount: 0 })
+        fetch.mockResolvedValue({
+          ok: true,
+          json: async () => ({ message: { scheduled_for: date } }),
+        })
+        for (const flags of [
+          { isSpam: true },
+          { isArchived: true },
+          { screeningStatus: 'held' },
+          { screeningStatus: 'blocked' },
+        ]) {
+          expect(
+            await store.scheduleEmail(
+              { id: 'excluded', scheduledFor: null, ...flags },
+              date,
+              'Tomorrow',
+            ),
+          ).toBe(true)
+        }
+        expect(store.snoozedCount).toBe(0)
+        expect((await readOfflineCache('inbox:page')).value.snoozedCount).toBe(0)
+      } finally {
+        setOfflineDb(null)
+      }
+    })
+
     it('reverses the cached count on Undo outside both cached mail pages', async () => {
       setOfflineDb(createOfflineDb({ indexedDB: new IDBFactory() }))
       try {

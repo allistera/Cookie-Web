@@ -144,7 +144,7 @@ export const messageActions = {
     const headers = await this.authHeaders({ 'Content-Type': 'application/json' })
     if (owner !== offlineOwner()) throw new Error('The signed-in account changed')
     const result = await writeMessages(headers, 'PATCH', { id, ...changes })
-    if (result?.message && ('smart_snooze' in changes || 'scheduled_for' in changes)) {
+    if (result?.message && wasWaiting !== undefined) {
       await cacheMailSchedule(id, result.message, owner, wasWaiting)
     }
     return result
@@ -351,13 +351,10 @@ export const messageActions = {
     const previousScheduledFor = email.scheduledFor
     const previousCondition = email.smartSnooze
     const wasUnreadInbox = inboxIndex > -1 && email.unread && isInboxRow(this, email)
-    const willBeSnoozed =
-      !email.isSpam && !email.isArchived && !isWithheld(email) && isSnoozedAt(scheduledFor)
-    // Spam never shows in Snoozed, so only non-spam moves the count.
-    const snoozedDelta =
-      email.isSpam || email.isArchived || isWithheld(email)
-        ? 0
-        : Number(isSnoozedAt(scheduledFor)) - Number(isSnoozedAt(previousScheduledFor))
+    const eligible = !email.isSent && !email.isSpam && !email.isArchived && !isWithheld(email)
+    const previouslySnoozed = eligible && isSnoozedAt(previousScheduledFor)
+    const willBeSnoozed = eligible && isSnoozedAt(scheduledFor)
+    const snoozedDelta = Number(willBeSnoozed) - Number(previouslySnoozed)
     let applied = false
 
     const apply = () => {
@@ -423,7 +420,8 @@ export const messageActions = {
         if (condition && next === changes) return Promise.resolve()
         // Undo has already restored the local row. Capture the transition
         // from the operation, even when neither cached page contains it.
-        const wasWaiting = next === changes ? isSnoozedAt(previousScheduledFor) : willBeSnoozed
+        if (!eligible) return persist ? persist(email, next) : this.updateMessage(email.id, next)
+        const wasWaiting = next === changes ? previouslySnoozed : willBeSnoozed
         if (next.smart_snooze)
           return this.sendMessagePatch(email.id, next, offlineOwner(), wasWaiting)
         return persist ? persist(email, next) : this.updateMessage(email.id, next, wasWaiting)
