@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
+  restoreEmailCalendarEvent,
   emailCalendarEventRange,
   findEmailCalendarEvent,
   rememberEmailCalendarEvent,
@@ -136,5 +137,23 @@ describe('findEmailCalendarEvent', () => {
     ).toBe(match)
     expect(findEmailCalendarEvent([event({ start: '11:00' })], { suggestion })).toBeNull()
     expect(findEmailCalendarEvent(undefined, { suggestion })).toBeNull()
+  })
+})
+
+describe('restoreEmailCalendarEvent', () => {
+  it('puts back the link a since-undone event replaced', () => {
+    rememberEmailCalendarEvent('m1', { id: 'dropped', date: '2026-11-03' })
+    restoreEmailCalendarEvent('m1', 'dropped', { id: 'earlier', date: '2026-11-01' })
+    expect(rememberedEmailCalendarEvent('m1')).toEqual({ id: 'earlier', date: '2026-11-01' })
+  })
+  it('forgets the link when there was none before', () => {
+    rememberEmailCalendarEvent('m1', { id: 'dropped', date: '2026-11-03' })
+    restoreEmailCalendarEvent('m1', 'dropped', null)
+    expect(rememberedEmailCalendarEvent('m1')).toBeNull()
+  })
+  it('leaves a link made since alone', () => {
+    rememberEmailCalendarEvent('m1', { id: 'newer', date: '2026-11-04' })
+    restoreEmailCalendarEvent('m1', 'dropped', null)
+    expect(rememberedEmailCalendarEvent('m1')).toEqual({ id: 'newer', date: '2026-11-04' })
   })
 })

@@ -29,6 +29,8 @@ function useExpiryClock() {
 // arrows, which get a new identity per parent render and would defeat the
 // props-equality skip); the row emits its email as the payload instead.
 import { useInboxStore } from '../stores/inbox'
+import { endEmailDrag, startEmailDrag } from '../features/calendar/emailDrag'
+import { useCalendarRail } from '../composables/useCalendarRail'
 
 defineProps({
   email: { type: Object, required: true },
@@ -55,6 +57,9 @@ const FOLLOW_UP_FMT = new Intl.DateTimeFormat('en-GB', {
 // API calls into the inbox chunk for one line of arithmetic. Starred and kept
 // mail is never deleted (Keep also clears the date on the row).
 const kept = useInboxStore().keptMessageIds
+// Rows drag onto the calendar sidebar only while it is open; otherwise a
+// press-and-drag selects the row's text as before.
+const { isOpen: calendarRailOpen } = useCalendarRail()
 useExpiryClock()
 function expiryTitle({ id, expiresAt, starred }) {
   const left = Date.parse(expiresAt) - now.value
@@ -82,6 +87,9 @@ function followUpTitle(followUpAt) {
     role="button"
     tabindex="0"
     :aria-label="`${sender}: ${email.subject}`"
+    :draggable="calendarRailOpen"
+    @dragstart="startEmailDrag($event.dataTransfer, email)"
+    @dragend="endEmailDrag"
     @click="$emit('open', email)"
     @keydown.enter.self.prevent="$emit('open', email)"
     @keydown.space.self.prevent="selectable && $emit('toggle-select', email)"

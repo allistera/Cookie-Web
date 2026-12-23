@@ -120,3 +120,60 @@ test('the calendar sidebar is closed by default, opens from the header, and stay
   await page.reload()
   await expect(rail).toBeHidden()
 })
+
+test('an email dragged onto the calendar sidebar becomes an event at that time', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date(2026, 10, 3, 8, 0))
+  let events = EVENTS.slice(0, 1)
+  const writes = []
+  await page.route(
+    (url) => url.href.startsWith(`${CALENDAR_API_URL}/calendar-events`),
+    async (route) => {
+      const request = route.request()
+      if (request.method() === 'GET') {
+        const params = new URL(request.url()).searchParams
+        const [from, to] = [params.get('from'), params.get('to')]
+        return route.fulfill({
+          json: { events: events.filter((event) => event.date >= from && event.date <= to) },
+        })
+      }
+      const body = request.postDataJSON()
+      writes.push({ method: request.method(), body })
+      if (request.method() === 'POST') {
+        const event = { ...body, id: 'dropped' }
+        events = [...events, event]
+        return route.fulfill({ json: { event } })
+      }
+      events = events.filter((event) => event.id !== body.id)
+      return route.fulfill({ status: 204 })
+    },
+  )
+  await page.route(`${TASKS_API_URL}/task-items?view=calendar*`, (route) =>
+    route.fulfill({ json: { items: [] } }),
+  )
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/inbox')
+  await page.getByRole('button', { name: 'Show calendar' }).click()
+  const rail = page.getByRole('complementary', { name: 'Calendar' })
+  await expect(rail.locator('.cr-event', { hasText: 'Team standup' })).toBeVisible()
+
+  const row = page.locator('.ni-row').first()
+  const subject = (await row.locator('.ni-subject').innerText()).split('\n')[0].trim()
+  // 48px an hour: 10:30 is 504px down the day.
+  const timeline = rail.locator('.cr-timeline-body')
+  await timeline.evaluate((body) => body.parentElement.scrollTo(0, 400))
+  await row.dragTo(timeline, { targetPosition: { x: 40, y: 10.5 * 48 + 5 } })
+
+  const toast = page.getByText(`Added "${subject}" at 10:30`)
+  await expect(toast).toBeVisible()
+  expect(writes[0]).toMatchObject({
+    method: 'POST',
+    body: { date: '2026-11-03', start: '10:30', duration: 30, title: subject },
+  })
+  await expect(rail.locator('.cr-event', { hasText: subject })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(rail.locator('.cr-event', { hasText: subject })).toBeHidden()
+  expect(writes.at(-1)).toEqual({ method: 'DELETE', body: { id: 'dropped' } })
+})

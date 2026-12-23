@@ -59,6 +59,19 @@ export function rememberEmailCalendarEvent(messageId, link) {
   writeLinks(new Map([...links].slice(-MAX_LINKS)))
 }
 
+// An event filed from an email and then undone gives the email back the link
+// it had before (or none), unless a newer link has replaced it since.
+export function restoreEmailCalendarEvent(messageId, eventId, previous) {
+  const key = String(messageId ?? '')
+  const links = readLinks()
+  if (links.get(key)?.id !== String(eventId ?? '')) return
+  if (previous) rememberEmailCalendarEvent(key, previous)
+  else {
+    links.delete(key)
+    writeLinks(links)
+  }
+}
+
 export function rememberedEmailCalendarEvent(messageId) {
   return readLinks().get(String(messageId ?? '')) ?? null
 }

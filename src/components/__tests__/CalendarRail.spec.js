@@ -3,12 +3,28 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import CalendarRail from '../CalendarRail.vue'
-import { calendarEventsUrl, useCalendars } from '../../composables/useCalendars'
+import {
+  calendarEventsUrl,
+  resetCalendarsStateForTests,
+  useCalendars,
+} from '../../composables/useCalendars'
 import { useCalendarRailCalendars } from '../../composables/useCalendarRailCalendars'
 import { useInboxStore } from '../../stores/inbox'
 import { useTaskItemsStore } from '../../stores/taskItems'
 import { CALENDAR_API_URL, TASKS_API_URL } from '../../lib/apiWorkers'
 import { addDays } from '../../features/tasks/taskSchedule'
+import { endEmailDrag, startEmailDrag } from '../../features/calendar/emailDrag'
+import {
+  rememberEmailCalendarEvent,
+  rememberedEmailCalendarEvent,
+} from '../../features/calendar/emailCalendarEvents'
+import { useToastStore } from '../../stores/toasts'
+import { useCalendarStore } from '../../stores/calendar'
+
+const timeAt = (hour, minute) =>
+  new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(
+    new Date(2000, 0, 1, hour, minute),
+  )
 
 const CALENDARS_ENDPOINT = `${CALENDAR_API_URL}/calendars`
 const TODAY = '2026-11-03'
@@ -504,5 +520,217 @@ describe('CalendarRail', () => {
     window.dispatchEvent(new Event('focus'))
     await flushPromises()
     expect(dayRequests()).toBe(before + 2)
+  })
+})
+
+describe('CalendarRail: an email dropped on the timeline', () => {
+  const EVENTS_ENDPOINT = `${CALENDAR_API_URL}/calendar-events`
+  const HOUR = 48
+  let writes
+  let postAnswer
+  let deleteAnswer
+  // Set to hold GET /calendars until the test lets it answer.
+  let calendarsGate
+
+  beforeEach(() => {
+    calendarsGate = null
+    writes = []
+    postAnswer = { ok: true, status: 200, json: async () => ({ event: { id: 'e1', date: TODAY } }) }
+    deleteAnswer = { ok: true, status: 204, json: async () => null }
+    const read = fetch
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url, init = {}) => {
+        if (url === CALENDARS_ENDPOINT && calendarsGate) await calendarsGate
+        if (url === EVENTS_ENDPOINT && init.method) {
+          writes.push({ method: init.method, body: JSON.parse(init.body) })
+          return init.method === 'POST' ? postAnswer : deleteAnswer
+        }
+        return read(url, init)
+      }),
+    )
+  })
+  afterEach(endEmailDrag)
+
+  function emailTransfer(email = { id: 'm1', subject: 'Q3 plan' }) {
+    const data = new Map()
+    const transfer = {
+      types: [],
+      dropEffect: 'none',
+      setData(type, value) {
+        data.set(type, value)
+        transfer.types.push(type)
+      },
+      getData: (type) => data.get(type) ?? '',
+    }
+    startEmailDrag(transfer, email)
+    return transfer
+  }
+
+  async function dropAt(hours, transfer = emailTransfer()) {
+    const body = wrapper.get('.cr-timeline-body')
+    body.element.getBoundingClientRect = () => ({ top: 0, left: 0, height: 24 * HOUR })
+    await body.trigger('dragover', { dataTransfer: transfer, clientY: hours * HOUR })
+    await body.trigger('drop', { dataTransfer: transfer, clientY: hours * HOUR })
+    await flushPromises()
+  }
+
+  const posts = () => writes.filter((write) => write.method === 'POST')
+  const lastToast = () => useToastStore().toasts.at(-1)
+
+  it('files a 30-minute event at the dropped time', async () => {
+    await render()
+    const loadsBefore = fetch.mock.calls.filter(([url]) => url === eventsUrl(TODAY)).length
+    await dropAt(14.5)
+
+    expect(posts()).toHaveLength(1)
+    expect(posts()[0].body).toMatchObject({
+      title: 'Q3 plan',
+      date: TODAY,
+      start: '14:30',
+      duration: 30,
+      calendar: 'work',
+      repeat: 'none',
+    })
+    expect(posts()[0].body.description).toContain('/inbox?open=m1')
+    expect(lastToast().message).toBe(`Added "Q3 plan" at ${timeAt(14, 30)}`)
+    expect(lastToast().action.label).toBe('Undo')
+    expect(rememberedEmailCalendarEvent('m1')).toMatchObject({ id: 'e1' })
+    expect(fetch.mock.calls.filter(([url]) => url === eventsUrl(TODAY)).length).toBe(
+      loadsBefore + 1,
+    )
+  })
+
+  it('shows a preview while dragging over the timeline', async () => {
+    await render()
+    const body = wrapper.get('.cr-timeline-body')
+    body.element.getBoundingClientRect = () => ({ top: 0, left: 0, height: 24 * HOUR })
+    const transfer = emailTransfer()
+    await body.trigger('dragover', { dataTransfer: transfer, clientY: 10 * HOUR })
+    expect(transfer.dropEffect).toBe('copy')
+    const preview = wrapper.get('.cr-drop-preview')
+    expect(preview.text()).toContain('Q3 plan')
+    expect(preview.attributes('style')).toContain(`top: ${10 * HOUR}px`)
+    await body.trigger('dragleave', { relatedTarget: document.body })
+    expect(wrapper.find('.cr-drop-preview').exists()).toBe(false)
+  })
+
+  it('ignores drags that are not emails', async () => {
+    await render()
+    const body = wrapper.get('.cr-timeline-body')
+    const transfer = { types: ['Files'], dropEffect: 'none', getData: () => '' }
+    await body.trigger('dragover', { dataTransfer: transfer, clientY: 100 })
+    expect(wrapper.find('.cr-drop-preview').exists()).toBe(false)
+    expect(transfer.dropEffect).toBe('none')
+    await body.trigger('drop', { dataTransfer: transfer, clientY: 100 })
+    await flushPromises()
+    expect(posts()).toEqual([])
+  })
+
+  it('files the event on the day the rail shows', async () => {
+    await render({ date: new Date(2026, 10, 4) })
+    await dropAt(9)
+    expect(posts()[0].body).toMatchObject({ date: '2026-11-04', start: '09:00' })
+  })
+
+  it('undo deletes the event', async () => {
+    await render()
+    await dropAt(14.5)
+    await useToastStore().runToastAction(lastToast().id)
+    await flushPromises()
+    expect(writes.at(-1)).toEqual({ method: 'DELETE', body: { id: 'e1' } })
+  })
+
+  it('undo gives the email back the event it was linked to before', async () => {
+    rememberEmailCalendarEvent('m1', { id: 'earlier', date: '2026-11-01' })
+    await render()
+    await dropAt(14.5)
+    expect(rememberedEmailCalendarEvent('m1')).toMatchObject({ id: 'e1' })
+    await useToastStore().runToastAction(lastToast().id)
+    await flushPromises()
+    expect(rememberedEmailCalendarEvent('m1')).toEqual({ id: 'earlier', date: '2026-11-01' })
+  })
+
+  it('waits for the calendar list rather than refusing a drop made before it loads', async () => {
+    await render()
+    useCalendars(vi.fn(), vi.fn()).calendars.value = []
+    await dropAt(14.5)
+    expect(posts()[0].body).toMatchObject({ calendar: 'work' })
+  })
+
+  function holdCalendars() {
+    let release
+    calendarsGate = new Promise((resolve) => (release = resolve))
+    useCalendars(vi.fn(), vi.fn()).calendars.value = []
+    return release
+  }
+
+  async function startDrop(hours) {
+    const body = wrapper.get('.cr-timeline-body')
+    body.element.getBoundingClientRect = () => ({ top: 0, left: 0, height: 24 * HOUR })
+    const transfer = emailTransfer()
+    await body.trigger('dragover', { dataTransfer: transfer, clientY: hours * HOUR })
+    await body.trigger('drop', { dataTransfer: transfer, clientY: hours * HOUR })
+  }
+
+  it('files on the day that took the drop, even if the rail moves on while calendars load', async () => {
+    await render()
+    const release = holdCalendars()
+    await startDrop(9)
+    await wrapper.get('[aria-label="Next day"]').trigger('click')
+    release()
+    await flushPromises()
+    expect(posts()[0].body).toMatchObject({ date: TODAY, start: '09:00' })
+  })
+
+  it('files nothing when the account changes while calendars load', async () => {
+    await render()
+    const release = holdCalendars()
+    await startDrop(9)
+    resetCalendarsStateForTests()
+    useCalendars(vi.fn(), vi.fn()).calendars.value = DEFAULT_CALENDARS
+    release()
+    await flushPromises()
+    expect(posts()).toEqual([])
+  })
+
+  it('keeps the link when undo skipped the delete', async () => {
+    await render()
+    await dropAt(14.5)
+    vi.spyOn(useCalendarStore(), 'deleteEvent').mockResolvedValue(false)
+    await useToastStore().runToastAction(lastToast().id)
+    await flushPromises()
+    expect(rememberedEmailCalendarEvent('m1')).toMatchObject({ id: 'e1' })
+  })
+
+  it('undo that fails says so', async () => {
+    await render()
+    await dropAt(14.5)
+    deleteAnswer = { ok: false, status: 500, json: async () => ({}) }
+    await useToastStore().runToastAction(lastToast().id)
+    await flushPromises()
+    expect(lastToast()).toMatchObject({ message: "Couldn't remove the event.", kind: 'error' })
+  })
+
+  it("says so when the event can't be filed", async () => {
+    postAnswer = { ok: false, status: 500, json: async () => ({}) }
+    await render()
+    await dropAt(14.5)
+    expect(lastToast()).toMatchObject({
+      message: "Couldn't add the email to your calendar.",
+      kind: 'error',
+    })
+  })
+
+  it('asks for a writable calendar first', async () => {
+    calendarRows = [{ id: 'feed', name: 'Holidays', subscriptionUrl: 'https://x.test/a.ics' }]
+    useCalendars(vi.fn(), vi.fn()).calendars.value = calendarRows
+    await render()
+    await dropAt(14.5)
+    expect(posts()).toEqual([])
+    expect(lastToast()).toMatchObject({
+      message: 'Add a calendar you can edit first.',
+      kind: 'error',
+    })
   })
 })

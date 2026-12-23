@@ -171,13 +171,13 @@ export const useCalendarStore = defineStore('calendar', () => {
     return live(op)
   }
 
-  // Files a new event; one made from an email is linked back to it, so the
-  // reader shows it as added instead of offering it again.
+  // Files a new event and resolves to it (null when the answer names none, or
+  // the account changed meanwhile). One made from an email is linked back to
+  // it, so the reader shows it as added instead of offering it again.
   async function createEvent(fields, { sourceMessageId = null } = {}) {
     const op = begin()
     const headers = await jsonHeaders()
-    if (!live(op)) return false
-    // The body is read below only when an email needs linking.
+    if (!live(op)) return null
     const response = await jsonRequest(EVENTS_URL, {
       ...UNTRACKED,
       method: 'POST',
@@ -185,18 +185,16 @@ export const useCalendarStore = defineStore('calendar', () => {
       body: { ...fields, tone: 'accepted' },
       responseType: 'response',
     })
-    if (!live(op)) return false
+    if (!live(op)) return null
+    const { event: created } = await response.json().catch(() => ({}))
+    if (!live(op) || !created?.id) return null
     if (sourceMessageId) {
-      const { event: created } = await response.json().catch(() => ({}))
-      if (!live(op)) return false
-      if (created?.id) {
-        rememberEmailCalendarEvent(sourceMessageId, {
-          id: created.id,
-          date: created.date ?? fields.date,
-        })
-      }
+      rememberEmailCalendarEvent(sourceMessageId, {
+        id: created.id,
+        date: created.date ?? fields.date,
+      })
     }
-    return true
+    return created
   }
 
   // Saves an edit to the event (or series) `id`. Resolves 'applied' when the
