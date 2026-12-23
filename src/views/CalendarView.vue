@@ -26,6 +26,7 @@ import {
   calendarOwnerSession,
   calendarSession,
   isCalendarSessionCurrent,
+  newEventCalendarId,
   useCalendars,
 } from '../composables/useCalendars'
 import { useCalendarDrag } from '../composables/useCalendarDrag'
@@ -149,16 +150,9 @@ async function loadVisibleCalendars() {
   visibleCalendars.value = new Set([...calendars.value.map((item) => item.id), TASKS_CALENDAR_ID])
 }
 
-// The calendar a new event starts in: the one chosen in Settings when it is
-// still somewhere an event can be filed, else Personal, else the first
-// writable calendar.
+// The calendar a new event starts in (newEventCalendarId).
 function defaultCalendarId() {
-  const chosen = preferredCalendarId.value
-  if (chosen && writableCalendars.value.some((item) => item.id === chosen)) return chosen
-  return (
-    writableCalendars.value.find((item) => item.name === 'Personal')?.id ??
-    writableCalendars.value[0]?.id
-  )
+  return newEventCalendarId(preferredCalendarId.value, writableCalendars.value)
 }
 
 const {

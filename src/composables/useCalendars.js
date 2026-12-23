@@ -24,6 +24,16 @@ export function calendarEventsUrl(from, to) {
   return `${CALENDAR_EVENTS_ENDPOINT}?from=${from}&to=${to}&timeZone=${encodeURIComponent(browserTimeZone())}`
 }
 
+// The calendar a new event starts in: the one chosen in Settings when it is
+// still somewhere an event can be filed, else Personal, else the first
+// writable calendar.
+export function newEventCalendarId(preferredId, writableCalendars) {
+  if (preferredId && writableCalendars.some((item) => item.id === preferredId)) return preferredId
+  return (
+    writableCalendars.find((item) => item.name === 'Personal')?.id ?? writableCalendars[0]?.id
+  )
+}
+
 // Google calendars and their events carry `google:`-prefixed ids.
 export const isGoogleCalendarId = (id) => String(id ?? '').startsWith('google:')
 
