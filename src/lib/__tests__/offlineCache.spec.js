@@ -52,17 +52,28 @@ describe('offline cache', () => {
       emails: [{ id: 'other' }],
       snoozedCount: 1,
     })
-    expect((await readOfflineCache('folder:snoozed:')).value.emails).toEqual([
-      { id: 'mail', ...wait },
-    ])
+    expect(await readOfflineCache('folder:snoozed:')).toBeNull()
     now.mockReturnValue(200)
     await writeOfflineCache('inbox:page', { emails: [{ id: 'new' }] }, owner, 150)
     await cacheMailSchedule('mail', { scheduled_for: null }, owner)
-    expect((await readOfflineCache('folder:snoozed:')).value.emails).toEqual([])
+    expect(await readOfflineCache('folder:snoozed:')).toBeNull()
     expect((await readOfflineCache('inbox:page')).value.emails).toEqual([
       { id: 'mail', scheduled_for: null, smart_snooze: null },
       { id: 'new' },
     ])
+  })
+
+  it('updates both cached counts for a wait outside the inbox page', async () => {
+    const owner = 'auth0|alice'
+    await writeOfflineCache('inbox:state', { snoozedCount: 1 })
+    await writeOfflineCache('inbox:page', { emails: [], snoozedCount: 1 })
+    await cacheMailSchedule('mail', { scheduled_for: '9999-01-01T00:00:00Z' }, owner, false)
+    expect((await readOfflineCache('inbox:state')).value.snoozedCount).toBe(2)
+    await writeOfflineCache('folder:snoozed:', { emails: [{ id: 'mail' }] })
+    await cacheMailSchedule('mail', { scheduled_for: null }, owner, true)
+    expect((await readOfflineCache('folder:snoozed:')).value.emails).toEqual([])
+    expect((await readOfflineCache('inbox:page')).value.snoozedCount).toBe(1)
+    expect((await readOfflineCache('inbox:state')).value.snoozedCount).toBe(1)
   })
 
   it('keeps each account to its own entries', async () => {

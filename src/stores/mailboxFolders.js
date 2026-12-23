@@ -156,6 +156,7 @@ export const mailboxFolders = {
   },
 
   async loadInboxState({ force = false } = {}) {
+    const requestedAt = Date.now()
     if (this.isInboxStateLoaded && !force) return
     const generation = this.composeGeneration
     const refresh = ++this.inboxRefreshSeq
@@ -167,7 +168,7 @@ export const mailboxFolders = {
       if (generation !== this.composeGeneration || refresh !== this.inboxRefreshSeq) return
       noteNetworkSuccess()
       this.applyInboxState(state)
-      writeOfflineCache('inbox:state', state, owner)
+      writeOfflineCache('inbox:state', state, owner, requestedAt)
     } catch (error) {
       if (generation !== this.composeGeneration || refresh !== this.inboxRefreshSeq) return
       if (isNetworkError(error)) {

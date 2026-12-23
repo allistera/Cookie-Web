@@ -143,9 +143,11 @@ export const messageActions = {
   async sendMessagePatch(id, changes, owner = offlineOwner()) {
     const headers = await this.authHeaders({ 'Content-Type': 'application/json' })
     if (owner !== offlineOwner()) throw new Error('The signed-in account changed')
+    const wasWaiting =
+      'smart_snooze' in changes ? isSnoozedAt(this.emailById(id)?.scheduledFor) : undefined
     const result = await writeMessages(headers, 'PATCH', { id, ...changes })
     if (result?.message && ('smart_snooze' in changes || 'scheduled_for' in changes)) {
-      await cacheMailSchedule(id, result.message, owner)
+      await cacheMailSchedule(id, result.message, owner, wasWaiting)
     }
     return result
   },

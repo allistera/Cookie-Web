@@ -50,7 +50,10 @@ export async function readOfflineCache(name, owner = offlineOwner()) {
 export async function writeOfflineCache(name, value, owner = offlineOwner(), requestedAt) {
   try {
     const plain = JSON.parse(JSON.stringify(value))
-    if (requestedAt !== undefined && (name === 'inbox:page' || name === 'folder:snoozed:')) {
+    if (
+      requestedAt !== undefined &&
+      ['inbox:page', 'folder:snoozed:', 'inbox:state'].includes(name)
+    ) {
       // A PATCH in this or another tab may have completed during the fetch.
       await getOfflineDb().mutate(CACHE_STORE, cacheKey(name, owner), (entry) => {
         if (entry?.scheduleChangedAt >= requestedAt) return
@@ -76,37 +79,45 @@ export async function writeOfflineCache(name, value, owner = offlineOwner(), req
 
 // Move the cached row with the message. After a refresh, Undo can still
 // recover the original row from Snoozed even if it has left the inbox page.
-export async function cacheMailSchedule(id, message, owner) {
+export async function cacheMailSchedule(id, message, owner, wasWaiting) {
   const inbox = 'inbox:page'
   const snoozed = 'folder:snoozed:'
   const waiting =
     message.smart_snooze !== null &&
     (Boolean(message.smart_snooze) || Date.parse(message.scheduled_for) > Date.now())
-  const [source, destination] = waiting ? [inbox, snoozed] : [snoozed, inbox]
-  const changedAt = Date.now()
-  let moved
-  for (const name of [source, destination]) {
-    await getOfflineDb().mutate(CACHE_STORE, cacheKey(name, owner), (entry) => {
-      if (owner !== offlineOwner()) return
-      const rows = entry?.value?.emails ?? []
-      const index = rows.findIndex((item) => item.id === id)
-      if (name === source) {
-        if (index >= 0) [moved] = rows.splice(index, 1)
-      } else {
-        const row = rows[index] ?? moved
-        if (row) {
-          row.scheduled_for = message.scheduled_for
-          row.smart_snooze = message.smart_snooze ?? null
-          if (index < 0) rows.unshift(row)
-        }
+  const keys = [inbox, snoozed, 'inbox:state'].map((name) => cacheKey(name, owner))
+  return getOfflineDb().mutateMany(CACHE_STORE, keys, ([page = {}, folder = {}, state = {}]) => {
+    if (owner !== offlineOwner()) return
+    const changedAt = Date.now()
+    const [source, destination] = waiting ? [page, folder] : [folder, page]
+    // Never present an individual change as a full page when that folder
+    // has not been loaded. Keep the row for Undo until its next fetch.
+    const rows = (entry) => entry.value?.emails ?? (entry.pending ??= [])
+    const from = rows(source)
+    const to = rows(destination)
+    const index = from.findIndex((item) => item.id === id)
+    const moved = index < 0 ? null : from.splice(index, 1)[0]
+    const existing = to.find((item) => item.id === id)
+    const row = existing ?? moved
+    if (row) {
+      row.scheduled_for = message.scheduled_for
+      row.smart_snooze = message.smart_snooze ?? null
+      if (!existing) to.unshift(row)
+    }
+    const delta =
+      moved || (!existing && wasWaiting !== undefined && wasWaiting !== waiting)
+        ? waiting
+          ? 1
+          : -1
+        : 0
+    for (const entry of [page, folder, state]) {
+      entry.scheduleChangedAt = changedAt
+      if (Number.isFinite(entry.value?.snoozedCount)) {
+        entry.value.snoozedCount = Math.max(0, entry.value.snoozedCount + delta)
       }
-      if (!entry?.value && rows.length) entry = { value: { emails: rows }, savedAt: changedAt }
-      if (name === inbox && moved && Number.isFinite(entry?.value?.snoozedCount)) {
-        entry.value.snoozedCount = Math.max(0, entry.value.snoozedCount + (waiting ? 1 : -1))
-      }
-      return { ...entry, scheduleChangedAt: Math.max(entry?.scheduleChangedAt ?? 0, changedAt) }
-    })
-  }
+    }
+    return [page, folder, state]
+  })
 }
 
 // PATCH returns metadata even for a content save. A later star or move
