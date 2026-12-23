@@ -525,6 +525,10 @@ describe('useCommands', () => {
     byId['go-commitments'].run()
     expect(push).toHaveBeenCalledWith({ name: 'commitments' })
 
+    expect(byId['go-timeline'].title).toBe('Go to Timeline')
+    byId['go-timeline'].run()
+    expect(push).toHaveBeenCalledWith({ name: 'timeline' })
+
     byId['go-tasks'].run()
     expect(push).toHaveBeenCalledWith({ name: 'tasks' })
 

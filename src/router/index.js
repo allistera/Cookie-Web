@@ -22,6 +22,12 @@ const router = createRouter({
       meta: { requiresAuth: true },
     },
     {
+      path: '/timeline',
+      name: 'timeline',
+      component: () => import('../views/TimelineView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
       path: '/inbox',
       name: 'traditional-inbox',
       component: () => import('../views/TraditionalInboxView.vue'),
