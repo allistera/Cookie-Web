@@ -26,6 +26,12 @@ test('the timeline shows the day across Cookie and opens a row where it lives', 
   await expect(page.getByText('Open questions')).toBeVisible()
 })
 
+test('a sent email opens even though it is not in the inbox list', async ({ page }) => {
+  await page.goto('/timeline')
+  await page.getByText('Sent Revised proposal to James Ward').click()
+  await expect(page).toHaveURL(/\/inbox\?open=timeline-sent&linked=1$/)
+})
+
 test('activity types and a person narrow the timeline', async ({ page }) => {
   await page.goto('/timeline')
   const lines = page.locator('.timeline-line')

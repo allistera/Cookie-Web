@@ -133,7 +133,11 @@ describe('itemLine', () => {
 
 describe('itemLink', () => {
   it('opens each kind where it lives', () => {
-    expect(itemLink(item({ kind: 'mail_sent', ref: 'm 1' }))).toBe('/inbox?open=m%201')
+    // linked=1 opens mail that isn't in the loaded inbox list (sent, archived, older).
+    expect(itemLink(item({ kind: 'mail_sent', ref: 'm 1' }))).toEqual({
+      path: '/inbox',
+      query: { open: 'm 1', linked: '1' },
+    })
     expect(itemLink(item({ kind: 'task_completed', ref: 't1' }))).toEqual({
       path: '/tasks',
       query: { task: 't1' },

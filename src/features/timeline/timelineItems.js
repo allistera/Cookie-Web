@@ -87,7 +87,9 @@ export function itemLine(entry) {
 // Where a row opens; a task deleted since has nowhere to go.
 export function itemLink(entry) {
   if (!entry.ref) return null
-  if (entry.kind.startsWith('mail_')) return `/inbox?open=${encodeURIComponent(entry.ref)}`
+  // linked opens mail that isn't in the loaded inbox list (sent, archived, older).
+  if (entry.kind.startsWith('mail_'))
+    return { path: '/inbox', query: { open: entry.ref, linked: '1' } }
   if (entry.kind.startsWith('task_')) return { path: '/tasks', query: { task: entry.ref } }
   if (entry.kind.startsWith('document_')) return `/documents/${entry.ref}`
   if (entry.kind === 'event')

@@ -63,7 +63,8 @@ const loading = ref(false)
 const failed = ref(false)
 let generation = 0
 
-const appliedPerson = computed(() => person.value.trim().toLowerCase())
+// The person in force: set on Enter or leaving the field, not while typing.
+const appliedPerson = ref('')
 const filterNote = computed(() => {
   if (appliedPerson.value) return 'Showing mail only: a person filter matches mail.'
   if (project.value) return 'Showing tasks only: a project filter matches tasks.'
@@ -150,6 +151,9 @@ function toggle(group) {
   void reload()
 }
 function applyPerson() {
+  const next = person.value.trim().toLowerCase()
+  if (next === appliedPerson.value) return
+  appliedPerson.value = next
   void reload()
 }
 function applyProject() {

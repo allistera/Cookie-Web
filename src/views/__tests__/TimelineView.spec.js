@@ -156,7 +156,7 @@ describe('TimelineView', () => {
     await render()
     await wrapper.findAll('.timeline-row').at(2).trigger('click')
     await flushPromises()
-    expect(router.currentRoute.value.fullPath).toBe('/inbox?open=m1')
+    expect(router.currentRoute.value.fullPath).toBe('/inbox?open=m1&linked=1')
   })
 
   it('narrows to the kinds left on', async () => {
@@ -183,6 +183,19 @@ describe('TimelineView', () => {
     expect(timelineCalls().at(-1).searchParams.get('person')).toBe('james@example.com')
     expect(wrapper.text()).toContain('Showing mail only: a person filter matches mail.')
     expect(wrapper.text()).not.toContain('Project meeting')
+  })
+
+  it('applies a person only once it is entered', async () => {
+    await render()
+    // Typing only: setValue would also fire change, which applies it.
+    const input = wrapper.get('input[aria-label="Person"]')
+    input.element.value = 'ja'
+    await input.trigger('input')
+    expect(wrapper.text()).not.toContain('Showing mail only')
+    await wrapper.get('button.timeline-earlier').trigger('click')
+    await flushPromises()
+    expect(timelineCalls().at(-1).searchParams.get('person')).toBeNull()
+    expect(calendarCalls()).toHaveLength(2)
   })
 
   it('filters by project on tasks only, and says so', async () => {
