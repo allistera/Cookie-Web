@@ -36,3 +36,12 @@ describe('page security headers', () => {
     })
   })
 })
+
+describe('git deployment rules', () => {
+  it('only auto-deploys main to curb preview deployment storage', () => {
+    expect(config.git?.deploymentEnabled).toEqual({
+      '**': false,
+      main: true,
+    })
+  })
+})

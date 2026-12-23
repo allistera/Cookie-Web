@@ -1,0 +1,42 @@
+name: Prune Vercel deployments
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Log deployments that would be deleted without deleting them
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prune-vercel-deployments
+  cancel-in-progress: false
+
+jobs:
+  prune:
+    name: Prune old deployments
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Prune superseded Vercel deployments
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID || 'prj_Rp9Qy9TIkMDk4LWq8P1WQKrZCq4T' }}
+          VERCEL_TEAM_ID: ${{ vars.VERCEL_TEAM_ID || 'team_GY4ks58bTtOqQZVA5SNWC28b' }}
+          KEEP_PRODUCTION_DEPLOYMENTS: ${{ vars.KEEP_PRODUCTION_DEPLOYMENTS || '3' }}
+          VERCEL_TARGET_SHA: ${{ github.event_name == 'push' && github.sha || '' }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && 'true' || 'false' }}
+        run: node scripts/pruneVercelDeployments.mjs

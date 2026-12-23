@@ -7,6 +7,7 @@ import vueDevTools from 'vite-plugin-vue-devtools'
 import { sentryVitePlugin } from '@sentry/vite-plugin'
 import { bundleBudgetPlugin } from './scripts/bundleBudget.mjs'
 import { localApiPlugin } from './scripts/localApi/plugin.js'
+import { pruneVendorChunksPlugin } from './scripts/pruneVendorChunks.mjs'
 import { sentryBuildConfig } from './scripts/sentryBuild.js'
 
 // https://vite.dev/config/
@@ -60,6 +61,7 @@ export default defineConfig(({ mode, command }) => {
       vue({ features: { optionsAPI: false } }),
       vueDevTools(),
       localApiPlugin(),
+      pruneVendorChunksPlugin(),
       bundleBudgetPlugin(),
       sentry.upload && sentryVitePlugin(sentry.pluginOptions),
     ],
