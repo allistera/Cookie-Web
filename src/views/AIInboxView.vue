@@ -155,10 +155,15 @@ function onDocumentClick(event) {
 // The review and events can push a row to the bottom of the scrolling
 // dashboard. Use the side of the button with more room for the menu.
 const scheduleUpward = ref(false)
+const scheduleMenuStyle = ref({})
 function positionScheduleMenu(button) {
   const panel = button.closest('.ai-today-view').getBoundingClientRect()
-  const row = button.getBoundingClientRect()
-  scheduleUpward.value = row.top - panel.top > panel.bottom - row.bottom
+  const anchor = button.closest('.ni-schedule-wrap').getBoundingClientRect()
+  // Allow for the gap between the anchor and the menu in either direction.
+  const above = anchor.top - panel.top - 8
+  const below = panel.bottom - anchor.bottom - 6
+  scheduleUpward.value = above > below
+  scheduleMenuStyle.value = { maxHeight: `${Math.max(0, above, below)}px`, overflowY: 'auto' }
 }
 
 function toggleTaskReschedule(taskId, button) {
@@ -476,6 +481,7 @@ onUnmounted(() => {
                 </button>
                 <ScheduleMenu
                   v-if="reschedulingTaskId === task.id"
+                  :style="scheduleMenuStyle"
                   :choices="scheduleOptions"
                   submit-label="Reschedule"
                   @select="(choice) => rescheduleTask(task, choice)"
@@ -555,6 +561,7 @@ onUnmounted(() => {
                   </button>
                   <ScheduleMenu
                     v-if="reschedulingItemId === item.message_id"
+                    :style="scheduleMenuStyle"
                     :choices="scheduleOptions"
                     submit-label="Reschedule"
                     @select="(choice) => rescheduleDigestItem(item, choice)"
