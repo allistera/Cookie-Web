@@ -1058,8 +1058,13 @@ describe('TraditionalInboxView inbox tabs', () => {
     store.closeReader()
     await flushPromises()
     expect(router.currentRoute.value.query.open).toBeUndefined()
+    // A mailbox refresh can leave the same ID selected without its row.
+    store.openEmailId = row.id
+    await nextTick()
     await router.replace({ path: '/inbox', query: { open: 'older', linked: '1' } })
-    await vi.waitFor(() => expect(store.openEmailId).toBe('older'))
+    await vi.waitFor(() => expect(store.linkedEmail?.id).toBe(row.id))
+    expect(router.currentRoute.value.query.open).toBe(row.id)
+    expect(store.openEmailId).toBe(row.id)
     wrapper.unmount()
     lookup.mockRestore()
   })

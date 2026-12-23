@@ -259,7 +259,7 @@ watch(
     if (!email) {
       // Close the displaced reader before the async lookup captures its
       // state. A subsequent choice of a different message still wins.
-      if (linked && store.openEmailId) store.closeReader()
+      if (linked && store.openEmailId && store.openEmailId !== id) store.closeReader()
       if (tab || linked) void restoreLinkedEmail(id, tab)
       return
     }
@@ -306,7 +306,12 @@ function closeReader() {
 watch(
   () => store.openEmailId,
   (id, previous) => {
-    if (!id && linkedRequest.value && requestedEmailId.value === previous) {
+    if (
+      !id &&
+      previous === openedFromRoute &&
+      linkedRequest.value &&
+      requestedEmailId.value === previous
+    ) {
       // Consume the link on close so the same citation can be used again.
       const query = { ...route.query }
       delete query.open
