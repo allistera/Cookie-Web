@@ -140,12 +140,14 @@ export const mailboxFolders = {
   applyFolderCounts({
     spamCount,
     snoozedCount,
+    nextMeetingWake,
     scheduledCount,
     starredCount,
     screeningCount,
     blockedCount,
   }) {
     if (Number.isFinite(spamCount)) this.spamCount = spamCount
+    if (nextMeetingWake !== undefined) this.nextMeetingWake = nextMeetingWake
     if (Number.isFinite(snoozedCount)) this.snoozedCount = snoozedCount
     if (Number.isFinite(scheduledCount)) this.scheduledCountHint = scheduledCount
     if (Number.isFinite(starredCount)) this.starredCount = starredCount
@@ -154,6 +156,7 @@ export const mailboxFolders = {
   },
 
   async loadInboxState({ force = false } = {}) {
+    const requestedAt = Date.now()
     if (this.isInboxStateLoaded && !force) return
     const generation = this.composeGeneration
     const refresh = ++this.inboxRefreshSeq
@@ -165,7 +168,7 @@ export const mailboxFolders = {
       if (generation !== this.composeGeneration || refresh !== this.inboxRefreshSeq) return
       noteNetworkSuccess()
       this.applyInboxState(state)
-      writeOfflineCache('inbox:state', state, owner)
+      writeOfflineCache('inbox:state', state, owner, requestedAt)
     } catch (error) {
       if (generation !== this.composeGeneration || refresh !== this.inboxRefreshSeq) return
       if (isNetworkError(error)) {
@@ -201,7 +204,9 @@ export const mailboxFolders = {
     const queued = await pendingOutboxEntries(MESSAGE_PATCH)
     if (seq !== this.listSeq) return true
     const page = cached.value
-    const rows = applyQueuedMessageChanges(page.emails, queued, { inboxPage: true })
+    const rows = applyQueuedMessageChanges(page.emails, queued, { inboxPage: true }).filter(
+      (row) => !row.scheduled_for || Date.parse(row.scheduled_for) <= Date.now(),
+    )
     this.traditionalEmails = dropPendingRemovals(rows.map(mapEmailRow), fetchSeq)
     // One page is all there is offline.
     this.emailsCursor = null
@@ -221,13 +226,14 @@ export const mailboxFolders = {
     // A full page also replaces the badge state requested during bootstrap.
     this.inboxRefreshSeq++
     const seq = ++this.listSeq
+    const requestedAt = Date.now()
     const fetchSeq = inboxFetchSeq()
     const owner = offlineOwner()
     this.isRefreshing = true
     try {
       const [page, queued, { applyInboxPage }] = await fetchInboxPage(this)
       if (seq !== this.listSeq) return
-      applyInboxPage(this, 'load', { page, queued, fetchSeq, owner })
+      applyInboxPage(this, 'load', { page, queued, fetchSeq, owner, requestedAt })
     } catch (error) {
       if (seq !== this.listSeq) return
       if (isNetworkError(error)) {
@@ -270,6 +276,7 @@ export const mailboxFolders = {
     return Promise.all([
       this.isInboxLoaded ? this.refreshInboxEmails() : this.loadInboxState({ force: true }),
       this.loadDrafts({ silent: true }),
+      this.isSnoozedLoaded ? this.loadSnoozedEmails() : Promise.resolve(),
       this.isScreeningLoaded ? this.loadFolder('screening') : Promise.resolve(),
       this.isBlockedLoaded ? this.loadFolder('blocked') : Promise.resolve(),
     ])
@@ -281,6 +288,7 @@ export const mailboxFolders = {
     const queueGeneration = this.senderQueueGeneration
     const refresh = ++this.inboxRefreshSeq
     const seq = this.listSeq
+    const requestedAt = Date.now()
     const fetchSeq = inboxFetchSeq()
     const owner = offlineOwner()
     const superseded = () =>
@@ -294,7 +302,7 @@ export const mailboxFolders = {
       if (superseded()) return
       const snapshot = await reconcileRefresh(this, { page: first, queued, fetchSeq }, superseded)
       if (superseded()) return
-      applyInboxPage(this, 'refresh', { ...snapshot, owner })
+      applyInboxPage(this, 'refresh', { ...snapshot, owner, requestedAt })
     } catch (error) {
       if (superseded()) return
       // A refresh runs on every focus and Realtime ping; offline, the list
@@ -316,6 +324,7 @@ export const mailboxFolders = {
   // bump also strands any in-flight loadMoreFolder page for this folder.
   async loadFolder(folder, extra = {}) {
     const keys = FOLDER_STATE[folder]
+    const requestedAt = Date.now()
     const generation = this.composeGeneration
     const queueGeneration = this.senderQueueGeneration
     const seq = (folderLoadSeq[folder] = (folderLoadSeq[folder] ?? 0) + 1)
@@ -329,7 +338,7 @@ export const mailboxFolders = {
       if (seq !== folderLoadSeq[folder]) return
       if (generation !== this.composeGeneration || queueGeneration !== this.senderQueueGeneration)
         return
-      writeOfflineCache(folderCacheKey(folder, extra.label), { emails }, owner)
+      writeOfflineCache(folderCacheKey(folder, extra.label), { emails }, owner, requestedAt)
       this[keys.list] = emails.map(mapEmailRow)
       if (folder === 'sent' && readReceiptsAvailable) {
         await this.loadReadReceipts(this[keys.list])
@@ -376,9 +385,9 @@ export const mailboxFolders = {
     if (!cached) return false
     const queued = await pendingOutboxEntries(MESSAGE_PATCH)
     if (seq !== folderLoadSeq[folder]) return true
-    this[keys.list] = applyQueuedMessageChanges(cached.value.emails, queued, { folder }).map(
-      mapEmailRow,
-    )
+    this[keys.list] = applyQueuedMessageChanges(cached.value.emails, queued, { folder })
+      .filter((row) => folder !== 'snoozed' || Date.parse(row.scheduled_for) > Date.now())
+      .map(mapEmailRow)
     this[keys.cursor] = null
     this[keys.hasMore] = false
     if (keys.loaded) this[keys.loaded] = true

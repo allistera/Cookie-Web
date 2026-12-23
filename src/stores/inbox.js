@@ -88,6 +88,7 @@ export const useInboxStore = defineStore('inbox', {
     // Same for the Snoozed folder, adjusted by snoozing and by the actions
     // that take a snoozed message out of it.
     snoozedCount: 0,
+    nextMeetingWake: null,
     // Starred, New senders (held) and Blocked are likewise listed only while
     // they hold mail; the counts arrive with the inbox state and first page.
     starredCount: 0,
@@ -620,6 +621,7 @@ export const useInboxStore = defineStore('inbox', {
       for (const key of [
         'userId',
         'ntfySubscription',
+        'nextMeetingWake',
         'emailsCursor',
         'labelFolderName',
         'inboxTab',

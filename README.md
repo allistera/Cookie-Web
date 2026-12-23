@@ -58,6 +58,11 @@ Cookie-Worker lives in the separate [Cookie-Worker repository](https://github.co
 
 ## Features
 
+- Open a received email and choose **Snooze → Smart Snooze** to wait for
+  a specific address to reply in the conversation, a timed Cookie calendar
+  meeting to end, or a task to be completed. Smart Snooze requires a connection.
+  Open **Snoozed** to see the condition, change it or choose **Unsnooze**.
+
 - Choose **Customise sidebar** in Email, Tasks, Calendar, Documents or Automations.
   Drag sections or built-in links within their lists, or use the arrow buttons,
   then **Save**. Each app remembers its order in this browser. In Email, move

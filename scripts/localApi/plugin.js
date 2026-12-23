@@ -80,6 +80,7 @@ export function localApiPlugin() {
     if (!stubMailboxState.has(sessionId)) {
       stubMailboxState.set(sessionId, {
         schedules: new Map(),
+        smartSnoozes: new Map(),
         archived: new Set(),
         summaries: new Map(),
         stars: new Map(),
@@ -384,6 +385,7 @@ export function localApiPlugin() {
     const allInbox = fixtureEmails().map((email) => ({
       ...withState(email),
       scheduled_for: schedules.get(email.id) ?? null,
+      smart_snooze: state.smartSnoozes.get(email.id) ?? null,
     }))
     const inbox = allInbox.filter((email) => email.screening_status === 'allowed')
     const sent = fixtureSentEmails().map(withState)
@@ -3562,6 +3564,13 @@ export function localApiPlugin() {
         } else if (hasCompleted) {
           item.completedAt = body.completed ? new Date().toISOString() : null
         }
+        if (hasCompleted && body.completed) {
+          for (const [id, condition] of state.smartSnoozes) {
+            if (condition.kind !== 'task' || condition.target !== item.id) continue
+            state.smartSnoozes.delete(id)
+            state.schedules.set(id, new Date().toISOString())
+          }
+        }
         if (hasCompleted && item.sourceCommitment) {
           const source = state.commitments.find((entry) => entry.id === item.sourceCommitment.id)
           if (
@@ -3957,6 +3966,24 @@ export function localApiPlugin() {
     const segments = url.pathname.split('/').filter(Boolean)
     if (segments[0] !== 'messages') return json(res, { error: 'Not Found' }, 404)
     const sub = segments[1]
+    if (sub === 'snooze-tasks') {
+      const state = fixtureMailboxState(req, res)
+      const search = (url.searchParams.get('q') || '').trim().toLowerCase()
+      const tasks = state.taskItems
+        .filter(
+          (item) =>
+            item.kind === 'task' &&
+            !item.completedAt &&
+            item.content.toLowerCase().includes(search),
+        )
+        .map((item) => ({
+          id: item.id,
+          title: item.content,
+          dueDate: item.dueDate,
+          related: item.sourceCommitment?.messageId === url.searchParams.get('message'),
+        }))
+      return json(res, { tasks: tasks.slice(0, 50) })
+    }
     if (sub === 'commitments') {
       const state = fixtureMailboxState(req, res)
       const { fixtureCommitments } = await import('./fixtures/commitments.js')
@@ -4254,7 +4281,33 @@ export function localApiPlugin() {
       // One message by id, or up to 100 by ids, as the Worker takes them.
       const ids = Array.isArray(body.ids) ? body.ids : [body.id]
       for (const id of ids) {
+        if (body.smart_snooze === null) {
+          state.smartSnoozes.delete(id)
+          schedules.set(id, new Date().toISOString())
+        } else if (body.smart_snooze) {
+          const condition = body.smart_snooze
+          let until = '9999-01-01T00:00:00.000Z'
+          if (condition.kind === 'event') {
+            await ensureCalendarEvents(state)
+            const [eventId, day] = condition.target.split(':')
+            const event = state.calendarEvents.find((row) => row.id === eventId)
+            if (!event) return json(res, { error: 'Meeting not found' }, 409)
+            const end = new Date(`${day || event.date}T${event.start}`)
+            end.setMinutes(end.getMinutes() + event.duration)
+            until = end.toISOString()
+            condition.title = event.title
+          } else if (condition.kind === 'task') {
+            const task = state.taskItems.find(
+              (row) => row.id === condition.target && !row.completedAt,
+            )
+            if (!task) return json(res, { error: 'Task not found' }, 409)
+            condition.title = task.content
+          }
+          state.smartSnoozes.set(id, condition)
+          schedules.set(id, until)
+        }
         if (Object.hasOwn(body, 'scheduled_for')) {
+          state.smartSnoozes.delete(id)
           if (body.scheduled_for === null) schedules.delete(id)
           else schedules.set(id, body.scheduled_for)
         }
@@ -4279,6 +4332,7 @@ export function localApiPlugin() {
         is_deleted: body.is_deleted ?? false,
         scheduled_for: schedules.get(body.id) ?? null,
       }
+      if (body.smart_snooze) message.smart_snooze = state.smartSnoozes.get(body.id)
       if (Object.hasOwn(body, 'is_spam')) message.is_spam = Boolean(body.is_spam)
       return json(res, { message })
     }

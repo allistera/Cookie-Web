@@ -47,9 +47,20 @@ export async function readOfflineCache(name, owner = offlineOwner()) {
 // their request goes out (offlineOwner() at that moment), so a response that
 // lands after the account changed is still filed under the account that
 // asked for it, never under the one now signed in.
-export async function writeOfflineCache(name, value, owner = offlineOwner()) {
+export async function writeOfflineCache(name, value, owner = offlineOwner(), requestedAt) {
   try {
     const plain = JSON.parse(JSON.stringify(value))
+    if (
+      requestedAt !== undefined &&
+      ['inbox:page', 'folder:snoozed:', 'inbox:state'].includes(name)
+    ) {
+      // A PATCH in this or another tab may have completed during the fetch.
+      await getOfflineDb().mutate(CACHE_STORE, cacheKey(name, owner), (entry) => {
+        if (entry?.scheduleChangedAt >= requestedAt) return
+        return { value: plain, savedAt: Date.now(), scheduleChangedAt: entry?.scheduleChangedAt }
+      })
+      return
+    }
     if (name.startsWith('document:')) {
       await getOfflineDb().mutate(CACHE_STORE, cacheKey(name, owner), (entry) =>
         mergeCachedDocument(entry, plain),
@@ -64,6 +75,49 @@ export async function writeOfflineCache(name, value, owner = offlineOwner()) {
   } catch (error) {
     console.error('Failed to cache for offline use:', error)
   }
+}
+
+// Move the cached row with the message. After a refresh, Undo can still
+// recover the original row from Snoozed even if it has left the inbox page.
+export async function cacheMailSchedule(id, message, owner, wasWaiting) {
+  const inbox = 'inbox:page'
+  const snoozed = 'folder:snoozed:'
+  const waiting =
+    message.smart_snooze !== null &&
+    (Boolean(message.smart_snooze) || Date.parse(message.scheduled_for) > Date.now())
+  const keys = [inbox, snoozed, 'inbox:state'].map((name) => cacheKey(name, owner))
+  return getOfflineDb().mutateMany(CACHE_STORE, keys, ([page = {}, folder = {}, state = {}]) => {
+    if (owner !== offlineOwner()) return
+    const changedAt = Date.now()
+    const [source, destination] = waiting ? [page, folder] : [folder, page]
+    // Never present an individual change as a full page when that folder
+    // has not been loaded. Keep the row for Undo until its next fetch.
+    const rows = (entry) => entry.value?.emails ?? (entry.pending ??= [])
+    const from = rows(source)
+    const to = rows(destination)
+    const index = from.findIndex((item) => item.id === id)
+    const moved = index < 0 ? null : from.splice(index, 1)[0]
+    const existing = to.find((item) => item.id === id)
+    const row = existing ?? moved
+    if (row) {
+      row.scheduled_for = message.scheduled_for
+      row.smart_snooze = message.smart_snooze ?? null
+      if (!existing) to.unshift(row)
+    }
+    const delta =
+      moved || (!existing && wasWaiting !== undefined && wasWaiting !== waiting)
+        ? waiting
+          ? 1
+          : -1
+        : 0
+    for (const entry of [page, folder, state]) {
+      entry.scheduleChangedAt = changedAt
+      if (Number.isFinite(entry.value?.snoozedCount)) {
+        entry.value.snoozedCount = Math.max(0, entry.value.snoozedCount + delta)
+      }
+    }
+    return [page, folder, state]
+  })
 }
 
 // PATCH returns metadata even for a content save. A later star or move

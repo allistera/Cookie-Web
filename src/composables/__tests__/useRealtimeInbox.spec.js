@@ -99,6 +99,25 @@ describe('useRealtimeInbox', () => {
     if (dispatch) document.dispatchEvent(new Event('visibilitychange'))
   }
 
+  it('refreshes at the next meeting end and replaces the timer on a reschedule', async () => {
+    store.userId = 'user-1'
+    await mount(makeMockClient())
+    store.nextMeetingWake = new Date(Date.now() + 1000).toISOString()
+    await nextTick()
+    store.nextMeetingWake = new Date(Date.now() + 3000).toISOString()
+    await nextTick()
+    vi.advanceTimersByTime(2000)
+    expect(store.refreshInbox).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1500)
+    expect(store.refreshInbox).toHaveBeenCalledTimes(1)
+    vi.advanceTimersByTime(30_000)
+    expect(store.refreshInbox).toHaveBeenCalledTimes(2)
+    store.nextMeetingWake = null
+    await nextTick()
+    vi.advanceTimersByTime(30_000)
+    expect(store.refreshInbox).toHaveBeenCalledTimes(2)
+  })
+
   it('refreshes the inbox after a debounce once a ping arrives', async () => {
     const client = makeMockClient()
     store.userId = 'user-1'

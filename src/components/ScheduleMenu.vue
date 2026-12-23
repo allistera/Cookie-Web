@@ -61,6 +61,7 @@ function selectCustom() {
       <span>{{ choice.label }}</span>
       <span>{{ detail(choice) }}</span>
     </button>
+    <slot />
     <button v-if="clearLabel" type="button" role="menuitem" @click="emit('clear')">
       <span>{{ clearLabel }}</span>
       <span class="material-symbols-outlined" aria-hidden="true">close</span>

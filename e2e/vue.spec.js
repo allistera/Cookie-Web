@@ -1863,6 +1863,69 @@ test('A due scheduled email appears at the top in the conditional Due Today grou
   await expect(page.locator('.ni-row', { hasText: 'Scheduled follow-up' })).toBeVisible()
 })
 
+async function openSmartSnooze(page) {
+  await page.goto('/inbox')
+  await page.locator('.ni-row', { hasText: 'City Construction' }).click()
+  await page.locator('.ni-reader [title="Snooze"]').click()
+  await page.getByRole('menuitem', { name: 'Smart Snooze' }).click()
+  return page.getByRole('dialog', { name: 'Smart Snooze' })
+}
+
+test('Smart Snooze remembers the chosen sender and can be cancelled early', async ({ page }) => {
+  const dialog = await openSmartSnooze(page)
+  await expect(dialog.getByLabel('Email address')).toHaveValue('updates@cityconstruction.com')
+  await dialog.getByLabel('Email address').fill('alex@example.org')
+  await dialog.getByRole('button', { name: 'Snooze', exact: true }).click()
+  await expect(page.locator('.ni-row', { hasText: 'City Construction' })).toHaveCount(0)
+  await page.goto('/inbox?filter=snoozed')
+  await expect(page.locator('.ni-group-header')).toContainText('Until alex@example.org replies')
+  await page.locator('.ni-row', { hasText: 'City Construction' }).click()
+  await page.locator('.ni-reader [title="Snooze"]').click()
+  await page.getByRole('menuitem', { name: /Unsnooze/ }).click()
+  await expect(page.locator('.ni-row', { hasText: 'City Construction' })).toHaveCount(0)
+  await page.goto('/inbox')
+  await expect(page.locator('.ni-row', { hasText: 'City Construction' })).toBeVisible()
+})
+
+test('Smart Snooze links an open task and returns the mail on completion', async ({ page }) => {
+  const api = '/__e2e__/tasks-api/task-items'
+  const { item } = await (
+    await page.request.post(api, { data: { content: 'Check measurements' } })
+  ).json()
+  const dialog = await openSmartSnooze(page)
+  await dialog.getByRole('combobox', { name: 'Return to Inbox when' }).selectOption('task')
+  await dialog.getByRole('combobox', { name: 'Task', exact: true }).selectOption(item.id)
+  await dialog.getByRole('button', { name: 'Snooze', exact: true }).click()
+  await expect(page.locator('.ni-row', { hasText: 'City Construction' })).toHaveCount(0)
+  await page.goto('/inbox?filter=snoozed')
+  await expect(page.locator('.ni-group-header')).toContainText('Check measurements')
+  await page.request.patch(api, { data: { id: item.id, completed: true } })
+  await page.goto('/inbox')
+  await expect(page.locator('.ni-group-header').first()).toContainText('Due Today')
+  await expect(page.locator('.ni-row', { hasText: 'City Construction' })).toBeVisible()
+})
+
+test('Smart Snooze offers meetings and saves the selected occurrence', async ({ page }) => {
+  await freezeCalendarClock(page)
+  const dialog = await openSmartSnooze(page)
+  await dialog.getByRole('combobox', { name: 'Return to Inbox when' }).selectOption('event')
+  await dialog.getByRole('combobox', { name: 'Meeting', exact: true }).selectOption('design')
+  const saved = page.waitForResponse(
+    (response) =>
+      response.url() === MESSAGES_API_URL + '/messages' &&
+      response.request().method() === 'PATCH' &&
+      response.request().postDataJSON().smart_snooze?.kind === 'event',
+  )
+  await dialog.getByRole('button', { name: 'Snooze', exact: true }).click()
+  const { message } = await (await saved).json()
+  expect(message.smart_snooze).toMatchObject({
+    kind: 'event',
+    target: 'design',
+    title: 'Design review',
+  })
+  expect(message.scheduled_for).toBe(new Date(2026, 6, 25, 12).toISOString())
+})
+
 test('Snoozed groups emails by their snooze target with both groups expanded', async ({ page }) => {
   const now = new Date(2026, 6, 14, 12)
   await page.clock.setFixedTime(now)

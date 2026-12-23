@@ -384,7 +384,13 @@ async function scheduleOpenEmail(choice) {
   if (!openEmail.value) return
   const email = openEmail.value
   const index = openIndex.value
-  const scheduled = await store.scheduleEmail(email, choice.date.toISOString(), choice.label)
+  if (choice.clear) {
+    await store.unsnoozeEmail(email)
+    return
+  }
+  const scheduled = choice.smartSnooze
+    ? await store.smartSnoozeEmail(email, choice.smartSnooze)
+    : await store.scheduleEmail(email, choice.date.toISOString(), choice.label)
   if (scheduled) advanceReader(index)
 }
 

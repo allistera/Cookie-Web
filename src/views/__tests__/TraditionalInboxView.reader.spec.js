@@ -558,9 +558,10 @@ describe('TraditionalInboxView Done action (replaces Archive/Delete)', () => {
     const choices = wrapper.findAll('.ni-reader-topbar .ni-schedule-menu [role="menuitem"]')
     // scheduleChoices drops a preset that names the same day as another
     // (on a Friday "This weekend" is "Tomorrow"), so the expected list is
-    // whatever today's presets are, plus the picker.
+    // whatever today's presets are, plus Smart Snooze and the picker.
     expect(choices.map((choice) => choice.text())).toEqual([
       ...scheduleChoices().map(({ label }) => expect.stringContaining(label)),
+      expect.stringContaining('Smart Snooze'),
       expect.stringContaining('Pick date & time'),
     ])
     await choices[1].trigger('click')

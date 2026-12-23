@@ -12,6 +12,7 @@ import { isDueNow } from '../stores/mailboxModel'
 import { pauseInbox, resumeInbox } from '../features/mail/inboxPause'
 import { PAPER_TRAIL_LABEL } from '../features/mail/paperTrail'
 import { isFeedQuery, isFromToday } from '../features/mail/theFeed'
+import { snoozeLabel } from '../features/mail/smartSnooze'
 import { scheduleChoices } from '../utils/schedule'
 
 // --- Filtered views (?filter=starred|snoozed|sent|done|label&label=<name>) ---
@@ -292,7 +293,7 @@ export function useInboxTabs({ readerOnly }) {
         const scheduledFor = new Date(email.scheduledFor)
         const choice = choices.find(({ date }) => sameLocalDay(date, scheduledFor))
         const label =
-          choice?.label ??
+          (snoozeLabel(email.smartSnooze) || choice?.label) ??
           scheduledFor.toLocaleDateString('en-GB', {
             weekday: 'long',
             day: 'numeric',

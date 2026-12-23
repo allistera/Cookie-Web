@@ -38,6 +38,7 @@ export function applyQueuedMessageChanges(
       if (!change) return row
       const next = { ...row }
       for (const field of FIELDS) if (change[field] !== undefined) next[field] = change[field]
+      if (change.scheduled_for !== undefined) next.smart_snooze = null
       if (change.is_spam !== undefined) {
         next.spam_verdict = change.is_spam ? 'spam' : 'not_spam'
       }
@@ -121,6 +122,7 @@ export function mapEmailRow(message) {
     unread: message.is_unread,
     starred: message.is_starred,
     scheduledFor: message.scheduled_for ?? null,
+    smartSnooze: message.smart_snooze ?? null,
     followUpAt: message.follow_up_at ?? null,
     // When Email Expiry will delete it, for the list's marker (see
     // keepMessage, which clears it).

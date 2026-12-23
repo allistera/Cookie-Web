@@ -1,3 +1,6 @@
+import { IDBFactory } from 'fake-indexeddb'
+import { createOfflineDb, setOfflineDb } from '../../lib/offlineDb'
+import { readOfflineCache, writeOfflineCache } from '../../lib/offlineCache'
 import { setActivePinia, createPinia } from 'pinia'
 import { isProxy } from 'vue'
 import { describe, beforeEach, afterEach, it, expect, vi } from 'vitest'
@@ -851,6 +854,7 @@ describe('Inbox Store', () => {
         unread: true,
         starred: false,
         scheduledFor: null,
+        smartSnooze: null,
         followUpAt: '2026-08-20T09:00:00.000Z',
         expiresAt: null,
         readAt: null,
@@ -5185,6 +5189,19 @@ describe('Inbox Store', () => {
     })
   })
 
+  it('leaves mail in place when the snooze target has already closed', async () => {
+    const store = useInboxStore()
+    store.traditionalEmails = [{ id: 'mail', unread: false }]
+    vi.spyOn(store, 'sendMessagePatch').mockRejectedValue(new Error('completed'))
+    const notify = vi.spyOn(store, 'notify').mockImplementation(() => {})
+    expect(
+      await store.smartSnoozeEmail(store.traditionalEmails[0], { kind: 'task', target: 'task' }),
+    ).toBe(false)
+    expect(store.traditionalEmails).toHaveLength(1)
+    expect(store.snoozedCount).toBe(0)
+    expect(notify).toHaveBeenCalledWith(expect.any(String), 'error')
+  })
+
   describe('snoozedCount', () => {
     const future = () => new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
 
@@ -5226,6 +5243,139 @@ describe('Inbox Store', () => {
       )
       await useToastStore().runToastAction(toast.id)
       expect(store.snoozedCount).toBe(0)
+    })
+
+    it('keeps confirmed digest, replay and bulk schedules in the offline pages', async () => {
+      setOfflineDb(createOfflineDb({ indexedDB: new IDBFactory() }))
+      try {
+        const store = useInboxStore()
+        const date = future()
+        const emails = [{ id: 'digest' }, { id: 'queued' }, { id: 'bulk', scheduledFor: null }]
+        await writeOfflineCache('inbox:page', { emails, snoozedCount: 0 })
+        await writeOfflineCache('folder:snoozed:', { emails: [] })
+        fetch.mockImplementation(async (_, options) => ({
+          ok: true,
+          json: async () => ({ message: JSON.parse(options.body) }),
+        }))
+        await store.rescheduleDigestItem({ message_id: 'digest' }, date)
+        await store.replayMessagePatch({ id: 'queued', scheduled_for: date })
+        const undo = []
+        await store.scheduleEmail(emails[2], date, 'Later', false, undo, async () => ({
+          ids: ['bulk'],
+        }))
+        expect((await readOfflineCache('inbox:page')).value.snoozedCount).toBe(3)
+        await undo[0]()
+        expect((await readOfflineCache('inbox:page')).value.snoozedCount).toBe(2)
+        expect(
+          (await readOfflineCache('folder:snoozed:')).value.emails.map((row) => row.id),
+        ).toEqual(['queued', 'digest'])
+      } finally {
+        setOfflineDb(null)
+      }
+    })
+
+    it('keeps mail excluded from Snoozed out of the offline count', async () => {
+      setOfflineDb(createOfflineDb({ indexedDB: new IDBFactory() }))
+      try {
+        const store = useInboxStore()
+        const date = future()
+        await writeOfflineCache('inbox:page', { emails: [], snoozedCount: 0 })
+        fetch.mockResolvedValue({
+          ok: true,
+          json: async () => ({ message: { scheduled_for: date } }),
+        })
+        for (const flags of [
+          { isSpam: true },
+          { isArchived: true },
+          { screeningStatus: 'held' },
+          { screeningStatus: 'blocked' },
+        ]) {
+          expect(
+            await store.scheduleEmail(
+              { id: 'excluded', scheduledFor: null, ...flags },
+              date,
+              'Tomorrow',
+            ),
+          ).toBe(true)
+        }
+        expect(store.snoozedCount).toBe(0)
+        expect((await readOfflineCache('inbox:page')).value.snoozedCount).toBe(0)
+      } finally {
+        setOfflineDb(null)
+      }
+    })
+
+    it('reverses the cached count on Undo outside both cached mail pages', async () => {
+      setOfflineDb(createOfflineDb({ indexedDB: new IDBFactory() }))
+      try {
+        const store = useInboxStore()
+        const email = { id: 'outside', scheduledFor: null, unread: false }
+        const condition = { kind: 'reply', target: 'ada@example.org' }
+        await writeOfflineCache('inbox:page', { emails: [], snoozedCount: 2 })
+        fetch
+          .mockResolvedValueOnce({
+            ok: true,
+            json: async () => ({ message: { scheduled_for: future(), smart_snooze: condition } }),
+          })
+          .mockResolvedValueOnce({
+            ok: true,
+            json: async () => ({ message: { scheduled_for: null } }),
+          })
+        expect(await store.smartSnoozeEmail(email, condition)).toBe(true)
+        expect((await readOfflineCache('inbox:page')).value.snoozedCount).toBe(3)
+        await useToastStore().runToastAction(useToastStore().toasts.at(-1).id)
+        expect((await readOfflineCache('inbox:page')).value.snoozedCount).toBe(2)
+      } finally {
+        setOfflineDb(null)
+      }
+    })
+
+    it('writes the original date on Undo even when it matches the new meeting end', async () => {
+      const store = useInboxStore()
+      const end = '2099-04-02T10:00:00Z'
+      const email = { id: 'mail', scheduledFor: end }
+      store.snoozedEmails = [email]
+      store.nextMeetingWake = '2099-04-02T10:00:00.500Z'
+      const condition = { kind: 'event', target: 'meeting', title: 'Design', timeZone: 'UTC' }
+      const patch = vi
+        .spyOn(store, 'sendMessagePatch')
+        .mockResolvedValue({ message: { scheduled_for: end, smart_snooze: condition } })
+      expect(await store.smartSnoozeEmail(email, condition)).toBe(true)
+      expect(store.nextMeetingWake).toBe(end)
+      expect(patch).toHaveBeenCalledTimes(1)
+      await useToastStore().runToastAction(useToastStore().toasts.at(-1).id)
+      expect(patch).toHaveBeenLastCalledWith(
+        email.id,
+        { scheduled_for: end },
+        expect.any(String),
+        true,
+      )
+      expect(email.smartSnooze).toBeUndefined()
+    })
+
+    it('restores the condition when a dated snooze is undone', async () => {
+      const store = useInboxStore()
+      const condition = { kind: 'reply', target: 'alex@example.org' }
+      const email = {
+        id: 'abc-123',
+        unread: false,
+        scheduledFor: '9999-01-01T00:00:00.000Z',
+        smartSnooze: condition,
+      }
+      store.snoozedEmails = [email]
+      store.snoozedCount = 1
+      const patch = vi.spyOn(store, 'sendMessagePatch').mockResolvedValue({ message: {} })
+      await store.scheduleEmail(email, future(), 'Tomorrow')
+      expect(email.smartSnooze).toBeNull()
+      await useToastStore().runToastAction(useToastStore().toasts.at(-1).id)
+      expect(email.smartSnooze).toEqual(condition)
+      expect(patch).toHaveBeenLastCalledWith(
+        email.id,
+        { smart_snooze: condition },
+        expect.any(String),
+        true,
+      )
+      expect(store.snoozedCount).toBe(1)
     })
 
     it('does not double-count a re-snooze of an already snoozed email', async () => {
