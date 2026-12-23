@@ -44,6 +44,37 @@ async function freezeClockToMidweek(page) {
   await page.clock.setFixedTime(new Date(2026, 7, 26, 10, 30))
 }
 
+test('moving a fortnightly occurrence leaves the following meeting in place', async ({ page }) => {
+  await freezeCalendarClock(page)
+  await page.goto('/calendar')
+  await page.locator('.calendar-sidebar-create').click()
+  const dialog = page.getByRole('dialog', { name: 'New event' })
+  await dialog.getByRole('button', { name: 'Advanced' }).click()
+  await dialog.getByLabel('Event title').fill('Fortnightly review')
+  await dialog.getByLabel('Date', { exact: true }).fill('2026-07-24')
+  await dialog.getByLabel('Event repeats').selectOption('weekly')
+  await dialog.getByLabel('Repeat interval').selectOption('2')
+  await dialog.getByRole('button', { name: 'Create Event' }).click()
+  const chip = page.locator('.day-event', { hasText: 'Fortnightly review' })
+  await chip.click()
+  const edit = page.getByRole('dialog', { name: 'Edit event' })
+  await expect(edit.getByLabel('Edit scope')).toHaveValue('occurrence')
+  await edit.getByLabel('Date', { exact: true }).fill('2026-07-25')
+  await edit.getByRole('button', { name: 'Save Event' }).click()
+  await expect(edit).toHaveCount(0)
+  await expect(chip).toHaveCount(0)
+  await page.getByRole('button', { name: 'Next period' }).click()
+  await expect(chip).toBeVisible()
+  await page.clock.setFixedTime(new Date(2026, 7, 7, 10, 30))
+  await page.goto('/calendar')
+  await expect(chip).toBeVisible()
+  await chip.click()
+  await expect(edit.getByLabel('Date', { exact: true })).toHaveValue('2026-08-07')
+  await edit.getByLabel('Edit scope').selectOption('series')
+  await expect(edit.getByLabel('Date', { exact: true })).toHaveValue('2026-07-24')
+  await expect(edit.getByLabel('Repeat interval')).toHaveValue('2')
+})
+
 test('The header app switcher opens the interactive Calendar views and returns to Email', async ({
   page,
 }) => {

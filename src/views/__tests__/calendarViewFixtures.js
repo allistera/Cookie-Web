@@ -67,7 +67,7 @@ export const SEED_EVENTS = [
     calendar: 'work',
   },
   {
-    id: 'recurring-review-2026-07-24',
+    id: 'recurring-review:2026-07-24',
     seriesId: 'recurring-review',
     seriesDate: '2026-07-10',
     date: '2026-07-24',
@@ -75,7 +75,7 @@ export const SEED_EVENTS = [
     start: '16:00',
     duration: 30,
     calendar: 'work',
-    recurrenceRule: 'FREQ=WEEKLY',
+    recurrenceRule: 'WEEKLY;INTERVAL=2',
   },
   {
     id: 'coffee',

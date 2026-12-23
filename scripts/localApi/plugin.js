@@ -1259,12 +1259,40 @@ export function localApiPlugin() {
       }
       // Mirrors api/calendar-events.js: the wire format sends
       // repeat/repeatUntil/repeatDays, the stored/expanded shape uses recurrenceRule.
-      const { repeat, repeatUntil, repeatDays, ...rest } = body
+      const { repeat, repeatUntil, repeatDays, repeatInterval, repeatMonthly, ...rest } = body
+      const slot = body.id?.match(/^([^:]+):(\d{4}-\d{2}-\d{2})$/)
+      if (slot && (req.method === 'PATCH' || req.method === 'DELETE')) {
+        const [, id, date] = slot
+        const master = state.calendarEvents.find((item) => item.id === id)
+        if (
+          !master ||
+          expandEventsPage([master], new Date(), { from: date, to: date }).events[0]?.id !== body.id
+        ) {
+          res.statusCode = 409
+          res.end(JSON.stringify({ error: 'This occurrence no longer exists.' }))
+          return
+        }
+        master.excludedDates = [...(master.excludedDates ?? []), date]
+        if (req.method === 'DELETE') {
+          res.end(JSON.stringify({ ok: true }))
+          return
+        }
+        const event = { ...rest, id: `stub-event-${randomUUID()}`, recurrenceRule: null }
+        state.calendarEvents.push(event)
+        res.end(JSON.stringify({ event }))
+        return
+      }
       if (req.method === 'POST') {
         const event = {
           id: `stub-event-${randomUUID()}`,
           ...rest,
-          recurrenceRule: buildRecurrenceRule(repeat ?? 'none', repeatUntil, repeatDays),
+          recurrenceRule: buildRecurrenceRule(
+            repeat ?? 'none',
+            repeatUntil,
+            repeatDays,
+            repeatInterval,
+            repeatMonthly,
+          ),
         }
         state.calendarEvents.push(event)
         res.statusCode = 201
@@ -1281,8 +1309,15 @@ export function localApiPlugin() {
         state.calendarEvents[index] = {
           ...state.calendarEvents[index],
           ...rest,
-          recurrenceRule: buildRecurrenceRule(repeat ?? 'none', repeatUntil, repeatDays),
+          recurrenceRule: buildRecurrenceRule(
+            repeat ?? 'none',
+            repeatUntil,
+            repeatDays,
+            repeatInterval,
+            repeatMonthly,
+          ),
         }
+        if (repeat === 'none') state.calendarEvents[index].excludedDates = []
         res.end(JSON.stringify({ event: state.calendarEvents[index] }))
         return
       }

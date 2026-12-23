@@ -14,6 +14,9 @@ const {
   eventForm,
   editingEventId,
   editingEvent,
+  occurrenceOnly,
+  canChooseScope,
+  setEditScope,
   eventFormReadOnly,
   eventSaving,
   eventCreationMode,
@@ -35,13 +38,13 @@ const {
 const buckets = useBucketsStore()
 
 const WEEKDAY_OPTIONS = [
-  { code: 'MO', label: 'M' },
-  { code: 'TU', label: 'T' },
-  { code: 'WE', label: 'W' },
-  { code: 'TH', label: 'T' },
-  { code: 'FR', label: 'F' },
-  { code: 'SA', label: 'S' },
-  { code: 'SU', label: 'S' },
+  { code: 'MO', name: 'Monday', label: 'M' },
+  { code: 'TU', name: 'Tuesday', label: 'T' },
+  { code: 'WE', name: 'Wednesday', label: 'W' },
+  { code: 'TH', name: 'Thursday', label: 'T' },
+  { code: 'FR', name: 'Friday', label: 'F' },
+  { code: 'SA', name: 'Saturday', label: 'S' },
+  { code: 'SU', name: 'Sunday', label: 'S' },
 ]
 
 const eventTitleInput = ref(null)
@@ -195,6 +198,26 @@ watch([showNewEvent, eventCreationMode], ([open, mode]) => {
             </button>
           </header>
 
+          <div v-if="canChooseScope" class="new-event-location-wrap event-scope">
+            <label class="new-event-field">
+              <span>Apply changes to</span>
+              <select
+                aria-label="Edit scope"
+                :value="occurrenceOnly ? 'occurrence' : 'series'"
+                @change="setEditScope($event.target.value)"
+              >
+                <option value="occurrence">This occurrence</option>
+                <option value="series">Entire series</option>
+              </select>
+            </label>
+            <p>
+              {{
+                occurrenceOnly
+                  ? 'Saving makes this occurrence a separate event.'
+                  : 'Changes apply from the series start. Separate events stay as they are.'
+              }}
+            </p>
+          </div>
           <p v-if="eventFormReadOnly" class="new-event-readonly-note">
             {{
               editingGoogleEvent
@@ -284,7 +307,10 @@ watch([showNewEvent, eventCreationMode], ([open, mode]) => {
             Repeats for Google Calendar events are set in Google Calendar.
           </p>
 
-          <div v-if="!eventFormReadOnly && !googleTarget" class="new-event-location-wrap">
+          <div
+            v-if="!eventFormReadOnly && !googleTarget && !occurrenceOnly"
+            class="new-event-location-wrap"
+          >
             <label class="new-event-field">
               <span>Repeats</span>
               <select v-model="eventForm.repeat" aria-label="Event repeats">
@@ -307,7 +333,59 @@ watch([showNewEvent, eventCreationMode], ([open, mode]) => {
           </div>
 
           <div
-            v-if="eventForm.repeat === 'weekly' && !googleTarget"
+            v-if="
+              !eventFormReadOnly &&
+              !googleTarget &&
+              !occurrenceOnly &&
+              eventForm.repeat === 'monthly'
+            "
+            class="new-event-location-wrap"
+          >
+            <label class="new-event-field">
+              <span>On</span>
+              <select v-model="eventForm.monthlyPosition" aria-label="Monthly pattern">
+                <option value="">Same day of the month</option>
+                <option value="1">First</option>
+                <option value="2">Second</option>
+                <option value="3">Third</option>
+                <option value="4">Fourth</option>
+                <option value="-1">Last</option>
+              </select>
+            </label>
+            <label v-if="eventForm.monthlyPosition" class="new-event-field">
+              <span>Weekday</span>
+              <select v-model="eventForm.monthlyWeekday" aria-label="Monthly weekday">
+                <option v-for="day in WEEKDAY_OPTIONS" :key="day.code" :value="day.code">
+                  {{ day.name }}
+                </option>
+              </select>
+            </label>
+          </div>
+          <div
+            v-if="
+              !eventFormReadOnly &&
+              !googleTarget &&
+              !occurrenceOnly &&
+              eventForm.repeat === 'weekly'
+            "
+            class="new-event-location-wrap"
+          >
+            <label class="new-event-field">
+              <span>Every</span>
+              <select v-model.number="eventForm.repeatInterval" aria-label="Repeat interval">
+                <option v-for="weeks in 12" :key="weeks" :value="weeks">
+                  {{ weeks }} {{ weeks === 1 ? 'week' : 'weeks' }}
+                </option>
+              </select>
+            </label>
+          </div>
+          <div
+            v-if="
+              eventForm.repeat === 'weekly' &&
+              !googleTarget &&
+              !occurrenceOnly &&
+              !eventFormReadOnly
+            "
             class="new-event-repeat-days"
             role="group"
             aria-label="Repeat on days"
@@ -350,7 +428,13 @@ watch([showNewEvent, eventCreationMode], ([open, mode]) => {
               :disabled="eventSaving"
               @click="deleteEvent"
             >
-              {{ eventForm.repeat !== 'none' ? 'Delete series' : 'Delete' }}
+              {{
+                occurrenceOnly
+                  ? 'Delete occurrence'
+                  : editingEvent.recurrenceRule
+                    ? 'Delete series'
+                    : 'Delete'
+              }}
             </button>
             <div class="new-event-dialog-actions-right">
               <button
@@ -404,7 +488,18 @@ watch([showNewEvent, eventCreationMode], ([open, mode]) => {
   justify-content: center;
 }
 
+.new-event-location-wrap.event-scope {
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+}
+.event-scope p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--calendar-muted);
+}
 .new-event-dialog {
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
   width: min(640px, calc(100vw - 32px));
   padding: 28px;
   border-radius: var(--radius-card);

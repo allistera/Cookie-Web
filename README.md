@@ -108,6 +108,12 @@ Cookie-Worker lives in the separate [Cookie-Worker repository](https://github.co
   explained on the card instead, with the plain "Add to calendar" offer kept.
   Needs migration `0113_calendar_invitations.sql` and the `cookie-web-messages`
   and `cookie-web-send` Workers from Cookie-Worker.
+- In Calendar, choose **New event → Advanced**. Weekly events can repeat every
+  1–12 weeks, with weeks starting on Monday. Monthly events can use a date
+  or the first, second, third, fourth or last weekday of your choice.
+  Dragging a repeating Cookie event or saving **This occurrence** makes it a
+  separate event and skips its old slot. Choose **Entire series** to change
+  the remaining series from its start. Separate events stay independent.
 - Settings → Calendars → Add subscription accepts public `https://` and
   `webcal://` calendar feeds from supported providers, including Apple iCloud.
   Enable Public Calendar sharing in iCloud and paste its link here. Webcal links

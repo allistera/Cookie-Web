@@ -153,6 +153,8 @@ export const useCalendarStore = defineStore('calendar', () => {
       fields.repeat = 'none'
       fields.repeatUntil = null
       fields.repeatDays = null
+      delete fields.repeatInterval
+      delete fields.repeatMonthly
     }
     await jsonRequest(EVENTS_URL, {
       ...UNTRACKED,
@@ -204,7 +206,7 @@ export const useCalendarStore = defineStore('calendar', () => {
     const op = begin()
     const headers = await jsonHeaders()
     if (!live(op)) return undefined
-    const existing = events.value.find((event) => (event.seriesId ?? event.id) === id)
+    const existing = events.value.find((event) => event.id === id || event.seriesId === id)
     const response = await jsonRequest(EVENTS_URL, {
       ...UNTRACKED,
       method: 'PATCH',
@@ -213,6 +215,7 @@ export const useCalendarStore = defineStore('calendar', () => {
       responseType: 'response',
     })
     if (!live(op)) return undefined
+    if (existing?.recurrenceRule && existing.id === id) return 'reload'
     // An event made from an email stays that email's after it moves.
     relinkEmailCalendarEvent(id, fields.date)
     // Non-recurring edits can be applied in place from the server's returned
@@ -244,7 +247,7 @@ export const useCalendarStore = defineStore('calendar', () => {
     return live(op)
   }
 
-  // Moves a single, non-repeating event to a new start the same day. It sits
+  // Moves a single occurrence or event to a new start the same day. It sits
   // there at once and goes back if the save fails.
   async function moveEvent(event, start) {
     const op = begin()
@@ -262,9 +265,9 @@ export const useCalendarStore = defineStore('calendar', () => {
         method: 'PATCH',
         headers,
         body: {
-          id: event.seriesId ?? event.id,
+          id: event.recurrenceRule ? event.id : (event.seriesId ?? event.id),
           title: event.title,
-          date: event.seriesDate ?? event.date,
+          date: event.date,
           start,
           duration: event.duration,
           location: event.location ?? null,
