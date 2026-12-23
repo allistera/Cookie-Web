@@ -1,6 +1,8 @@
 <script setup>
-import { inject, nextTick, ref, watch } from 'vue'
+import { computed, inject, nextTick, ref, watch } from 'vue'
 
+import { bufferFields, busyWindow, hasBuffers, validBuffers } from '../features/calendar/travelTime'
+import { daysBetween, DAY_MINUTES, SNAP_MINUTES, timeStringToMinutes } from '../utils/calendarTime'
 import { EVENT_EDITOR } from '../composables/useCalendarEventEditor'
 import { lazyComponent } from '../router/chunkReload'
 import { useBucketsStore } from '../stores/buckets'
@@ -36,6 +38,20 @@ const {
 } = inject(EVENT_EDITOR)
 
 const buckets = useBucketsStore()
+
+const travelSummary = computed(() => {
+  const form = eventForm.value
+  if (!validBuffers(form)) return 'Use whole minutes from 0 to 720.'
+  if (!hasBuffers(form) || !form.start || !form.end || !form.date || !form.endDate) return ''
+  const duration =
+    daysBetween(form.date, form.endDate) * DAY_MINUTES +
+    timeStringToMinutes(form.end) -
+    timeStringToMinutes(form.start)
+  if (duration < 0 || !Number.isFinite(duration)) return ''
+  const { from, to } = busyWindow({ ...form, duration: Math.max(duration, SNAP_MINUTES) })
+  const label = (time) => (time.date === form.date ? time.start : `${time.date} ${time.start}`)
+  return `Busy ${label(from)} – ${label(to)}`
+})
 
 const WEEKDAY_OPTIONS = [
   { code: 'MO', name: 'Monday', label: 'M' },
@@ -299,6 +315,33 @@ watch([showNewEvent, eventCreationMode], ([open, mode]) => {
               </select>
             </label>
           </div>
+
+          <details
+            v-if="
+              !eventFormReadOnly &&
+              !googleTarget &&
+              !(eventForm.allDay && eventForm.start === '00:00' && eventForm.end === '23:59')
+            "
+            class="event-travel"
+            :open="hasBuffers(editingEvent)"
+          >
+            <summary>Travel time <span aria-live="polite">{{ travelSummary }}</span></summary>
+            <div class="travel-fields">
+              <label v-for="field in bufferFields" :key="field.key" class="new-event-field">
+                <span>{{ field.label }}</span>
+                <input
+                  type="number"
+                  min="0"
+                  max="720"
+                  step="1"
+                  placeholder="0"
+                  :aria-label="field.label + ' (minutes)'"
+                  v-model.number="eventForm[field.key]"
+                />
+              </label>
+            </div>
+            <p>Enter minutes to reserve around this appointment. Use 0 to remove a buffer.</p>
+          </details>
 
           <p
             v-if="googleTarget && !eventFormReadOnly && !editingGoogleEvent"
@@ -678,6 +721,38 @@ watch([showNewEvent, eventCreationMode], ([open, mode]) => {
   text-underline-offset: 2px;
 }
 
+.event-travel {
+  margin-top: 16px;
+  padding: 12px 0;
+  border-block: 1px solid var(--calendar-line);
+  font-size: 13px;
+}
+.event-travel summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.event-travel summary span,
+.event-travel p {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--calendar-muted);
+}
+.event-travel summary span {
+  margin-left: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.event-travel p {
+  margin: 8px 0 0;
+}
+.travel-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(105px, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+.travel-fields input {
+  min-width: 0;
+}
 .new-event-datetime {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

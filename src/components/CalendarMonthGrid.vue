@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 
+import { hasBuffers } from '../features/calendar/travelTime'
 import { dateKey } from '../utils/calendarDates'
 import {
   addDays,
@@ -93,6 +94,13 @@ const eventsForDate = (date) => eventsByDate.value.get(dateKey(date)) ?? EMPTY_E
               class="material-symbols-outlined task-event-icon"
               aria-hidden="true"
               >{{ taskEventIcon(event) }}</span
+            >
+            <span
+              v-if="hasBuffers(event)"
+              class="material-symbols-outlined task-event-icon"
+              aria-label="Includes preparation or travel time"
+              title="Includes preparation or travel time"
+              >commute</span
             >
             {{ event.title }}
           </button>

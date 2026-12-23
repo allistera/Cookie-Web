@@ -64,7 +64,7 @@ const EVENTS = {
 // The day's events window, from a week before for an event that runs past
 // midnight or over several days; the API returns the events that start inside
 // it.
-const eventsUrl = (day) => calendarEventsUrl(addDays(day, -7), day)
+const eventsUrl = (day) => calendarEventsUrl(addDays(day, -7), addDays(day, 1))
 const eventsStartingIn = (from, to) =>
   Object.values(EVENTS)
     .flat()
@@ -106,7 +106,7 @@ function mockApi() {
         if (url === eventsUrl(day)) {
           return {
             ok: true,
-            json: async () => ({ events: eventsStartingIn(addDays(day, -7), day) }),
+            json: async () => ({ events: eventsStartingIn(addDays(day, -7), addDays(day, 1)) }),
           }
         }
       }
@@ -164,6 +164,30 @@ describe('CalendarRail', () => {
     ])
     expect(wrapper.find('.cr-now').exists()).toBe(true)
     expect(wrapper.get('.cr-day.selected').text()).toBe('3')
+  })
+
+  it('shows travel for tomorrow without treating it as a meeting or linking a synthetic id', async () => {
+    const visit = {
+      id: 'visit',
+      date: '2026-11-04',
+      start: '00:10',
+      duration: 60,
+      calendar: 'work',
+      title: 'Visit',
+      travelBeforeMinutes: 30,
+    }
+    const answer = fetch.getMockImplementation()
+    fetch.mockImplementation(async (url) =>
+      url === eventsUrl(TODAY)
+        ? { ok: true, json: async () => ({ events: [visit] }) }
+        : answer(url),
+    )
+    await render()
+    expect(wrapper.find('.cr-up-next').exists()).toBe(false)
+    await wrapper.get('.cr-event.buffer').trigger('click')
+    await wrapper.get('.cr-details .cr-secondary').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({ date: visit.date, event: visit.id })
   })
 
   it('fades past events and puts overlapping events side by side', async () => {

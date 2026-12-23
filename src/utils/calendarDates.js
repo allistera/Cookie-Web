@@ -6,7 +6,9 @@ export function normalizeCalendarEvent(event) {
     ...event,
     allDay:
       event.allDay === true ||
-      (String(event.start).startsWith('00:00') && Number(event.duration) >= 24 * 60),
+      (event.allDay == null &&
+        String(event.start).startsWith('00:00') &&
+        Number(event.duration) >= 24 * 60),
   }
 }
 

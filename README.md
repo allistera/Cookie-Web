@@ -119,6 +119,13 @@ Cookie-Worker lives in the separate [Cookie-Worker repository](https://github.co
   explained on the card instead, with the plain "Add to calendar" offer kept.
   Needs migration `0113_calendar_invitations.sql` and the `cookie-web-messages`
   and `cookie-web-send` Workers from Cookie-Worker.
+- Open **Travel time** in the advanced editor for a timed Cookie event. Enter
+  minutes for **Preparation**, **Travel there** and **Travel back**. The preview
+  shows the full busy window. Day, Week and the calendar sidebar show the
+  buffers, which count towards conflicts, Daily Capacity and shared availability.
+  Select a buffer to edit its appointment. Set a value to zero to remove it.
+  Requires `0150_calendar_travel_time.sql` and the updated `cookie-web-calendar`.
+
 - In Calendar, choose **New event → Advanced**. Weekly events can repeat every
   1–12 weeks, with weeks starting on Monday. Monthly events can use a date
   or the first, second, third, fourth or last weekday of your choice.

@@ -1,6 +1,6 @@
 <script setup>
 import { dateKey } from '../utils/calendarDates'
-import { eventDaySegments } from '../utils/calendarEventSegments'
+import { bufferValues, timelineSegments } from '../features/calendar/travelTime'
 import {
   addDays,
   formatLongDate,
@@ -8,7 +8,6 @@ import {
   formatShortMonthDay,
   formatWeekdayShort,
   startOfWeek,
-  timeStringToMinutes,
 } from '../utils/calendarTime'
 import { computed, nextTick, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -242,7 +241,9 @@ const visibleEvents = computed(() =>
 // entire visible timeline.
 // What the day, week and month grids draw: an event running past midnight
 // appears on each day it covers. Conflicts and counts read whole events.
-const visibleEventSegments = computed(() => visibleEvents.value.flatMap(eventDaySegments))
+const visibleEventSegments = computed(() => visibleEvents.value.flatMap(timelineSegments))
+// Month lists each appointment just once, with a travel indicator.
+const monthEvents = computed(() => visibleEventSegments.value.filter((event) => !event.bufferFor))
 const timedVisibleEvents = computed(() =>
   visibleEventSegments.value.filter((event) => !event.allDay),
 )
@@ -273,7 +274,11 @@ const autoScheduledCount = computed(
 
 const eventInterval = (event) => {
   const start = new Date(`${event.date}T${String(event.start).slice(0, 5)}:00`)
-  return { start, end: new Date(start.getTime() + event.duration * 60_000) }
+  const { prepMinutes, travelBeforeMinutes, travelAfterMinutes } = bufferValues(event)
+  return {
+    start: new Date(start.getTime() - (prepMinutes + travelBeforeMinutes) * 60_000),
+    end: new Date(start.getTime() + (Number(event.duration) + travelAfterMinutes) * 60_000),
+  }
 }
 
 // Overlaps the user has dismissed from the insight card, kept in this browser.
@@ -290,11 +295,8 @@ const detectedConflict = computed(() => {
   const windowEnd = addDays(referenceDate.value, CONFLICT_WINDOW_DAYS)
   const candidates = visibleEvents.value
     .filter((event) => !event.allDay && event.kind !== 'task')
-    .filter((event) => {
-      const eventDate = new Date(`${event.date}T00:00:00`)
-      return eventDate >= windowStart && eventDate <= windowEnd
-    })
     .map((event) => ({ event, ...eventInterval(event) }))
+    .filter(({ start, end }) => end > windowStart && start < windowEnd)
     .sort((a, b) => a.start - b.start)
 
   for (let i = 0; i < candidates.length; i += 1) {
@@ -305,6 +307,7 @@ const detectedConflict = computed(() => {
       // every later candidate does too — the no-conflict common case is
       // linear instead of scanning all pairs.
       if (later.start >= earlier.end) break
+      if (later.start < windowStart) continue
       const key = conflictKey(earlier.event, later.event)
       if (earlier.start < later.end && !dismissedConflicts.value.has(key)) {
         const overlapMs = Math.min(earlier.end, later.end) - Math.max(earlier.start, later.start)
@@ -313,9 +316,9 @@ const detectedConflict = computed(() => {
           earlierTitle: earlier.event.title,
           laterTitle: later.event.title,
           overlapMinutes: Math.round(overlapMs / 60_000),
-          dayLabel: formatWeekdayShort(earlier.start),
-          date: new Date(`${earlier.event.date}T00:00:00`),
-          startMinutes: timeStringToMinutes(earlier.event.start),
+          dayLabel: formatWeekdayShort(later.start),
+          date: new Date(later.start.getFullYear(), later.start.getMonth(), later.start.getDate()),
+          startMinutes: later.start.getHours() * 60 + later.start.getMinutes(),
         }
       }
     }
@@ -436,7 +439,7 @@ watch(
 )
 
 function editEvent(event) {
-  if (event.kind !== 'commitment') return editCalendarEvent(event)
+  if (event.kind !== 'commitment') return editCalendarEvent(event.bufferFor ?? event)
   promiseId.value = event.id
 }
 
@@ -634,7 +637,7 @@ onUnmounted(() => {
           <CalendarMonthGrid
             v-else
             :date="selectedDate"
-            :events="visibleEventSegments"
+            :events="monthEvents"
             :colors="calendarColorById"
             :today-key="todayKey"
             @edit="editEvent"

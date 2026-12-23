@@ -6,7 +6,7 @@ import { addDays } from '../features/tasks/taskSchedule'
 import { useInboxStore } from '../stores/inbox'
 import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import { normalizeCalendarEvent } from '../utils/calendarDates'
-import { eventDaySegments } from '../utils/calendarEventSegments'
+import { timelineSegments } from '../features/calendar/travelTime'
 
 // The calendar's events for the week Daily Capacity weighs (DailyCapacity.vue),
 // by day, and the time of day. Everything is held here, not in the lines that
@@ -43,15 +43,15 @@ function load(today) {
     let partial = true
     try {
       const headers = await useInboxStore().authHeaders()
-      // From a week before: an event that began earlier can run into this week.
-      const body = await jsonRequest(calendarEventsUrl(addDays(today, -7), addDays(today, 6)), {
+      // Include ongoing events and the next day’s early departures.
+      const body = await jsonRequest(calendarEventsUrl(addDays(today, -7), addDays(today, 7)), {
         ...UNTRACKED,
         headers,
       })
       byDay = new Map()
       for (const piece of (Array.isArray(body.events) ? body.events : [])
         .map(normalizeCalendarEvent)
-        .flatMap(eventDaySegments)) {
+        .flatMap(timelineSegments)) {
         if (!byDay.has(piece.date)) byDay.set(piece.date, [])
         byDay.get(piece.date).push(piece)
       }

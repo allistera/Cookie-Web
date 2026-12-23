@@ -108,7 +108,8 @@ export function useCalendarDrag({
   // Only the first segment can move. A recurring event must identify one
   // exact date so a drag can never remove the master's repeat rule.
   function canMoveEvent(event) {
-    if (movingIds.has(event.id) || isContinuationSegment(event)) return false
+    if (event.kind === 'buffer' || movingIds.has(event.id) || isContinuationSegment(event))
+      return false
     if (event.kind === 'task') return !event.id.endsWith(':continuation')
     return (
       (!event.recurrenceRule ||
