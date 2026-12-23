@@ -30,6 +30,8 @@ import {
 import { scheduleChoices } from '../utils/schedule'
 import AttachMenu from './AttachMenu.vue'
 import ComposerCopies from './ComposerCopies.vue'
+import ComposerAiFooter from './ComposerAiFooter.vue'
+import ComposerAiPreview from './ComposerAiPreview.vue'
 import ComposerEditor from './ComposerEditor.vue'
 import ScheduleMenu from './ScheduleMenu.vue'
 import SendCheckWarnings from './SendCheckWarnings.vue'
@@ -84,17 +86,6 @@ const isSendDisabled = computed(
 // the AI icon at its right edge is pressed — the Cookie AI prompt alone at
 // full width. The two never share the row, so neither is squeezed.
 const aiPromptOpen = ref(false)
-const aiPromptRef = ref(null)
-
-async function openAiPrompt() {
-  aiPromptOpen.value = true
-  await nextTick()
-  aiPromptRef.value?.focus()
-}
-
-function closeAiPrompt() {
-  aiPromptOpen.value = false
-}
 
 // The editor's own Generate control opens the AI panel with the draft as
 // the instruction; the prompt comes up with it so that instruction can be
@@ -106,14 +97,14 @@ function closeAiPrompt() {
 watch(
   () => store.isAiDraftActive,
   (active) => {
-    if (active) openAiPrompt()
+    if (active) aiPromptOpen.value = true
   },
   { immediate: true },
 )
 watch(
   () => [store.isComposerActive, store.composerTabKey],
   ([active]) => {
-    if (!active || !store.isAiDraftActive) closeAiPrompt()
+    if (!active || !store.isAiDraftActive) aiPromptOpen.value = false
   },
 )
 
@@ -577,39 +568,14 @@ onUnmounted(() => {
         />
       </div>
 
-      <aside class="composer-ai-sidebar" :class="{ active: store.isAiDraftActive }">
-        <div class="gemini-draft-header">
-          <div class="gemini-badge">
-            <span class="material-symbols-outlined gemini-color font-sm">auto_awesome</span>
-            <span>Cookie AI</span>
-          </div>
-          <button
-            class="composer-icon-btn"
-            title="Close Cookie AI"
-            aria-label="Close Cookie AI"
-            @click="store.isAiDraftActive = false"
-          >
-            <span class="material-symbols-outlined">close</span>
-          </button>
-        </div>
-        <div class="gemini-draft-preview" :class="{ 'typing-cursor': store.isAiDraftLoading }">
-          {{
-            store.isAiDraftLoading
-              ? 'Drafting…'
-              : store.aiDraftPreview || 'Your generated draft will appear here for review.'
-          }}
-        </div>
-        <div class="gemini-draft-actions">
-          <button
-            class="btn btn-primary composer-send-btn"
-            :class="{ highlighted: isSendDisabled }"
-            :disabled="!store.aiDraftPreview"
-            @click="store.insertAiDraft"
-          >
-            Insert
-          </button>
-        </div>
-      </aside>
+      <ComposerAiPreview
+        v-if="store.isAiDraftActive"
+        :loading="store.isAiDraftLoading"
+        :preview="store.aiDraftPreview"
+        :highlighted="isSendDisabled"
+        @close="store.isAiDraftActive = false"
+        @insert="store.insertAiDraft"
+      />
     </div>
     <p v-if="unresolvedFields.length" class="snippet-unresolved-warning" role="alert">
       {{ unresolvedSnippetWarning(unresolvedFields) }}
@@ -622,116 +588,86 @@ onUnmounted(() => {
       @send="sendAnyway"
       @dismiss="keepEditing"
     />
-    <div class="composer-footer">
-      <div v-if="aiPromptOpen" class="composer-ai-inline">
-        <span class="material-symbols-outlined gemini-color" aria-hidden="true">auto_fix_high</span>
-        <input
-          ref="aiPromptRef"
-          v-model="store.composerAiInstruction"
-          class="composer-ai-inline-input"
-          maxlength="1000"
-          placeholder="Describe your message"
-          aria-label="Describe your message"
-          @keydown.enter.prevent="store.requestAiDraft()"
-          @keydown.escape.stop="closeAiPrompt"
-        />
-        <button
-          type="button"
-          class="composer-icon-btn composer-ai-close"
-          title="Back to send options"
-          aria-label="Close Cookie AI prompt"
-          @click="closeAiPrompt"
-        >
-          <span class="material-symbols-outlined">close</span>
-        </button>
-      </div>
-      <template v-else>
-        <div class="composer-send-actions">
-          <div class="composer-send-split">
-            <button
-              class="btn btn-primary composer-send-btn composer-send-btn-split"
-              :disabled="isSendDisabled"
-              :aria-busy="store.isSendingEmail"
-              @click="onSend"
-            >
-              {{
-                store.isSendingEmail
-                  ? 'Sending…'
-                  : isChecking
-                    ? 'Checking…'
-                    : scheduledRetryAt
-                      ? 'Retry schedule'
-                      : 'Send'
-              }}
-            </button>
-            <div v-if="!scheduledRetryAt" class="ni-schedule-wrap ni-schedule-wrap-upward">
-              <button
-                type="button"
-                class="btn btn-primary composer-schedule-caret"
-                :disabled="isSendDisabled"
-                aria-haspopup="menu"
-                :aria-expanded="scheduleSendOpen"
-                title="Schedule send"
-                aria-label="Schedule send"
-                @click="toggleScheduleSend"
-              >
-                <span class="material-symbols-outlined">expand_less</span>
-              </button>
-              <ScheduleMenu
-                v-if="scheduleSendOpen"
-                :choices="scheduleSendOptions"
-                submit-label="Schedule"
-                custom-label="Custom send time"
-                @select="selectScheduleSend"
-              />
-            </div>
-          </div>
-          <AttachMenu
-            button-class="composer-attach-btn"
-            :disabled="store.pendingAttachmentUploads > 0"
-            :busy="store.pendingAttachmentUploads > 0"
-            :attached="store.composerAttachments"
-            @files="store.attachComposerFiles($event)"
-            @cookie="onAttachFromCookie"
-          />
-          <div class="ni-schedule-wrap ni-schedule-wrap-upward">
+    <ComposerAiFooter
+      v-model:open="aiPromptOpen"
+      v-model="store.composerAiInstruction"
+      class="composer-footer"
+      @generate="store.requestAiDraft()"
+    >
+      <div class="composer-send-actions">
+        <div class="composer-send-split">
+          <button
+            class="btn btn-primary composer-send-btn composer-send-btn-split"
+            :disabled="isSendDisabled"
+            :aria-busy="store.isSendingEmail"
+            @click="onSend"
+          >
+            {{
+              store.isSendingEmail
+                ? 'Sending…'
+                : isChecking
+                  ? 'Checking…'
+                  : scheduledRetryAt
+                    ? 'Retry schedule'
+                    : 'Send'
+            }}
+          </button>
+          <div v-if="!scheduledRetryAt" class="ni-schedule-wrap ni-schedule-wrap-upward">
             <button
               type="button"
-              class="btn btn-text composer-follow-up-btn"
-              :class="{ active: store.composerFollowUpAt }"
+              class="btn btn-primary composer-schedule-caret"
+              :disabled="isSendDisabled"
               aria-haspopup="menu"
-              :aria-expanded="followUpOpen"
-              :title="
-                store.composerFollowUpAt ? 'Change follow-up reminder' : 'Remind me if no reply'
-              "
-              @click="toggleFollowUp"
+              :aria-expanded="scheduleSendOpen"
+              title="Schedule send"
+              aria-label="Schedule send"
+              @click="toggleScheduleSend"
             >
-              <span class="material-symbols-outlined">notification_add</span>
-              <span>{{ followUpLabel }}</span>
+              <span class="material-symbols-outlined">expand_less</span>
             </button>
             <ScheduleMenu
-              v-if="followUpOpen"
-              :choices="followUpOptions"
-              submit-label="Remind me"
-              custom-label="Custom follow-up time"
-              :clear-label="store.composerFollowUpAt ? 'Clear reminder' : ''"
-              @select="selectFollowUp"
-              @clear="clearFollowUp"
+              v-if="scheduleSendOpen"
+              :choices="scheduleSendOptions"
+              submit-label="Schedule"
+              custom-label="Custom send time"
+              @select="selectScheduleSend"
             />
           </div>
         </div>
-        <button
-          type="button"
-          class="composer-ai-toggle"
-          title="Write with Cookie AI"
-          aria-label="Write with Cookie AI"
-          @click="openAiPrompt"
-        >
-          <span class="material-symbols-outlined gemini-color" aria-hidden="true"
-            >auto_fix_high</span
+        <AttachMenu
+          button-class="composer-attach-btn"
+          :disabled="store.pendingAttachmentUploads > 0"
+          :busy="store.pendingAttachmentUploads > 0"
+          :attached="store.composerAttachments"
+          @files="store.attachComposerFiles($event)"
+          @cookie="onAttachFromCookie"
+        />
+        <div class="ni-schedule-wrap ni-schedule-wrap-upward">
+          <button
+            type="button"
+            class="btn btn-text composer-follow-up-btn"
+            :class="{ active: store.composerFollowUpAt }"
+            aria-haspopup="menu"
+            :aria-expanded="followUpOpen"
+            :title="
+              store.composerFollowUpAt ? 'Change follow-up reminder' : 'Remind me if no reply'
+            "
+            @click="toggleFollowUp"
           >
-        </button>
-      </template>
-    </div>
+            <span class="material-symbols-outlined">notification_add</span>
+            <span>{{ followUpLabel }}</span>
+          </button>
+          <ScheduleMenu
+            v-if="followUpOpen"
+            :choices="followUpOptions"
+            submit-label="Remind me"
+            custom-label="Custom follow-up time"
+            :clear-label="store.composerFollowUpAt ? 'Clear reminder' : ''"
+            @select="selectFollowUp"
+            @clear="clearFollowUp"
+          />
+        </div>
+      </div>
+    </ComposerAiFooter>
   </div>
 </template>

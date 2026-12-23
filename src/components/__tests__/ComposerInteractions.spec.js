@@ -18,7 +18,11 @@ beforeEach(() => {
   store.composerTextArea = 'Hello'
   vi.spyOn(store, 'scheduleComposerDraftSave').mockImplementation(() => {})
   vi.spyOn(store, 'flushComposerDraft').mockResolvedValue(true)
-  wrapper = shallowMount(ComposerWindow, { attachTo: document.body })
+  // Scheduling and reminders are the send actions in the shared footer slot.
+  wrapper = shallowMount(ComposerWindow, {
+    attachTo: document.body,
+    global: { stubs: { ComposerAiFooter: false } },
+  })
 })
 afterEach(() => {
   wrapper.unmount()

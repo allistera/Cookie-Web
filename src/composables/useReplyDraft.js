@@ -101,6 +101,9 @@ export function useReplyDraft(readerActions) {
   const replyFollowUpAt = ref(null)
   const replyFollowUpOpen = ref(false)
   const isSendingReply = ref(false)
+  const replyAiInstruction = ref('')
+  const replyAiPromptOpen = ref(false)
+  const replyAiPreview = ref('')
   const isGeneratingReply = ref(false)
   let replyGenerationSeq = 0
   const replyEditorRef = ref(null)
@@ -218,8 +221,7 @@ export function useReplyDraft(readerActions) {
       store.replyRecoveryId = null
       store.replySendIdentity = null
       store.replySessionId += 1
-      replyGenerationSeq += 1
-      isGeneratingReply.value = false
+      resetReplyAi()
       isReplyOpen.value = false
       replySnippetPreviewOpen.value = false
       replyAvailabilityPreviewOpen.value = false
@@ -251,8 +253,7 @@ export function useReplyDraft(readerActions) {
   }
 
   function discardReply() {
-    replyGenerationSeq += 1
-    isGeneratingReply.value = false
+    resetReplyAi()
     if (store.replyDraftId) handledReplyDrafts.add(store.replyDraftId)
     isReplyOpen.value = false
     replySnippetPreviewOpen.value = false
@@ -356,35 +357,52 @@ export function useReplyDraft(readerActions) {
     replyFollowUpOpen.value = false
   }
 
+  // The prompt and preview belong to the open reply only. Neither is
+  // part of the draft payload until the writer chooses Insert.
+  function closeReplyAiPreview() {
+    replyGenerationSeq += 1
+    isGeneratingReply.value = false
+    replyAiPreview.value = ''
+  }
+
+  function resetReplyAi() {
+    closeReplyAiPreview()
+    replyAiInstruction.value = ''
+    replyAiPromptOpen.value = false
+  }
+
+  // Do not offer an old suggestion over a newer edit or recipient change.
+  watch([replyHtml, replyTo, replySubject], () => {
+    if (replyAiPreview.value || isGeneratingReply.value) closeReplyAiPreview()
+  })
+
   async function generateInlineReply() {
     const email = openEmail.value
-    if (!email || !isReplyOpen.value || isSendingReply.value || isGeneratingReply.value) return
+    const instruction = replyAiInstruction.value.trim()
+    if (
+      !instruction ||
+      !email ||
+      !isReplyOpen.value ||
+      isSendingReply.value ||
+      isCheckingReply.value ||
+      isGeneratingReply.value
+    )
+      return
     const request = ++replyGenerationSeq
     const session = store.replySessionId
-    const originalHtml = replyHtml.value
-    const to = replyTo.value
-    const subject = replySubject.value
     const isCurrent = () =>
       request === replyGenerationSeq && session === store.replySessionId && isReplyOpen.value
+    replyAiPreview.value = ''
     isGeneratingReply.value = true
     try {
       const text = await store.requestAiReply({
+        instruction,
         replyToMessageId: email.id,
-        to,
-        subject,
+        to: replyTo.value,
+        subject: replySubject.value,
         existingText: replyTextPlain.value,
       })
-      if (!isCurrent()) return
-      if (
-        replyHtml.value !== originalHtml ||
-        replyTo.value !== to ||
-        replySubject.value !== subject
-      ) {
-        store.notify('Your reply changed while AI was writing. Click AI to try again.')
-        return
-      }
-      replyEditorRef.value.replaceContent(plainTextToHtml(text))
-      isAiReply.value = true
+      if (isCurrent()) replyAiPreview.value = text
     } catch {
       if (isCurrent()) store.notify('AI could not generate a reply. Please try again.', 'error')
     } finally {
@@ -392,10 +410,22 @@ export function useReplyDraft(readerActions) {
     }
   }
 
-  // The "/generate" command escalates to the composer window prefilled as a
-  // reply — the AI draft review sidebar lives there, so the reply gains the
-  // full compose flow (draft preview, schedule send, undo) instead of a
-  // duplicated one.
+  function insertReplyAiDraft() {
+    if (
+      !replyAiPreview.value ||
+      !replyEditorRef.value ||
+      isSendingReply.value ||
+      isCheckingReply.value
+    )
+      return
+    replyEditorRef.value.replaceContent(plainTextToHtml(replyAiPreview.value))
+    isAiReply.value = true
+    resetReplyAi()
+    replyEditorRef.value.focus()
+  }
+
+  // The editor's /generate shortcut still opens the full compose window
+  // with the reply, its saved draft and its attachments.
   function generateReplyDraft() {
     const email = openEmail.value
     if (!email) return
@@ -792,6 +822,11 @@ export function useReplyDraft(readerActions) {
     removeReplyAttachment,
     selectReplyFollowUp,
     clearReplyFollowUp,
+    replyAiPromptOpen,
+    replyAiInstruction,
+    replyAiPreview,
+    closeReplyAiPreview,
+    insertReplyAiDraft,
     generateInlineReply,
     generateReplyDraft,
     replyWarnings,
