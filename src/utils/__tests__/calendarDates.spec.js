@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { meetingLink, monthGrid } from '../calendarDates'
+import { meetingLink, monthGrid, normalizeCalendarEvent } from '../calendarDates'
+
+it('keeps legacy holidays out of timed lanes while allowing travel on a midnight appointment', () => {
+  const midnight = { start: '00:00', duration: 1440, allDay: false }
+  expect(normalizeCalendarEvent(midnight).allDay).toBe(true)
+  expect(normalizeCalendarEvent({ ...midnight, prepMinutes: 0 }).allDay).toBe(true)
+  expect(normalizeCalendarEvent({ ...midnight, travelBeforeMinutes: 20 }).allDay).toBe(false)
+})
 
 describe('monthGrid', () => {
   it('returns six Monday-first weeks covering the month', () => {

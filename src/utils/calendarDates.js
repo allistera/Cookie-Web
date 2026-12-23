@@ -6,7 +6,9 @@ export function normalizeCalendarEvent(event) {
     ...event,
     allDay:
       event.allDay === true ||
-      (event.allDay == null &&
+      // Older holidays come back with allDay false. A personal buffer
+      // distinguishes a timed midnight appointment from those rows.
+      (!(event.prepMinutes || event.travelBeforeMinutes || event.travelAfterMinutes) &&
         String(event.start).startsWith('00:00') &&
         Number(event.duration) >= 24 * 60),
   }
