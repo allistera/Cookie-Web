@@ -69,7 +69,11 @@ describe('eventItems', () => {
       ],
       now,
     )
-    expect(items.map((entry) => entry.ref)).toEqual(['e1', 'series:2026-12-21', 'series:2026-12-22'])
+    expect(items.map((entry) => entry.ref)).toEqual([
+      'e1',
+      'series:2026-12-21',
+      'series:2026-12-22',
+    ])
     expect(items[0]).toEqual({
       id: 'event:e1',
       kind: 'event',
@@ -87,7 +91,10 @@ describe('eventItems', () => {
 describe('mergeItems and groupByDay', () => {
   it('puts everything newest first under Today, Yesterday and dated days', () => {
     const merged = mergeItems(
-      [item({ id: 'a', at: local(2026, 12, 23, 9).toISOString() }), item({ id: 'b', at: local(2026, 12, 21, 8).toISOString() })],
+      [
+        item({ id: 'a', at: local(2026, 12, 23, 9).toISOString() }),
+        item({ id: 'b', at: local(2026, 12, 21, 8).toISOString() }),
+      ],
       [item({ id: 'event:e', kind: 'event', at: local(2026, 12, 22, 11).toISOString() })],
     )
     expect(merged.map((entry) => entry.id)).toEqual(['a', 'event:e', 'b'])
@@ -102,8 +109,14 @@ describe('mergeItems and groupByDay', () => {
 
 describe('itemLine', () => {
   it.each([
-    [{ kind: 'mail_received', person: { name: 'James Ward', address: 'j@x.test' } }, ['Received', 'Proposal', 'from James Ward']],
-    [{ kind: 'mail_sent', person: { name: null, address: 'ann@x.test' } }, ['Sent', 'Proposal', 'to ann@x.test']],
+    [
+      { kind: 'mail_received', person: { name: 'James Ward', address: 'j@x.test' } },
+      ['Received', 'Proposal', 'from James Ward'],
+    ],
+    [
+      { kind: 'mail_sent', person: { name: null, address: 'ann@x.test' } },
+      ['Sent', 'Proposal', 'to ann@x.test'],
+    ],
     [{ kind: 'mail_sent', person: null }, ['Sent', 'Proposal', '']],
     [{ kind: 'task_created' }, ['Created task', 'Proposal', '']],
     [{ kind: 'task_completed' }, ['Completed', 'Proposal', '']],
@@ -121,7 +134,10 @@ describe('itemLine', () => {
 describe('itemLink', () => {
   it('opens each kind where it lives', () => {
     expect(itemLink(item({ kind: 'mail_sent', ref: 'm 1' }))).toBe('/inbox?open=m%201')
-    expect(itemLink(item({ kind: 'task_completed', ref: 't1' }))).toEqual({ path: '/tasks', query: { task: 't1' } })
+    expect(itemLink(item({ kind: 'task_completed', ref: 't1' }))).toEqual({
+      path: '/tasks',
+      query: { task: 't1' },
+    })
     expect(itemLink(item({ kind: 'document_edited', ref: 'd1' }))).toBe('/documents/d1')
     expect(itemLink(item({ kind: 'event', ref: 'e1', date: '2026-12-22' }))).toEqual({
       name: 'calendar',

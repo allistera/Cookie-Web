@@ -11,13 +11,54 @@ import { CALENDAR_API_URL, SEARCH_API_URL } from '../../lib/apiWorkers'
 const NOW = new Date(2026, 11, 23, 15, 0)
 const at = (d, h, m = 0) => new Date(2026, 11, d, h, m).toISOString()
 const ITEMS = [
-  { id: 'task:a1', kind: 'task_completed', at: at(23, 12), title: 'Review proposal', person: null, project: { id: 'p1', name: 'Website' }, ai: false, ref: 't1' },
-  { id: 'mail:m1', kind: 'mail_received', at: at(23, 9), title: 'Proposal', person: { name: 'James Ward', address: 'james@example.com' }, project: null, ai: false, ref: 'm1' },
-  { id: 'document:d1', kind: 'document_edited', at: at(22, 10, 30), title: 'Project Requirements', person: null, project: null, ai: true, ref: 'd1' },
+  {
+    id: 'task:a1',
+    kind: 'task_completed',
+    at: at(23, 12),
+    title: 'Review proposal',
+    person: null,
+    project: { id: 'p1', name: 'Website' },
+    ai: false,
+    ref: 't1',
+  },
+  {
+    id: 'mail:m1',
+    kind: 'mail_received',
+    at: at(23, 9),
+    title: 'Proposal',
+    person: { name: 'James Ward', address: 'james@example.com' },
+    project: null,
+    ai: false,
+    ref: 'm1',
+  },
+  {
+    id: 'document:d1',
+    kind: 'document_edited',
+    at: at(22, 10, 30),
+    title: 'Project Requirements',
+    person: null,
+    project: null,
+    ai: true,
+    ref: 'd1',
+  },
 ]
 const EVENTS = [
-  { id: 'e1', title: 'Project meeting', date: '2026-12-23', start: '11:00', duration: 30, allDay: false },
-  { id: 'e2', title: 'Later meeting', date: '2026-12-23', start: '16:00', duration: 30, allDay: false },
+  {
+    id: 'e1',
+    title: 'Project meeting',
+    date: '2026-12-23',
+    start: '11:00',
+    duration: 30,
+    allDay: false,
+  },
+  {
+    id: 'e2',
+    title: 'Later meeting',
+    date: '2026-12-23',
+    start: '16:00',
+    duration: 30,
+    allDay: false,
+  },
 ]
 
 let router
@@ -25,9 +66,14 @@ let wrapper
 let timelineAnswer
 let calendarAnswer
 const timelineCalls = () =>
-  fetch.mock.calls.map(([url]) => String(url)).filter((url) => url.startsWith(`${SEARCH_API_URL}/timeline`)).map((url) => new URL(url))
+  fetch.mock.calls
+    .map(([url]) => String(url))
+    .filter((url) => url.startsWith(`${SEARCH_API_URL}/timeline`))
+    .map((url) => new URL(url))
 const calendarCalls = () =>
-  fetch.mock.calls.map(([url]) => String(url)).filter((url) => url.startsWith(`${CALENDAR_API_URL}/calendar-events`))
+  fetch.mock.calls
+    .map(([url]) => String(url))
+    .filter((url) => url.startsWith(`${CALENDAR_API_URL}/calendar-events`))
 
 beforeEach(async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
@@ -43,7 +89,9 @@ beforeEach(async () => {
     'fetch',
     vi.fn(async (url) => {
       const text = String(url)
-      const answer = text.startsWith(`${SEARCH_API_URL}/timeline`) ? timelineAnswer(new URL(text)) : calendarAnswer(text)
+      const answer = text.startsWith(`${SEARCH_API_URL}/timeline`)
+        ? timelineAnswer(new URL(text))
+        : calendarAnswer(text)
       if (answer instanceof Error) return { ok: false, status: 500, json: async () => ({}) }
       return { ok: true, status: 200, json: async () => answer }
     }),
@@ -79,13 +127,17 @@ const days = () =>
       const project = row.find('.timeline-project')
       const line = row.get('.timeline-line').text()
       return project.exists() ? `${line} | ${project.text()}` : line
-    }),  }))
+    }),
+  }))
 
 describe('TimelineView', () => {
   it("shows this week's activity by day, with ended meetings", async () => {
     await render()
     const [request] = timelineCalls()
-    expect(Object.fromEntries(request.searchParams)).toMatchObject({ from: '2026-12-21', to: '2026-12-28' })
+    expect(Object.fromEntries(request.searchParams)).toMatchObject({
+      from: '2026-12-21',
+      to: '2026-12-28',
+    })
     expect(calendarCalls()).toHaveLength(1)
     expect(days()).toEqual([
       {
@@ -145,14 +197,20 @@ describe('TimelineView', () => {
     await render()
     await wrapper.get('input[type="date"]').setValue('2026-12-02')
     await flushPromises()
-    expect(Object.fromEntries(timelineCalls().at(-1).searchParams)).toMatchObject({ from: '2026-11-30', to: '2026-12-07' })
+    expect(Object.fromEntries(timelineCalls().at(-1).searchParams)).toMatchObject({
+      from: '2026-11-30',
+      to: '2026-12-07',
+    })
   })
 
   it('loads the week before on Show earlier', async () => {
     await render()
     await wrapper.get('button.timeline-earlier').trigger('click')
     await flushPromises()
-    expect(Object.fromEntries(timelineCalls().at(-1).searchParams)).toMatchObject({ from: '2026-12-14', to: '2026-12-21' })
+    expect(Object.fromEntries(timelineCalls().at(-1).searchParams)).toMatchObject({
+      from: '2026-12-14',
+      to: '2026-12-21',
+    })
   })
 
   it('says when a week was cut short', async () => {

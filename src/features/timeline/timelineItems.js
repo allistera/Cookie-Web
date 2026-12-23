@@ -90,6 +90,7 @@ export function itemLink(entry) {
   if (entry.kind.startsWith('mail_')) return `/inbox?open=${encodeURIComponent(entry.ref)}`
   if (entry.kind.startsWith('task_')) return { path: '/tasks', query: { task: entry.ref } }
   if (entry.kind.startsWith('document_')) return `/documents/${entry.ref}`
-  if (entry.kind === 'event') return { name: 'calendar', query: { date: entry.date, event: entry.ref } }
+  if (entry.kind === 'event')
+    return { name: 'calendar', query: { date: entry.date, event: entry.ref } }
   return null
 }

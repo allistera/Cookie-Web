@@ -165,7 +165,9 @@ function applyDate() {
 const items = computed(() => weeks.value.flatMap((week) => week.items))
 const days = computed(() => groupByDay(items.value, new Date()))
 const truncated = computed(() => weeks.value.some((week) => week.truncated))
-const empty = computed(() => !loading.value && !failed.value && weeks.value.length > 0 && !items.value.length)
+const empty = computed(
+  () => !loading.value && !failed.value && weeks.value.length > 0 && !items.value.length,
+)
 const rowTime = (entry) => TIME_FMT.format(new Date(entry.at))
 
 // Scrolling near the end loads the week before; the button does the same.
@@ -174,8 +176,10 @@ let observer = null
 onMounted(() => {
   void projects.loadProjects()
   void reload()
-  if (typeof IntersectionObserver === 'undefined' || !sentinel.value) return
-  observer = new IntersectionObserver((entries) => {
+  // jsdom and some embedded webviews have no observer; the button remains.
+  const Observer = globalThis.IntersectionObserver
+  if (!Observer || !sentinel.value) return
+  observer = new Observer((entries) => {
     if (entries.some((entry) => entry.isIntersecting) && weeks.value.length && !failed.value)
       loadEarlier()
   })
