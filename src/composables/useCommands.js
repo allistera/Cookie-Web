@@ -349,6 +349,12 @@ export function useCommands() {
         run: () => router.push({ name: 'commitments' }),
       },
       {
+        id: 'go-timeline',
+        title: 'Go to Timeline',
+        icon: 'history',
+        run: () => router.push({ name: 'timeline' }),
+      },
+      {
         id: 'go-inbox',
         title: 'Go to Inbox',
         icon: 'inbox',

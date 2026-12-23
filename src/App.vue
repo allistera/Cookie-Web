@@ -194,6 +194,13 @@ const mailSections = computed(() => [
         active: route.name === 'commitments',
       },
       {
+        id: 'timeline',
+        label: 'Timeline',
+        icon: 'history',
+        to: '/timeline',
+        active: route.name === 'timeline',
+      },
+      {
         id: 'paper',
         label: 'Paper Trail',
         icon: 'receipt_long',
