@@ -3,6 +3,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { Buffer } from 'node:buffer'
 import { URL } from 'node:url'
 import { fixtureSubscriptionUrl } from './fixtures/calendars.js'
+import { FIXTURE_FLOOR_PLAN_DOCUMENT_ID } from './fixtures/documents.js'
 import {
   FIXTURE_EARLIER_MESSAGE_ID,
   fixtureAttachmentId,
@@ -1081,9 +1082,87 @@ export function localApiPlugin() {
     if (url.pathname === '/ask') return handleAsk(req, res)
     if (url.pathname === '/chat') return handleChat(req, res)
     if (url.pathname === '/saved-views') return handleSavedViews(req, res)
+    if (url.pathname === '/timeline') return handleTimeline(req, res)
     res.statusCode = 404
     res.setHeader('Content-Type', 'application/json')
     res.end(JSON.stringify({ error: 'Not Found' }))
+  }
+  // GET /timeline: the spec's example day on Wednesday 23 December 2026
+  // (e2e/timeline.spec.js fixes the clock there), nothing in other weeks.
+  // Honours types, person and project the way the Worker does.
+  const handleTimeline = (req, res) => {
+    const url = new URL(req.url, 'http://localhost')
+    const at = (hour, minute) => new Date(2026, 11, 23, hour, minute).toISOString()
+    const james = { name: 'James Ward', address: 'james@example.com' }
+    const website = { id: 'project-website', name: 'Website' }
+    const day = [
+      {
+        id: 'task:t2',
+        kind: 'task_completed',
+        at: at(12, 0),
+        title: 'Review proposal',
+        person: null,
+        project: website,
+        ai: false,
+        ref: 'task-review',
+      },
+      {
+        id: 'mail:m2',
+        kind: 'mail_sent',
+        at: at(11, 45),
+        title: 'Revised proposal',
+        person: james,
+        project: null,
+        ai: false,
+        ref: 'timeline-sent',
+      },
+      {
+        id: 'document:d1',
+        kind: 'document_edited',
+        at: at(10, 30),
+        title: 'Floor plan notes',
+        person: null,
+        project: null,
+        ai: false,
+        ref: FIXTURE_FLOOR_PLAN_DOCUMENT_ID,
+      },
+      {
+        id: 'task:t1',
+        kind: 'task_created',
+        at: at(9, 15),
+        title: 'Review proposal',
+        person: null,
+        project: website,
+        ai: false,
+        ref: 'task-review',
+      },
+      {
+        id: 'mail:m1',
+        kind: 'mail_received',
+        at: at(9, 0),
+        title: 'Proposal',
+        person: james,
+        project: null,
+        ai: false,
+        ref: 'timeline-received',
+      },
+    ]
+    const types = url.searchParams.get('types')?.split(',')
+    const person = url.searchParams.get('person')
+    const project = url.searchParams.get('project')
+    const inWeek =
+      url.searchParams.get('from') <= '2026-12-23' && url.searchParams.get('to') > '2026-12-23'
+    const items = inWeek
+      ? day.filter(
+          (item) =>
+            (!types || types.includes(item.kind)) &&
+            (!person || (item.kind.startsWith('mail_') && item.person?.address === person)) &&
+            (!project || item.project?.id === project),
+        )
+      : []
+    res.setHeader('Cache-Control', 'private, no-store')
+    res.setHeader('Content-Type', 'application/json')
+    res.end(JSON.stringify({ items, truncated: false }))
   }
   const handleSavedViews = async (req, res) => {
     const state = fixtureMailboxState(req, res)
