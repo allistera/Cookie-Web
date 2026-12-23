@@ -43,7 +43,12 @@ export function dropMinute(offsetY, hourHeight) {
   return Math.min(Math.max(minute, 0), LAST_START)
 }
 
-export const emailEventTitle = (email) => email.subject.trim() || '(no subject)'
+// The calendar Worker refuses a title over 200 characters.
+const MAX_TITLE = 200
+export function emailEventTitle(email) {
+  const title = email.subject.trim() || '(no subject)'
+  return title.length > MAX_TITLE ? `${title.slice(0, MAX_TITLE - 1)}…` : title
+}
 
 export function emailEventFields({ email, date, minute, calendar, timeZone, origin }) {
   const title = emailEventTitle(email)

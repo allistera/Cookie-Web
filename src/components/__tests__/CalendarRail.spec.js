@@ -654,6 +654,9 @@ describe('CalendarRail: an email dropped on the timeline', () => {
     await render()
     await dropAt(14.5)
     expect(posts()).toEqual([])
-    expect(lastToast()).toMatchObject({ message: 'Add a calendar you can edit first.', kind: 'error' })
+    expect(lastToast()).toMatchObject({
+      message: 'Add a calendar you can edit first.',
+      kind: 'error',
+    })
   })
 })

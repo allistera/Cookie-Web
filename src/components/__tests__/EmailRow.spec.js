@@ -6,6 +6,7 @@ import { nextTick, reactive } from 'vue'
 import EmailRow from '../EmailRow.vue'
 import { useInboxStore } from '../../stores/inbox'
 import { draggedEmail } from '../../features/calendar/emailDrag'
+import { useCalendarRail } from '../../composables/useCalendarRail'
 
 const EMAIL_DRAG_TYPE = 'application/x-cookie-email'
 
@@ -38,6 +39,16 @@ describe('EmailRow', () => {
     expect(row.attributes('aria-label')).toContain('Quarterly numbers')
   })
 
+  it('is not draggable while the calendar sidebar is closed, so its text can be selected', async () => {
+    useCalendarRail().setOpen(false)
+    const row = mountRow().get('.ni-row')
+    expect(row.attributes('draggable')).toBe('false')
+    useCalendarRail().setOpen(true)
+    await nextTick()
+    expect(row.attributes('draggable')).toBe('true')
+    useCalendarRail().setOpen(false)
+  })
+
   it('can be dragged, carrying the email for the calendar sidebar', async () => {
     const data = new Map()
     const dataTransfer = {
@@ -48,10 +59,14 @@ describe('EmailRow', () => {
       },
       getData: (type) => data.get(type),
     }
+    useCalendarRail().setOpen(true)
     const row = mountRow().get('.ni-row')
     expect(row.attributes('draggable')).toBe('true')
     await row.trigger('dragstart', { dataTransfer })
-    expect(JSON.parse(data.get(EMAIL_DRAG_TYPE))).toEqual({ id: 'm1', subject: 'Quarterly numbers' })
+    expect(JSON.parse(data.get(EMAIL_DRAG_TYPE))).toEqual({
+      id: 'm1',
+      subject: 'Quarterly numbers',
+    })
     expect(draggedEmail.value).toEqual({ id: 'm1', subject: 'Quarterly numbers' })
     await row.trigger('dragend')
     expect(draggedEmail.value).toBeNull()

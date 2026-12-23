@@ -29,9 +29,7 @@ export function calendarEventsUrl(from, to) {
 // writable calendar.
 export function newEventCalendarId(preferredId, writableCalendars) {
   if (preferredId && writableCalendars.some((item) => item.id === preferredId)) return preferredId
-  return (
-    writableCalendars.find((item) => item.name === 'Personal')?.id ?? writableCalendars[0]?.id
-  )
+  return writableCalendars.find((item) => item.name === 'Personal')?.id ?? writableCalendars[0]?.id
 }
 
 // Google calendars and their events carry `google:`-prefixed ids.

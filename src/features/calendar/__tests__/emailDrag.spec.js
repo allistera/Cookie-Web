@@ -46,7 +46,11 @@ describe('emailEventFields', () => {
   const base = { date: '2026-12-23', minute: 870, calendar: 'cal-1', timeZone: 'Europe/London' }
   it('files 30 minutes at the dropped time, linked to the email', () => {
     expect(
-      emailEventFields({ ...base, email: { id: 'm 1', subject: '  Q3 plan ' }, origin: 'https://x.test' }),
+      emailEventFields({
+        ...base,
+        email: { id: 'm 1', subject: '  Q3 plan ' },
+        origin: 'https://x.test',
+      }),
     ).toEqual({
       title: 'Q3 plan',
       date: '2026-12-23',
@@ -61,8 +65,23 @@ describe('emailEventFields', () => {
       timeZone: 'Europe/London',
     })
   })
+  it('cuts a subject longer than the 200 characters a title may hold', () => {
+    const subject = 'x'.repeat(250)
+    const { title, description } = emailEventFields({
+      ...base,
+      email: { id: 'm3', subject },
+      origin: 'https://x.test',
+    })
+    expect(title).toBe(`${'x'.repeat(199)}…`)
+    expect(description.startsWith(`From email: ${title}\n`)).toBe(true)
+  })
+
   it('emailEventFields names a subjectless email', () => {
-    const fields = emailEventFields({ ...base, email: { id: 'm2', subject: '  ' }, origin: 'https://x.test' })
+    const fields = emailEventFields({
+      ...base,
+      email: { id: 'm2', subject: '  ' },
+      origin: 'https://x.test',
+    })
     expect(fields.title).toBe('(no subject)')
   })
 })
