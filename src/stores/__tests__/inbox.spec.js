@@ -1,3 +1,4 @@
+import { scheduleEmail, smartSnoozeEmail } from '../snoozeActions'
 import { IDBFactory } from 'fake-indexeddb'
 import { createOfflineDb, setOfflineDb } from '../../lib/offlineDb'
 import { readOfflineCache, writeOfflineCache } from '../../lib/offlineCache'
@@ -5195,7 +5196,7 @@ describe('Inbox Store', () => {
     vi.spyOn(store, 'sendMessagePatch').mockRejectedValue(new Error('completed'))
     const notify = vi.spyOn(store, 'notify').mockImplementation(() => {})
     expect(
-      await store.smartSnoozeEmail(store.traditionalEmails[0], { kind: 'task', target: 'task' }),
+      await smartSnoozeEmail(store, store.traditionalEmails[0], { kind: 'task', target: 'task' }),
     ).toBe(false)
     expect(store.traditionalEmails).toHaveLength(1)
     expect(store.snoozedCount).toBe(0)
@@ -5235,7 +5236,7 @@ describe('Inbox Store', () => {
       store.traditionalEmails = [email]
       store.snoozedCount = 0
 
-      await store.scheduleEmail(email, future(), 'Tomorrow')
+      await scheduleEmail(store, email, future(), 'Tomorrow')
       expect(store.snoozedCount).toBe(1)
 
       const toast = useToastStore().toasts.find(
@@ -5260,7 +5261,7 @@ describe('Inbox Store', () => {
         await store.rescheduleDigestItem({ message_id: 'digest' }, date)
         await store.replayMessagePatch({ id: 'queued', scheduled_for: date })
         const undo = []
-        await store.scheduleEmail(emails[2], date, 'Later', false, undo, async () => ({
+        await scheduleEmail(store, emails[2], date, 'Later', false, undo, async () => ({
           ids: ['bulk'],
         }))
         expect((await readOfflineCache('inbox:page')).value.snoozedCount).toBe(3)
@@ -5291,7 +5292,8 @@ describe('Inbox Store', () => {
           { screeningStatus: 'blocked' },
         ]) {
           expect(
-            await store.scheduleEmail(
+            await scheduleEmail(
+              store,
               { id: 'excluded', scheduledFor: null, ...flags },
               date,
               'Tomorrow',
@@ -5321,7 +5323,7 @@ describe('Inbox Store', () => {
             ok: true,
             json: async () => ({ message: { scheduled_for: null } }),
           })
-        expect(await store.smartSnoozeEmail(email, condition)).toBe(true)
+        expect(await smartSnoozeEmail(store, email, condition)).toBe(true)
         expect((await readOfflineCache('inbox:page')).value.snoozedCount).toBe(3)
         await useToastStore().runToastAction(useToastStore().toasts.at(-1).id)
         expect((await readOfflineCache('inbox:page')).value.snoozedCount).toBe(2)
@@ -5340,7 +5342,7 @@ describe('Inbox Store', () => {
       const patch = vi
         .spyOn(store, 'sendMessagePatch')
         .mockResolvedValue({ message: { scheduled_for: end, smart_snooze: condition } })
-      expect(await store.smartSnoozeEmail(email, condition)).toBe(true)
+      expect(await smartSnoozeEmail(store, email, condition)).toBe(true)
       expect(store.nextMeetingWake).toBe(end)
       expect(patch).toHaveBeenCalledTimes(1)
       await useToastStore().runToastAction(useToastStore().toasts.at(-1).id)
@@ -5365,7 +5367,7 @@ describe('Inbox Store', () => {
       store.snoozedEmails = [email]
       store.snoozedCount = 1
       const patch = vi.spyOn(store, 'sendMessagePatch').mockResolvedValue({ message: {} })
-      await store.scheduleEmail(email, future(), 'Tomorrow')
+      await scheduleEmail(store, email, future(), 'Tomorrow')
       expect(email.smartSnooze).toBeNull()
       await useToastStore().runToastAction(useToastStore().toasts.at(-1).id)
       expect(email.smartSnooze).toEqual(condition)
@@ -5384,7 +5386,7 @@ describe('Inbox Store', () => {
       store.snoozedEmails = [email]
       store.snoozedCount = 1
 
-      await store.scheduleEmail(email, future(), 'Next week')
+      await scheduleEmail(store, email, future(), 'Next week')
       expect(store.snoozedCount).toBe(1)
     })
 
@@ -6299,7 +6301,7 @@ describe('Inbox Store', () => {
     store.unreadInboxCount = 1
     store.openEmailId = email.id
 
-    const success = await store.scheduleEmail(email, '2026-07-15T07:00:00.000Z', 'Tomorrow')
+    const success = await scheduleEmail(store, email, '2026-07-15T07:00:00.000Z', 'Tomorrow')
 
     expect(success).toBe(true)
     expect(store.traditionalEmails).toEqual([])
@@ -6339,7 +6341,7 @@ describe('Inbox Store', () => {
     store.traditionalEmails = [email]
     store.unreadInboxCount = 1
 
-    const success = await store.scheduleEmail(email, '2026-07-15T07:00:00.000Z', 'Tomorrow')
+    const success = await scheduleEmail(store, email, '2026-07-15T07:00:00.000Z', 'Tomorrow')
 
     expect(success).toBe(false)
     expect(store.traditionalEmails).toEqual([email])

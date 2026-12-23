@@ -1,3 +1,4 @@
+import { scheduleEmail } from '../stores/snoozeActions'
 import { useInboxStore } from '../stores/inbox'
 import { normalizeSender, useSendersStore } from '../stores/senders'
 
@@ -145,7 +146,7 @@ export function useInboxBulkActions({ selection, screening }) {
     const persist = () => batchWrite
     const results = await Promise.all(
       emails.map((email) =>
-        store.scheduleEmail(email, scheduledFor, choice.label, false, undoActions, persist),
+        scheduleEmail(store, email, scheduledFor, choice.label, false, undoActions, persist),
       ),
     )
     const scheduledCount = results.filter(Boolean).length

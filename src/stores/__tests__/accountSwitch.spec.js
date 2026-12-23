@@ -1,3 +1,4 @@
+import { scheduleEmail } from '../snoozeActions'
 import { IDBFactory } from 'fake-indexeddb'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -293,7 +294,7 @@ describe('mailbox account isolation', () => {
     const message = { id: 'alice-private', unread: true }
     store.traditionalEmails = [message]
     store.isInboxLoaded = true
-    const scheduling = store.scheduleEmail(message, '2030-01-01T09:00:00Z', 'later')
+    const scheduling = scheduleEmail(store, message, '2030-01-01T09:00:00Z', 'later')
     switchOwner('bob')
     store.traditionalEmails = [{ id: 'bob-private' }]
     useToastStore().notify.mockClear()
