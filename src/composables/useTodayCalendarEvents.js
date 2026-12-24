@@ -23,6 +23,7 @@ let consumers = 0
 let request = 0
 let timer
 let lastRefresh = 0
+let lastFailed = false
 // The refresh under way, so a consumer mounting while another already
 // started one (the chip and the inbox list mount together) shares it
 // instead of fetching the same day twice.
@@ -68,6 +69,7 @@ async function fetchToday() {
   const seq = ++request
   const session = calendarSession()
   lastRefresh = now.value.getTime()
+  lastFailed = false
   const store = useInboxStore()
   try {
     const headers = await store.authHeaders()
@@ -81,7 +83,10 @@ async function fetchToday() {
     if (!consumers || seq !== request || !isCalendarSessionCurrent(session)) return
     events.value = Array.isArray(body.events) ? body.events : []
   } catch {
-    if (consumers && seq === request && isCalendarSessionCurrent(session)) events.value = []
+    if (consumers && seq === request && isCalendarSessionCurrent(session)) {
+      events.value = []
+      lastFailed = true
+    }
   }
 }
 
@@ -98,8 +103,9 @@ function tick() {
 
 const FOCUS_STALE_MS = 30_000
 
+// A consumer mounting soon after a refresh reuses it, unless it failed.
 function refreshIfStale() {
-  if (!inFlight && Date.now() - lastRefresh >= FOCUS_STALE_MS) void refresh()
+  if (!inFlight && (lastFailed || Date.now() - lastRefresh >= FOCUS_STALE_MS)) void refresh()
 }
 
 // Coming back to the tab fires both visibilitychange and focus; the second
