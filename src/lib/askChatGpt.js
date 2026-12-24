@@ -7,10 +7,15 @@ const CHATGPT_URL = 'https://chatgpt.com/'
 export const MAX_PROMPT_BODY_CHARS = 6000
 const TRUNCATED_NOTE = '[Email truncated]'
 
+const PROMPT_DATE_FORMATTER = new Intl.DateTimeFormat('en-GB', {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+})
+
 function promptDate(sentAt) {
   const date = new Date(sentAt)
   if (Number.isNaN(date.getTime())) return String(sentAt ?? '')
-  return new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' }).format(date)
+  return PROMPT_DATE_FORMATTER.format(date)
 }
 
 function promptAddress(name, address) {

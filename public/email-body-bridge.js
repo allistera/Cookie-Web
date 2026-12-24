@@ -63,10 +63,10 @@ function visibleLink(anchor) {
 
 // Only this sandbox knows which words the reader actually sees. Send the
 // destination host alone, without following a link or sharing its query.
-function visibleSites(anchors) {
+function visibleSites(anchors, isVisible) {
   const sites = []
   for (const anchor of anchors) {
-    if (!anchor.textContent.includes('.') || !visibleLink(anchor)) continue
+    if (!anchor.textContent.includes('.') || !isVisible(anchor)) continue
     const text = (anchor.innerText ?? anchor.textContent).trim()
     if (!text || text.length > 1000) continue
     try {
@@ -84,7 +84,14 @@ function visibleSites(anchors) {
 const collectLinkSnapshot = () => {
   const plausible = []
   const anchors = document.querySelectorAll('a[href]')
-  const sites = visibleSites(anchors)
+  const visibilityCache = new WeakMap()
+  const isVisible = (anchor) => {
+    if (visibilityCache.has(anchor)) return visibilityCache.get(anchor)
+    const result = visibleLink(anchor)
+    visibilityCache.set(anchor, result)
+    return result
+  }
+  const sites = visibleSites(anchors, isVisible)
   const publish = (candidates) =>
     send('unsubscribe-links', { generation, revision: ++linksRevision, candidates, sites })
   for (const anchor of anchors) {
@@ -120,7 +127,7 @@ const collectLinkSnapshot = () => {
   }
 
   const candidates = plausible.flatMap(({ anchor, cheap }) => {
-    if (!visibleLink(anchor)) return []
+    if (!isVisible(anchor)) return []
     return [{ ...cheap, text: (anchor.innerText || cheap.text).slice(0, 1000) }]
   })
   publish(candidates)
@@ -247,11 +254,9 @@ const clearMarks = () => {
   }
 }
 
-// Wraps the quote where it is found. Text already marked for an earlier quote
-// is passed over, so of two quotes that overlap the first is kept.
-const markQuote = (quote, index) => {
-  const wanted = squeezeText(quote)
-  if (wanted.length < 8) return
+// Indexes visible, unmarked text nodes once per highlight pass so multiple
+// quotes avoid re-walking the DOM and re-measuring client rects.
+const buildTextIndex = () => {
   const root = document.getElementById('__cookie_email_root__') || document.body
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
   const measure = document.createRange()
@@ -275,10 +280,18 @@ const markQuote = (quote, index) => {
       }
     }
   }
-  const at = folded.indexOf(wanted)
-  if (at === -1) return
+  return { folded, places }
+}
+
+// Wraps the quote where it is found. Text already marked for an earlier quote
+// is passed over, so of two quotes that overlap the first is kept.
+const markQuote = (quote, index, textIndex) => {
+  const wanted = squeezeText(quote)
+  if (wanted.length < 8) return false
+  const at = textIndex.folded.indexOf(wanted)
+  if (at === -1) return false
   const spans = new Map()
-  for (const [node, offset] of places.slice(at, at + wanted.length)) {
+  for (const [node, offset] of textIndex.places.slice(at, at + wanted.length)) {
     const span = spans.get(node)
     if (span) span[1] = offset + 1
     else spans.set(node, [offset, offset + 1])
@@ -293,6 +306,7 @@ const markQuote = (quote, index) => {
       'background: #ffe58a !important; color: #1a1a1a !important; border-radius: 2px;'
     range.surroundContents(mark)
   }
+  return true
 }
 
 // Brings a marked quote into view. A long email scrolls inside its frame, so
@@ -313,9 +327,14 @@ addEventListener('message', (event) => {
   }
   if (data.type !== 'highlight' || !Array.isArray(data.quotes)) return
   clearMarks()
-  data.quotes.slice(0, 10).forEach((quote, index) => {
+  const quotes = data.quotes.slice(0, 10)
+  if (!quotes.length) return
+  let textIndex = buildTextIndex()
+  quotes.forEach((quote, index) => {
     try {
-      markQuote(String(quote ?? ''), index)
+      if (markQuote(String(quote ?? ''), index, textIndex) && index < quotes.length - 1) {
+        textIndex = buildTextIndex()
+      }
     } catch {
       // A quote that cannot be marked is left unmarked.
     }
@@ -344,15 +363,18 @@ addEventListener('keydown', (event) => {
   })
 })
 
-addEventListener('load', () => {
+const runInitialScan = () => {
   fixTextContrast()
   sendResize()
   scheduleLinkSnapshot()
-})
+}
+
+if (document.readyState === 'complete') {
+  runInitialScan()
+} else {
+  addEventListener('load', runInitialScan, { once: true })
+}
 
 new ResizeObserver(scheduleResize).observe(
   document.getElementById('__cookie_email_root__') || document.documentElement,
 )
-fixTextContrast()
-sendResize()
-scheduleLinkSnapshot()

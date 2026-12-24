@@ -29,13 +29,14 @@ const START_HOUR = 8
 const END_HOUR = 19
 const HOUR_HEIGHT = 56
 const hours = Array.from({ length: END_HOUR - START_HOUR + 1 }, (_, i) => START_HOUR + i)
+const MONTH_LABEL_FORMATTER = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' })
 
 // Read again every minute, so a tab left open overnight moves the today
 // mark on to the new day.
 const now = ref(new Date())
 const todayKey = computed(() => dateKey(now.value))
 const nowTimer = setInterval(() => {
-  now.value = new Date()
+  if (document.visibilityState === 'visible') now.value = new Date()
 }, 60_000)
 const selectedKey = computed(() => dateKey(props.date))
 
@@ -49,9 +50,7 @@ watch(
   },
 )
 
-const monthLabel = computed(() =>
-  displayedMonth.value.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
-)
+const monthLabel = computed(() => MONTH_LABEL_FORMATTER.format(displayedMonth.value))
 
 function previousMonth() {
   const d = displayedMonth.value

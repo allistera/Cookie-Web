@@ -643,9 +643,12 @@ const refreshOutOfOffice = () => outOfOfficeStore.load({ force: true })
 const pollOutOfOffice = () => {
   if (document.visibilityState === 'visible') refreshOutOfOffice()
 }
+const pollBucketExpiry = () => {
+  if (document.visibilityState === 'visible') expireBucket()
+}
 onMounted(() => {
   outOfOfficePoll = setInterval(pollOutOfOffice, 60_000)
-  bucketExpiryPoll = setInterval(expireBucket, 60_000)
+  bucketExpiryPoll = setInterval(pollBucketExpiry, 60_000)
   window.addEventListener('focus', refreshOutOfOffice)
   window.addEventListener('focus', expireBucket)
 })

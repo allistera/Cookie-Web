@@ -1582,10 +1582,15 @@ describe('TraditionalInboxView list and reader action coverage', () => {
   })
 
   it('marks a day read from the keyboard without collapsing it', async () => {
-    const unread = vi.spyOn(store, 'setUnread')
+    const bulkPatch = vi.spyOn(store, 'sendMessagesPatchSerialized').mockResolvedValue()
     wrapper = mountView()
     await wrapper.get('.ni-group-mark-read').trigger('keydown', { key: 'Enter' })
-    expect(unread).toHaveBeenCalledTimes(2)
+    await flushPromises()
+    expect(bulkPatch).toHaveBeenCalledTimes(1)
+    expect(bulkPatch).toHaveBeenCalledWith(
+      expect.arrayContaining([store.traditionalEmails[0].id, store.traditionalEmails[1].id]),
+      { is_unread: false },
+    )
     expect(wrapper.findAll('.ni-row')).toHaveLength(2)
   })
 

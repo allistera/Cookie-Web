@@ -14,7 +14,7 @@ const touched = ref(false)
 const now = ref(Date.now())
 const saved = ref(false)
 const timer = setInterval(() => {
-  now.value = Date.now()
+  if (document.visibilityState === 'visible') now.value = Date.now()
 }, 30_000)
 onUnmounted(() => clearInterval(timer))
 const status = computed(() => outOfOfficeStatus(store.document, now.value))

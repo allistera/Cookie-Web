@@ -96,6 +96,12 @@ function tick() {
     void refresh()
 }
 
+const FOCUS_STALE_MS = 30_000
+
+function refreshIfStale() {
+  if (!inFlight && Date.now() - lastRefresh >= FOCUS_STALE_MS) void refresh()
+}
+
 // Coming back to the tab fires both visibilitychange and focus; the second
 // one shares the refresh the first started instead of fetching the day again.
 function onFocus() {
@@ -125,7 +131,7 @@ export function useTodayCalendarEvents() {
   onMounted(() => {
     consumers += 1
     if (consumers === 1) start()
-    else if (!inFlight) void refresh()
+    else refreshIfStale()
   })
   onUnmounted(() => {
     consumers -= 1

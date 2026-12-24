@@ -17,7 +17,7 @@ import {
 } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { FEED_ROUTE } from '../features/mail/theFeed'
-import { useInboxStore, mapEmailRow } from '../stores/inbox'
+import { useInboxStore, isInboxRow, mapEmailRow } from '../stores/inbox'
 import { useAppBusStore } from '../stores/appBus'
 import { useContactInsightsStore } from '../stores/contactInsights'
 import { useAuth } from '../composables/useAuth'
@@ -182,11 +182,30 @@ function toggleUnread(email) {
   store.setUnread(email, !email.unread)
 }
 
-// Marks every unread email of one day group as read (each persists via the
-// store's optimistic per-email setUnread, which reverts on failure).
-function markGroupRead(group) {
-  for (const email of group.emails.filter((e) => e.unread)) {
-    store.setUnread(email, false)
+// Marks every unread email of one day group as read using the bulk PATCH
+// endpoint (up to 100 IDs per request), reverting on failure.
+async function markGroupRead(group) {
+  const emails = group.emails.filter((e) => e.unread)
+  if (!emails.length) return
+  const traditionalIds = new Set(store.traditionalEmails.map((item) => item.id))
+  for (const email of emails) {
+    email.unread = false
+    if (traditionalIds.has(email.id) && isInboxRow(store, email))
+      store.unreadInboxCount = Math.max(0, store.unreadInboxCount - 1)
+  }
+  try {
+    for (let i = 0; i < emails.length; i += 100) {
+      await store.sendMessagesPatchSerialized(
+        emails.slice(i, i + 100).map((email) => email.id),
+        { is_unread: false },
+      )
+    }
+  } catch {
+    for (const email of emails) {
+      email.unread = true
+      if (traditionalIds.has(email.id) && isInboxRow(store, email)) store.unreadInboxCount++
+    }
+    store.notify('Failed to mark messages as read.', 'error')
   }
 }
 

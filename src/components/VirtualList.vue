@@ -12,6 +12,11 @@ const scrollTop = ref(0)
 const viewportHeight = ref(800)
 const revision = ref(0)
 const heights = new Map()
+let cachedItems = null
+let layoutRows = []
+let rowIndexByKey = new Map()
+let rowsByKeyMap = new Map()
+let pendingDirtyIndex = Infinity
 let observer
 let measurementFrame
 const pendingMeasurements = new Map()
@@ -19,22 +24,61 @@ let anchor = null
 const focusedKey = ref(null)
 const rowElements = new Map()
 
-const layout = computed(() => {
-  void revision.value
+function rebuildLayout(items) {
   let top = 0
-  return props.items.map((item) => {
+  const nextRows = []
+  const nextIndexByKey = new Map()
+  const nextRowsByKey = new Map()
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i]
     const height = heights.get(item.key) ?? props.estimate(item)
     const row = { item, top, height }
+    nextRows.push(row)
+    nextIndexByKey.set(item.key, i)
+    nextRowsByKey.set(item.key, row)
     top += height
-    return row
-  })
+  }
+  cachedItems = items
+  layoutRows = nextRows
+  rowIndexByKey = nextIndexByKey
+  rowsByKeyMap = nextRowsByKey
+  pendingDirtyIndex = Infinity
+}
+
+function updateLayoutFrom(startIndex) {
+  if (startIndex >= layoutRows.length) return
+  let top =
+    startIndex === 0 ? 0 : layoutRows[startIndex - 1].top + layoutRows[startIndex - 1].height
+  for (let i = startIndex; i < layoutRows.length; i++) {
+    const row = layoutRows[i]
+    const height = heights.get(row.item.key) ?? props.estimate(row.item)
+    row.top = top
+    row.height = height
+    top += height
+  }
+  pendingDirtyIndex = Infinity
+}
+
+const layout = computed(() => {
+  void revision.value
+  if (cachedItems !== props.items) {
+    rebuildLayout(props.items)
+  } else if (pendingDirtyIndex < layoutRows.length) {
+    updateLayoutFrom(pendingDirtyIndex)
+  }
+  return layoutRows
 })
 const totalHeight = computed(() => {
+  void revision.value
   const last = layout.value.at(-1)
   return last ? last.top + last.height : 0
 })
-const rowsByKey = computed(() => new Map(layout.value.map((row) => [row.item.key, row])))
+const rowsByKey = computed(() => {
+  void layout.value
+  return rowsByKeyMap
+})
 const windowRows = computed(() => {
+  void revision.value
   // Keep a focused row mounted for keyboard users even as they scroll,
   // preserving DOM order so Vue does not relocate and blur the focused node.
   const start = Math.max(0, scrollTop.value - 400)
@@ -135,6 +179,8 @@ onMounted(() => {
             if (height > 0 && heights.get(key) !== height) {
               const existing = rowsByKey.value.get(key)
               if (existing && existing.top <= scrollTop.value) changedAboveAnchor = true
+              const index = rowIndexByKey.get(key)
+              if (index !== undefined && index < pendingDirtyIndex) pendingDirtyIndex = index
               heights.set(key, height)
               changed = true
             }

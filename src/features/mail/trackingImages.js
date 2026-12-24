@@ -117,6 +117,31 @@ function stripTrackingStyleUrls(element) {
   return stripped
 }
 
+// Removes tracking images in place from an already-sanitized DOM container.
+// Returns how many images were removed.
+export function stripTrackingImagesFromRoot(root) {
+  let blocked = 0
+  for (const img of root.querySelectorAll('img')) {
+    if (!isTrackingImage(img)) continue
+    img.remove()
+    blocked++
+  }
+  for (const source of root.querySelectorAll('picture > source[srcset]')) {
+    if (!tracks(source, srcsetUrls(source.getAttribute('srcset')))) continue
+    source.remove()
+    blocked++
+  }
+  for (const element of root.querySelectorAll('[background]')) {
+    if (!tracks(element, [element.getAttribute('background')])) continue
+    element.removeAttribute('background')
+    blocked++
+  }
+  for (const element of root.querySelectorAll('[style]')) {
+    if (stripTrackingStyleUrls(element)) blocked++
+  }
+  return blocked
+}
+
 // Removes tracking images from already-sanitized reader HTML. Returns the
 // HTML to render and how many images were removed; the HTML is the input
 // itself when nothing was.
@@ -130,25 +155,7 @@ export function stripTrackingImages(safeHtml) {
   // serialized body would otherwise lose.
   const doc = new DOMParser().parseFromString(`<body>${html}`, 'text/html')
   const body = doc.body
-  let blocked = 0
-  for (const img of body.querySelectorAll('img')) {
-    if (!isTrackingImage(img)) continue
-    img.remove()
-    blocked++
-  }
-  for (const source of body.querySelectorAll('picture > source[srcset]')) {
-    if (!tracks(source, srcsetUrls(source.getAttribute('srcset')))) continue
-    source.remove()
-    blocked++
-  }
-  for (const element of body.querySelectorAll('[background]')) {
-    if (!tracks(element, [element.getAttribute('background')])) continue
-    element.removeAttribute('background')
-    blocked++
-  }
-  for (const element of body.querySelectorAll('[style]')) {
-    if (stripTrackingStyleUrls(element)) blocked++
-  }
+  const blocked = stripTrackingImagesFromRoot(body)
   if (blocked === 0) return { html, blocked: 0 }
   return { html: body.innerHTML, blocked }
 }

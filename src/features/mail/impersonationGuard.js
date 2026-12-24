@@ -1,5 +1,32 @@
 import { singleSlip, PUBLIC_DOMAINS, TYPO_DOMAINS } from './addressSimilarity'
 
+// Shared with impersonationLinks.js so ImpersonationGuard can skip loading the
+// tldts public suffix list when no visible link shows a site that differs from
+// its destination host.
+export const VISIBLE_SITE_RE =
+  /(?:^|[\s([<“‘"'])(https?:\/\/|\/\/)?((?:[\p{L}\p{N}-]+\.)+[\p{L}][\p{L}\p{N}-]{1,62})(?=$|[\s/:?#)\]>,!…“”’"']|\.(?:\s|$))/iu
+
+const HOST_RE = /^[a-z0-9.-]{1,253}$|^\[[a-f0-9:]+\]$/i
+
+export function hasPotentialLinkMismatch(links) {
+  if (!Array.isArray(links)) return false
+  for (const link of links.slice(0, 200)) {
+    const match = normalizeDisplayText(String(link?.text ?? '').slice(0, 1000)).match(
+      VISIBLE_SITE_RE,
+    )
+    const host = String(link?.host ?? '')
+    if (!match || !HOST_RE.test(host)) continue
+    try {
+      const shown = new URL(`https://${match[2]}`).hostname
+      const actual = host.toLowerCase().replace(/\.$/, '')
+      if (shown !== actual) return true
+    } catch {
+      // Malformed hosts are skipped by checkLinks too.
+    }
+  }
+  return false
+}
+
 // Keep what is shown in the warning separate from sender-controlled formatting.
 export const normalizeDisplayText = (text) =>
   String(text ?? '')

@@ -22,7 +22,7 @@ const props = defineProps({
 const store = useInboxStore()
 const now = ref(Date.now())
 const timer = setInterval(() => {
-  now.value = Date.now()
+  if (document.visibilityState === 'visible') now.value = Date.now()
 }, 60_000)
 onBeforeUnmount(() => clearInterval(timer))
 

@@ -137,7 +137,7 @@ let timer
 onBeforeMount(() => {
   void load()
   timer = setInterval(() => {
-    today.value = londonDay.format(new Date())
+    if (document.visibilityState === 'visible') today.value = londonDay.format(new Date())
   }, 60000)
 })
 onUnmounted(() => {
