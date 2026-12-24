@@ -1,15 +1,16 @@
 import { singleSlip, PUBLIC_DOMAINS, TYPO_DOMAINS } from './addressSimilarity'
 
-// Shared with impersonationLinks.js so ImpersonationGuard can skip loading the
-// tldts public suffix list when no visible link shows a site that differs from
-// its destination host.
-export const VISIBLE_SITE_RE =
+const VISIBLE_SITE_RE =
   /(?:^|[\s([<“‘"'])(https?:\/\/|\/\/)?((?:[\p{L}\p{N}-]+\.)+[\p{L}][\p{L}\p{N}-]{1,62})(?=$|[\s/:?#)\]>,!…“”’"']|\.(?:\s|$))/iu
 
 const HOST_RE = /^[a-z0-9.-]{1,253}$|^\[[a-f0-9:]+\]$/i
 
-export function hasPotentialLinkMismatch(links) {
-  if (!Array.isArray(links)) return false
+// The links whose text shows a host other than the one they open. Lets
+// ImpersonationGuard skip loading the tldts public suffix list when there are
+// none; checkLinks (impersonationLinks.js) then compares these pairs by site.
+export function differingLinkHosts(links) {
+  if (!Array.isArray(links)) return []
+  const pairs = []
   for (const link of links.slice(0, 200)) {
     const match = normalizeDisplayText(String(link?.text ?? '').slice(0, 1000)).match(
       VISIBLE_SITE_RE,
@@ -19,16 +20,16 @@ export function hasPotentialLinkMismatch(links) {
     try {
       const shown = new URL(`https://${match[2]}`).hostname
       const actual = host.toLowerCase().replace(/\.$/, '')
-      if (shown !== actual) return true
+      if (shown !== actual) pairs.push({ shown, actual, hasScheme: Boolean(match[1]) })
     } catch {
-      // Malformed hosts are skipped by checkLinks too.
+      // Ignore malformed domains without losing other warnings.
     }
   }
-  return false
+  return pairs
 }
 
 // Keep what is shown in the warning separate from sender-controlled formatting.
-export const normalizeDisplayText = (text) =>
+const normalizeDisplayText = (text) =>
   String(text ?? '')
     .normalize('NFKC')
     .replace(/\p{Cf}/gu, '')

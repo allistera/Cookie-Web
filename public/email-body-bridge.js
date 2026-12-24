@@ -4,7 +4,7 @@
 // Configuration and per-message identifiers travel as data attributes on
 // <body>, allowing one cacheable bridge file to serve every open message.
 //
-// Bridge revision: 5
+// Bridge revision: 6
 // Browsers keep this file for a day (vercel.json). When it changes, bump the
 // revision above and the ?v= on emailBodyBridgeUrl in
 // src/components/EmailBody.vue together, so no reader runs a cached copy.
@@ -363,17 +363,16 @@ addEventListener('keydown', (event) => {
   })
 })
 
-const runInitialScan = () => {
+const scanBody = () => {
   fixTextContrast()
   sendResize()
   scheduleLinkSnapshot()
 }
 
-if (document.readyState === 'complete') {
-  runInitialScan()
-} else {
-  addEventListener('load', runInitialScan, { once: true })
-}
+// The body is parsed by the time this script runs. Scan it now rather than on
+// load, which waits for every image, then again once their sizes are known.
+scanBody()
+if (document.readyState !== 'complete') addEventListener('load', scanBody, { once: true })
 
 new ResizeObserver(scheduleResize).observe(
   document.getElementById('__cookie_email_root__') || document.documentElement,

@@ -29,7 +29,7 @@ const SHELL_URLS = [
   // The script the email reader frame loads, at the exact URL it requests
   // (emailBodyBridgeUrl in src/components/EmailBody.vue), so a cache match
   // finds it. Bump the ?v= here with that one.
-  '/email-body-bridge.js?v=5',
+  '/email-body-bridge.js?v=6',
 ]
 const STATIC_DESTINATIONS = new Set(['font', 'image', 'manifest', 'script', 'style'])
 
@@ -164,11 +164,10 @@ async function staticAssetResponse(event) {
   const runtimeHit = await runtimeCache.match(request)
   if (runtimeHit) {
     // Refresh entry order so active lazy chunks stay in the bounded cache (LRU).
+    // put() replaces the entry and moves it last; deleting it first would leave
+    // a moment when an offline request finds nothing.
     const copy = runtimeHit.clone()
-    storeInBackground(event, async () => {
-      await runtimeCache.delete(request)
-      await runtimeCache.put(request, copy)
-    })
+    storeInBackground(event, () => runtimeCache.put(request, copy))
     return runtimeHit
   }
 

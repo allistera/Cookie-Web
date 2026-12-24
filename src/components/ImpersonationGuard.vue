@@ -1,7 +1,7 @@
 <script setup>
 import { computed, shallowRef, watch } from 'vue'
 import { useInboxStore } from '../stores/inbox'
-import { checkSender, hasPotentialLinkMismatch } from '../features/mail/impersonationGuard'
+import { checkSender, differingLinkHosts } from '../features/mail/impersonationGuard'
 
 const props = defineProps({
   sender: { type: String, required: true },
@@ -16,7 +16,7 @@ const senderWarnings = computed(() => checkSender(props.sender, props.address, s
 // Always evaluate the current snapshot, even if it changed while the chunk loaded.
 const compareLinks = shallowRef(null)
 watch(
-  () => hasPotentialLinkMismatch(props.links),
+  () => differingLinkHosts(props.links).length > 0,
   async (needed) => {
     if (!needed || compareLinks.value) return
     try {

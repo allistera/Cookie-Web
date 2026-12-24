@@ -1,6 +1,7 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 
 import {
+  prepareReaderEmailHtml,
   sanitizeEmailHtml,
   sanitizeEmailHtmlForReader,
   sanitizeForwardedEmailHtml,
@@ -232,5 +233,17 @@ describe('sanitizeEmailHtmlForReader', () => {
   it('returns an empty string for empty input', () => {
     expect(sanitizeEmailHtmlForReader(null)).toBe('')
     expect(sanitizeEmailHtmlForReader('')).toBe('')
+  })
+})
+
+describe('prepareReaderEmailHtml', () => {
+  it.each(['<body>', '<body bgcolor="#eee">'])('moves a huge child list under %s', (body) => {
+    const append = vi.spyOn(Element.prototype, 'append')
+    const { html } = prepareReaderEmailHtml(`${body}${'<br>'.repeat(500)}<p>end</p></body>`)
+    expect(html.match(/<br>/g)).toHaveLength(500)
+    expect(html).toContain('<p>end</p>')
+    // One argument per child would overflow the call stack on a larger body.
+    expect(Math.max(...append.mock.calls.map((args) => args.length))).toBe(1)
+    append.mockRestore()
   })
 })

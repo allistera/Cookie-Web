@@ -70,7 +70,7 @@ const SCRIPT_CLOSE = '</scr' + 'ipt>'
 // The bridge is cached for a day (vercel.json), so its URL carries the
 // revision: bump ?v= here and "Bridge revision" in public/email-body-bridge.js
 // together whenever that file changes, or a cached copy keeps running.
-const emailBodyBridgeUrl = '/email-body-bridge.js?v=5'
+const emailBodyBridgeUrl = '/email-body-bridge.js?v=6'
 
 function randomToken() {
   if (globalThis.crypto?.randomUUID) {
