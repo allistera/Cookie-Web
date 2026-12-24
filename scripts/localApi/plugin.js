@@ -3906,20 +3906,25 @@ export function localApiPlugin() {
     }
     if (sub === 'image-upload') {
       // Like the real Worker: a private-store URL the browser cannot load
-      // directly, so the editor has to fetch a signed link (below).
+      // directly, so the editor has to ask the API for the bytes (below).
       return json(res, {
         url: `https://fixture.private.blob.vercel-storage.com/documents/fixture-user/${randomUUID()}.png`,
       })
     }
-    if (sub === 'document-image') {
+    if (sub === 'document-image-content') {
       const requested = new URL(req.url, 'http://localhost').searchParams.get('url') ?? ''
       if (!requested.startsWith('https://fixture.private.blob.vercel-storage.com/documents/'))
         return json(res, { error: 'Image not found' }, 404)
-      // Stands in for Vercel Blob's signed link: a real 1x1 PNG.
-      return json(res, {
-        url: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
-        expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
-      })
+      // Any stored image reads back as this 1x1 PNG.
+      res.statusCode = 200
+      res.setHeader('Content-Type', 'image/png')
+      res.end(
+        Buffer.from(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+          'base64',
+        ),
+      )
+      return
     }
     if (sub === 'interests') {
       state.interests ??= ['Cloudflare Workers', 'Vue', 'self-hosting']

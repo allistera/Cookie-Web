@@ -156,7 +156,7 @@ let editorLoadFailed = false
 // mutations here so both serialization and persistence are bounded.
 const BLOCK_SERIALIZE_DEBOUNCE_MS = 300
 
-// Images are uploaded to Vercel Blob storage to avoid base64 bloat in documents.
+// Images are uploaded to private file storage to avoid base64 bloat in documents.
 const MAX_IMAGE_DIMENSION = 2048
 const IMAGE_QUALITY = 0.85
 

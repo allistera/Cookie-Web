@@ -815,7 +815,7 @@ test('A pasted table becomes a table block, and a table pasted into a cell fills
   await saved
 })
 
-test('An uploaded image is stored privately and shown through a signed link', async ({ page }) => {
+test('An uploaded image is stored privately and shown to its owner', async ({ page }) => {
   await page.goto('/documents')
   await page.locator('.new-doc-button').click()
   await page.getByRole('button', { name: /Blank document/ }).click()
@@ -849,18 +849,17 @@ test('An uploaded image is stored privately and shown through a signed link', as
     ),
   })
 
-  // The document keeps the private URL; the page shows the signed link.
+  // The document keeps the private URL; the page shows an in-memory copy.
   await saved
   const image = page.locator('.image-tool__image-picture')
-  await expect(image).toHaveAttribute('src', /^data:image\/png;base64,/)
+  await expect(image).toHaveAttribute('src', /^blob:/)
+  // Loaded for real, not only given an address.
+  await expect.poll(() => image.evaluate((element) => element.naturalWidth)).toBe(1)
   await expect(page.locator('.image-tool')).toHaveClass(/image-tool--filled/)
 
   await expect(page.locator('.save-status')).toHaveText('All changes saved')
   await page.reload()
-  await expect(page.locator('.image-tool__image-picture')).toHaveAttribute(
-    'src',
-    /^data:image\/png;base64,/,
-  )
+  await expect(page.locator('.image-tool__image-picture')).toHaveAttribute('src', /^blob:/)
 })
 
 test('A Kanban board can be inserted from the slash menu, edited, and persists', async ({
