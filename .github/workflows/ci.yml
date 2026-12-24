@@ -90,13 +90,14 @@ jobs:
           path: playwright-report/
           retention-days: 30
 
-  # Publishes main to Cloudflare, which serves mail.infinitywave.online, once
-  # everything above has passed.
+  # Asks Cloudflare to build and publish the tested commit, and waits for the
+  # result (README, "Cloudflare Workers Static Assets").
   deploy:
     name: Deploy to Cloudflare
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [checks, e2e]
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     permissions:
       contents: read
     concurrency:
@@ -104,61 +105,41 @@ jobs:
       cancel-in-progress: false
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      # Runs can finish out of order, and an older one must not replace a newer
-      # deploy.
-      - name: Check this is still the latest commit
-        id: latest
+      # Runs can finish out of order, and an older commit must not replace a newer one.
+      - name: Build and publish on Cloudflare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          BUILDS_API: https://api.cloudflare.com/client/v4/accounts/${{ secrets.CLOUDFLARE_ACCOUNT_ID }}/builds
+          WORKER_TAG: 5b7ba33b0fbc4f0da1ce94f62af79cd1 # cookie-web
         run: |
-          if [ "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA" ]; then
-            echo "deploy=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::notice::main has moved on; its own run deploys it"
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" != "$GITHUB_SHA" ]; then
+            echo "::notice::main has moved on; its own run releases it"
+            exit 0
           fi
 
-      - name: Set up Node.js
-        if: steps.latest.outputs.deploy == 'true'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-          cache: 'npm'
+          cloudflare() {
+            curl --silent --show-error --fail-with-body --max-time 30 \
+              --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              --header "Content-Type: application/json" "$@"
+          }
 
-      - name: Install dependencies
-        if: steps.latest.outputs.deploy == 'true'
-        run: npm ci
+          if ! started=$(cloudflare "$BUILDS_API/workers/$WORKER_TAG/builds" \
+            --data "{\"branch\":\"main\",\"commit_hash\":\"$GITHUB_SHA\"}"); then
+            echo "::error::Cloudflare did not start the build: $(jq -c '.errors' <<<"$started")"
+            exit 1
+          fi
+          build=$(jq -er '.result.build_uuid' <<<"$started")
+          echo "Cloudflare build $build"
 
-      # Vite builds without these, but nobody could sign in to the result.
-      - name: Build production bundle
-        if: steps.latest.outputs.deploy == 'true'
-        env:
-          VITE_AUTH0_DOMAIN: ${{ vars.VITE_AUTH0_DOMAIN }}
-          VITE_AUTH0_CLIENT_ID: ${{ vars.VITE_AUTH0_CLIENT_ID }}
-          VITE_AUTH0_AUDIENCE: ${{ vars.VITE_AUTH0_AUDIENCE }}
-          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
-          SENTRY_DSN: ${{ vars.SENTRY_DSN }}
-          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
-          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-          SENTRY_ENVIRONMENT: production
-          SENTRY_RELEASE: ${{ github.sha }}
-        run: |
-          for name in VITE_AUTH0_DOMAIN VITE_AUTH0_CLIENT_ID VITE_AUTH0_AUDIENCE \
-            VITE_SUPABASE_URL VITE_SUPABASE_ANON_KEY \
-            SENTRY_DSN SENTRY_ORG SENTRY_PROJECT SENTRY_AUTH_TOKEN; do
-            if [ -z "${!name}" ]; then
-              echo "::error::$name is not set for this repository"
-              missing=1
-            fi
+          while true; do
+            sleep 10
+            state=$(cloudflare --retry 3 "$BUILDS_API/builds/$build")
+            [ "$(jq -r '.result.status' <<<"$state")" = stopped ] && break
           done
-          [ -z "$missing" ]
-          npm run build
 
-      - name: Deploy
-        if: steps.latest.outputs.deploy == 'true'
-        env:
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: npm run deploy:cloudflare
+          outcome=$(jq -r '.result.build_outcome' <<<"$state")
+          if [ "$outcome" != success ]; then
+            echo "::error::Cloudflare build $build ended with: $outcome"
+            exit 1
+          fi

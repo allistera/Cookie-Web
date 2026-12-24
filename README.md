@@ -451,7 +451,7 @@ The main runtime variables are:
 
 The browser calls `cookie-web-send` directly, the same calls the iOS app makes: `POST /send` sends or schedules a message, `GET` and `DELETE /send/scheduled` list and cancel Send Later mail, `PATCH /send/follow-up` sets a reminder, and composer attachments are posted to `POST /send/attachments` and removed with `DELETE /send/attachments/:id`. Vercel has no send function and needs no Blob storage or delivery settings. Set delivery credentials and the flush token on that Worker. A send that gets no answer within 25 seconds is reported as `DELIVERY_PENDING` and keeps its request ID, so a retry of the unchanged message is safe. Web request IDs survive failed sends and are renewed after successful delivery. Migration `0065_task_subtree_projects.sql` repairs task descendants left in old projects and adds a parent lookup index.
 
-Browser build values are GitHub repository variables for the Cloudflare deploy, and are also stored in Vercel.
+Browser build values are build variables in Cloudflare Workers Builds, and are also stored in Vercel.
 
 ### Browser monitoring and Vercel configuration
 
@@ -630,15 +630,27 @@ scope. Run the file with `npm run test:e2e -- e2e/console-errors.spec.js`.
 
 ## Delivery and operations
 
-Pushes to `main` run CI, which then deploys the app to Cloudflare. They also trigger the linked Vercel deployment, kept for rolling back. Database migrations are applied from the Cookie-Worker repository.
+Pushes to `main` run CI, which then has Cloudflare build and publish the app. They also trigger the linked Vercel deployment, kept for rolling back. Database migrations are applied from the Cookie-Worker repository.
 
 A tab left open across a deployment still runs the old code, and the lazy chunks it would fetch next no longer exist. A view that fails to load for that reason reloads the page once (`src/lib/staleChunkReload.js`). Code that a write needs (sending mail, uploading an attachment, saving a setting, making a document into a PDF) is fetched before the write can be asked for where possible, and never reloads the page: if it cannot be fetched, the person is told Cookie was updated and offered a Reload that keeps the message.
 
 ### Cloudflare Workers Static Assets
 
-The `cookie-web` Cloudflare Worker (`wrangler.jsonc`, `worker/`) serves `mail.infinitywave.online`. A push to `main` deploys it from the `deploy` job in `ci.yml`, after the checks and E2E tests pass. Sign-in works only on that domain, not on the Worker's `workers.dev` address, because Auth0 and the API Workers accept only the production origin.
+The `cookie-web` Cloudflare Worker (`wrangler.jsonc`, `worker/`) serves `mail.infinitywave.online`. After the checks and E2E tests pass on `main`, the `deploy` job in `ci.yml` asks Cloudflare Workers Builds to build and publish that commit, and fails if the build does. Automatic builds on push stay off in Cloudflare, because they would not wait for the tests. Sign-in works only on that domain, not on the Worker's `workers.dev` address, because Auth0 and the API Workers accept only the production origin.
 
-The job needs the repository variables `VITE_AUTH0_DOMAIN`, `VITE_AUTH0_CLIENT_ID`, `VITE_AUTH0_AUDIENCE`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `SENTRY_DSN`, `SENTRY_ORG` and `SENTRY_PROJECT`, and the secrets `SENTRY_AUTH_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`. It stops before building if a build value is missing.
+The build settings live in Cloudflare, under the Worker's **Settings > Build**:
+
+- Build command, which stops if a value is missing, since Vite would build without it and nobody could sign in:
+
+  ```sh
+  : "${VITE_AUTH0_DOMAIN:?}" "${VITE_AUTH0_CLIENT_ID:?}" "${VITE_AUTH0_AUDIENCE:?}" "${VITE_SUPABASE_URL:?}" "${VITE_SUPABASE_ANON_KEY:?}" "${SENTRY_DSN:?}" "${SENTRY_ORG:?}" "${SENTRY_PROJECT:?}" "${SENTRY_AUTH_TOKEN:?}" && SENTRY_RELEASE=$(git rev-parse HEAD) npm run build
+  ```
+
+- Deploy command: `npx wrangler deploy`
+- Build variables: `VITE_AUTH0_DOMAIN`, `VITE_AUTH0_CLIENT_ID`, `VITE_AUTH0_AUDIENCE`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `SENTRY_DSN`, `SENTRY_ORG`, `SENTRY_PROJECT` and `SENTRY_ENVIRONMENT` (`production`)
+- Build secret: `SENTRY_AUTH_TOKEN`. The Worker's own **Variables and Secrets** are not available to builds.
+
+The `deploy` job needs the repository secrets `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`; the token must be allowed to edit Workers Builds.
 
 Rocket Loader is off for the `infinitywave.online` zone. Email obfuscation is on and rewrites HTML, so a Configuration Rule turns it off for `mail.infinitywave.online`, along with Rocket Loader and Cloudflare Web Analytics.
 
