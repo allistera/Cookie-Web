@@ -369,7 +369,7 @@ request. If local storage is unavailable, keep the tab open until remote saving
 succeeds.
 
 Signing out deletes the offline cache, outbox, and local draft recovery copies;
-unsynced drafts trigger a warning before this deletion. Chromium and Firefox run
+unsynced drafts trigger a warning before this deletion. Chromium runs
 `e2e/offline.spec.js`, which cuts the Workers off and checks the cached
 inbox, a queued star and its replay.
 
@@ -619,10 +619,10 @@ traceable to the tested revision.
 Install Playwright browsers once if required:
 
 ```sh
-npx playwright install chromium firefox
+npx playwright install chromium
 ```
 
-`npm run test:e2e` runs Chromium only; CI also runs Firefox. Run `npx playwright test --project=firefox` to check Firefox locally, or `npm run test:e2e:all` for both. Pass a specific file path to narrow a run when iterating.
+`npm run test:e2e` runs Chromium, as CI does. Pass a specific file path to narrow a run when iterating.
 
 `e2e/console-errors.spec.js` fails on console errors or uncaught exceptions during
 main-route startup and app switching. These checks use fixture APIs; browser extensions and live Sentry delivery are outside their

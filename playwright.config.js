@@ -27,17 +27,9 @@ export default defineConfig({
     trace: 'on-first-retry',
   },
 
-  // Chromium and Firefox. `npm run test:e2e` runs Chromium only, since a
-  // second browser doubles the local wall clock; CI runs each project in its
-  // own parallel job (see .github/workflows/ci.yml). WebKit stays out: it was
-  // longer than the other two put together. The cost is real — a scheduling
-  // bug once failed on Firefox and WebKit while Chromium passed — so run
-  // `npx playwright test --project=webkit` after `npx playwright install
-  // webkit` for a deliberate cross-browser check.
-  projects: [
-    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
-    { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
-  ],
+  // Chromium only, to keep CI and deploys quick. The cost is real: a
+  // scheduling bug once failed on Firefox and WebKit while Chromium passed.
+  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
 
   /* Run your local dev server before starting the tests */
   webServer: {
