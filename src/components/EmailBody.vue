@@ -5,7 +5,7 @@ import { startTiming } from '../lib/performance'
 import { lazyComponent } from '../router/chunkReload'
 
 import { BRIDGE_SOURCE, RESIZE_INTERVAL_MS } from '../features/mail/emailBodyBridgeConstants'
-import { hasBlockedRemoteImages, prepareReaderEmailHtml } from '../features/mail/sanitizeEmailHtml'
+import { hasBlockedRemoteImages, prepareReaderEmailHtml } from '../features/mail/readerEmailHtml'
 import { markSegments } from '../features/mail/textMarks'
 import {
   BRIDGE_HINT_SOURCE,
