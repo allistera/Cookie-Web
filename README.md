@@ -451,7 +451,7 @@ The main runtime variables are:
 
 The browser calls `cookie-web-send` directly, the same calls the iOS app makes: `POST /send` sends or schedules a message, `GET` and `DELETE /send/scheduled` list and cancel Send Later mail, `PATCH /send/follow-up` sets a reminder, and composer attachments are posted to `POST /send/attachments` and removed with `DELETE /send/attachments/:id`. Vercel has no send function and needs no Blob storage or delivery settings. Set delivery credentials and the flush token on that Worker. A send that gets no answer within 25 seconds is reported as `DELIVERY_PENDING` and keeps its request ID, so a retry of the unchanged message is safe. Web request IDs survive failed sends and are renewed after successful delivery. Migration `0065_task_subtree_projects.sql` repairs task descendants left in old projects and adds a parent lookup index.
 
-Vercel stores browser build values. The GitHub Actions workflow in this repository uses no secrets.
+Browser build values are GitHub repository variables for the Cloudflare deploy, and are also stored in Vercel.
 
 ### Browser monitoring and Vercel configuration
 
@@ -630,13 +630,19 @@ scope. Run the file with `npm run test:e2e -- e2e/console-errors.spec.js`.
 
 ## Delivery and operations
 
-Pushes to `main` run CI and trigger the linked Vercel production deployment. Database migrations are applied from the Cookie-Worker repository.
+Pushes to `main` run CI, which then deploys the app to Cloudflare. They also trigger the linked Vercel deployment, kept for rolling back. Database migrations are applied from the Cookie-Worker repository.
 
 A tab left open across a deployment still runs the old code, and the lazy chunks it would fetch next no longer exist. A view that fails to load for that reason reloads the page once (`src/lib/staleChunkReload.js`). Code that a write needs (sending mail, uploading an attachment, saving a setting, making a document into a PDF) is fetched before the write can be asked for where possible, and never reloads the page: if it cannot be fetched, the person is told Cookie was updated and offered a Reload that keeps the message.
 
 ### Cloudflare Workers Static Assets
 
-The app can also be served by the `cookie-web` Cloudflare Worker (`wrangler.jsonc`, `worker/`). Vercel still serves `mail.infinitywave.online`; the Worker answers only on its `workers.dev` address, where sign-in does not work because Auth0 and the API Workers accept only the production origin. Pushes to `main` do not deploy it.
+The `cookie-web` Cloudflare Worker (`wrangler.jsonc`, `worker/`) serves `mail.infinitywave.online`. A push to `main` deploys it from the `deploy` job in `ci.yml`, after the checks and E2E tests pass. Sign-in works only on that domain, not on the Worker's `workers.dev` address, because Auth0 and the API Workers accept only the production origin.
+
+The job needs the repository variables `VITE_AUTH0_DOMAIN`, `VITE_AUTH0_CLIENT_ID`, `VITE_AUTH0_AUDIENCE`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `SENTRY_DSN`, `SENTRY_ORG` and `SENTRY_PROJECT`, and the secrets `SENTRY_AUTH_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`. It stops before building if a build value is missing.
+
+Rocket Loader and email obfuscation are on for the `infinitywave.online` zone and rewrite HTML. A Configuration Rule must turn both off for `mail.infinitywave.online` before the domain moves.
+
+To undo a bad release, run `npx wrangler rollback`. Vercel still builds every push to `main`, so the whole site can go back to it: remove `routes` from `wrangler.jsonc`, delete the Worker's custom domain in Cloudflare, and restore the DNS-only CNAME from `mail` to `a26f598932bc650d.vercel-dns-017.com`.
 
 Cloudflare serves the files in `dist/`, with `index.html` for client routes. The Worker script handles `/assets/*` (a missing chunk is a 404, not `index.html`), the `/monitoring` Sentry tunnel, the old `/api/read-receipts` redirect and `/api/health`. The health check reaches the database through Hyperdrive and the API Workers through service bindings, so it needs no `DATABASE_URL`. It uses postgres.js v3 (`postgres-v3`) because v4 hangs inside Workers.
 
@@ -649,7 +655,7 @@ npm run build
 npm run deploy:cloudflare
 ```
 
-For browser monitoring, also set the Sentry variables above, with `SENTRY_ENVIRONMENT` and `SENTRY_RELEASE` in place of the ones Vercel provides.
+For browser monitoring, also set the Sentry variables above, with `SENTRY_ENVIRONMENT` and `SENTRY_RELEASE` in place of the ones Vercel provides. This publishes to production.
 
 Search reindexing and drift repair run from the Cookie-Worker repository (`search-reindex.yml` and `search-drift-repair.yml`). Cloudflare Worker deployment and email-routing operations are documented in the Cookie-Worker runbook.
 
