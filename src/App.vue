@@ -830,7 +830,8 @@ onUnmounted(() => {
               <span class="material-symbols-outlined" aria-hidden="true">keyboard_arrow_down</span>
             </button>
             <!-- Outer div is the hover-bridge positioner; the card inside is the
-               single visual surface all app links share. -->
+               single visual surface all app links share. Focus inside holds
+               the menu open, so a link gives it up once it is used. -->
             <div class="app-switcher-menu">
               <div class="app-switcher-menu-card" role="menu">
                 <router-link
@@ -840,6 +841,7 @@ onUnmounted(() => {
                   class="app-switcher-menu-item"
                   role="menuitem"
                   :aria-current="key === activeApp ? 'page' : undefined"
+                  @click="$event.currentTarget.blur()"
                 >
                   <span class="material-symbols-outlined" aria-hidden="true">{{ app.icon }}</span>
                   <span>{{ app.label }}</span>
