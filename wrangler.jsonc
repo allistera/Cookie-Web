@@ -1,0 +1,38 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "cookie-web",
+  "main": "worker/index.js",
+  // No custom domain yet: Vercel serves mail.infinitywave.online, and this
+  // Worker answers only on workers.dev until the domain moves (README,
+  // "Cloudflare Workers Static Assets").
+  "workers_dev": true,
+  "compatibility_date": "2026-08-26",
+  "compatibility_flags": ["nodejs_compat"],
+  "upload_source_maps": true,
+  "observability": { "enabled": true, "head_sampling_rate": 1, "issues": { "enabled": true } },
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    // Client routes such as /inbox get index.html.
+    "not_found_handling": "single-page-application",
+    // /assets/* is here so a chunk removed by a deploy is a 404: the fallback
+    // above would answer it with index.html (worker/index.js).
+    "run_worker_first": ["/api/*", "/monitoring", "/assets/*"],
+  },
+  // Used only by /api/health.
+  "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "a276ebeb4ec84d33b050614b6b5020e5" }],
+  "services": [
+    { "binding": "AI", "service": "cookie-web-ai" },
+    { "binding": "CALENDAR", "service": "cookie-web-calendar" },
+    { "binding": "DRAFTS", "service": "cookie-web-drafts" },
+    { "binding": "EMAILS", "service": "cookie-web-emails" },
+    { "binding": "LABELS", "service": "cookie-web-labels" },
+    { "binding": "MESSAGES", "service": "cookie-web-messages" },
+    { "binding": "NOTIFICATIONS", "service": "cookie-web-notifications" },
+    { "binding": "SEARCH", "service": "cookie-web-search" },
+    { "binding": "RECEIPTS", "service": "cookie-web-receipts" },
+    { "binding": "TASKS", "service": "cookie-web-tasks" },
+    { "binding": "SEND", "service": "cookie-web-send" },
+    { "binding": "MCP", "service": "cookie-mcp" },
+  ],
+}
