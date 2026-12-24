@@ -1,11 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 
-import {
-  prepareReaderEmailHtml,
-  sanitizeEmailHtml,
-  sanitizeEmailHtmlForReader,
-  sanitizeForwardedEmailHtml,
-} from '../sanitizeEmailHtml'
+import { prepareReaderEmailHtml, sanitizeEmailHtmlForReader } from '../readerEmailHtml'
+import { sanitizeEmailHtml, sanitizeForwardedEmailHtml } from '../sanitizeEmailHtml'
 
 // body_html is arbitrary, sender-controlled HTML. These tests pin the
 // first defence-in-depth layer: the output must never carry executable
