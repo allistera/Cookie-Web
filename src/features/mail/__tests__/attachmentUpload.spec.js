@@ -35,7 +35,7 @@ describe('attachmentSizeError', () => {
 
   it('rejects an empty file and one past the ceiling', () => {
     expect(attachmentSizeError(fakeFile('empty.pdf', 0))).toMatch(/empty/i)
-    expect(attachmentSizeError(fakeFile('big.pdf', MAX_ATTACHMENT_BYTES + 1))).toMatch(/20MB/)
+    expect(attachmentSizeError(fakeFile('big.pdf', MAX_ATTACHMENT_BYTES + 1))).toMatch(/17MB/)
   })
 
   it('rejects a pick whose size cannot be read', () => {
@@ -72,7 +72,7 @@ describe('uploadAttachment', () => {
 
     await expect(
       uploadAttachment(fakeFile('big.pdf', MAX_ATTACHMENT_BYTES + 1), { authHeaders, fetchImpl }),
-    ).rejects.toThrow(/20MB/)
+    ).rejects.toThrow(/17MB/)
     expect(fetchImpl).not.toHaveBeenCalled()
   })
 

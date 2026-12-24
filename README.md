@@ -263,7 +263,7 @@ Cookie-Worker lives in the separate [Cookie-Worker repository](https://github.co
   that moment). The search box searches the whole of the open tab on the
   server. An email attachment is attached where it is, so removing it from the
   message leaves its email alone; a file and a PDF are copied in through the
-  ordinary upload. One email carries 20 files and 20 MB, and the picker greys
+  ordinary upload. One email carries 20 files and 17 MB, and the picker greys
   out what will not fit (`src/components/AttachMenu.vue`,
   `src/components/AttachFromCookieDialog.vue`, `src/features/mail/cookieAttachments.js`).
   Searching files and email attachments needs the `cookie-web-tasks` and
@@ -297,7 +297,7 @@ Cookie-Worker lives in the separate [Cookie-Worker repository](https://github.co
   Turn off **Enable when created** to save a disabled rule for later. Previewing
   leaves rules and messages unchanged. Enabling only affects incoming mail.
   Deploy `cookie-web-labels` and `cookie-web-ai` before the updated frontend.
-- Outbound delivery through Resend with stored sent copies.
+- Outbound delivery through Cloudflare Email Sending with stored sent copies.
 - Best-effort sent-mail read receipts using opaque tracking tokens.
 - Supabase Realtime pings for inbox refreshes.
 - Opt-in browser notifications for new mail while Cookie is open in a background tab.
@@ -384,7 +384,7 @@ inbox, a queued star and its replay.
 | Realtime        | Supabase Realtime broadcast                         |
 | Search          | Meilisearch, self-hosted (hybrid)                   |
 | AI              | OpenAI Responses API                                |
-| Outbound email  | Resend                                              |
+| Outbound email  | Cloudflare Email Sending                            |
 
 ## Local development
 
