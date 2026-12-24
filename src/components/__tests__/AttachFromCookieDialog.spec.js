@@ -222,7 +222,7 @@ describe('Attach from Cookie: uploaded files', () => {
 
     const big = rowNamed(dialog, 'Site-video.mov')
     expect(big.get('input[type="checkbox"]').attributes()).toHaveProperty('disabled')
-    expect(big.text()).toContain('Larger than 20 MB')
+    expect(big.text()).toContain('Larger than 17 MB')
     expect(rowNamed(dialog, 'Empty.txt').text()).toContain('Empty file')
   })
 })
@@ -433,7 +433,7 @@ describe('Attach from Cookie: choosing', () => {
     await pick(dialog, 'Kitchen plan')
 
     expect(dialog.get('.attach-cookie-summary').text()).toBe(
-      '3 selected · 244.0 KB of 20 MB, plus 1 PDF',
+      '3 selected · 244.0 KB of 17 MB, plus 1 PDF',
     )
     await tab(dialog, 'Files').trigger('click')
     expect(rowNamed(dialog, 'Passport-scan.pdf').get('input').element.checked).toBe(true)
@@ -472,11 +472,11 @@ describe('Attach from Cookie: choosing', () => {
     const dialog = await openDialog({ attached: [{ id: 'old', size_bytes: 4 * MB }] })
     await pick(dialog, 'Plans.pdf')
 
-    expect(dialog.get('.attach-cookie-summary').text()).toBe('1 selected · 16.0 MB of 20 MB')
+    expect(dialog.get('.attach-cookie-summary').text()).toBe('1 selected · 16.0 MB of 17 MB')
 
     await pick(dialog, 'Photos.zip')
 
-    expect(dialog.get('.attach-cookie-summary').text()).toBe('One email can carry 20 MB in all.')
+    expect(dialog.get('.attach-cookie-summary').text()).toBe('One email can carry 17 MB in all.')
     expect(dialog.get('.attach-cookie-submit').attributes()).toHaveProperty('disabled')
   })
 

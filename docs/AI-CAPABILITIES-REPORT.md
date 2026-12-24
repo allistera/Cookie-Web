@@ -35,7 +35,7 @@ Browser
   -> Auth0-protected Vercel functions
        -> inbox, labels, search, compose, ask, send
        -> Supabase Postgres + pgvector
-       -> OpenAI and Resend
+       -> OpenAI and Cloudflare Email Sending
 ```
 
 Forwarding remains the primary outcome. Storage, classification, embedding, and monitoring failures do not intentionally prevent delivery.
@@ -64,7 +64,7 @@ Spam is a recoverable system label, not deletion. The folder is hidden under **M
 
 The server fetches reply context rather than trusting browser-supplied email content. Input lengths and request rates are bounded.
 
-The endpoint returns a subject and body draft. The user must insert, edit, and send it through the existing email route; generation never calls Resend.
+The endpoint returns a subject and body draft. The user must insert, edit, and send it through the existing email route; generation never calls the mail provider.
 
 ## Runtime decision
 

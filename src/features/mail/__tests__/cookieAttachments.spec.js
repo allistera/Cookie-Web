@@ -172,10 +172,10 @@ describe('pickProblem', () => {
   it('says when a file is larger than one email can carry', () => {
     const size = MAX_ATTACHMENT_BYTES + 1
     expect(pickProblem('file', uploadedFile({ size_bytes: size }), new Set())).toBe(
-      'Larger than 20 MB',
+      'Larger than 17 MB',
     )
     expect(pickProblem('email', emailAttachment({ sizeBytes: size }), new Set())).toBe(
-      'Larger than 20 MB',
+      'Larger than 17 MB',
     )
   })
 
@@ -208,7 +208,7 @@ describe('selectionSummary', () => {
       [{ id: 'old', size_bytes: 6 * MB }],
     )
 
-    expect(summary.problem).toBe('One email can carry 20 MB in all.')
+    expect(summary.problem).toBe('One email can carry 17 MB in all.')
   })
 
   it('refuses more files than one email can carry', () => {

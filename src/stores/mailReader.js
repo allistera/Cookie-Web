@@ -389,7 +389,7 @@ export const mailReader = {
 
   // Automated unsubscribe for newsletters (List-Unsubscribe header). The
   // server performs a one-click POST when the sender supports RFC 8058,
-  // sends a mailto unsubscribe via Resend, or — for link-only senders —
+  // sends a mailto unsubscribe when it has a mail provider, or — for link-only senders —
   // drives the sender's unsubscribe page with AI (allow_ai). That last
   // tier can take up to three minutes, so the reader shows a spinner off
   // unsubscribingId for the duration. A confirmed unsubscribe marks the

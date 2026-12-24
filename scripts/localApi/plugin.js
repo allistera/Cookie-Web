@@ -4725,8 +4725,8 @@ export function localApiPlugin() {
         const file = (await upload.formData()).get('file')
         if (!(file instanceof File)) return json(res, { error: 'file is required' }, 400)
         if (file.size === 0) return json(res, { error: 'File is empty' }, 400)
-        if (file.size > 20 * 1024 * 1024) {
-          return json(res, { error: 'Attachments are limited to 20MB' }, 413)
+        if (file.size > 17 * 1024 * 1024) {
+          return json(res, { error: 'Attachments are limited to 17MB' }, 413)
         }
         const row = {
           id: randomUUID(),
