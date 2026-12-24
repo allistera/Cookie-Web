@@ -73,6 +73,11 @@ describe('public/_headers', () => {
 })
 
 describe('wrangler.jsonc', () => {
+  // The only origin Auth0 and the API Workers accept.
+  it('serves the production domain', () => {
+    expect(wrangler.routes).toEqual([{ pattern: 'mail.infinitywave.online', custom_domain: true }])
+  })
+
   it('sends the paths the fallback must not answer to the Worker first', () => {
     expect(wrangler.assets.not_found_handling).toBe('single-page-application')
     expect(wrangler.assets.run_worker_first).toEqual(['/api/*', '/monitoring', '/assets/*'])

@@ -2,9 +2,9 @@
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "cookie-web",
   "main": "worker/index.js",
-  // No custom domain yet: Vercel serves mail.infinitywave.online, and this
-  // Worker answers only on workers.dev until the domain moves (README,
-  // "Cloudflare Workers Static Assets").
+  // A deploy without a terminal, as in CI, replaces the existing DNS record for
+  // this name without asking (README, "Cloudflare Workers Static Assets").
+  "routes": [{ "pattern": "mail.infinitywave.online", "custom_domain": true }],
   "workers_dev": true,
   "compatibility_date": "2026-08-26",
   "compatibility_flags": ["nodejs_compat"],

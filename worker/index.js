@@ -3,7 +3,7 @@ import { createHealthHandler } from './health.js'
 // Serves the app from Cloudflare Workers Static Assets. Files in dist/ and the
 // index.html fallback for client routes are answered without running this
 // script; wrangler.jsonc sends it only /api/*, /monitoring and /assets/*.
-// It mirrors vercel.json, which serves production until the domain moves.
+// It mirrors vercel.json, which is kept for rolling back to Vercel.
 
 // The SDK posts envelopes to the same-origin /monitoring path, since ad and
 // privacy blockers cancel requests to *.ingest.sentry.io.
