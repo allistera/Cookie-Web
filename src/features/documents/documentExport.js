@@ -2,7 +2,7 @@ import DOMPurify from 'dompurify'
 
 import { PLAIN_LANGUAGE, normalizeCodeLanguage } from './codeHighlight'
 import { parseCookieLink } from './documentLinks'
-import { isPrivateDocumentImage, resolveDocumentImageUrl } from './documentImages'
+import { fetchDocumentImage, isPrivateDocumentImage } from './documentImages'
 
 // The fence/class language tag for a code block; plain text carries none.
 function codeLanguage(data) {
@@ -228,24 +228,27 @@ function blobToDataUrl(blob, failure) {
   })
 }
 
-// Private document images only open through a short-lived signed link, so an
-// export embeds the image itself; the file then works outside the app.
-async function inlinePrivateImage(block, resolveImage) {
-  const signedUrl = await resolveImage(block.data.file.url)
-  const response = await fetch(signedUrl)
-  if (!response.ok) throw new Error('An image could not be exported.')
-  const url = await blobToDataUrl(await response.blob(), 'An image could not be exported.')
+// Private document images only open for their signed-in owner, so an export
+// embeds the image itself; the file then works outside the app.
+async function inlinePrivateImage(block, fetchImage) {
+  let image
+  try {
+    image = await fetchImage(block.data.file.url)
+  } catch (cause) {
+    throw new Error('An image could not be exported.', { cause })
+  }
+  const url = await blobToDataUrl(image, 'An image could not be exported.')
   return { ...block, data: { ...block.data, file: { ...block.data.file, url } } }
 }
 
 export async function prepareExportBlocks(
   blocks,
-  { resolveImage = (url) => resolveDocumentImageUrl(url) } = {},
+  { fetchImage = (url) => fetchDocumentImage(url) } = {},
 ) {
   return Promise.all(
     blocks.map(async (block) => {
       if (block.type === 'image' && isPrivateDocumentImage(block.data?.file?.url)) {
-        return inlinePrivateImage(block, resolveImage)
+        return inlinePrivateImage(block, fetchImage)
       }
       if (block.type !== 'excalidraw' || block.data.file?.url || block.data.url) return block
       if (!block.data.elements?.some((element) => !element.isDeleted)) return null

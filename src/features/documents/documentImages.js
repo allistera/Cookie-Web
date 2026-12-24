@@ -3,70 +3,75 @@ import { api } from '../../lib/api'
 import { authHeaders } from '../../lib/authHeaders'
 import { UNTRACKED } from '../../lib/jsonRequest'
 
-// Document images live in Cookie's private Blob store. A document keeps the
-// permanent private URL; to show one, the tasks Worker issues a short-lived
-// signed link for the caller's own image (GET /tasks/document-image).
+// Document images live in Cookie's private file storage. A document keeps a
+// permanent private URL that names the image but cannot be opened; to show
+// one, the tasks Worker returns the bytes of the caller's own image
+// (GET /tasks/document-image-content) and the page shows them from memory.
+// The host dates from when these files were in Vercel Blob and is only a label.
 
-const PRIVATE_BLOB_HOST = /\.private\.blob\.vercel-storage\.com$/i
-// Ask for a new link this long before the current one expires.
-const EXPIRY_MARGIN_MS = 60 * 1000
+const PRIVATE_IMAGE_HOST = /\.private\.blob\.vercel-storage\.com$/i
 
-const signed = new Map()
+const objectUrls = new Map()
 
 export function isPrivateDocumentImage(url) {
   try {
     const parsed = new URL(url)
-    return parsed.protocol === 'https:' && PRIVATE_BLOB_HOST.test(parsed.hostname)
+    return parsed.protocol === 'https:' && PRIVATE_IMAGE_HOST.test(parsed.hostname)
   } catch {
     return false
   }
 }
 
-async function requestSignedUrl(url, getHeaders) {
-  const { url: signedUrl, expiresAt } = await api(TASKS_API_URL, getHeaders).get(
-    '/tasks/document-image',
-    { ...UNTRACKED, params: { url }, cache: 'no-store' },
-  )
-  return { url: signedUrl, expiresAt: Date.parse(expiresAt) }
+/**
+ * The bytes of the caller's own private document image.
+ *
+ * @param {string} url
+ * @param {{ getHeaders?: () => Promise<Record<string, string>> }} [options]
+ * @returns {Promise<Blob>}
+ */
+export function fetchDocumentImage(url, { getHeaders = authHeaders } = {}) {
+  return api(TASKS_API_URL, getHeaders).get('/tasks/document-image-content', {
+    ...UNTRACKED,
+    params: { url },
+    cache: 'no-store',
+    responseType: 'blob',
+  })
 }
 
 /**
- * A URL that can be used as <img src> for a stored document image: the
- * image itself for ordinary URLs, a cached signed link for private ones.
+ * A URL that can be used as <img src> for a stored document image: the image
+ * itself for ordinary URLs, an in-memory copy for private ones. The copy is
+ * kept for the life of the page, so reopening a document does not download
+ * its images again.
  *
  * @param {string} url
- * @param {{ now?: () => number, getHeaders?: () => Promise<Record<string, string>> }} [options]
+ * @param {{ getHeaders?: () => Promise<Record<string, string>> }} [options]
+ * @internal
  */
-export function resolveDocumentImageUrl(url, { now = Date.now, getHeaders = authHeaders } = {}) {
+export function resolveDocumentImageUrl(url, options) {
   if (!isPrivateDocumentImage(url)) return Promise.resolve(url)
-  const cached = signed.get(url)
-  if (cached && (!cached.expiresAt || cached.expiresAt - EXPIRY_MARGIN_MS > now())) {
-    return cached.promise.then(({ url: signedUrl }) => signedUrl)
-  }
-  const entry = { expiresAt: 0, promise: null }
-  entry.promise = requestSignedUrl(url, getHeaders).then(
-    (result) => {
-      entry.expiresAt = result.expiresAt
-      return result
-    },
+  const cached = objectUrls.get(url)
+  if (cached) return cached
+  const pending = fetchDocumentImage(url, options).then(
+    (blob) => URL.createObjectURL(blob),
     (error) => {
       // Let the next render retry rather than caching the failure.
-      if (signed.get(url) === entry) signed.delete(url)
+      if (objectUrls.get(url) === pending) objectUrls.delete(url)
       throw error
     },
   )
-  signed.set(url, entry)
-  return entry.promise.then(({ url: signedUrl }) => signedUrl)
+  objectUrls.set(url, pending)
+  return pending
 }
 
 /** @internal */
 export function clearDocumentImageCache() {
-  signed.clear()
+  objectUrls.clear()
 }
 
 /**
- * Wraps Editor.js's image tool so private images render through a signed
- * link while the block keeps saving the permanent private URL.
+ * Wraps Editor.js's image tool so private images render from an in-memory
+ * copy while the block keeps saving the permanent private URL.
  *
  * The tool stores and shows an image through its `image` setter, which its
  * constructor also calls for saved blocks, so the override covers both a
@@ -90,14 +95,14 @@ export function withPrivateDocumentImages(
         this.ui.fillImage(url)
         return
       }
-      // The signed <img> arrives after the block has rendered; mark the
+      // The <img> arrives after the block has rendered; mark the
       // container so Editor.js does not treat it as a content edit.
       const container = this.ui.nodes?.imageContainer
       if (container) container.dataset.mutationFree = 'true'
       resolve(url).then(
-        (signedUrl) => {
+        (imageUrl) => {
           if (this._data.file?.url !== url) return
-          this.ui.fillImage(signedUrl)
+          this.ui.fillImage(imageUrl)
         },
         (error) => console.error('Failed to load document image:', error),
       )

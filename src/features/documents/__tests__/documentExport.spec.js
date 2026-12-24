@@ -153,24 +153,19 @@ describe('document export', () => {
 
   it('embeds private document images so exports work outside the app', async () => {
     const privateUrl = 'https://abc.private.blob.vercel-storage.com/documents/u1/pic.png'
-    const fetchMock = vi.fn().mockResolvedValueOnce({
-      ok: true,
-      blob: async () => new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' }),
-    })
-    vi.stubGlobal('fetch', fetchMock)
-    const resolveImage = vi.fn(async () => 'https://signed/pic')
+    const fetchImage = vi.fn(
+      async () => new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' }),
+    )
 
     const [prepared] = await prepareExportBlocks(
       [block('image', { file: { url: privateUrl }, caption: 'Pic' })],
-      { resolveImage },
+      { fetchImage },
     )
 
-    expect(resolveImage).toHaveBeenCalledWith(privateUrl)
-    expect(fetchMock.mock.calls[0][0]).toBe('https://signed/pic')
+    expect(fetchImage).toHaveBeenCalledWith(privateUrl)
     expect(prepared.data.file.url).toMatch(/^data:image\/png;base64,/)
     expect(prepared.data.caption).toBe('Pic')
     expect(convertBlocksToHTML([prepared])).toContain('src="data:image/png;base64,')
-    vi.unstubAllGlobals()
   })
 
   it('omits an empty drawing and refuses unsupported content instead of silently losing it', async () => {
@@ -254,22 +249,18 @@ describe('document export boundaries', () => {
   })
 
   it('reports failed private image downloads', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false }))
+    const fetchImage = vi.fn().mockRejectedValue(new Error('responded 404'))
     const blocks = [
       block('image', {
         file: { url: 'https://abc.private.blob.vercel-storage.com/documents/u1/pic.png' },
       }),
     ]
-    await expect(
-      prepareExportBlocks(blocks, { resolveImage: async () => 'https://signed/pic' }),
-    ).rejects.toThrow('An image could not be exported.')
+    await expect(prepareExportBlocks(blocks, { fetchImage })).rejects.toThrow(
+      'An image could not be exported.',
+    )
   })
 
   it('reports image reader failures', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue({ ok: true, blob: async () => new Blob(['image']) }),
-    )
     vi.stubGlobal(
       'FileReader',
       class {
@@ -284,7 +275,7 @@ describe('document export boundaries', () => {
       }),
     ]
     await expect(
-      prepareExportBlocks(blocks, { resolveImage: async () => 'https://signed/pic' }),
+      prepareExportBlocks(blocks, { fetchImage: async () => new Blob(['image']) }),
     ).rejects.toThrow('An image could not be exported.')
   })
 

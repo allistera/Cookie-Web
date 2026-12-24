@@ -10,9 +10,10 @@ import {
 const PRIVATE = 'https://abc.private.blob.vercel-storage.com/documents/u1/pic.png'
 const getHeaders = async () => ({ Authorization: 'Bearer test' })
 
-function signedResponse(url, expiresAt) {
-  return { ok: true, json: async () => ({ url, expiresAt }) }
-}
+const image = (body = 'png') => ({
+  ok: true,
+  blob: async () => new Blob([body], { type: 'image/png' }),
+})
 
 describe('isPrivateDocumentImage', () => {
   it('matches only https URLs in a private Blob store', () => {
@@ -25,8 +26,16 @@ describe('isPrivateDocumentImage', () => {
 })
 
 describe('resolveDocumentImageUrl', () => {
-  beforeEach(() => clearDocumentImageCache())
-  afterEach(() => vi.unstubAllGlobals())
+  let createObjectURL
+  beforeEach(() => {
+    clearDocumentImageCache()
+    let count = 0
+    createObjectURL = vi.spyOn(URL, 'createObjectURL').mockImplementation(() => `blob:${++count}`)
+  })
+  afterEach(() => {
+    createObjectURL.mockRestore()
+    vi.unstubAllGlobals()
+  })
 
   it('returns ordinary URLs unchanged without a request', async () => {
     const fetchMock = vi.fn()
@@ -37,31 +46,21 @@ describe('resolveDocumentImageUrl', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
-  it('asks the tasks Worker for a signed link and reuses it until near expiry', async () => {
-    let clock = Date.parse('2026-09-27T09:00:00Z')
-    const now = () => clock
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(signedResponse('https://signed/1', '2026-09-27T10:00:00Z'))
-      .mockResolvedValueOnce(signedResponse('https://signed/2', '2026-09-27T11:00:00Z'))
+  it('downloads the image with the login once and reuses the in-memory copy', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(image())
     vi.stubGlobal('fetch', fetchMock)
 
-    expect(await resolveDocumentImageUrl(PRIVATE, { now, getHeaders })).toBe('https://signed/1')
+    expect(await resolveDocumentImageUrl(PRIVATE, { getHeaders })).toBe('blob:1')
+    expect(await resolveDocumentImageUrl(PRIVATE, { getHeaders })).toBe('blob:1')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(fetchMock.mock.calls[0][0]).toBe(
-      `https://tasks-api.infinitywave.online/tasks/document-image?url=${encodeURIComponent(PRIVATE)}`,
+      `https://tasks-api.infinitywave.online/tasks/document-image-content?url=${encodeURIComponent(PRIVATE)}`,
     )
     expect(fetchMock.mock.calls[0][1].headers).toEqual({ Authorization: 'Bearer test' })
-
-    clock = Date.parse('2026-09-27T09:30:00Z')
-    expect(await resolveDocumentImageUrl(PRIVATE, { now, getHeaders })).toBe('https://signed/1')
-    expect(fetchMock).toHaveBeenCalledTimes(1)
-
-    clock = Date.parse('2026-09-27T09:59:30Z')
-    expect(await resolveDocumentImageUrl(PRIVATE, { now, getHeaders })).toBe('https://signed/2')
-    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(createObjectURL.mock.calls[0][0].type).toBe('image/png')
   })
 
-  it('shares a pending signed-link request between concurrent callers', async () => {
+  it('shares a pending download between concurrent callers', async () => {
     let complete
     const fetchMock = vi.fn(
       () =>
@@ -73,11 +72,8 @@ describe('resolveDocumentImageUrl', () => {
     const first = resolveDocumentImageUrl(PRIVATE, { getHeaders })
     const second = resolveDocumentImageUrl(PRIVATE, { getHeaders })
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
-    complete(signedResponse('https://signed/shared', '2099-01-01T00:00:00Z'))
-    expect(await Promise.all([first, second])).toEqual([
-      'https://signed/shared',
-      'https://signed/shared',
-    ])
+    complete(image())
+    expect(await Promise.all([first, second])).toEqual(['blob:1', 'blob:1'])
   })
 
   it('does not let an old failed request evict a replacement cache entry', async () => {
@@ -90,20 +86,16 @@ describe('resolveDocumentImageUrl', () => {
             fail = reject
           }),
       )
-      .mockResolvedValueOnce(signedResponse('https://signed/replacement', '2099-01-01T00:00:00Z'))
+      .mockResolvedValueOnce(image())
     vi.stubGlobal('fetch', fetchMock)
     const old = resolveDocumentImageUrl(PRIVATE, { getHeaders })
     const oldFailure = old.catch((error) => error)
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
     clearDocumentImageCache()
-    expect(await resolveDocumentImageUrl(PRIVATE, { getHeaders })).toBe(
-      'https://signed/replacement',
-    )
+    expect(await resolveDocumentImageUrl(PRIVATE, { getHeaders })).toBe('blob:1')
     fail(new Error('old request failed'))
     expect(await oldFailure).toEqual(new Error('old request failed'))
-    expect(await resolveDocumentImageUrl(PRIVATE, { getHeaders })).toBe(
-      'https://signed/replacement',
-    )
+    expect(await resolveDocumentImageUrl(PRIVATE, { getHeaders })).toBe('blob:1')
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
@@ -112,17 +104,13 @@ describe('resolveDocumentImageUrl', () => {
       .fn()
       .mockRejectedValueOnce(new Error('session expired'))
       .mockResolvedValueOnce({ Authorization: 'Bearer renewed' })
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValue(signedResponse('https://signed/retry', '2099-01-01T00:00:00Z'))
+    const fetchMock = vi.fn().mockResolvedValue(image())
     vi.stubGlobal('fetch', fetchMock)
     await expect(resolveDocumentImageUrl(PRIVATE, { getHeaders: headers })).rejects.toThrow(
       'session expired',
     )
     expect(fetchMock).not.toHaveBeenCalled()
-    expect(await resolveDocumentImageUrl(PRIVATE, { getHeaders: headers })).toBe(
-      'https://signed/retry',
-    )
+    expect(await resolveDocumentImageUrl(PRIVATE, { getHeaders: headers })).toBe('blob:1')
     expect(fetchMock.mock.calls[0][1].headers).toEqual({ Authorization: 'Bearer renewed' })
   })
 
@@ -130,10 +118,10 @@ describe('resolveDocumentImageUrl', () => {
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce({ ok: false, status: 404 })
-      .mockResolvedValueOnce(signedResponse('https://signed/ok', '2099-01-01T00:00:00Z'))
+      .mockResolvedValueOnce(image())
     vi.stubGlobal('fetch', fetchMock)
     await expect(resolveDocumentImageUrl(PRIVATE, { getHeaders })).rejects.toThrow('404')
-    expect(await resolveDocumentImageUrl(PRIVATE, { getHeaders })).toBe('https://signed/ok')
+    expect(await resolveDocumentImageUrl(PRIVATE, { getHeaders })).toBe('blob:1')
   })
 })
 
@@ -161,23 +149,23 @@ describe('withPrivateDocumentImages', () => {
     }
   }
 
-  it('shows a saved private image through the resolved link but keeps saving the private URL', async () => {
-    const resolve = vi.fn(async () => 'https://signed/pic')
+  it('shows a saved private image through the resolved copy but keeps saving the private URL', async () => {
+    const resolve = vi.fn(async () => 'blob:pic')
     const Tool = withPrivateDocumentImages(FakeImageTool, resolve)
     const tool = new Tool({ data: { file: { url: PRIVATE } } })
 
-    await vi.waitFor(() => expect(tool.filled).toEqual(['https://signed/pic']))
+    await vi.waitFor(() => expect(tool.filled).toEqual(['blob:pic']))
     expect(resolve).toHaveBeenCalledWith(PRIVATE)
     expect(tool.data.file.url).toBe(PRIVATE)
     expect(tool.ui.nodes.imageContainer.dataset.mutationFree).toBe('true')
   })
 
   it('resolves private images even when the tool has no image container', async () => {
-    const Tool = withPrivateDocumentImages(FakeImageTool, async () => 'https://signed/no-container')
+    const Tool = withPrivateDocumentImages(FakeImageTool, async () => 'blob:no-container')
     const tool = new Tool({})
     delete tool.ui.nodes
     tool.image = { url: PRIVATE }
-    await vi.waitFor(() => expect(tool.filled).toEqual(['https://signed/no-container']))
+    await vi.waitFor(() => expect(tool.filled).toEqual(['blob:no-container']))
     expect(tool.data.file.url).toBe(PRIVATE)
   })
 
@@ -190,7 +178,7 @@ describe('withPrivateDocumentImages', () => {
     expect(resolve).not.toHaveBeenCalled()
   })
 
-  it('leaves the image empty rather than requesting the private URL when a link fails', async () => {
+  it('leaves the image empty rather than requesting the private URL when the download fails', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     const Tool = withPrivateDocumentImages(FakeImageTool, async () => {
       throw new Error('offline')
