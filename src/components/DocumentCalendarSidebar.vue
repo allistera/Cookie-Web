@@ -1,10 +1,11 @@
 <script setup>
 import { dateKey } from '../utils/calendarDates'
-import { computed, inject, onBeforeUnmount, ref, toRefs, watch } from 'vue'
+import { computed, inject, ref, toRefs, watch } from 'vue'
 import { useInboxStore } from '../stores/inbox'
 import { useToastStore } from '../stores/toasts'
 import { calendarOwnerSession, useCalendars } from '../composables/useCalendars'
 import { dailyEventsKey, useDailyNoteEvents } from '../composables/useDailyNote'
+import { useVisibleInterval } from '../composables/useVisibleInterval'
 
 // Read-only day view docked next to a daily note (Daily/<year>/<month>/DD-MM-YY):
 // a NotePlan-style mini month calendar plus that day's Cookie events, so the
@@ -29,12 +30,13 @@ const START_HOUR = 8
 const END_HOUR = 19
 const HOUR_HEIGHT = 56
 const hours = Array.from({ length: END_HOUR - START_HOUR + 1 }, (_, i) => START_HOUR + i)
+const MONTH_LABEL_FORMATTER = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' })
 
 // Read again every minute, so a tab left open overnight moves the today
 // mark on to the new day.
 const now = ref(new Date())
 const todayKey = computed(() => dateKey(now.value))
-const nowTimer = setInterval(() => {
+useVisibleInterval(() => {
   now.value = new Date()
 }, 60_000)
 const selectedKey = computed(() => dateKey(props.date))
@@ -49,9 +51,7 @@ watch(
   },
 )
 
-const monthLabel = computed(() =>
-  displayedMonth.value.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
-)
+const monthLabel = computed(() => MONTH_LABEL_FORMATTER.format(displayedMonth.value))
 
 function previousMonth() {
   const d = displayedMonth.value
@@ -88,7 +88,6 @@ const { rows: events, truncated: eventsTruncated } = toRefs(
   inject(dailyEventsKey, null) ?? useDailyNoteEvents(selectedKey),
 )
 watch(calendarOwnerSession, () => loadCalendars())
-onBeforeUnmount(() => clearInterval(nowTimer))
 
 const allDayEvents = computed(() => events.value.filter((event) => event.allDay))
 const timedEvents = computed(() => events.value.filter((event) => !event.allDay))

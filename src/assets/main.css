@@ -429,7 +429,10 @@ body {
   border-radius: 999px;
   padding: 0 12px;
   height: 34px;
-  transition: all var(--transition-fast);
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast);
   border: 1px solid var(--border-color);
   position: relative;
 }
@@ -937,7 +940,9 @@ body {
 .counter-text {
   color: var(--text-blue);
   font-weight: 600;
-  transition: all var(--transition-bounce);
+  transition:
+    color var(--transition-bounce),
+    transform var(--transition-bounce);
 }
 
 /* Cards Design */
@@ -991,7 +996,10 @@ body {
   gap: 16px;
   padding: 18px 24px;
   border-bottom: 1px solid var(--border-color);
-  transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+  transition:
+    opacity 0.35s cubic-bezier(0.4, 0, 0.2, 1),
+    transform 0.35s cubic-bezier(0.4, 0, 0.2, 1),
+    background-color 0.35s cubic-bezier(0.4, 0, 0.2, 1);
   opacity: 1;
 }
 
@@ -5051,7 +5059,9 @@ body:has(.window-dock) .ni-reader {
   border-radius: 8px;
   cursor: pointer;
   width: 100%;
-  transition: all var(--transition-fast);
+  transition:
+    transform var(--transition-fast),
+    box-shadow var(--transition-fast);
   box-shadow: 0 4px 12px rgba(11, 87, 208, 0.3);
 }
 

@@ -7,7 +7,7 @@ const RUNTIME_CACHE = 'cookie-runtime-v1'
 const MAIL_CACHE = 'cookie-recent-mail-v3'
 // Vite development serves a large module graph one file at a time; production
 // bundles need only a small bounded cache across deployments.
-const MAX_RUNTIME_ENTRIES = self.location.hostname === 'localhost' ? 500 : 60
+const MAX_RUNTIME_ENTRIES = self.location.hostname === 'localhost' ? 500 : 200
 const MAX_MAIL_ENTRIES = 20
 // Every SW update re-runs install, which re-fetches this whole list, so new
 // entries reach existing installs without renaming SHELL_CACHE. The same
@@ -29,7 +29,7 @@ const SHELL_URLS = [
   // The script the email reader frame loads, at the exact URL it requests
   // (emailBodyBridgeUrl in src/components/EmailBody.vue), so a cache match
   // finds it. Bump the ?v= here with that one.
-  '/email-body-bridge.js?v=5',
+  '/email-body-bridge.js?v=6',
 ]
 const STATIC_DESTINATIONS = new Set(['font', 'image', 'manifest', 'script', 'style'])
 
@@ -156,10 +156,20 @@ async function shellNavigationResponse(event) {
 
 async function staticAssetResponse(event) {
   const { request } = event
-  const cached =
-    (await (await caches.open(SHELL_CACHE)).match(request)) ??
-    (await (await caches.open(RUNTIME_CACHE)).match(request))
-  if (cached) return cached
+  const shellCache = await caches.open(SHELL_CACHE)
+  const shellHit = await shellCache.match(request)
+  if (shellHit) return shellHit
+
+  const runtimeCache = await caches.open(RUNTIME_CACHE)
+  const runtimeHit = await runtimeCache.match(request)
+  if (runtimeHit) {
+    // Refresh entry order so active lazy chunks stay in the bounded cache (LRU).
+    // put() replaces the entry and moves it last; deleting it first would leave
+    // a moment when an offline request finds nothing.
+    const copy = runtimeHit.clone()
+    storeInBackground(event, () => runtimeCache.put(request, copy))
+    return runtimeHit
+  }
 
   const response = await fetch(request)
   // A missing file answered with the SPA's index.html must not be cached
@@ -167,9 +177,8 @@ async function staticAssetResponse(event) {
   if (response.ok && !isHtml(response)) {
     const copy = response.clone()
     storeInBackground(event, async () => {
-      const cache = await caches.open(RUNTIME_CACHE)
-      await cache.put(request, copy)
-      await trimCache(cache, MAX_RUNTIME_ENTRIES)
+      await runtimeCache.put(request, copy)
+      await trimCache(runtimeCache, MAX_RUNTIME_ENTRIES)
     })
   }
   return response

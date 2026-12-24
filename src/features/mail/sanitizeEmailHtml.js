@@ -1,5 +1,7 @@
 import DOMPurify from 'dompurify'
 
+import { stripTrackingImages, stripTrackingImagesFromRoot } from './trackingImages.js'
+
 // Layer 1 of the email-HTML defence-in-depth (layer 2 is the opaque-origin,
 // CSP-restricted sandboxed <iframe> the reader renders this into). body_html
 // is arbitrary, sender-controlled HTML — treat every byte as hostile.
@@ -140,7 +142,7 @@ function carryDocumentStyling(html, headSheets) {
   const separator = background && style ? ' ' : ''
   const wrapper = doc.createElement('div')
   wrapper.setAttribute('style', `${background}${separator}${style}`)
-  wrapper.append(...body.childNodes)
+  moveChildren(body, wrapper)
   return `${carriedSheets}${wrapper.outerHTML}`
 }
 
@@ -151,11 +153,50 @@ function sanitize(dirty, config, headSheets) {
   return DOMPurify.sanitize(carryDocumentStyling(html, headSheets), config)
 }
 
+// Moves nodes one at a time: spreading a sender's huge child list into
+// append() can exceed the engine's argument limit and throw.
+function moveChildren(from, to) {
+  while (from.firstChild) to.append(from.firstChild)
+}
+
 // Returns a sanitized HTML string safe to embed in the reader iframe's
 // srcdoc, style sheets from the sender's <head> included. Empty string for
 // empty / missing input. Only for that sandboxed frame: use sanitizeEmailHtml
 // for anything that ends up in the app's own page.
+/** @internal */
 export const sanitizeEmailHtmlForReader = (dirty) => sanitize(dirty, READER_CONFIG, true)
+
+// Sanitizes reader HTML and removes tracking images in a single DOMParser
+// pass + in-place DOMPurify pass, avoiding the triple parse/serialize chain.
+export function prepareReaderEmailHtml(dirty) {
+  const html = String(dirty ?? '')
+  if (html === '') return { html: '', blocked: 0 }
+  if (!globalThis.DOMParser) return stripTrackingImages(sanitizeEmailHtmlForReader(html))
+  installLinkHook()
+  const doc = new DOMParser().parseFromString(html, 'text/html')
+  const body = doc.body
+  if (!body) return { html: '', blocked: 0 }
+  const container = doc.createElement('div')
+  for (const sheet of doc.querySelectorAll('head style')) {
+    sheet.textContent = sheet.textContent.replaceAll(/<!--|-->/g, '')
+    container.append(sheet)
+  }
+  const style = body.getAttribute('style')?.trim() ?? ''
+  const bgcolor = body.getAttribute('bgcolor')?.trim() ?? ''
+  if (style || bgcolor) {
+    const background = bgcolor ? `background-color: ${bgcolor};` : ''
+    const separator = background && style ? ' ' : ''
+    const wrapper = doc.createElement('div')
+    wrapper.setAttribute('style', `${background}${separator}${style}`)
+    moveChildren(body, wrapper)
+    container.append(wrapper)
+  } else {
+    moveChildren(body, container)
+  }
+  DOMPurify.sanitize(container, { ...READER_CONFIG, IN_PLACE: true })
+  const blocked = stripTrackingImagesFromRoot(container)
+  return { html: container.innerHTML, blocked }
+}
 
 // Returns a sanitized HTML string for the composer (drafts, signatures,
 // snippets, pasted content). Empty string for empty / missing input.

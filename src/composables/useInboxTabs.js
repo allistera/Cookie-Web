@@ -13,6 +13,18 @@ import { pauseInbox, resumeInbox } from '../features/mail/inboxPause'
 import { PAPER_TRAIL_LABEL } from '../features/mail/paperTrail'
 import { isFeedQuery, isFromToday } from '../features/mail/theFeed'
 import { snoozeLabel } from '../features/mail/smartSnooze'
+
+const DAY_MONTH_FORMATTER = new Intl.DateTimeFormat('en-GB', {
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+})
+const DAY_MONTH_YEAR_FORMATTER = new Intl.DateTimeFormat('en-GB', {
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+})
 import { scheduleChoices } from '../utils/schedule'
 
 // --- Filtered views (?filter=starred|snoozed|sent|done|label&label=<name>) ---
@@ -294,11 +306,7 @@ export function useInboxTabs({ readerOnly }) {
         const choice = choices.find(({ date }) => sameLocalDay(date, scheduledFor))
         const label =
           (snoozeLabel(email.smartSnooze) || choice?.label) ??
-          scheduledFor.toLocaleDateString('en-GB', {
-            weekday: 'long',
-            day: 'numeric',
-            month: 'long',
-          })
+          DAY_MONTH_FORMATTER.format(scheduledFor)
         if (!groups.has(label)) groups.set(label, [])
         groups.get(label).push(email)
       }
@@ -317,12 +325,9 @@ export function useInboxTabs({ readerOnly }) {
             ? 'Today'
             : sentAt.getTime() >= startOfToday - DAY
               ? 'Yesterday'
-              : sentAt.toLocaleDateString('en-GB', {
-                  weekday: 'long',
-                  day: 'numeric',
-                  month: 'long',
-                  ...(sentAt.getFullYear() !== now.getFullYear() && { year: 'numeric' }),
-                })
+              : sentAt.getFullYear() !== now.getFullYear()
+                ? DAY_MONTH_YEAR_FORMATTER.format(sentAt)
+                : DAY_MONTH_FORMATTER.format(sentAt)
         if (!groups.has(label)) groups.set(label, [])
         groups.get(label).push(email)
       }

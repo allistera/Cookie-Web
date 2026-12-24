@@ -1,7 +1,7 @@
 <script setup>
 import { computed, shallowRef, watch } from 'vue'
 import { useInboxStore } from '../stores/inbox'
-import { checkSender } from '../features/mail/impersonationGuard'
+import { checkSender, differingLinkHosts } from '../features/mail/impersonationGuard'
 
 const props = defineProps({
   sender: { type: String, required: true },
@@ -11,11 +11,12 @@ const props = defineProps({
 const store = useInboxStore()
 if (props.address) void store.loadContacts()
 const senderWarnings = computed(() => checkSender(props.sender, props.address, store.contacts))
-// Keep the public suffix list off the sender check's loading path. Always
-// evaluate the current snapshot, even if it changed while the chunk loaded.
+// Keep the public suffix list off the sender check's loading path and skip
+// loading it altogether when every visible site matches its destination host.
+// Always evaluate the current snapshot, even if it changed while the chunk loaded.
 const compareLinks = shallowRef(null)
 watch(
-  () => props.links.length > 0,
+  () => differingLinkHosts(props.links).length > 0,
   async (needed) => {
     if (!needed || compareLinks.value) return
     try {

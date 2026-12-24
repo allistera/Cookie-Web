@@ -1,5 +1,6 @@
 <script setup>
-import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { useVisibleInterval } from '../composables/useVisibleInterval'
 import { useOutOfOfficeStore } from '../stores/outOfOffice'
 import {
   localDate,
@@ -13,10 +14,9 @@ const draft = reactive(outOfOfficeDraft(store.document))
 const touched = ref(false)
 const now = ref(Date.now())
 const saved = ref(false)
-const timer = setInterval(() => {
+useVisibleInterval(() => {
   now.value = Date.now()
 }, 30_000)
-onUnmounted(() => clearInterval(timer))
 const status = computed(() => outOfOfficeStatus(store.document, now.value))
 const validation = computed(() => outOfOfficeError(draft))
 const timeZones = ['UTC', ...Intl.supportedValuesOf('timeZone')]

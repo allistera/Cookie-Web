@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { checkLinks } from '../impersonationLinks'
-import { checkSender } from '../impersonationGuard'
+import { checkSender, differingLinkHosts } from '../impersonationGuard'
 
 const contact = { name: 'Ana Taylor', address: 'ana@northwind.co.uk', familiar: true }
 const contacts = [contact, { name: 'Ana Taylor', address: 'a@personal.test', familiar: true }]
@@ -74,6 +74,16 @@ describe('incoming sender comparisons', () => {
 })
 
 describe('displayed and destination sites', () => {
+  it('pre-selects only links whose text shows another host', () => {
+    expect(
+      differingLinkHosts([
+        { text: 'https://bank.com/login', host: 'bank.com.' },
+        { text: 'View details', host: 'bank.com' },
+        { text: 'https://bank.com', host: 'other.org' },
+      ]),
+    ).toEqual([{ shown: 'bank.com', actual: 'other.org', hasScheme: true }])
+    expect(differingLinkHosts(null)).toEqual([])
+  })
   it('shows only hostnames, deduplicates pairs and detects misleading subdomains', () => {
     expect(
       checkLinks([

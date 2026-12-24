@@ -17,6 +17,7 @@ import {
 } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { FEED_ROUTE } from '../features/mail/theFeed'
+import { markRead } from '../stores/bulkRead'
 import { useInboxStore, mapEmailRow } from '../stores/inbox'
 import { useAppBusStore } from '../stores/appBus'
 import { useContactInsightsStore } from '../stores/contactInsights'
@@ -182,12 +183,9 @@ function toggleUnread(email) {
   store.setUnread(email, !email.unread)
 }
 
-// Marks every unread email of one day group as read (each persists via the
-// store's optimistic per-email setUnread, which reverts on failure).
+// Marks every unread email of one day group as read.
 function markGroupRead(group) {
-  for (const email of group.emails.filter((e) => e.unread)) {
-    store.setUnread(email, false)
-  }
+  void markRead(store, group.emails)
 }
 
 function removeEmail(email) {

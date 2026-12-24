@@ -5,6 +5,7 @@ import { readOfflineCache, writeOfflineCache } from '../../lib/offlineCache'
 import { setActivePinia, createPinia } from 'pinia'
 import { isProxy } from 'vue'
 import { describe, beforeEach, afterEach, it, expect, vi } from 'vitest'
+import { markRead } from '../bulkRead'
 import { useInboxStore, mapEmailRow } from '../inbox'
 import { mergeInboxPage } from '../inboxPage'
 import { draftCommitmentReply } from '../commitmentReply'
@@ -4671,6 +4672,141 @@ describe('Inbox Store', () => {
     await second
     expect(settled).toBe(true)
     expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
+  describe('markRead', () => {
+    const makeUnread = (count) =>
+      Array.from({ length: count }, (_, index) => ({ id: `m${index}`, unread: true }))
+    const reply = ({ body }) => {
+      const { ids } = JSON.parse(body)
+      return { ok: true, json: async () => ({ updated: ids.length, ids }) }
+    }
+
+    it('marks every copy of each email read in batches of 100', async () => {
+      const store = useInboxStore()
+      store.traditionalEmails = makeUnread(101)
+      store.starredEmails = [{ id: 'm0', unread: true }]
+      store.unreadInboxCount = 150
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (_url, init) => reply(init)),
+      )
+
+      await expect(markRead(store, store.traditionalEmails)).resolves.toBe(true)
+      expect(fetch.mock.calls.map(([, { body }]) => JSON.parse(body).ids.length)).toEqual([100, 1])
+      expect(store.traditionalEmails.some((email) => email.unread)).toBe(false)
+      expect(store.starredEmails[0].unread).toBe(false)
+      expect(store.unreadInboxCount).toBe(49)
+    })
+
+    it('leaves the badge alone for emails outside the loaded inbox', async () => {
+      const store = useInboxStore()
+      store.starredEmails = makeUnread(1)
+      store.unreadInboxCount = 5
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (_url, init) => reply(init)),
+      )
+      await markRead(store, store.starredEmails)
+      expect(store.starredEmails[0].unread).toBe(false)
+      expect(store.unreadInboxCount).toBe(5)
+    })
+
+    it('reverts only the batch that failed', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const store = useInboxStore()
+      store.traditionalEmails = makeUnread(102)
+      store.starredEmails = [{ id: 'm101', unread: true }]
+      store.unreadInboxCount = 102
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (_url, init) =>
+          JSON.parse(init.body).ids.includes('m101') ? { ok: false, status: 500 } : reply(init),
+        ),
+      )
+
+      await expect(markRead(store, store.traditionalEmails)).resolves.toBe(false)
+      expect(store.traditionalEmails.filter((email) => email.unread).map(({ id }) => id)).toEqual([
+        'm100',
+        'm101',
+      ])
+      expect(store.starredEmails[0].unread).toBe(true)
+      expect(store.unreadInboxCount).toBe(2)
+      expect(useToastStore().toasts.filter((toast) => toast.kind === 'error')).toHaveLength(1)
+    })
+
+    it('keeps every batch read when a refresh lands before any has settled', async () => {
+      const store = useInboxStore()
+      const rows = Array.from({ length: 101 }, (_, index) => ({ id: `m${index}`, is_unread: true }))
+      store.traditionalEmails = rows.map(mapEmailRow)
+      store.unreadInboxCount = 101
+      const gate = Promise.withResolvers()
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (_url, init) => {
+          await gate.promise
+          return reply(init)
+        }),
+      )
+      vi.spyOn(store, 'fetchEmailPage').mockResolvedValue({
+        emails: rows,
+        nextCursor: null,
+        unreadCount: 101,
+      })
+
+      const marking = markRead(store, store.traditionalEmails)
+      await store.refreshInboxEmails()
+      expect(store.traditionalEmails.some((email) => email.unread)).toBe(false)
+      expect(store.unreadInboxCount).toBe(0)
+      gate.resolve()
+      await marking
+    })
+
+    it('does not revert an email toggled again while its batch was in flight', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const store = useInboxStore()
+      store.traditionalEmails = makeUnread(2)
+      store.unreadInboxCount = 2
+      const gate = Promise.withResolvers()
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (_url, { body }) => {
+          if (!JSON.parse(body).ids) return { ok: true, json: async () => ({ message: {} }) }
+          await gate.promise
+          return { ok: false, status: 500 }
+        }),
+      )
+
+      const marking = markRead(store, store.traditionalEmails)
+      store.setUnread(store.traditionalEmails[0], true)
+      const toggled = store.setUnread(store.traditionalEmails[0], false)
+      gate.resolve()
+      await marking
+      await toggled
+      expect(store.traditionalEmails.map((email) => email.unread)).toEqual([false, true])
+      expect(store.unreadInboxCount).toBe(1)
+    })
+
+    it('leaves the next account alone when an earlier request fails', async () => {
+      const store = useInboxStore()
+      store.traditionalEmails = makeUnread(1)
+      store.unreadInboxCount = 1
+      const gate = Promise.withResolvers()
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => {
+          await gate.promise
+          return { ok: false, status: 500 }
+        }),
+      )
+      const marking = markRead(store, store.traditionalEmails)
+      store.composeGeneration++
+      store.unreadInboxCount = 7
+      gate.resolve()
+      await expect(marking).resolves.toBe(false)
+      expect(store.unreadInboxCount).toBe(7)
+      expect(useToastStore().toasts).toEqual([])
+    })
   })
 
   it('leaves the inbox badge alone for search results outside the inbox', async () => {

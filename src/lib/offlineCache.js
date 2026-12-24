@@ -1,4 +1,20 @@
+import { toRaw } from 'vue'
 import { CACHE_STORE, getOfflineDb } from './offlineDb'
+
+// Unwrap Vue reactive proxies and drop non-cloneable function/undefined
+// fields without the full JSON.parse(JSON.stringify(...)) round-trip.
+function toPlain(value) {
+  const raw = toRaw(value)
+  if (raw === null || raw !== Object(raw)) return raw
+  if (raw instanceof Date) return raw.toISOString()
+  if (Array.isArray(raw)) return raw.map((item) => toPlain(item))
+  const out = {}
+  for (const [key, entry] of Object.entries(raw)) {
+    if (entry === undefined || entry instanceof Function) continue
+    out[key] = toPlain(entry)
+  }
+  return out
+}
 
 // The last good server response for each list a store shows, so a request
 // that fails at the network layer can fall back to what the person last saw
@@ -49,7 +65,7 @@ export async function readOfflineCache(name, owner = offlineOwner()) {
 // asked for it, never under the one now signed in.
 export async function writeOfflineCache(name, value, owner = offlineOwner(), requestedAt) {
   try {
-    const plain = JSON.parse(JSON.stringify(value))
+    const plain = toPlain(value)
     if (
       requestedAt !== undefined &&
       ['inbox:page', 'folder:snoozed:', 'inbox:state'].includes(name)
@@ -127,7 +143,7 @@ export async function cacheMailSchedule(id, message, owner, wasWaiting) {
 export function cacheDocumentUpdate(id, update, owner) {
   return getOfflineDb().mutate(CACHE_STORE, cacheKey(`document:${id}`, owner), (entry) => {
     if (!entry?.value || owner !== offlineOwner() || !update.updated_at) return
-    return mergeCachedDocument(entry, JSON.parse(JSON.stringify(update)))
+    return mergeCachedDocument(entry, toPlain(update))
   })
 }
 

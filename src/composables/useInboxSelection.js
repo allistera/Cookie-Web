@@ -1,6 +1,7 @@
 import { computed, ref, watch } from 'vue'
 
-import { useInboxStore, isInboxRow } from '../stores/inbox'
+import { markRead } from '../stores/bulkRead'
+import { useInboxStore } from '../stores/inbox'
 
 /**
  * The inbox list's multi-select: the rows ticked by their checkboxes, the
@@ -70,28 +71,7 @@ export function useInboxSelection(list) {
 
   // Marks every selected email as read.
   async function markSelectedRead() {
-    const emails = [...selectedEmails.value].filter((email) => email.unread)
-    const traditionalIds = new Set(store.traditionalEmails.map((item) => item.id))
-    for (const email of emails) {
-      email.unread = false
-      if (traditionalIds.has(email.id) && isInboxRow(store, email))
-        store.unreadInboxCount = Math.max(0, store.unreadInboxCount - 1)
-    }
-    let succeeded = true
-    try {
-      if (emails.length)
-        await store.sendMessagesPatchSerialized(
-          emails.map((email) => email.id),
-          { is_unread: false },
-        )
-    } catch {
-      succeeded = false
-      for (const email of emails) {
-        email.unread = true
-        if (traditionalIds.has(email.id) && isInboxRow(store, email)) store.unreadInboxCount++
-      }
-      store.notify('Failed to mark messages as read.', 'error')
-    }
+    const succeeded = await markRead(store, selectedEmails.value)
     clearSelection()
     if (succeeded) store.notify('Marked as read.')
   }

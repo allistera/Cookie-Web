@@ -32,3 +32,26 @@ test('the reader blocks a tracking image and tells the reader so', async ({ page
   await expect(frame.locator('img')).toHaveCount(1)
   await expect(frame.locator('img')).toHaveAttribute('src', 'https://news.example/logo.png')
 })
+
+test('the reader checks links without waiting for a slow image', async ({ page }) => {
+  await page.route(`${MESSAGES_API_URL}/messages?id=*`, (route) =>
+    route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({
+        body_html:
+          '<p>Sign in at <a href="https://other.example.org/">https://bank.com</a></p>' +
+          '<img src="https://slow.example/hero.png" width="600" height="120" alt="Hero">',
+        body_text: 'Sign in',
+        unsubscribe: null,
+      }),
+    }),
+  )
+  // Never answered, so the frame's load event does not fire.
+  const requested = page.waitForRequest('https://slow.example/hero.png')
+  await page.route('https://slow.example/hero.png', () => {})
+
+  await page.goto('/inbox')
+  await page.locator('.ni-row', { hasText: 'City Construction' }).click()
+  await requested
+  await expect(page.locator('.impersonation-guard')).toContainText('Check this link')
+})

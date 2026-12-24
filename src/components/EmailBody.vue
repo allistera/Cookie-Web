@@ -5,12 +5,8 @@ import { startTiming } from '../lib/performance'
 import { lazyComponent } from '../router/chunkReload'
 
 import { BRIDGE_SOURCE, RESIZE_INTERVAL_MS } from '../features/mail/emailBodyBridgeConstants'
-import {
-  hasBlockedRemoteImages,
-  sanitizeEmailHtmlForReader,
-} from '../features/mail/sanitizeEmailHtml'
+import { hasBlockedRemoteImages, prepareReaderEmailHtml } from '../features/mail/sanitizeEmailHtml'
 import { markSegments } from '../features/mail/textMarks'
-import { stripTrackingImages } from '../features/mail/trackingImages'
 import {
   BRIDGE_HINT_SOURCE,
   selectPlainTextUnsubscribeTarget,
@@ -74,7 +70,7 @@ const SCRIPT_CLOSE = '</scr' + 'ipt>'
 // The bridge is cached for a day (vercel.json), so its URL carries the
 // revision: bump ?v= here and "Bridge revision" in public/email-body-bridge.js
 // together whenever that file changes, or a cached copy keeps running.
-const emailBodyBridgeUrl = '/email-body-bridge.js?v=5'
+const emailBodyBridgeUrl = '/email-body-bridge.js?v=6'
 
 function randomToken() {
   if (globalThis.crypto?.randomUUID) {
@@ -103,7 +99,7 @@ const linkSites = ref([])
 // and "Show images" loads them all, so the pixel would report the opening
 // either way. Empty string when there is no usable HTML body, which switches
 // the template to the plain-text fallback.
-const readerContent = computed(() => stripTrackingImages(sanitizeEmailHtmlForReader(props.html)))
+const readerContent = computed(() => prepareReaderEmailHtml(props.html))
 const safeHtml = computed(() => readerContent.value.html)
 const hasHtml = computed(() => safeHtml.value.trim().length > 0)
 const trackingImagesBlocked = computed(() => readerContent.value.blocked)
