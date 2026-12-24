@@ -163,12 +163,6 @@ function onRailKeydown(event) {
   else toggleRail(tasksRail, calendarRail)
 }
 
-const otherApps = computed(() =>
-  Object.entries(APPS)
-    .filter(([key]) => key !== activeApp.value)
-    .map(([key, app]) => ({ key, ...app })),
-)
-
 // The bell and sidebar both point to pending sender reviews.
 const notificationCount = computed(() => (store.inboxPause ? 0 : store.screeningCount))
 const screeningRoute = '/inbox?filter=screening'
@@ -836,15 +830,18 @@ onUnmounted(() => {
               <span class="material-symbols-outlined" aria-hidden="true">keyboard_arrow_down</span>
             </button>
             <!-- Outer div is the hover-bridge positioner; the card inside is the
-               single visual surface all app links share. -->
+               single visual surface all app links share. Focus inside holds
+               the menu open, so a link gives it up once it is used. -->
             <div class="app-switcher-menu">
               <div class="app-switcher-menu-card" role="menu">
                 <router-link
-                  v-for="app in otherApps"
-                  :key="app.key"
+                  v-for="(app, key) in APPS"
+                  :key="key"
                   :to="app.to"
                   class="app-switcher-menu-item"
                   role="menuitem"
+                  :aria-current="key === activeApp ? 'page' : undefined"
+                  @click="$event.currentTarget.blur()"
                 >
                   <span class="material-symbols-outlined" aria-hidden="true">{{ app.icon }}</span>
                   <span>{{ app.label }}</span>

@@ -130,6 +130,8 @@ test('The header app switcher opens the interactive Calendar views and returns t
   // content beneath it (the Tasks item reaches the calendar sidebar).
   await page.mouse.move(0, 400)
   await expect(suffix).toHaveText('Calendar')
+  // The link just used stays in the menu, and must not hold it open.
+  await expect(calendarLink).toBeHidden()
   await expect(page.locator('.calendar-view')).toBeVisible()
   const calendarSidebar = page.getByRole('complementary', { name: 'Calendar sidebar' })
   await expect(calendarSidebar).toBeVisible()
