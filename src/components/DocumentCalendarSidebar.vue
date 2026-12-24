@@ -1,10 +1,11 @@
 <script setup>
 import { dateKey } from '../utils/calendarDates'
-import { computed, inject, onBeforeUnmount, ref, toRefs, watch } from 'vue'
+import { computed, inject, ref, toRefs, watch } from 'vue'
 import { useInboxStore } from '../stores/inbox'
 import { useToastStore } from '../stores/toasts'
 import { calendarOwnerSession, useCalendars } from '../composables/useCalendars'
 import { dailyEventsKey, useDailyNoteEvents } from '../composables/useDailyNote'
+import { useVisibleInterval } from '../composables/useVisibleInterval'
 
 // Read-only day view docked next to a daily note (Daily/<year>/<month>/DD-MM-YY):
 // a NotePlan-style mini month calendar plus that day's Cookie events, so the
@@ -35,8 +36,8 @@ const MONTH_LABEL_FORMATTER = new Intl.DateTimeFormat('en-US', { month: 'long', 
 // mark on to the new day.
 const now = ref(new Date())
 const todayKey = computed(() => dateKey(now.value))
-const nowTimer = setInterval(() => {
-  if (document.visibilityState === 'visible') now.value = new Date()
+useVisibleInterval(() => {
+  now.value = new Date()
 }, 60_000)
 const selectedKey = computed(() => dateKey(props.date))
 
@@ -87,7 +88,6 @@ const { rows: events, truncated: eventsTruncated } = toRefs(
   inject(dailyEventsKey, null) ?? useDailyNoteEvents(selectedKey),
 )
 watch(calendarOwnerSession, () => loadCalendars())
-onBeforeUnmount(() => clearInterval(nowTimer))
 
 const allDayEvents = computed(() => events.value.filter((event) => event.allDay))
 const timedEvents = computed(() => events.value.filter((event) => !event.allDay))

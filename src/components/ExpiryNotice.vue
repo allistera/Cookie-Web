@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import {
   EXPIRY_TYPES,
@@ -8,6 +8,7 @@ import {
   keepMessage,
   refreshExpiry,
 } from '../features/mail/emailExpiry'
+import { useVisibleInterval } from '../composables/useVisibleInterval'
 import { useInboxStore } from '../stores/inbox'
 
 // Says when Email Expiry will delete a message, and offers to keep it. The
@@ -21,10 +22,9 @@ const props = defineProps({
 
 const store = useInboxStore()
 const now = ref(Date.now())
-const timer = setInterval(() => {
-  if (document.visibilityState === 'visible') now.value = Date.now()
+useVisibleInterval(() => {
+  now.value = Date.now()
 }, 60_000)
-onBeforeUnmount(() => clearInterval(timer))
 
 const body = computed(() => store.messageBodyById(props.messageId))
 // Null when the email will not be deleted; 0 when it goes today.

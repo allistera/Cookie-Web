@@ -29,6 +29,7 @@ import { useTasksRail } from './composables/useTasksRail'
 import { useRealtimeInbox } from './composables/useRealtimeInbox'
 import { useTitleUnreadBadge } from './composables/useTitleUnreadBadge'
 import { useAppBadge } from './composables/useAppBadge'
+import { useVisibleInterval } from './composables/useVisibleInterval'
 import { lazyComponent } from './router/chunkReload'
 
 // Lazy chunks: one retry, then the stale-chunk reload (see router/chunkReload).
@@ -443,7 +444,7 @@ function onGlobalKeydown(event) {
 
 // The bucket clears itself after its time (three days unless changed).
 const expireBucket = () => bucketsStore.expireIfDue()
-let bucketExpiryPoll
+useVisibleInterval(expireBucket, 60_000)
 
 // The bucket's icon is stored like a document's (features/documents/documentIcons.js): an
 // emoji, or `ms:<name>` for a Material Symbols glyph. Read here by hand so
@@ -643,18 +644,13 @@ const refreshOutOfOffice = () => outOfOfficeStore.load({ force: true })
 const pollOutOfOffice = () => {
   if (document.visibilityState === 'visible') refreshOutOfOffice()
 }
-const pollBucketExpiry = () => {
-  if (document.visibilityState === 'visible') expireBucket()
-}
 onMounted(() => {
   outOfOfficePoll = setInterval(pollOutOfOffice, 60_000)
-  bucketExpiryPoll = setInterval(pollBucketExpiry, 60_000)
   window.addEventListener('focus', refreshOutOfOffice)
   window.addEventListener('focus', expireBucket)
 })
 onUnmounted(() => {
   clearInterval(outOfOfficePoll)
-  clearInterval(bucketExpiryPoll)
   window.removeEventListener('focus', refreshOutOfOffice)
   window.removeEventListener('focus', expireBucket)
 })

@@ -8,6 +8,7 @@ import { mapEmailRow, useInboxStore } from '../stores/inbox'
 import { useToastStore } from '../stores/toasts'
 import { draftCommitmentReply } from '../stores/commitmentReply'
 import { commitmentsChanged } from '../composables/useDatedCommitments'
+import { useVisibleInterval } from '../composables/useVisibleInterval'
 import CommitmentTaskAction from '../components/CommitmentTaskAction.vue'
 import { commitmentPerson } from '../features/tasks/commitmentPerson'
 
@@ -133,17 +134,11 @@ async function change(item, status) {
   }
 }
 
-let timer
-onBeforeMount(() => {
-  void load()
-  timer = setInterval(() => {
-    if (document.visibilityState === 'visible') today.value = londonDay.format(new Date())
-  }, 60000)
-})
-onUnmounted(() => {
-  clearInterval(timer)
-  controller.abort()
-})
+useVisibleInterval(() => {
+  today.value = londonDay.format(new Date())
+}, 60_000)
+onBeforeMount(() => void load())
+onUnmounted(() => controller.abort())
 </script>
 
 <template>
