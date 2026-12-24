@@ -640,13 +640,13 @@ The `cookie-web` Cloudflare Worker (`wrangler.jsonc`, `worker/`) serves `mail.in
 
 The job needs the repository variables `VITE_AUTH0_DOMAIN`, `VITE_AUTH0_CLIENT_ID`, `VITE_AUTH0_AUDIENCE`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `SENTRY_DSN`, `SENTRY_ORG` and `SENTRY_PROJECT`, and the secrets `SENTRY_AUTH_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`. It stops before building if a build value is missing.
 
-Rocket Loader and email obfuscation are on for the `infinitywave.online` zone and rewrite HTML. A Configuration Rule must turn both off for `mail.infinitywave.online` before the domain moves.
+Rocket Loader is off for the `infinitywave.online` zone. Email obfuscation is on and rewrites HTML, so a Configuration Rule turns it off for `mail.infinitywave.online`, along with Rocket Loader and Cloudflare Web Analytics.
 
 To undo a bad release, run `npx wrangler rollback`. Vercel still builds every push to `main`, so the whole site can go back to it: remove `routes` from `wrangler.jsonc`, delete the Worker's custom domain in Cloudflare, and restore the DNS-only CNAME from `mail` to `a26f598932bc650d.vercel-dns-017.com`.
 
 Cloudflare serves the files in `dist/`, with `index.html` for client routes. The Worker script handles `/assets/*` (a missing chunk is a 404, not `index.html`), the `/monitoring` Sentry tunnel, the old `/api/read-receipts` redirect and `/api/health`. The health check reaches the database through Hyperdrive and the API Workers through service bindings, so it needs no `DATABASE_URL`. It uses postgres.js v3 (`postgres-v3`) because v4 hangs inside Workers.
 
-Response headers live in `public/_headers`. Until Vercel is removed, change them there and in `vercel.json` together; `worker/__tests__/config.test.js` compares the two.
+Response headers live in `public/_headers`. `/` and `/inbox` repeat the resource hints of `index.html` in a `Link` header, which Cloudflare sends as 103 Early Hints; change both together. Until Vercel is removed, change them there and in `vercel.json` together; `worker/__tests__/config.test.js` compares the two.
 
 To deploy by hand, build with the production `VITE_*` values set, then publish `dist/`:
 

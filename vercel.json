@@ -39,6 +39,33 @@
       ]
     },
     {
+      "source": "/fonts/material-symbols-outlined.woff2",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=2592000, stale-while-revalidate=604800"
+        }
+      ]
+    },
+    {
+      "source": "/",
+      "headers": [
+        {
+          "key": "Link",
+          "value": "<https://emails-api.infinitywave.online>; rel=preconnect; crossorigin, <https://labels-api.infinitywave.online>; rel=preconnect; crossorigin, <https://drafts-api.infinitywave.online>; rel=preconnect; crossorigin, <https://search-api.infinitywave.online>; rel=preconnect; crossorigin, <https://tasks-api.infinitywave.online>; rel=preconnect; crossorigin, <https://calendar-api.infinitywave.online>; rel=preconnect; crossorigin, </fonts/material-symbols-outlined.woff2>; rel=preload; as=font; type=\"font/woff2\"; crossorigin"
+        }
+      ]
+    },
+    {
+      "source": "/inbox",
+      "headers": [
+        {
+          "key": "Link",
+          "value": "<https://emails-api.infinitywave.online>; rel=preconnect; crossorigin, <https://labels-api.infinitywave.online>; rel=preconnect; crossorigin, <https://drafts-api.infinitywave.online>; rel=preconnect; crossorigin, <https://search-api.infinitywave.online>; rel=preconnect; crossorigin, <https://tasks-api.infinitywave.online>; rel=preconnect; crossorigin, <https://calendar-api.infinitywave.online>; rel=preconnect; crossorigin, </fonts/material-symbols-outlined.woff2>; rel=preload; as=font; type=\"font/woff2\"; crossorigin"
+        }
+      ]
+    },
+    {
       "source": "/((?!api/).*)",
       "headers": [
         {
