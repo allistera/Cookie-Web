@@ -388,6 +388,10 @@ body {
   text-decoration: none;
 }
 
+.app-switcher-menu-item[aria-current='page'] {
+  font-weight: 700;
+}
+
 .app-switcher-menu-item:hover,
 .app-switcher-menu-item:focus-visible {
   background-color: color-mix(in srgb, var(--bg-card) 92%, var(--text-primary) 8%);

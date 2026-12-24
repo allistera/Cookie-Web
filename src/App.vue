@@ -163,12 +163,6 @@ function onRailKeydown(event) {
   else toggleRail(tasksRail, calendarRail)
 }
 
-const otherApps = computed(() =>
-  Object.entries(APPS)
-    .filter(([key]) => key !== activeApp.value)
-    .map(([key, app]) => ({ key, ...app })),
-)
-
 // The bell and sidebar both point to pending sender reviews.
 const notificationCount = computed(() => (store.inboxPause ? 0 : store.screeningCount))
 const screeningRoute = '/inbox?filter=screening'
@@ -840,11 +834,12 @@ onUnmounted(() => {
             <div class="app-switcher-menu">
               <div class="app-switcher-menu-card" role="menu">
                 <router-link
-                  v-for="app in otherApps"
-                  :key="app.key"
+                  v-for="(app, key) in APPS"
+                  :key="key"
                   :to="app.to"
                   class="app-switcher-menu-item"
                   role="menuitem"
+                  :aria-current="key === activeApp ? 'page' : undefined"
                 >
                   <span class="material-symbols-outlined" aria-hidden="true">{{ app.icon }}</span>
                   <span>{{ app.label }}</span>

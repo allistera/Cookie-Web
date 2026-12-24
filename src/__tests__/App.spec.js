@@ -205,10 +205,14 @@ describe('application shell', () => {
     ['/documents', 'Documents'],
     ['/tasks', 'Tasks'],
     ['/automations', 'Automations'],
+    ['/tasks?project=work', 'Tasks'],
   ])('selects the shell for %s', async (path, label) => {
     await render(path)
     expect(wrapper.get('.logo-suffix').text()).toBe(label)
-    expect(wrapper.findAll('.app-switcher-menu-item')).toHaveLength(4)
+    expect(wrapper.findAll('.app-switcher-menu-item')).toHaveLength(5)
+    const current = wrapper.findAll('.app-switcher-menu-item[aria-current="page"]')
+    expect(current).toHaveLength(1)
+    expect(current[0].text()).toContain(label)
   })
 
   it('toggles navigation and closes it after navigation', async () => {
