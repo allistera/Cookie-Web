@@ -83,6 +83,12 @@ const router = createRouter({
       meta: { requiresAuth: true },
     },
     {
+      path: '/tasks/habits',
+      name: 'task-habits',
+      component: () => import('../views/HabitsView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
       path: '/automations/:section?',
       name: 'automations',
       component: () => import('../views/AutomationsView.vue'),

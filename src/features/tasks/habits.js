@@ -69,6 +69,19 @@ export function habitProgress({ schedules, completions }, today) {
   return { current, best, total, done, due: isHabitDue(schedules, today) }
 }
 
+// Every habit with its progress, under the heading it belongs to. One paused
+// after today's check-in is still due today: its pause starts tomorrow.
+export function habitGroups(habits, today) {
+  const groups = { due: [], rest: [], paused: [] }
+  for (const habit of habits) {
+    const row = { habit, schedule: habit.schedules.at(-1), ...habitProgress(habit, today) }
+    if (row.due) groups.due.push(row)
+    else if (row.schedule.paused) groups.paused.push(row)
+    else groups.rest.push(row)
+  }
+  return groups
+}
+
 export function habitDay(habit, date, today) {
   if (!isHabitDue(habit.schedules, date)) return 'off'
   if (date > today) return 'future'

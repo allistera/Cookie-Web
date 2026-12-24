@@ -784,7 +784,7 @@ the same window read Cookie Calendar uses, and reschedules with the usual
 
 ### Habit tracking
 
-In **Tasks → Today**, choose **Add habit**. Pick a start date and repeat every day, on weekdays, on weekends or on individual days. Check in next to the habit or open its name to review the monthly calendar, correct past dates and see current and best streaks.
+**Tasks → Habits** (`/tasks/habits`) lists every habit under Due today, Not today and Paused. Choose **Add habit** there. Pick a start date and repeat every day, on weekdays, on weekends or on individual days. Check in next to the habit or open its name to review the monthly calendar, correct past dates and see current and best streaks. **Today** lists only the habits due that day, for checking in, and links back with **Manage habits**.
 
 Streaks count consecutive scheduled check-ins. Missed days break the streak at local midnight. Rest days and pauses are skipped. The authenticated Tasks Worker saves habits separately from tasks, so check-ins leave task counts, capacity and completion goals unchanged. Saving requires a connection.
 

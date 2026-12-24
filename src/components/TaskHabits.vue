@@ -5,10 +5,15 @@ import { authHeaders } from '../lib/authHeaders'
 import { jsonRequest } from '../lib/jsonRequest'
 import { addDays } from '../features/tasks/taskFilters'
 import { formatDay } from '../features/tasks/taskSchedule'
-import { habitDay, habitProgress, scheduleLabel } from '../features/tasks/habits'
+import { habitDay, habitGroups, scheduleLabel } from '../features/tasks/habits'
 
 const HabitDialog = defineAsyncComponent(() => import('./HabitDialog.vue'))
-const props = defineProps({ today: { type: String, required: true } })
+// Today lists the habits due that day; the Habits page (manage) lists them all
+// and is where new ones are added.
+const props = defineProps({
+  today: { type: String, required: true },
+  manage: Boolean,
+})
 const habits = ref([])
 const open = ref(false)
 const selectedId = ref(null)
@@ -18,14 +23,17 @@ const loaded = ref(false)
 const error = ref('')
 const expanded = ref(true)
 const week = computed(() => Array.from({ length: 7 }, (_, i) => addDays(props.today, i - 6)))
-const rows = computed(() =>
-  habits.value.map((habit) => ({
-    habit,
-    schedule: habit.schedules.at(-1),
-    ...habitProgress(habit, props.today),
-  })),
+const grouped = computed(() => habitGroups(habits.value, props.today))
+const due = computed(() => grouped.value.due)
+const groups = computed(() =>
+  [
+    { id: 'due', label: 'Due today', rows: due.value },
+    { id: 'rest', label: 'Not today', rows: grouped.value.rest },
+    { id: 'paused', label: 'Paused', rows: grouped.value.paused },
+  ].filter((group) => group.rows.length && (props.manage || group.id === 'due')),
 )
-const due = computed(() => rows.value.filter((row) => row.due))
+// Today has nothing to say about habits on a day with none due.
+const visible = computed(() => props.manage || due.value.length || error.value || open.value)
 const done = computed(() => due.value.filter((row) => row.done).length)
 
 async function request(method, path, data) {
@@ -80,7 +88,6 @@ function save(data) {
     } else {
       const result = await request('POST', '', data)
       habits.value.push(result.habit)
-      expanded.value = true
     }
     close()
   })
@@ -110,11 +117,12 @@ onMounted(load)
 </script>
 
 <template>
-  <section class="habits" aria-label="Habits">
+  <section v-if="visible" class="habits" :class="{ manage }" aria-label="Habits">
     <div class="summary">
-      <h2>
+      <h1 v-if="manage" class="page-title">Habits</h1>
+      <h2 v-else>
         <button
-          v-if="rows.length"
+          v-if="due.length"
           class="disclosure"
           :aria-expanded="expanded"
           aria-controls="habit-list"
@@ -127,14 +135,15 @@ onMounted(load)
         </button>
         <template v-else>Habits</template>
       </h2>
-      <span v-if="rows.length" class="progress" role="status">
+      <span v-if="habits.length" class="progress" role="status">
         <span v-if="due.length" class="meter" aria-hidden="true"
           ><span :style="{ width: (done / due.length) * 100 + '%' }"></span
         ></span>
-        {{ due.length ? done + ' of ' + due.length + ' today' : 'Rest day' }}
+        {{ due.length ? done + ' of ' + due.length + ' today' : 'None due today' }}
       </span>
       <button
-        class="btn btn-text add"
+        v-if="manage"
+        class="btn btn-primary end"
         aria-haspopup="dialog"
         :disabled="!loaded || busy"
         @click="show()"
@@ -142,58 +151,62 @@ onMounted(load)
         <span class="material-symbols-outlined" aria-hidden="true">add</span>
         Add habit
       </button>
+      <router-link v-else class="btn btn-text end" to="/tasks/habits">Manage habits</router-link>
     </div>
     <div v-if="error && !open" role="alert">
       {{ error }}
       <button class="btn btn-text" :disabled="busy" @click="load">Refresh habits</button>
     </div>
-    <ul v-show="expanded" id="habit-list">
-      <li v-for="row in rows" :key="row.habit.id">
-        <button
-          v-if="row.due"
-          class="tick"
-          :aria-label="'Check in ' + row.habit.name"
-          :aria-pressed="row.done"
-          :disabled="busy"
-          @click="toggle(row.habit, today)"
-        >
-          <span aria-hidden="true"
-            ><span v-if="row.done" class="material-symbols-outlined">check</span></span
-          >
-        </button>
-        <span v-else class="rest" aria-hidden="true">–</span>
-        <button
-          class="history"
-          :aria-label="'History for ' + row.habit.name"
-          aria-haspopup="dialog"
-          :disabled="busy"
-          @click="show(row.habit)"
-        >
-          <span class="title">
-            <strong>{{ row.habit.name }}</strong>
-            <small>
-              {{ scheduleLabel(row.schedule, today) }}
-              <template v-if="!row.due && !row.schedule.paused && row.schedule.from <= today">
-                · Rest today</template
+    <p v-if="manage && loaded && !habits.length" class="empty-state">
+      No habits yet. Add one to start a streak.
+    </p>
+    <div v-show="manage || expanded" id="habit-list">
+      <template v-for="group in groups" :key="group.id">
+        <h2 v-if="manage" :id="'habits-' + group.id" class="group">{{ group.label }}</h2>
+        <ul :aria-labelledby="manage ? 'habits-' + group.id : undefined">
+          <li v-for="row in group.rows" :key="row.habit.id">
+            <button
+              v-if="row.due"
+              class="tick"
+              :aria-label="'Check in ' + row.habit.name"
+              :aria-pressed="row.done"
+              :disabled="busy"
+              @click="toggle(row.habit, today)"
+            >
+              <span aria-hidden="true"
+                ><span v-if="row.done" class="material-symbols-outlined">check</span></span
               >
-            </small>
-          </span>
-          <span class="week" aria-hidden="true">
-            <span
-              v-for="day in week"
-              :key="day"
-              :class="habitDay(row.habit, day, today)"
-              :title="formatDay(day, today) + ' · ' + habitDay(row.habit, day, today)"
-            ></span>
-          </span>
-          <span class="streak" :class="{ active: row.current }">
-            <span class="material-symbols-outlined" aria-hidden="true">bolt</span>
-            {{ row.current ? row.current + ' in a row' : 'No streak' }}
-          </span>
-          <span class="material-symbols-outlined" aria-hidden="true">keyboard_arrow_right</span>
-        </button>
-      </li>
-    </ul>
+            </button>
+            <span v-else class="rest" aria-hidden="true">–</span>
+            <button
+              class="history"
+              :aria-label="'History for ' + row.habit.name"
+              aria-haspopup="dialog"
+              :disabled="busy"
+              @click="show(row.habit)"
+            >
+              <span class="title">
+                <strong>{{ row.habit.name }}</strong>
+                <small>{{ scheduleLabel(row.schedule, today) }}</small>
+              </span>
+              <span class="week" aria-hidden="true">
+                <span
+                  v-for="day in week"
+                  :key="day"
+                  :class="habitDay(row.habit, day, today)"
+                  :title="formatDay(day, today) + ' · ' + habitDay(row.habit, day, today)"
+                ></span>
+              </span>
+              <span class="streak" :class="{ active: row.current }">
+                <span class="material-symbols-outlined" aria-hidden="true">bolt</span>
+                {{ row.current ? row.current + ' in a row' : 'No streak' }}
+              </span>
+              <span class="material-symbols-outlined" aria-hidden="true">keyboard_arrow_right</span>
+            </button>
+          </li>
+        </ul>
+      </template>
+    </div>
     <HabitDialog
       v-if="open"
       :habit="selected"
@@ -215,6 +228,9 @@ onMounted(load)
   border-bottom: 1px solid var(--border-color);
   container-type: inline-size;
 }
+.habits.manage {
+  border-bottom: none;
+}
 .summary,
 .disclosure,
 li,
@@ -232,6 +248,12 @@ li,
 }
 h2 {
   font-size: 15px;
+}
+.group {
+  margin: 24px 0 4px;
+  padding-bottom: 6px;
+  font-size: 14px;
+  border-bottom: 1px solid var(--border-color);
 }
 button:not(.btn) {
   background: none;
@@ -255,10 +277,12 @@ button:disabled {
 .material-symbols-outlined {
   font-size: 18px;
 }
-.add {
+.end {
   margin-left: auto;
-  padding-inline: 6px;
   min-height: 40px;
+}
+.btn-text.end {
+  padding-inline: 6px;
 }
 .progress,
 small,
@@ -382,7 +406,7 @@ strong {
   .history {
     gap: 4px;
   }
-  .add,
+  .end,
   .disclosure {
     min-height: 44px;
   }
