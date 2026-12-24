@@ -544,7 +544,8 @@ visible. Fix any **Needs Attention** token status in the Vercel integration
 before deploying with uploads enabled. No token is needed for browser reporting.
 
 The CSP allows Sentry's default, US, and EU ingestion domains. A self-hosted or
-custom ingestion domain must also be added to `connect-src` in `vercel.json`.
+custom ingestion domain must also be added to `connect-src` in `vercel.json` and
+`public/_headers`.
 After deploying, trigger a temporary asynchronous uncaught error and check the
 Sentry project's Issues view for `service: cookie-web` and the expected release.
 Browse several routes and check performance traces and Web Vitals; sampling
@@ -632,6 +633,23 @@ scope. Run the file with `npm run test:e2e -- e2e/console-errors.spec.js`.
 Pushes to `main` run CI and trigger the linked Vercel production deployment. Database migrations are applied from the Cookie-Worker repository.
 
 A tab left open across a deployment still runs the old code, and the lazy chunks it would fetch next no longer exist. A view that fails to load for that reason reloads the page once (`src/lib/staleChunkReload.js`). Code that a write needs (sending mail, uploading an attachment, saving a setting, making a document into a PDF) is fetched before the write can be asked for where possible, and never reloads the page: if it cannot be fetched, the person is told Cookie was updated and offered a Reload that keeps the message.
+
+### Cloudflare Workers Static Assets
+
+The app can also be served by the `cookie-web` Cloudflare Worker (`wrangler.jsonc`, `worker/`). Vercel still serves `mail.infinitywave.online`; the Worker answers only on its `workers.dev` address, where sign-in does not work because Auth0 and the API Workers accept only the production origin. Pushes to `main` do not deploy it.
+
+Cloudflare serves the files in `dist/`, with `index.html` for client routes. The Worker script handles `/assets/*` (a missing chunk is a 404, not `index.html`), the `/monitoring` Sentry tunnel, the old `/api/read-receipts` redirect and `/api/health`. The health check reaches the database through Hyperdrive and the API Workers through service bindings, so it needs no `DATABASE_URL`. It uses postgres.js v3 (`postgres-v3`) because v4 hangs inside Workers.
+
+Response headers live in `public/_headers`. Until Vercel is removed, change them there and in `vercel.json` together; `worker/__tests__/config.test.js` compares the two.
+
+To deploy by hand, build with the production `VITE_*` values set, then publish `dist/`:
+
+```sh
+npm run build
+npm run deploy:cloudflare
+```
+
+For browser monitoring, also set the Sentry variables above, with `SENTRY_ENVIRONMENT` and `SENTRY_RELEASE` in place of the ones Vercel provides.
 
 Search reindexing and drift repair run from the Cookie-Worker repository (`search-reindex.yml` and `search-drift-repair.yml`). Cloudflare Worker deployment and email-routing operations are documented in the Cookie-Worker runbook.
 

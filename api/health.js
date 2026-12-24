@@ -1,3 +1,4 @@
+import { getSql } from './_lib/db.js'
 import { createHealthChecks, runHealthChecks } from './_lib/health.js'
 
 // The endpoint is public, and each run probes every Worker and the database,
@@ -7,7 +8,7 @@ import { createHealthChecks, runHealthChecks } from './_lib/health.js'
 export const HEALTH_CACHE_MS = 30_000
 
 export function createHandler(overrides = {}) {
-  const checks = overrides.checks ?? createHealthChecks(overrides)
+  const checks = overrides.checks ?? createHealthChecks({ getSql, ...overrides })
   const now = overrides.now ?? Date.now
   let cached = null
   return async function handler(req, res) {

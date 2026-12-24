@@ -76,7 +76,7 @@ export default defineConfig(({ mode, command }) => {
     test: {
       coverage: {
         provider: 'v8',
-        include: ['src/**/*.{js,vue}', 'api/**/*.js'],
+        include: ['src/**/*.{js,vue}', 'api/**/*.js', 'worker/**/*.js'],
         exclude: ['**/__tests__/**', '**/*.{test,spec}.js'],
         reporter: ['text', 'json', 'json-summary', 'lcov'],
       },

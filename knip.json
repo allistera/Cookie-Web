@@ -6,6 +6,8 @@
     "!src/**/__tests__/**!",
     "api/**/*.js!",
     "!api/**/__tests__/**!",
+    "worker/**/*.js!",
+    "!worker/**/__tests__/**!",
     "scripts/**/*.{js,mjs}!",
     "!scripts/**/__tests__/**!",
     "e2e/**/*.js"

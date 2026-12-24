@@ -17,7 +17,8 @@
     "lint:fix": "oxlint . --fix && eslint . --fix --cache",
     "format": "oxfmt --ignore-path .gitignore src/ && prettier --write .",
     "format:check": "oxfmt --check --ignore-path .gitignore src/ && prettier --check .",
-    "contracts:sync": "node scripts/syncContracts.mjs"
+    "contracts:sync": "node scripts/syncContracts.mjs",
+    "deploy:cloudflare": "wrangler deploy"
   },
   "dependencies": {
     "@auth0/auth0-vue": "^2.15.0",
@@ -44,6 +45,7 @@
     "marked": "^18.4.2",
     "pinia": "^4.1.0",
     "postgres": "^4.3.0",
+    "postgres-v3": "npm:postgres@^3.4.11",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tldts": "^7.6.8",
@@ -76,7 +78,8 @@
     "vite": "^8.4.3",
     "vite-plugin-vue-devtools": "^8.2.1",
     "vitest": "^5.1.2",
-    "vue-eslint-parser": "^10.5.1"
+    "vue-eslint-parser": "^10.5.1",
+    "wrangler": "^4.177.0"
   },
   "engines": {
     "node": "^22.22.2 || ^24.15.0"

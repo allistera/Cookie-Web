@@ -1,5 +1,4 @@
 import process from 'node:process'
-import { getSql } from './db.js'
 import {
   AI_API_URL,
   CALENDAR_API_URL,
@@ -19,7 +18,7 @@ import {
 export const HEALTH_TIMEOUT_MS = 3000
 
 // Fixed project endpoints; caller input never selects probe destinations.
-const BACKENDS = {
+export const BACKENDS = {
   ai: AI_API_URL,
   calendar: CALENDAR_API_URL,
   drafts: DRAFTS_API_URL,
@@ -36,7 +35,7 @@ const BACKENDS = {
 
 export function createHealthChecks(overrides = {}) {
   const sendRequest = overrides.fetch ?? globalThis.fetch
-  const sqlClient = overrides.getSql ?? getSql
+  const sqlClient = overrides.getSql
   const env = overrides.env ?? process.env
   const http = (url, expected) => async (signal) => {
     const response = await sendRequest(url, {
