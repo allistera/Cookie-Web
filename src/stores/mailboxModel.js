@@ -193,4 +193,4 @@ function setImportanceFields(store, email, isPriority, category) {
   }
 }
 
-export { setImportanceFields, matchingEmailCopies }
+export { allEmailLists, setImportanceFields, matchingEmailCopies }

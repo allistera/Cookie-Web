@@ -896,7 +896,6 @@ export { isImportantCategory } from './mailboxModel'
 export { MESSAGE_PATCH } from './mailboxModel'
 /** @internal */
 export { applyQueuedMessageChanges } from './mailboxModel'
-export { isInboxRow } from './messageUpdates'
 export { formatEmailDate } from './mailboxModel'
 export { draftContentKey } from './drafts'
 export { mapEmailRow } from './mailboxModel'

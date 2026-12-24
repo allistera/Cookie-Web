@@ -263,6 +263,7 @@ describe('TraditionalInboxView list and reader action coverage', () => {
         await button(wrapper.get('.ni-bulk-bar'), 'Mark Read').trigger('click')
       else await key('I', { shiftKey: true })
       expect(unread).toHaveBeenCalledExactlyOnceWith(['one'], { is_unread: false })
+      await flushPromises()
       expect(toastStore.notify).toHaveBeenCalledWith('Marked as read.')
       expect(wrapper.find('.ni-bulk-bar').exists()).toBe(false)
     },
