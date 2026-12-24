@@ -11,6 +11,13 @@
   Strict-Transport-Security: max-age=63072000; includeSubDomains; preload
   Permissions-Policy: camera=(), microphone=(), geolocation=(), usb=(), magnetometer=(), gyroscope=()
 
+# The resource hints in index.html, which Cloudflare sends as 103 Early Hints.
+/
+  Link: <https://emails-api.infinitywave.online>; rel=preconnect; crossorigin, <https://labels-api.infinitywave.online>; rel=preconnect; crossorigin, <https://drafts-api.infinitywave.online>; rel=preconnect; crossorigin, <https://search-api.infinitywave.online>; rel=preconnect; crossorigin, <https://tasks-api.infinitywave.online>; rel=preconnect; crossorigin, <https://calendar-api.infinitywave.online>; rel=preconnect; crossorigin, </fonts/material-symbols-outlined.woff2>; rel=preload; as=font; type="font/woff2"; crossorigin
+
+/inbox
+  Link: <https://emails-api.infinitywave.online>; rel=preconnect; crossorigin, <https://labels-api.infinitywave.online>; rel=preconnect; crossorigin, <https://drafts-api.infinitywave.online>; rel=preconnect; crossorigin, <https://search-api.infinitywave.online>; rel=preconnect; crossorigin, <https://tasks-api.infinitywave.online>; rel=preconnect; crossorigin, <https://calendar-api.infinitywave.online>; rel=preconnect; crossorigin, </fonts/material-symbols-outlined.woff2>; rel=preload; as=font; type="font/woff2"; crossorigin
+
 /assets/*
   ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
@@ -22,6 +29,11 @@
 /fonts/*
   ! Cache-Control
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+# The icon font keeps its URL when it is regenerated, so it is not immutable.
+/fonts/material-symbols-outlined.woff2
+  ! Cache-Control
+  Cache-Control: public, max-age=2592000, stale-while-revalidate=604800
 
 /site.webmanifest
   ! Cache-Control
