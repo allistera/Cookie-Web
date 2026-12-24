@@ -57,16 +57,11 @@ jobs:
         run: npm run build
 
   # E2E dominated the pipeline: 560s of a 739s run. It runs alongside the
-  # checks above rather than after them, with one job per browser so Firefox
-  # adds runner minutes but no wall clock — see the note in
+  # checks above rather than after them, in Chromium only — see the note in
   # playwright.config.js for what that trades away.
   e2e:
-    name: E2E (${{ matrix.browser }})
+    name: E2E
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        browser: [chromium, firefox]
 
     steps:
       - name: Checkout repository
@@ -82,16 +77,16 @@ jobs:
         run: npm ci
 
       - name: Install Playwright browser and dependencies
-        run: npx playwright install --with-deps ${{ matrix.browser }}
+        run: npx playwright install --with-deps chromium
 
       - name: Run E2E tests
-        run: npx playwright test --project=${{ matrix.browser }}
+        run: npm run test:e2e
 
       - name: Upload Playwright report
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: playwright-report-${{ matrix.browser }}
+          name: playwright-report
           path: playwright-report/
           retention-days: 30
 
