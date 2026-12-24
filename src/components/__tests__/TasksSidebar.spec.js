@@ -19,7 +19,10 @@ function mountSidebar() {
 beforeEach(async () => {
   router = createRouter({
     history: createMemoryHistory(),
-    routes: [{ path: '/tasks', name: 'tasks', component: { template: '<div />' } }],
+    routes: [
+      { path: '/tasks', name: 'tasks', component: { template: '<div />' } },
+      { path: '/tasks/habits', name: 'task-habits', component: { template: '<div />' } },
+    ],
   })
   await router.push('/tasks')
   await router.isReady()
@@ -348,7 +351,10 @@ describe('TasksSidebar', () => {
   it('routes to the Inbox when the deleted project is the one being viewed', async () => {
     router = createRouter({
       history: createMemoryHistory(),
-      routes: [{ path: '/tasks', name: 'tasks', component: { template: '<div />' } }],
+      routes: [
+        { path: '/tasks', name: 'tasks', component: { template: '<div />' } },
+        { path: '/tasks/habits', name: 'task-habits', component: { template: '<div />' } },
+      ],
     })
     await router.push('/tasks?project=p1')
     await router.isReady()
@@ -371,7 +377,10 @@ describe('TasksSidebar', () => {
   it('routes to the Inbox when a deleted descendant is the one being viewed', async () => {
     router = createRouter({
       history: createMemoryHistory(),
-      routes: [{ path: '/tasks', name: 'tasks', component: { template: '<div />' } }],
+      routes: [
+        { path: '/tasks', name: 'tasks', component: { template: '<div />' } },
+        { path: '/tasks/habits', name: 'task-habits', component: { template: '<div />' } },
+      ],
     })
     await router.push('/tasks?project=p2')
     await router.isReady()
@@ -401,7 +410,10 @@ describe('TasksSidebar', () => {
   it('does not navigate when the deleted project is unrelated to the one being viewed', async () => {
     router = createRouter({
       history: createMemoryHistory(),
-      routes: [{ path: '/tasks', name: 'tasks', component: { template: '<div />' } }],
+      routes: [
+        { path: '/tasks', name: 'tasks', component: { template: '<div />' } },
+        { path: '/tasks/habits', name: 'task-habits', component: { template: '<div />' } },
+      ],
     })
     await router.push('/tasks?project=other')
     await router.isReady()
@@ -570,6 +582,7 @@ describe('the Today view', () => {
       'Inbox',
       'Today',
       'Upcoming',
+      'Habits',
     ])
     expect(links[1].attributes('href')).toBe('/tasks?project=today')
   })
@@ -584,6 +597,28 @@ describe('the Today view', () => {
     await wrapper.vm.$nextTick()
 
     expect(upcoming().classes()).toContain('active')
+  })
+
+  it('lists Habits under Upcoming, active alone on its own page and closed to tasks', async () => {
+    const moveItem = vi.spyOn(useTaskItemsStore(), 'moveItem').mockResolvedValue(null)
+    const wrapper = mountSidebar()
+    const habits = () => wrapper.findAll('.tasks-views-nav .nav-item')[3]
+    expect(habits().attributes('href')).toBe('/tasks/habits')
+
+    await router.push('/tasks/habits')
+    await wrapper.vm.$nextTick()
+    const active = wrapper.findAll('.tasks-views-nav .nav-item.active')
+    expect(active.map((link) => link.get('.nav-text').text())).toEqual(['Habits'])
+
+    const dataTransfer = {
+      types: ['application/x-cookie-task'],
+      dropEffect: '',
+      getData: vi.fn(() => 't1'),
+    }
+    await habits().trigger('dragover', { dataTransfer })
+    expect(habits().classes()).not.toContain('drop-target')
+    await habits().trigger('drop', { dataTransfer })
+    expect(moveItem).not.toHaveBeenCalled()
   })
 
   it('marks Today active for the bare route and when the route selects it', async () => {

@@ -12,9 +12,7 @@ async function backfillYesterday(dialog) {
   await button(dialog, formatDay(yesterday, today) + ', missed').click()
 }
 
-test('check in alongside a task, backfill, undo, pause, resume and delete a habit', async ({
-  page,
-}) => {
+test('manage habits on their own page and check in from Today', async ({ page }) => {
   const result = await page.request.post('/__e2e__/tasks-api/task-items', {
     data: { content: 'Return the books', dueDate: today },
   })
@@ -22,13 +20,25 @@ test('check in alongside a task, backfill, undo, pause, resume and delete a habi
   await page.goto('/tasks')
   const habits = page.getByRole('region', { name: 'Habits' })
   const dialog = page.locator('dialog.habit-dialog')
+  const views = page.getByRole('navigation', { name: 'Task views' })
   await expect(page.locator('.task-content')).toHaveText(['Return the books'])
+  await expect(habits).toHaveCount(0)
+  await views.getByRole('link', { name: 'Habits' }).click()
+  await expect(page).toHaveURL('/tasks/habits')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Habits')
+  await expect(views.locator('.nav-item.active')).toContainText('Habits')
+  await expect(habits).toContainText('No habits yet')
   await button(habits, 'Add habit').click()
   await dialog.getByLabel('Habit name').fill('Read')
   await dialog.getByLabel('Start date').fill(addDays(today, -40))
   await button(dialog, 'Save habit').click()
+  await expect(habits.getByRole('list', { name: 'Due today' })).toContainText('Read')
+  await views.getByRole('link', { name: 'Today' }).click()
+  await expect(button(habits, 'Add habit')).toHaveCount(0)
   await button(habits, 'Check in Read').click()
   await expect(habits).toContainText('1 of 1 today')
+  await habits.getByRole('link', { name: 'Manage habits' }).click()
+  await expect(button(habits, 'Check in Read')).toHaveAttribute('aria-pressed', 'true')
   await button(habits, 'History for Read').click()
   await expect(dialog.locator('dd')).toHaveText(['1', '1', '1'])
   await button(dialog, 'Previous month').click()
@@ -48,8 +58,12 @@ test('check in alongside a task, backfill, undo, pause, resume and delete a habi
   await dialog.getByLabel('Habit name').fill('Read a chapter')
   await button(dialog, 'Save habit').click()
   await expect(dialog).toHaveCount(0)
-  await expect(habits).toContainText('Paused')
+  await expect(habits.getByRole('list', { name: 'Paused' })).toContainText('Read a chapter')
   await expect(button(habits, 'Check in Read a chapter')).toHaveCount(0)
+  await views.getByRole('link', { name: 'Today' }).click()
+  await expect(page.locator('.task-content')).toHaveText(['Return the books'])
+  await expect(habits).toHaveCount(0)
+  await views.getByRole('link', { name: 'Habits' }).click()
   await button(habits, 'History for Read a chapter').click()
   await expect(dialog.locator('dd')).toHaveText(['1', '1', '1'])
   await button(dialog, 'Edit habit').click()
@@ -63,12 +77,13 @@ test('check in alongside a task, backfill, undo, pause, resume and delete a habi
   await page.reload()
   await expect(button(habits, 'Add habit')).toBeEnabled()
   await expect(habits.getByText('Read a chapter')).toHaveCount(0)
+  await page.goto('/tasks')
   await expect(page.locator('.task-content')).toHaveText(['Return the books'])
 })
 
 test('custom weekdays and failed writes stay usable on mobile', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 720 })
-  await page.goto('/tasks?project=today')
+  await page.goto('/tasks/habits')
   const habits = page.getByRole('region', { name: 'Habits' })
   const dialog = page.locator('dialog.habit-dialog')
   await button(habits, 'Add habit').click()
@@ -118,4 +133,7 @@ test('custom weekdays and failed writes stay usable on mobile', async ({ page })
   await button(dialog, 'Save habit').click()
   await expect(habits).toContainText('Paused from')
   await expect(button(habits, 'Check in Stretch')).toHaveAttribute('aria-pressed', 'true')
+  await page.goto('/tasks')
+  await expect(button(habits, 'Check in Stretch')).toBeVisible()
+  expect(await habits.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
 })

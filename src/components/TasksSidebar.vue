@@ -29,7 +29,8 @@ const taskSections = [
     items: [
       { id: 'inbox', label: 'Inbox', icon: 'inbox' },
       { id: 'today', label: 'Today', icon: 'today' },
-      { id: 'upcoming', label: 'Upcoming', icon: 'calendar_month' },
+      { id: 'upcoming', label: 'Upcoming', icon: 'calendar_month', noDrop: true },
+      { id: 'habits', label: 'Habits', icon: 'repeat', to: '/tasks/habits', noDrop: true },
     ],
   },
   { id: 'favorites', label: 'Favorites' },
@@ -137,7 +138,9 @@ const rows = computed(() => flattenProjectTree(store.projects, expandedIds.value
 
 // Which row is highlighted. Today is the default view, so a bare /tasks — no
 // ?project at all — selects it, matching what TasksView already renders.
-const selectedProject = computed(() => String(route.query.project ?? 'today'))
+const selectedProject = computed(() =>
+  route.name === 'task-habits' ? 'habits' : String(route.query.project ?? 'today'),
+)
 
 onMounted(() => {
   store.loadProjects()
@@ -538,19 +541,19 @@ function onLabelDrop(label, event) {
     <SidebarLayout app="tasks" :sections="taskSections">
       <template #views="{ items }">
         <nav class="sidebar-nav tasks-views-nav" aria-label="Task views">
-          <!-- Upcoming takes drops on individual days only. -->
+          <!-- Upcoming takes drops on individual days only, and Habits holds no tasks. -->
           <router-link
             v-for="view in items"
             :key="view.id"
-            :to="{ path: '/tasks', query: { project: view.id } }"
+            :to="view.to ?? { path: '/tasks', query: { project: view.id } }"
             class="nav-item"
             :class="{
               active: selectedProject === view.id,
               'drop-target': taskDropTarget === view.id,
             }"
-            @dragover="view.id !== 'upcoming' && onTaskDragOver(view.id, $event)"
+            @dragover="!view.noDrop && onTaskDragOver(view.id, $event)"
             @dragleave="onTaskDragLeave(view.id)"
-            @drop.prevent="view.id !== 'upcoming' && onTaskDrop(view.id, $event)"
+            @drop.prevent="!view.noDrop && onTaskDrop(view.id, $event)"
           >
             <span
               class="material-symbols-outlined"

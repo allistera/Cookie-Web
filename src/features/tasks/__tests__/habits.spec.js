@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { habitDay, habitProgress, isHabitDue, scheduleLabel } from '../habits'
+import { habitDay, habitGroups, habitProgress, isHabitDue, scheduleLabel } from '../habits'
 
 const weekdays = [1, 2, 3, 4, 5]
 const daily = [...weekdays, 6, 7]
@@ -7,6 +7,50 @@ const habit = {
   schedules: [{ from: '2026-03-02', days: [1, 3, 5] }],
   completions: ['2026-03-02', '2026-03-04', '2026-03-06'],
 }
+
+describe('habit groups', () => {
+  // 2026-03-06 is a Friday.
+  const named = (name, schedules, completions = []) => ({ name, schedules, completions })
+  const names = (rows) => rows.map((row) => row.habit.name)
+  const from = '2026-03-02'
+
+  it('sorts habits into due today, not today and paused', () => {
+    const groups = habitGroups(
+      [
+        named('Piano', [{ from, days: daily, paused: true }]),
+        named('Run', [{ from, days: [6, 7] }]),
+        named('Read', [{ from, days: daily }], ['2026-03-06']),
+        named('Stretch', [{ from, days: [5] }]),
+      ],
+      '2026-03-06',
+    )
+    expect(names(groups.due)).toEqual(['Read', 'Stretch'])
+    expect(groups.due.map((row) => row.done)).toEqual([true, false])
+    expect(names(groups.rest)).toEqual(['Run'])
+    expect(names(groups.paused)).toEqual(['Piano'])
+  })
+
+  it('keeps a habit due today until the pause that starts tomorrow', () => {
+    const habit = named(
+      'Read',
+      [
+        { from, days: daily },
+        { from: '2026-03-07', days: daily, paused: true },
+      ],
+      ['2026-03-06'],
+    )
+    expect(names(habitGroups([habit], '2026-03-06').due)).toEqual(['Read'])
+    expect(names(habitGroups([habit], '2026-03-07').paused)).toEqual(['Read'])
+  })
+
+  it('lists a habit resuming tomorrow as not today', () => {
+    const habit = named('Read', [
+      { from, days: daily, paused: true },
+      { from: '2026-03-07', days: daily },
+    ])
+    expect(names(habitGroups([habit], '2026-03-06').rest)).toEqual(['Read'])
+  })
+})
 
 describe('habit tracking', () => {
   it('keeps streaks through weekends, daylight saving and an open due day', () => {

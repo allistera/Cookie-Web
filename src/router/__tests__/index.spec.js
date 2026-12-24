@@ -33,6 +33,7 @@ describe('router', () => {
     ['/documents/doc-1', 'documents'],
     ['/search?q=work', 'search'],
     ['/tasks', 'tasks'],
+    ['/tasks/habits', 'task-habits'],
     ['/settings/account', 'settings'],
   ])('loads the authenticated view for %s', async (path, name) => {
     const frame = vi.fn((complete) => {

@@ -88,6 +88,7 @@ const routeNames = new Set([
   'documents',
   'search',
   'tasks',
+  'task-habits',
   'settings',
 ])
 const operations = new Set([
