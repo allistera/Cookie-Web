@@ -54,7 +54,9 @@ const eventLabel = computed(() =>
   gap: 8px;
   flex: 0 1 auto;
   min-width: 0;
-  max-width: min(360px, 100%);
+  /* Avoid 100% inside min(): Chromium ignores it during intrinsic sizing and
+     expands .ni-inbox-actions to the untruncated title width. */
+  max-width: 360px;
   overflow: hidden;
   padding: 9px 13px;
   border: 1px solid var(--border-color);

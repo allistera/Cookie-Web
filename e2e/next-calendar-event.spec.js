@@ -6,7 +6,13 @@ test('Mail shows today’s next event beside the tabs, then hides it when no eve
 }) => {
   await page.clock.install({ time: new Date(2026, 9, 9, 16, 2) })
   let events = [
-    { id: 'next', title: 'Sprint planning', date: '2026-10-09', start: '16:30', duration: 30 },
+    {
+      id: 'next',
+      title: 'Sprint planning and quarterly roadmap review for the core product team',
+      date: '2026-10-09',
+      start: '16:30',
+      duration: 30,
+    },
     { id: 'past', title: 'Earlier meeting', date: '2026-10-09', start: '15:00', duration: 30 },
   ]
   await page.route(`${CALENDAR_API_URL}/calendar-events?*`, (route) =>
