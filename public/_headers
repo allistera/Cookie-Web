@@ -3,7 +3,7 @@
 # two matching rules is joined with a comma, so each cache rule first drops
 # the default.
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' https: data: blob: https://*.vercel-storage.com https://*.public.blob.vercel-storage.com; connect-src 'self' https://*.auth0.com https://*.supabase.co wss://*.supabase.co https://*.infinitywave.online https://*.ingest.sentry.io https://*.ingest.us.sentry.io https://*.ingest.de.sentry.io; frame-src 'self' blob: https://auth.infinitywave.online https://*.auth0.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' https: data: blob:; connect-src 'self' https://*.auth0.com https://*.supabase.co wss://*.supabase.co https://*.infinitywave.online https://*.ingest.sentry.io https://*.ingest.us.sentry.io https://*.ingest.de.sentry.io; frame-src 'self' blob: https://auth.infinitywave.online https://*.auth0.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
   X-Frame-Options: DENY
   Cross-Origin-Opener-Policy: same-origin
   X-Content-Type-Options: nosniff

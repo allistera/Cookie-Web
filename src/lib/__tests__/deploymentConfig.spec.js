@@ -80,14 +80,13 @@ describe('content security policy', () => {
   }
 
   // Composer uploads post to the send Worker (features/mail/attachmentUpload.js) like
-  // every other Worker call, so the browser no longer needs a connect-src
-  // opening to Vercel Blob or vercel.com; only images still come from Blob.
-  it('keeps browser connections to the Workers and off Vercel Blob', () => {
+  // every other Worker call, and document images come from the tasks Worker,
+  // so nothing needs an opening to Vercel's file storage.
+  it('keeps browser connections to the Workers and off Vercel storage', () => {
     const policy = csp()
     expect(policy['connect-src']).toContain('https://*.infinitywave.online')
     expect(policy['connect-src']).not.toContain('https://vercel.com')
-    expect(policy['connect-src']).not.toContain('https://*.vercel-storage.com')
-    expect(policy['img-src']).toContain('https://*.vercel-storage.com')
+    expect(Object.values(policy).flat().join(' ')).not.toContain('vercel-storage.com')
   })
 
   // The Vercel Toolbar needs its own script, frame, style, font and socket
