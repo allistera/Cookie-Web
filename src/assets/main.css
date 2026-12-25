@@ -1319,6 +1319,7 @@ body {
 .ni-inbox-actions {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 12px;
   max-width: 100%;
   margin-left: auto;
