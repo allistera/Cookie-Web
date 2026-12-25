@@ -7,7 +7,7 @@
 <path d="M508 178H545V80H580" stroke="#65769a" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
 <rect x="582" y="54" width="300" height="52" rx="8" fill="white" stroke="#aeb8d1"/>
 <text x="732.0" y="76.0" font-size="16" fill="#273153">Parse MIME and upload</text>
-<text x="732.0" y="96.0" font-size="16" fill="#273153">attachments to Vercel Blob</text>
+<text x="732.0" y="96.0" font-size="16" fill="#273153">attachments to Cloudflare R2</text>
 <path d="M508 178H545V134H580" stroke="#65769a" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
 <rect x="582" y="108" width="300" height="52" rx="8" fill="white" stroke="#aeb8d1"/>
 <text x="732.0" y="130.0" font-size="16" fill="#273153">Store in Supabase Postgres</text>
