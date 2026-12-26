@@ -21,6 +21,14 @@
   },
   // Used only by /api/health.
   "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "a276ebeb4ec84d33b050614b6b5020e5" }],
+  // Lets /api/health check Meilisearch privately through the cookie-meilisearch
+  // Tunnel so the public hostname can sit behind Cloudflare Access.
+  "vpc_services": [
+    {
+      "binding": "MEILISEARCH_VPC",
+      "service_id": "01a2b272-ee7e-7f71-a4ce-580e45518672",
+    },
+  ],
   "services": [
     { "binding": "AI", "service": "cookie-web-ai" },
     { "binding": "CALENDAR", "service": "cookie-web-calendar" },
