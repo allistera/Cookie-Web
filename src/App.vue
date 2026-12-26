@@ -86,9 +86,9 @@ const sidebarWidthStyle = computed(() =>
 // the logo suffix, and which left sidebar (if any) renders.
 const APPS = {
   email: { label: 'Email', icon: 'mail', to: '/inbox' },
+  tasks: { label: 'Tasks', icon: 'task_alt', to: '/tasks' },
   calendar: { label: 'Calendar', icon: 'calendar_month', to: '/calendar' },
   documents: { label: 'Documents', icon: 'description', to: '/documents' },
-  tasks: { label: 'Tasks', icon: 'task_alt', to: '/tasks' },
   automations: { label: 'Automations', icon: 'bolt', to: '/automations' },
 }
 const activeApp = computed(() => {

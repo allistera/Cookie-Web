@@ -215,6 +215,14 @@ describe('application shell', () => {
     expect(current[0].text()).toContain(label)
   })
 
+  it('lists the apps in switcher order', async () => {
+    await render('/')
+    // Icon ligatures share the item's text, so read only the label spans.
+    expect(
+      wrapper.findAll('.app-switcher-menu-item').map((item) => item.findAll('span')[1].text()),
+    ).toEqual(['Email', 'Tasks', 'Calendar', 'Documents', 'Automations'])
+  })
+
   it('toggles navigation and closes it after navigation', async () => {
     await render('/tasks')
     await wrapper.get('.navigation-toggle').trigger('click')
