@@ -1,3 +1,4 @@
+import { getAuth0 } from '../auth0-client.js'
 import { NOTIFICATIONS_API_URL } from './apiWorkers.js'
 import { jsonRequest, UNTRACKED } from './jsonRequest.js'
 
@@ -93,6 +94,9 @@ export function createRealtimeClient({
 let client
 
 export function getRealtimeClient() {
+  // Return null when Auth0 is unavailable (E2E/dev fixture mode) so the app
+  // never calls the production notifications Worker without a real session.
+  if (!getAuth0()) return Promise.resolve(null)
   if (!client) client = createRealtimeClient()
   return Promise.resolve(client)
 }

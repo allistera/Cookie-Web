@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { setAuth0Client } from '../../auth0-client'
 import { createRealtimeClient, getRealtimeClient, realtimeWsUrl } from '../realtimeClient'
 import { NOTIFICATIONS_API_URL } from '../apiWorkers'
 
@@ -100,9 +101,13 @@ describe('realtimeClient', () => {
     expect(client.reconnectDelayMs(20)).toBe(5000)
   })
 
-  it('memoizes getRealtimeClient()', async () => {
+  it('returns null when Auth0 is not configured and memoizes when configured', async () => {
+    setAuth0Client(null)
+    await expect(getRealtimeClient()).resolves.toBeNull()
+    setAuth0Client({})
     const first = await getRealtimeClient()
     const second = await getRealtimeClient()
+    expect(first).not.toBeNull()
     expect(first).toBe(second)
   })
 })
