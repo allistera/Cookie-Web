@@ -11,16 +11,24 @@ const SERVICE_BY_HOST = new Map(
   Object.entries(BACKENDS).map(([name, origin]) => [new URL(origin).host, name.toUpperCase()]),
 )
 
+const MEILISEARCH_HOST = 'meilisearch.infinitywave.online'
+
 // Sends each API Worker's probe over its service binding (named after the
 // backend, in capitals), so the probes do not compete for the six connections
-// a request may have open. Meilisearch is a plain fetch. Workers reject
+// a request may have open. Meilisearch uses its private Workers VPC binding
+// when present (rewriting to http: for http_port 7700). Workers reject
 // redirect: 'error'; a redirect followed manually is not `ok`, so it still
 // counts as unhealthy.
 /** @internal */
 export function probeFetch(env, send = (...args) => fetch(...args)) {
   return (url, init) => {
     const options = { ...init, redirect: 'manual' }
-    const service = env[SERVICE_BY_HOST.get(new URL(url).host)]
+    const parsed = new URL(url)
+    if (parsed.host === MEILISEARCH_HOST && env.MEILISEARCH_VPC) {
+      parsed.protocol = 'http:'
+      return env.MEILISEARCH_VPC.fetch(parsed, options)
+    }
+    const service = env[SERVICE_BY_HOST.get(parsed.host)]
     return service ? service.fetch(url, options) : send(url, options)
   }
 }

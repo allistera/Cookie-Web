@@ -71,4 +71,16 @@ describe('probe routing', () => {
       redirect: 'manual',
     })
   })
+
+  it('routes the Meilisearch probe over MEILISEARCH_VPC using http when bound', () => {
+    const send = vi.fn()
+    const vpcFetch = vi.fn()
+    const probe = probeFetch({ MEILISEARCH_VPC: { fetch: vpcFetch } }, send)
+    probe('https://meilisearch.infinitywave.online/health', { redirect: 'error' })
+    expect(send).not.toHaveBeenCalled()
+    expect(vpcFetch).toHaveBeenCalledOnce()
+    const [calledUrl, calledInit] = vpcFetch.mock.calls[0]
+    expect(calledUrl.href).toBe('http://meilisearch.infinitywave.online/health')
+    expect(calledInit).toEqual({ redirect: 'manual' })
+  })
 })
