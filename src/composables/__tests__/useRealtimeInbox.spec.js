@@ -17,29 +17,28 @@ import { NOTIFICATIONS_API_URL } from '../../lib/apiWorkers'
 
 const BASE_TITLE = 'Cookie AI Inbox - Workspace Intelligence'
 
-// Minimal stand-in for the realtime-js client the composable uses: setAuth(token),
-// channel(topic, options).on('broadcast', ...).subscribe(statusCb) and
-// removeChannel(channel). Every channel() call returns the same channel object.
-function makeMockClient() {
-  let onBroadcast
+// Minimal stand-in for createRealtimeClient(): fetchTicket(authHeaders),
+// connect({ userId, ticket, onMessage, onStatus }) returning { close() }, and
+// reconnectDelayMs(attempt).
+function makeMockClient({ fetchTicket } = {}) {
+  let onMessage
   let onStatus
-  const channelObj = {
-    on: vi.fn((type, _filter, cb) => {
-      if (type === 'broadcast') onBroadcast = cb
-      return channelObj
-    }),
-    subscribe: vi.fn((cb) => {
-      onStatus = cb
-      return channelObj
-    }),
+  const socketObj = {
+    close: vi.fn(),
   }
+  let ticketCount = 0
   return {
-    setAuth: vi.fn(() => Promise.resolve()),
-    channel: vi.fn(() => channelObj),
-    removeChannel: vi.fn(),
-    channelObj,
+    fetchTicket:
+      fetchTicket ?? vi.fn(async () => ({ ticket: `ticket-${++ticketCount}`, userId: 'user-1' })),
+    connect: vi.fn((options) => {
+      onMessage = options.onMessage
+      onStatus = options.onStatus
+      return socketObj
+    }),
+    reconnectDelayMs: vi.fn((attempt) => Math.min(30_000, 1_000 * 2 ** attempt)),
+    socketObj,
     ping(payload = { op: 'UPDATE' }) {
-      onBroadcast?.({ payload })
+      onMessage?.(payload)
     },
     setStatus(status) {
       onStatus?.(status)
@@ -47,7 +46,7 @@ function makeMockClient() {
   }
 }
 
-// Lets the composable's async join (token, setAuth, subscribe) run to completion.
+// Lets the composable's async ticket fetch + connect settle.
 async function flushAsync() {
   for (let i = 0; i < 20; i += 1) await Promise.resolve()
 }
@@ -81,13 +80,8 @@ describe('useRealtimeInbox', () => {
     vi.restoreAllMocks()
   })
 
-  // Mounts the composable and lets its first join settle.
-  async function mount(
-    client,
-    isAuthenticated = ref(true),
-    getAccessToken = () => Promise.resolve('token-1'),
-  ) {
-    scope.run(() => useRealtimeInbox(store, client, isAuthenticated, getAccessToken))
+  async function mount(client, isAuthenticated = ref(true), router) {
+    scope.run(() => useRealtimeInbox(store, client, isAuthenticated, router))
     await flushAsync()
   }
 
@@ -123,7 +117,10 @@ describe('useRealtimeInbox', () => {
     store.userId = 'user-1'
     await mount(client)
 
-    expect(client.channel).toHaveBeenCalledWith('inbox:user-1', { config: { private: true } })
+    expect(client.fetchTicket).toHaveBeenCalledWith(store.authHeaders)
+    expect(client.connect).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 'user-1', ticket: 'ticket-1' }),
+    )
     client.ping()
     expect(store.refreshInbox).not.toHaveBeenCalled()
 
@@ -134,9 +131,6 @@ describe('useRealtimeInbox', () => {
     expect(store.refreshInbox).toHaveBeenCalledTimes(1)
   })
 
-  // Regression check for the debounce itself: a naive implementation that
-  // refreshes immediately on every ping (no debounce) would fail this
-  // "one refresh for many rapid pings" assertion.
   it('collapses multiple rapid pings into a single refresh', async () => {
     const client = makeMockClient()
     store.userId = 'user-1'
@@ -196,8 +190,7 @@ describe('useRealtimeInbox', () => {
         .mockResolvedValueOnce({ ok: true, status: 204 }),
     )
     const router = { push: vi.fn() }
-    scope.run(() => useRealtimeInbox(store, client, ref(true), async () => 'test', router))
-    await flushAsync()
+    await mount(client, ref(true), router)
     setHidden(false)
     const ping = () => client.ping({ op: 'REMINDER', event_id: eventId })
     ping()
@@ -327,7 +320,6 @@ describe('useRealtimeInbox', () => {
     await ping()
     expect(Notification).toHaveBeenCalledOnce()
 
-    // An unknown or screened sender must not bypass Important-only mode.
     page.mockResolvedValue({ emails: [{ ...row, priority: 'high', screening_status: 'held' }] })
     await ping()
     page.mockResolvedValue({ emails: [] })
@@ -403,10 +395,6 @@ describe('useRealtimeInbox', () => {
     expect(Notification).not.toHaveBeenCalled()
   })
 
-  // Regression check for an installed standalone PWA: its window can sit
-  // visible on screen (document.hidden stays false) while the user works in
-  // another app, so hasFocus() — not just document.hidden — must also gate
-  // notifications, or an installed app never notifies at all.
   it('shows a notification when the window is visible but unfocused', async () => {
     const client = makeMockClient()
     store.userId = '11111111-1111-1111-1111-111111111111'
@@ -476,7 +464,6 @@ describe('useRealtimeInbox', () => {
     expect(Notification).not.toHaveBeenCalled()
   })
 
-  // A burst of pings must not turn into a refetch per ping, visible tab or hidden.
   it('coalesces a flood of pings into one refresh per interval while hidden', async () => {
     const client = makeMockClient()
     store.userId = 'user-1'
@@ -486,8 +473,6 @@ describe('useRealtimeInbox', () => {
     for (let i = 0; i < 20; i += 1) client.ping()
     expect(store.refreshInbox).toHaveBeenCalledTimes(1)
 
-    // The async advance also settles the first refresh, so the timer-driven
-    // one below really refetches rather than queueing behind it.
     await vi.advanceTimersByTimeAsync(BROADCAST_REFRESH_INTERVAL_MS - 1)
     for (let i = 0; i < 20; i += 1) client.ping()
     expect(store.refreshInbox).toHaveBeenCalledTimes(1)
@@ -530,8 +515,6 @@ describe('useRealtimeInbox', () => {
     }
     await vi.advanceTimersByTimeAsync(BROADCAST_REFRESH_INTERVAL_MS)
 
-    // The first ping refreshes immediately with its own claim; the other 49
-    // coalesce into one timed refresh that claims at most the cap.
     expect(store.refreshInbox).toHaveBeenCalledTimes(2)
     expect(fetch).toHaveBeenCalledTimes(1 + MAX_PENDING_NOTIFICATION_EVENTS)
   })
@@ -623,7 +606,7 @@ describe('useRealtimeInbox', () => {
     expect(store.refreshOpenThread).toHaveBeenCalledTimes(1)
   })
 
-  it('refreshes once when the channel reaches SUBSCRIBED after being disconnected', async () => {
+  it('refreshes once when the socket reaches SUBSCRIBED after being disconnected', async () => {
     const client = makeMockClient()
     store.userId = 'user-1'
     await mount(client)
@@ -636,35 +619,35 @@ describe('useRealtimeInbox', () => {
     expect(store.refreshInbox).toHaveBeenCalledTimes(1)
   })
 
-  it('does nothing when the supabase client is null', async () => {
+  it('does nothing when the realtime client is null', async () => {
     store.userId = 'user-1'
     await mount(null)
     expect(store.refreshInbox).not.toHaveBeenCalled()
   })
 
-  it('subscribes when a deferred client becomes available and removes its channel on logout', async () => {
+  it('connects when a deferred client becomes available and closes its socket on logout', async () => {
     const client = makeMockClient()
     const clientRef = ref(null)
     const isAuthenticated = ref(true)
     store.userId = 'user-1'
     await mount(clientRef, isAuthenticated)
 
-    expect(client.channel).not.toHaveBeenCalled()
+    expect(client.connect).not.toHaveBeenCalled()
     clientRef.value = client
     await nextTick()
     await flushAsync()
-    expect(client.channel).toHaveBeenCalledWith('inbox:user-1', { config: { private: true } })
+    expect(client.connect).toHaveBeenCalledTimes(1)
 
     isAuthenticated.value = false
     clientRef.value = null
     await nextTick()
-    expect(client.removeChannel).toHaveBeenCalledWith(client.channelObj)
+    expect(client.socketObj.close).toHaveBeenCalledTimes(1)
   })
 
-  it('does not subscribe when unauthenticated or userId is unknown', async () => {
+  it('does not connect when unauthenticated or userId is unknown', async () => {
     const client = makeMockClient()
     await mount(client, ref(false))
-    expect(client.channel).not.toHaveBeenCalled()
+    expect(client.connect).not.toHaveBeenCalled()
   })
 
   it('catches up once when a suspended background tab becomes visible', async () => {
@@ -741,8 +724,6 @@ describe('useRealtimeInbox', () => {
     expect(store.refreshInbox).toHaveBeenCalledTimes(2)
   })
 
-  // Alt-tabbing away and back is not a suspension: the broadcast channel
-  // stayed connected, so nothing was missed and nothing needs refetching.
   it('does not refetch when the tab was hidden only briefly', async () => {
     const client = makeMockClient()
     store.userId = 'user-1'
@@ -837,24 +818,11 @@ describe('useRealtimeInbox', () => {
     finishOldRefresh()
   })
 
-  it('sets the access token before joining the private channel', async () => {
-    const client = makeMockClient()
-    store.userId = 'user-1'
-    await mount(client)
-
-    expect(client.channel).toHaveBeenCalledWith('inbox:user-1', { config: { private: true } })
-    expect(client.setAuth).toHaveBeenCalledWith('token-1')
-    expect(client.setAuth.mock.invocationCallOrder[0]).toBeLessThan(
-      client.channelObj.subscribe.mock.invocationCallOrder[0],
-    )
-  })
-
-  it('re-applies a fresh token on every re-subscribe', async () => {
+  it('fetches a fresh single-use ticket on every reconnect', async () => {
     const client = makeMockClient()
     const isAuthenticated = ref(true)
-    const tokens = ['token-1', 'token-2']
     store.userId = 'user-1'
-    await mount(client, isAuthenticated, async () => tokens.shift())
+    await mount(client, isAuthenticated)
 
     isAuthenticated.value = false
     await nextTick()
@@ -862,42 +830,50 @@ describe('useRealtimeInbox', () => {
     await nextTick()
     await flushAsync()
 
-    expect(client.setAuth).toHaveBeenNthCalledWith(1, 'token-1')
-    expect(client.setAuth).toHaveBeenNthCalledWith(2, 'token-2')
-    expect(client.channelObj.subscribe).toHaveBeenCalledTimes(2)
+    expect(client.connect).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ ticket: 'ticket-1' }),
+    )
+    expect(client.connect).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ ticket: 'ticket-2' }),
+    )
   })
 
-  it('joins nothing without a token and refreshes on the fallback interval', async () => {
-    const client = makeMockClient()
+  it('connects nothing without a ticket and refreshes on the fallback interval', async () => {
+    const client = makeMockClient({
+      fetchTicket: vi.fn(() => Promise.reject(new Error('no session'))),
+    })
     store.userId = 'user-1'
-    await mount(client, ref(true), () => Promise.reject(new Error('no session')))
+    await mount(client)
 
-    expect(client.channel).not.toHaveBeenCalled()
+    expect(client.connect).not.toHaveBeenCalled()
     vi.advanceTimersByTime(REALTIME_FALLBACK_INTERVAL_MS - 1)
     expect(store.refreshInbox).not.toHaveBeenCalled()
     vi.advanceTimersByTime(1)
     expect(store.refreshInbox).toHaveBeenCalledTimes(1)
   })
 
-  it('keeps the fallback running after a channel error until SUBSCRIBED', async () => {
+  it('reconnects with backoff after a socket close and stops the fallback once SUBSCRIBED', async () => {
     const client = makeMockClient()
     store.userId = 'user-1'
     await mount(client)
 
-    client.setStatus('CHANNEL_ERROR')
-    vi.advanceTimersByTime(REALTIME_FALLBACK_INTERVAL_MS)
-    expect(store.refreshInbox).toHaveBeenCalledTimes(1)
+    client.setStatus('CLOSED')
+    await vi.advanceTimersByTimeAsync(999)
+    expect(client.connect).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1)
     await flushAsync()
-    expect(client.channelObj.subscribe).toHaveBeenCalledTimes(2)
+    expect(client.connect).toHaveBeenCalledTimes(2)
 
     client.setStatus('SUBSCRIBED')
-    expect(store.refreshInbox).toHaveBeenCalledTimes(2)
+    expect(store.refreshInbox).toHaveBeenCalledTimes(1)
 
     vi.advanceTimersByTime(REALTIME_FALLBACK_INTERVAL_MS * 2)
-    expect(store.refreshInbox).toHaveBeenCalledTimes(2)
+    expect(store.refreshInbox).toHaveBeenCalledTimes(1)
   })
 
-  it('leaves the fallback idle once the channel is SUBSCRIBED', async () => {
+  it('leaves the fallback idle once the socket is SUBSCRIBED', async () => {
     const client = makeMockClient()
     store.userId = 'user-1'
     await mount(client)
@@ -907,13 +883,15 @@ describe('useRealtimeInbox', () => {
     expect(store.refreshInbox).not.toHaveBeenCalled()
   })
 
-  it('stops the fallback when the scope is disposed', async () => {
+  it('stops fallback and reconnect timers when the scope is disposed', async () => {
     const client = makeMockClient()
     store.userId = 'user-1'
-    await mount(client, ref(true), () => Promise.reject(new Error('no session')))
+    await mount(client)
 
+    client.setStatus('CLOSED')
     scope.stop()
-    vi.advanceTimersByTime(REALTIME_FALLBACK_INTERVAL_MS * 2)
+    await vi.advanceTimersByTimeAsync(REALTIME_FALLBACK_INTERVAL_MS * 2)
+    expect(client.connect).toHaveBeenCalledTimes(1)
     expect(store.refreshInbox).not.toHaveBeenCalled()
   })
 

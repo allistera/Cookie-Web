@@ -28,7 +28,6 @@
     "@editorjs/list": "^2.0.9",
     "@excalidraw/excalidraw": "^0.18.1",
     "@sentry/vue": "^11.27.0",
-    "@supabase/realtime-js": "^2.120.0",
     "@univerjs/preset-sheets-conditional-formatting": "^1.6.3",
     "@univerjs/preset-sheets-core": "^1.6.3",
     "@univerjs/preset-sheets-data-validation": "^1.6.3",
