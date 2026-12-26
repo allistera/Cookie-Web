@@ -41,10 +41,11 @@ function save(order) {
     type="button"
     class="customise-sidebar"
     aria-haspopup="dialog"
+    aria-label="Customise sidebar"
+    title="Customise sidebar"
     @click.stop="editing = true"
   >
     <span class="material-symbols-outlined" aria-hidden="true">sort</span>
-    Customise sidebar
   </button>
 
   <SidebarOrderDialog
@@ -60,15 +61,13 @@ function save(order) {
 .customise-sidebar {
   display: flex;
   align-items: center;
-  gap: 10px;
+  align-self: flex-start;
   margin-top: auto;
   padding: 8px;
   background: transparent;
   border: none;
   border-radius: 6px;
   color: var(--text-secondary);
-  font: inherit;
-  font-size: 13px;
   cursor: pointer;
 }
 .customise-sidebar .material-symbols-outlined {
