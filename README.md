@@ -436,16 +436,14 @@ curl -i https://mail.infinitywave.online/api/health
 
 The main runtime variables are:
 
-| Name                     | Purpose                                                                        |
-| ------------------------ | ------------------------------------------------------------------------------ |
-| `DATABASE_URL`           | Supabase Postgres connection used by health checks and local tooling.          |
-| `OPENAI_API_KEY`         | Mailbox Q&A and AI Compose. Needs the `/v1/responses` scope only.              |
-| `OPENAI_COMPOSE_MODEL`   | Optional AI Compose model override.                                            |
-| `VITE_AUTH0_DOMAIN`      | Auth0 domain exposed to the browser: `auth.infinitywave.online` in production. |
-| `VITE_AUTH0_CLIENT_ID`   | Auth0 SPA client ID exposed to the browser.                                    |
-| `VITE_AUTH0_AUDIENCE`    | Auth0 API audience exposed to the browser.                                     |
-| `VITE_SUPABASE_URL`      | Supabase project URL used for Realtime.                                        |
-| `VITE_SUPABASE_ANON_KEY` | Supabase publishable key used for content-free Realtime pings.                 |
+| Name                   | Purpose                                                                        |
+| ---------------------- | ------------------------------------------------------------------------------ |
+| `DATABASE_URL`         | Supabase Postgres connection used by health checks and local tooling.          |
+| `OPENAI_API_KEY`       | Mailbox Q&A and AI Compose. Needs the `/v1/responses` scope only.              |
+| `OPENAI_COMPOSE_MODEL` | Optional AI Compose model override.                                            |
+| `VITE_AUTH0_DOMAIN`    | Auth0 domain exposed to the browser: `auth.infinitywave.online` in production. |
+| `VITE_AUTH0_CLIENT_ID` | Auth0 SPA client ID exposed to the browser.                                    |
+| `VITE_AUTH0_AUDIENCE`  | Auth0 API audience exposed to the browser.                                     |
 
 `ENRICHER_RUN_URL` and `ENRICHER_TRIGGER_TOKEN` used to live here (read by this app's own `/api/tasks`). That handler and its `_lib` dependents were removed once the browser SPA started calling the `cookie-web-tasks` Cloudflare Worker directly instead — those two now belong to that Worker's own Cloudflare config (Cookie-Worker repo), not Vercel's.
 
@@ -643,11 +641,11 @@ The build settings live in Cloudflare, under the Worker's **Settings > Build**:
 - Build command, which stops if a value is missing, since Vite would build without it and nobody could sign in:
 
   ```sh
-  : "${VITE_AUTH0_DOMAIN:?}" "${VITE_AUTH0_CLIENT_ID:?}" "${VITE_AUTH0_AUDIENCE:?}" "${VITE_SUPABASE_URL:?}" "${VITE_SUPABASE_ANON_KEY:?}" "${SENTRY_DSN:?}" "${SENTRY_ORG:?}" "${SENTRY_PROJECT:?}" "${SENTRY_AUTH_TOKEN:?}" && SENTRY_RELEASE=$(git rev-parse HEAD) npm run build
+  : "${VITE_AUTH0_DOMAIN:?}" "${VITE_AUTH0_CLIENT_ID:?}" "${VITE_AUTH0_AUDIENCE:?}" "${SENTRY_DSN:?}" "${SENTRY_ORG:?}" "${SENTRY_PROJECT:?}" "${SENTRY_AUTH_TOKEN:?}" && SENTRY_RELEASE=$(git rev-parse HEAD) npm run build
   ```
 
 - Deploy command: `npx wrangler deploy`
-- Build variables: `VITE_AUTH0_DOMAIN`, `VITE_AUTH0_CLIENT_ID`, `VITE_AUTH0_AUDIENCE`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `SENTRY_DSN`, `SENTRY_ORG`, `SENTRY_PROJECT` and `SENTRY_ENVIRONMENT` (`production`)
+- Build variables: `VITE_AUTH0_DOMAIN`, `VITE_AUTH0_CLIENT_ID`, `VITE_AUTH0_AUDIENCE`, `SENTRY_DSN`, `SENTRY_ORG`, `SENTRY_PROJECT` and `SENTRY_ENVIRONMENT` (`production`)
 - Build secret: `SENTRY_AUTH_TOKEN`. The Worker's own **Variables and Secrets** are not available to builds.
 
 The `deploy` job needs the repository secrets `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`; the token must be allowed to edit Workers Builds.

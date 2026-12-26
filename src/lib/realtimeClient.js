@@ -1,52 +1,102 @@
-import { realtimeAccessToken } from './supabase.js'
+import { getAuth0 } from '../auth0-client.js'
+import { NOTIFICATIONS_API_URL } from './apiWorkers.js'
+import { jsonRequest, UNTRACKED } from './jsonRequest.js'
 
-// Realtime client for the inbox's private broadcast channel. It carries only
-// content-free "inbox changed" pings that tell the app to refetch through the
-// Auth0-protected Workers. Every public table has RLS enabled with no policies,
-// so the anon and authenticated roles see no rows, and the app reads no data
-// through the Supabase Data API.
+// Live inbox WebSocket client backed by cookie-web-notifications' InboxHub
+// Durable Object (WebSocket Hibernation API). Replaces @supabase/realtime-js.
 //
-// Migration 0105 made each ping a private broadcast on `inbox:<users.id>`. The
-// server delivers it only to a socket whose JWT has role `authenticated` and
-// whose `sub` equals users.auth0_sub. The anon key still goes in the URL as the
-// apikey, but a subscription needs the user's Auth0 ID token, which carries the
-// role claim: the composable sets it with setAuth before joining, and the
-// accessToken callback below keeps it renewed on the socket.
-//
-// Null when the env vars are unset so dev/e2e keep working with live-inbox
-// silently off.
-//
-// Deliberately RealtimeClient rather than @supabase/supabase-js createClient:
-// the full client drags auth-js/storage-js/postgrest-js into the entry chunk
-// (~45 KB gzipped) for .channel()/.removeChannel(), the only API used here.
-// The URL and apikey params mirror supabase-js's own _initRealtimeClient. App.vue
-// imports this module after sign-in, which keeps it out of the entry chunk.
-const url = import.meta.env.VITE_SUPABASE_URL
-const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
+// Each connection first exchanges the user's normal Auth0 access token for a
+// single-use 256-bit hex ticket over POST /ws-ticket, so no bearer token ever
+// appears in a WebSocket URL or server log. The client sends a plain "ping"
+// heartbeat that the Durable Object answers with "pong" via its Hibernation
+// auto-response without waking the isolate.
+const HEARTBEAT_INTERVAL_MS = 25_000
+const RECONNECT_BASE_MS = 1_000
+const RECONNECT_MAX_MS = 30_000
 
-function realtimeUrl(base) {
-  const target = new URL('realtime/v1', base)
-  target.protocol = target.protocol.replace('http', 'ws')
+/** @internal */
+export function realtimeWsUrl(baseUrl, userId, ticket) {
+  const target = new URL('/ws', baseUrl)
+  target.protocol = target.protocol === 'http:' ? 'ws:' : 'wss:'
+  target.searchParams.set('user', userId)
+  target.searchParams.set('ticket', ticket)
   return target.href
 }
 
-let clientPromise
+/** @internal */
+export function createRealtimeClient({
+  baseUrl = NOTIFICATIONS_API_URL,
+  WebSocketImpl = (...args) => new WebSocket(...args),
+  heartbeatIntervalMs = HEARTBEAT_INTERVAL_MS,
+  reconnectBaseMs = RECONNECT_BASE_MS,
+  reconnectMaxMs = RECONNECT_MAX_MS,
+} = {}) {
+  return {
+    async fetchTicket(authHeaders) {
+      const headers = await authHeaders({ 'Content-Type': 'application/json' })
+      return jsonRequest(`${baseUrl}/ws-ticket`, {
+        ...UNTRACKED,
+        method: 'POST',
+        headers,
+      })
+    },
+    connect({ userId, ticket, onMessage, onStatus }) {
+      let closed = false
+      let heartbeatTimer = null
+      const ws = WebSocketImpl(realtimeWsUrl(baseUrl, userId, ticket))
+      const stopHeartbeat = () => {
+        if (heartbeatTimer !== null) {
+          clearInterval(heartbeatTimer)
+          heartbeatTimer = null
+        }
+      }
+      ws.addEventListener('open', () => {
+        if (closed) return
+        onStatus?.('SUBSCRIBED')
+        stopHeartbeat()
+        heartbeatTimer = setInterval(() => {
+          if (ws.readyState === 1) ws.send('ping')
+        }, heartbeatIntervalMs)
+      })
+      ws.addEventListener('message', (event) => {
+        if (closed || event.data === 'pong') return
+        try {
+          onMessage?.(JSON.parse(event.data))
+        } catch {
+          // Ignore malformed frames.
+        }
+      })
+      ws.addEventListener('close', () => {
+        stopHeartbeat()
+        if (!closed) onStatus?.('CLOSED')
+      })
+      ws.addEventListener('error', () => {
+        if (!closed) onStatus?.('CHANNEL_ERROR')
+      })
+      return {
+        close() {
+          closed = true
+          stopHeartbeat()
+          try {
+            ws.close(1000, 'client closing')
+          } catch {
+            // Already closed.
+          }
+        },
+      }
+    },
+    reconnectDelayMs(attempt) {
+      return Math.min(reconnectMaxMs, reconnectBaseMs * 2 ** Math.min(attempt, 10))
+    },
+  }
+}
+
+let client
 
 export function getRealtimeClient() {
-  if (!url || !anonKey) return Promise.resolve(null)
-  if (!clientPromise) {
-    clientPromise = import('@supabase/realtime-js')
-      .then(
-        ({ RealtimeClient }) =>
-          new RealtimeClient(realtimeUrl(url), {
-            params: { apikey: anonKey },
-            accessToken: realtimeAccessToken,
-          }),
-      )
-      .catch((error) => {
-        clientPromise = null
-        throw error
-      })
-  }
-  return clientPromise
+  // Return null when Auth0 is unavailable (E2E/dev fixture mode) so the app
+  // never calls the production notifications Worker without a real session.
+  if (!getAuth0()) return Promise.resolve(null)
+  if (!client) client = createRealtimeClient()
+  return Promise.resolve(client)
 }

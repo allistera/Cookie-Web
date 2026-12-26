@@ -8,13 +8,12 @@ import {
 import { NOTIFICATIONS_API_URL } from '../lib/apiWorkers'
 import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import { mapEmailRow } from '../stores/mailboxModel'
-import { realtimeAccessToken } from '../lib/supabase'
 
 const DEBOUNCE_MS = 1500
 const NOTIFICATION_CLAIM_RETRIES = 60
-// A tab hidden for less than this was alt-tabbed, not frozen: its Realtime
-// channel stayed up and delivered every ping, so resuming has nothing to
-// catch up on. Browsers only start freezing background tabs after minutes.
+// A tab hidden for less than this was alt-tabbed, not frozen: its WebSocket
+// stayed up and delivered every ping, so resuming has nothing to catch up on.
+// Browsers only start freezing background tabs after minutes.
 /** @internal */
 export const RESUME_REFRESH_AFTER_MS = 60_000
 
@@ -23,9 +22,9 @@ export const RESUME_REFRESH_AFTER_MS = 60_000
 // per ping.
 /** @internal */
 export const BROADCAST_REFRESH_INTERVAL_MS = 5000
-// While the channel is not SUBSCRIBED, the inbox is refreshed at this interval
-// and the join is retried with a fresh token, so mail still arrives when
-// realtime is down.
+// While the socket is not SUBSCRIBED, the inbox is refreshed at this interval
+// and the connection is retried with a fresh ticket, so mail still arrives
+// when realtime is down.
 /** @internal */
 export const REALTIME_FALLBACK_INTERVAL_MS = 3 * 60 * 1000
 // Each INSERT ping may name an event to claim. Cap how many claims one refresh
@@ -36,7 +35,7 @@ export const MAX_PENDING_NOTIFICATION_EVENTS = 10
 const PING_OPS = new Set(['INSERT', 'UPDATE', 'DELETE', 'REMINDER'])
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-// The trigger only ever sends {op, event_id?}; anything else on the channel is
+// The server only ever sends {op, event_id?}; anything else on the socket is
 // not ours, so it parses to null and is ignored.
 function parsePing(payload) {
   const op = payload?.op
@@ -46,30 +45,21 @@ function parsePing(payload) {
   return UUID_RE.test(eventId) ? { op, eventId } : null
 }
 
-// Subscribes to the authenticated user's content-free Realtime "inbox
-// changed" channel and refreshes the inbox store through the normal
-// Auth0-protected API when a ping arrives. Requires: authenticated, a known
-// store.userId (set from GET /emails), and a non-null supabase client
-// (it's null when VITE_SUPABASE_URL/ANON_KEY are unset — dev/e2e run with
-// live-inbox silently off). The channel is private, so each join first sets
-// the Auth0 access token from getAccessToken and joins only if one is
-// available. Until the channel is SUBSCRIBED, a fallback timer refreshes the
-// inbox and retries the join. Re-subscribes whenever userId or auth state
-// changes, and cleans up on scope dispose.
-export function useRealtimeInbox(
-  store,
-  supabase,
-  isAuthenticated,
-  getAccessToken = realtimeAccessToken,
-  router,
-) {
-  let channel = null
-  let channelClient = null
-  // The latest removal of a previous channel. realtime-js keeps a channel in
-  // the client until its leave completes, so a join waits for this first.
-  let detaching = Promise.resolve()
+// Connects to the authenticated user's content-free InboxHub WebSocket and
+// refreshes the inbox store through the normal Auth0-protected API when a ping
+// arrives. Requires: authenticated, a known store.userId (set from GET
+// /emails), and a non-null realtime client. Each connect first exchanges the
+// user's Auth0 access token for a single-use upgrade ticket via POST
+// /ws-ticket. Until the socket is SUBSCRIBED, a fallback timer refreshes the
+// inbox and retries with a fresh ticket; transient disconnects also retry on
+// exponential backoff. Reconnects whenever userId or auth state changes, and
+// cleans up on scope dispose.
+export function useRealtimeInbox(store, realtimeRef, isAuthenticated, router) {
+  let socket = null
   let joinAttempt = 0
   let fallbackTimer = null
+  let reconnectTimer = null
+  let reconnectAttempt = 0
   let debounceTimer = null
   let refreshPromise = null
   let refreshUserId = null
@@ -86,7 +76,7 @@ export function useRealtimeInbox(
   const notificationRetryTimers = new Set()
 
   function client() {
-    return unref(supabase)
+    return unref(realtimeRef)
   }
 
   // A background *tab* reliably reports document.hidden. An installed
@@ -283,9 +273,9 @@ export function useRealtimeInbox(
   function scheduleRefresh() {
     // A refresh is already scheduled; it picks this ping up too.
     if (debounceTimer) return
-    // Background tabs throttle timers aggressively. If Realtime delivered the
-    // ping before suspension, refresh immediately so the unread count (and tab
-    // title badge) can update without waiting on the visible-tab debounce —
+    // Background tabs throttle timers aggressively. If the WebSocket delivered
+    // the ping before suspension, refresh immediately so the unread count (and
+    // tab title badge) can update without waiting on the visible-tab debounce —
     // unless a broadcast refresh ran within the last interval.
     const sinceLast = Date.now() - lastBroadcastRefreshAt
     const wait = Math.max(
@@ -302,16 +292,6 @@ export function useRealtimeInbox(
     }, wait)
   }
 
-  // The Realtime token, or null when none can be had. It never triggers a
-  // login: a dead session leaves the channel unjoined until the fallback retries.
-  async function fetchAccessToken() {
-    try {
-      return await getAccessToken()
-    } catch {
-      return null
-    }
-  }
-
   function startFallback() {
     fallbackTimer ??= setInterval(fallbackTick, REALTIME_FALLBACK_INTERVAL_MS)
   }
@@ -321,28 +301,39 @@ export function useRealtimeInbox(
     fallbackTimer = null
   }
 
-  // Runs while the channel is not SUBSCRIBED. It retries the join with a fresh
-  // token, because a join that never happened, or a channel the server closed,
-  // does not recover by itself. Then it refreshes the inbox. The open thread is
-  // refetched only if its row changed, not on every tick, because this runs
-  // every few minutes for as long as realtime is down.
+  function stopReconnect() {
+    clearTimeout(reconnectTimer)
+    reconnectTimer = null
+  }
+
+  function scheduleReconnect(userId) {
+    if (disposed || reconnectTimer !== null || !isAuthenticated.value || !client()) return
+    const delay = client().reconnectDelayMs?.(reconnectAttempt) ?? 1_000
+    reconnectAttempt += 1
+    reconnectTimer = setTimeout(() => {
+      reconnectTimer = null
+      if (!disposed && isAuthenticated.value && store.userId === userId && client()) {
+        subscribe(userId)
+      }
+    }, delay)
+  }
+
+  // Runs while the socket is not SUBSCRIBED. It retries with a fresh ticket
+  // and refreshes the inbox. The open thread is refetched only if its row
+  // changed, not on every tick, because this runs every few minutes for as
+  // long as realtime is down.
   function fallbackTick() {
     const userId = store.userId
     if (isAuthenticated.value && userId && client()) subscribe(userId)
     refreshNow()
   }
 
-  function detachChannel() {
-    if (channel) {
-      const pendingDetach = Promise.resolve(channelClient.removeChannel(channel))
-        .catch(() => {})
-        .finally(() => {
-          if (detaching === pendingDetach) detaching = null
-        })
-      detaching = pendingDetach
+  function detachSocket() {
+    stopReconnect()
+    if (socket) {
+      socket.close()
+      socket = null
     }
-    channel = null
-    channelClient = null
   }
 
   function teardown() {
@@ -352,8 +343,9 @@ export function useRealtimeInbox(
       clearTimeout(debounceTimer)
       debounceTimer = null
     }
-    detachChannel()
+    detachSocket()
     stopFallback()
+    reconnectAttempt = 0
     wasDisconnected = false
     refreshQueued = false
     openThreadDirty = false
@@ -362,26 +354,26 @@ export function useRealtimeInbox(
     notificationRetryTimers.clear()
   }
 
-  // Joins the user's private inbox channel. The client is authenticated before
-  // the join, so the server accepts the subscription. Without a token nothing
-  // is joined, and the fallback timer keeps running.
+  // Exchanges the Auth0 access token for a single-use ticket and opens the
+  // user's InboxHub WebSocket. Without a ticket nothing is opened, and the
+  // fallback timer keeps running.
   async function subscribe(userId) {
     const attempt = (joinAttempt += 1)
-    detachChannel()
+    detachSocket()
     startFallback()
     try {
-      await detaching
-      const token = await fetchAccessToken()
       const realtime = client()
-      if (attempt !== joinAttempt || !token || !realtime) return
-      await realtime.setAuth(token)
-      if (attempt !== joinAttempt) return
+      if (!realtime) return
+      const response = await realtime.fetchTicket(store.authHeaders)
+      const ticket = response?.ticket
+      if (attempt !== joinAttempt || !ticket || client() !== realtime) return
 
-      const created = realtime
-        .channel(`inbox:${userId}`, { config: { private: true } })
-        .on('broadcast', { event: 'inbox-changed' }, (event) => {
-          const ping = parsePing(event?.payload)
-          if (!ping || channel !== created) return
+      const created = realtime.connect({
+        userId: response.userId ?? userId,
+        ticket,
+        onMessage(payload) {
+          const ping = parsePing(payload)
+          if (!ping || socket !== created) return
           // Reminders are time-sensitive even in a focused tab and have
           // no mail to refresh or classify.
           if (ping.op === 'REMINDER') {
@@ -398,23 +390,27 @@ export function useRealtimeInbox(
             pendingNotificationEventIds.add(ping.eventId)
           }
           scheduleRefresh()
-        })
-      channel = created
-      channelClient = realtime
-      created.subscribe((status) => {
-        if (channel !== created) return
-        if (status === 'SUBSCRIBED') {
-          stopFallback()
-          // Catch pings missed while offline/reconnecting.
-          if (wasDisconnected) catchUp()
-          wasDisconnected = false
-        } else {
-          wasDisconnected = true
-          startFallback()
-        }
+        },
+        onStatus(status) {
+          if (socket !== created) return
+          if (status === 'SUBSCRIBED') {
+            stopFallback()
+            stopReconnect()
+            reconnectAttempt = 0
+            // Catch pings missed while offline/reconnecting.
+            if (wasDisconnected) catchUp()
+            wasDisconnected = false
+          } else {
+            wasDisconnected = true
+            startFallback()
+            scheduleReconnect(userId)
+          }
+        },
       })
+      socket = created
     } catch (error) {
-      console.error('Failed to subscribe to the inbox realtime channel:', error)
+      if (attempt !== joinAttempt) return
+      console.error('Failed to connect to the inbox realtime socket:', error)
     }
   }
 
@@ -450,10 +446,10 @@ export function useRealtimeInbox(
     { immediate: true },
   )
 
-  // Browsers may freeze a background tab without reporting a Realtime
-  // disconnect. In that case broadcasts sent while suspended cannot be
-  // replayed, so refetch once when the tab resumes — but only after a spell
-  // long enough to have been a suspension, not every alt-tab.
+  // Browsers may freeze a background tab without reporting a WebSocket
+  // disconnect. In that case pings sent while suspended cannot be replayed,
+  // so refetch once when the tab resumes — but only after a spell long enough
+  // to have been a suspension, not every alt-tab.
   function onVisibilityChange() {
     if (document.hidden) {
       hiddenAt = Date.now()
