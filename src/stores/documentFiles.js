@@ -223,9 +223,10 @@ export const useDocumentFilesStore = defineStore('documentFiles', {
       }
     },
 
-    async fetchFileBlob(id) {
+    async fetchFileBlob(id, { thumbnail = false } = {}) {
       const headers = await useDocumentsStore().authHeaders()
-      return jsonRequest(`${TASKS_API_URL}/files/${encodeURIComponent(id)}/content`, {
+      const query = thumbnail ? '?thumbnail=1' : ''
+      return jsonRequest(`${TASKS_API_URL}/files/${encodeURIComponent(id)}/content${query}`, {
         ...UNTRACKED,
         headers,
         responseType: 'blob',

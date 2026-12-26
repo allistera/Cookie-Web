@@ -62,6 +62,7 @@ describe('FileThumbnail', () => {
     // Re-entering the folder reuses the small copy without refetching.
     expect(thumbnailCache.get('img-1')).toBe('blob:thumb-2')
     expect(store.fetchFileBlob).toHaveBeenCalledTimes(1)
+    expect(store.fetchFileBlob).toHaveBeenCalledWith('img-1', { thumbnail: true })
   })
 
   it('keeps an image that is already thumbnail-sized', async () => {
@@ -73,6 +74,7 @@ describe('FileThumbnail', () => {
     expect(drawImage).not.toHaveBeenCalled()
     expect(revoke).not.toHaveBeenCalled()
     expect(wrapper.get('img').attributes('src')).toBe('blob:thumb-1')
+    expect(store.fetchFileBlob).toHaveBeenCalledWith('img-1', { thumbnail: true })
   })
 
   it('leaves a GIF at full size so it keeps animating', async () => {
@@ -84,6 +86,7 @@ describe('FileThumbnail', () => {
     expect(drawImage).not.toHaveBeenCalled()
     expect(revoke).not.toHaveBeenCalled()
     expect(wrapper.get('img').attributes('src')).toBe('blob:thumb-1')
+    expect(store.fetchFileBlob).toHaveBeenCalledWith('gif-1', { thumbnail: false })
   })
 
   it('ignores a stale load after switching to another file', async () => {

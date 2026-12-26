@@ -253,7 +253,7 @@ describe('DocumentsBrowser', () => {
     expect(photo.find('img.file-thumbnail-img').attributes('src')).toBe('blob:thumb')
     expect(photo.find('.item-icon').classes()).toContain('has-image')
     expect(fetchBlob).toHaveBeenCalledTimes(1)
-    expect(fetchBlob).toHaveBeenCalledWith('x-img')
+    expect(fetchBlob).toHaveBeenCalledWith('x-img', { thumbnail: true })
 
     // Leaving and re-entering the folder reuses the cached url.
     wrapper.unmount()

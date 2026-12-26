@@ -27,8 +27,11 @@ async function load() {
   if (requested || !hasThumbnail(props.mimeType)) return
   requested = true
   const id = props.fileId
+  const thumbnail = props.mimeType !== 'image/gif'
   try {
-    const loaded = await thumbnailCache.load(id, (fileId) => store.fetchFileBlob(fileId))
+    const loaded = await thumbnailCache.load(id, (fileId) =>
+      store.fetchFileBlob(fileId, { thumbnail }),
+    )
     if (requested && id === props.fileId) url.value = loaded
   } catch {
     // Keep the icon; the cache did not store the failure, so a later
