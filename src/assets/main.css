@@ -340,7 +340,8 @@ body {
   position: absolute;
   top: 100%;
   left: 72px;
-  width: 164px;
+  min-width: 164px;
+  width: max-content;
   padding-top: 8px;
   z-index: var(--z-popover);
   opacity: 0;
@@ -385,6 +386,7 @@ body {
   gap: 10px;
   font-size: 14px;
   font-weight: 500;
+  white-space: nowrap;
   text-decoration: none;
 }
 
@@ -399,6 +401,7 @@ body {
 }
 
 .app-switcher-menu-item .material-symbols-outlined {
+  flex-shrink: 0;
   color: var(--text-secondary);
   font-size: 20px;
 }
