@@ -16,6 +16,34 @@ import {
 import { pendingOutboxEntries, stillQueued } from '../lib/outbox'
 import { parseDailyNoteDate } from '../features/documents/documentDates'
 
+function sameJsonValue(a, b) {
+  if (a === b) return true
+  if (a === null || b === null || Object(a) !== a || Object(b) !== b) return false
+  const aIsArray = Array.isArray(a)
+  if (aIsArray !== Array.isArray(b)) return false
+  if (aIsArray) {
+    if (a.length !== b.length) return false
+    for (let i = 0; i < a.length; i++) {
+      if (!sameJsonValue(a[i] === undefined ? null : a[i], b[i] === undefined ? null : b[i])) {
+        return false
+      }
+    }
+    return true
+  }
+  let countA = 0
+  for (const key in a) {
+    if (!Object.hasOwn(a, key) || a[key] === undefined) continue
+    countA++
+    if (!Object.hasOwn(b, key) || b[key] === undefined) return false
+    if (!sameJsonValue(a[key], b[key])) return false
+  }
+  let countB = 0
+  for (const key in b) {
+    if (Object.hasOwn(b, key) && b[key] !== undefined) countB++
+  }
+  return countA === countB
+}
+
 // The open document: its blocks, its save state and the edits on their way
 // to the tasks Worker (features/documents/documentSaves queues them; the outbox holds them
 // while offline). Part of the documents store rather than a store of its own:
@@ -205,11 +233,7 @@ export const openDocument = {
         },
       })
       Object.assign(copy, document)
-      if (
-        CONTENT_FIELDS.some(
-          (field) => JSON.stringify(this.openDoc?.[field]) !== JSON.stringify(original[field]),
-        )
-      ) {
+      if (CONTENT_FIELDS.some((field) => !sameJsonValue(this.openDoc?.[field], original[field]))) {
         this.notify('Copy saved. Your newer edits are still open.')
         return null
       }

@@ -44,13 +44,15 @@ import { useCalendarTasks } from '../composables/useCalendarTasks'
 import CommitmentRow from '../components/CommitmentRow.vue'
 import { useDatedCommitments } from '../composables/useDatedCommitments'
 import CalendarDayGrid from '../components/CalendarDayGrid.vue'
-import CalendarEventDialog from '../components/CalendarEventDialog.vue'
 import CalendarInsights from '../components/CalendarInsights.vue'
-import CalendarMonthGrid from '../components/CalendarMonthGrid.vue'
 import CalendarSidebar from '../components/CalendarSidebar.vue'
 import CalendarSomedayRow from '../components/CalendarSomedayRow.vue'
-import CalendarWeekGrid from '../components/CalendarWeekGrid.vue'
 import SidebarResizer from '../components/SidebarResizer.vue'
+const CalendarEventDialog = defineAsyncComponent(
+  () => import('../components/CalendarEventDialog.vue'),
+)
+const CalendarMonthGrid = defineAsyncComponent(() => import('../components/CalendarMonthGrid.vue'))
+const CalendarWeekGrid = defineAsyncComponent(() => import('../components/CalendarWeekGrid.vue'))
 const TaskDetailPanel = defineAsyncComponent(() => import('../components/TaskDetailPanel.vue'))
 import {
   conflictKey,
@@ -416,7 +418,13 @@ const editor = useCalendarEventEditor({
   isUnmounted,
 })
 provide(EVENT_EDITOR, editor)
-const { openNewEvent, editEvent: editCalendarEvent, closeNewEvent, consumeNewEventRequest } = editor
+const {
+  showNewEvent,
+  openNewEvent,
+  editEvent: editCalendarEvent,
+  closeNewEvent,
+  consumeNewEventRequest,
+} = editor
 const promiseDialog = ref(null)
 const promiseId = ref(null)
 const selectedPromise = computed(
@@ -675,7 +683,7 @@ onUnmounted(() => {
         />
       </template>
     </dialog>
-    <CalendarEventDialog />
+    <CalendarEventDialog v-if="showNewEvent" />
   </section>
 </template>
 

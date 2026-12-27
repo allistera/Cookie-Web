@@ -184,7 +184,7 @@ describe('application shell', () => {
     expect(load).toHaveBeenCalledWith({ force: true })
     vi.mocked(load).mockClear()
     window.dispatchEvent(new Event('focus'))
-    expect(load).toHaveBeenCalledWith({ force: true })
+    expect(load).toHaveBeenCalledWith({ force: true, maxAgeMs: 30_000 })
   })
 
   it('shows loading and login states and starts authentication', async () => {

@@ -647,9 +647,11 @@ watch(
 // A hidden tab skips the poll; returning to it focuses the window, and the
 // focus listener refreshes then, so no separate visibilitychange handler.
 let outOfOfficePoll
-const refreshOutOfOffice = () => outOfOfficeStore.load({ force: true })
+const OUT_OF_OFFICE_FOCUS_STALE_MS = 30_000
+const refreshOutOfOffice = () =>
+  outOfOfficeStore.load({ force: true, maxAgeMs: OUT_OF_OFFICE_FOCUS_STALE_MS })
 const pollOutOfOffice = () => {
-  if (document.visibilityState === 'visible') refreshOutOfOffice()
+  if (document.visibilityState === 'visible') outOfOfficeStore.load({ force: true })
 }
 onMounted(() => {
   outOfOfficePoll = setInterval(pollOutOfOffice, 60_000)

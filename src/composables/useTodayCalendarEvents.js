@@ -108,14 +108,14 @@ function refreshIfStale() {
   if (!inFlight && (lastFailed || Date.now() - lastRefresh >= FOCUS_STALE_MS)) void refresh()
 }
 
-// Coming back to the tab fires both visibilitychange and focus; the second
-// one shares the refresh the first started instead of fetching the day again.
+// Coming back to the tab fires both visibilitychange and focus; share the
+// staleness window so quick alt-tabs don't refetch the 8-day window every time.
 function onFocus() {
-  if (!inFlight) void refresh()
+  refreshIfStale()
 }
 
 function onVisibilityChange() {
-  if (document.visibilityState === 'visible' && !inFlight) void refresh()
+  if (document.visibilityState === 'visible') refreshIfStale()
 }
 
 function start() {

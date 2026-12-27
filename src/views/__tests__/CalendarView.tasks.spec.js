@@ -218,15 +218,23 @@ describe('CalendarView tasks', () => {
     await rest.trigger('mouseup', { clientX: 320, button: 0 })
     // Opening it opens the event itself, from its first day.
     await rest.trigger('click')
+    await vi.waitFor(() => {
+      expect(wrapper.find('input[type="date"]').exists()).toBe(true)
+    })
     expect(wrapper.get('input[type="date"]').element.value).toBe('2026-07-24')
     expect(wrapper.findAll('input[type="time"]')[0].element.value).toBe('22:00')
     await wrapper.get('.new-event-cancel').trigger('click')
 
     await wrapper.get('.calendar-view-tabs button:nth-child(2)').trigger('click')
-    expect(
-      wrapper.findAll('.week-event').filter((item) => item.text().includes('Late show')),
-    ).toHaveLength(2)
+    await vi.waitFor(() => {
+      expect(
+        wrapper.findAll('.week-event').filter((item) => item.text().includes('Late show')),
+      ).toHaveLength(2)
+    })
     await wrapper.get('.calendar-view-tabs button:nth-child(3)').trigger('click')
+    await vi.waitFor(() => {
+      expect(wrapper.find('.month-grid').exists()).toBe(true)
+    })
     const days = wrapper.findAll('.month-day').filter((day) => day.text().includes('Late show'))
     expect(days.map((day) => day.get('.month-date').text())).toEqual(['24', '25'])
     wrapper.unmount()
@@ -514,6 +522,7 @@ describe('CalendarView tasks', () => {
     mockCalendarApi({ tasks: [...SEED_TASKS, ...SOMEDAY_TASKS] })
     const wrapper = await mountCalendar({ attachTo: document.body })
     await wrapper.get('.calendar-view-tabs button:nth-child(2)').trigger('click')
+    await flushPromises()
     const grid = wrapper.get('.week-grid')
     mockRect(grid.element)
     const transfer = dataTransfer()
