@@ -98,6 +98,7 @@ describe('NextCalendarEvent', () => {
     respond([event('Sprint planning', '16:30')])
     await render()
     fetch.mockResolvedValue({ ok: false })
+    await vi.advanceTimersByTimeAsync(30_000)
     window.dispatchEvent(new Event('focus'))
     await flushPromises()
     expect(wrapper.find('.next-calendar-event').exists()).toBe(false)
@@ -108,12 +109,19 @@ describe('NextCalendarEvent', () => {
     await render()
     const before = fetch.mock.calls.length
 
+    await vi.advanceTimersByTimeAsync(30_000)
     document.dispatchEvent(new Event('visibilitychange'))
     window.dispatchEvent(new Event('focus'))
     await flushPromises()
     expect(fetch).toHaveBeenCalledTimes(before + 1)
 
-    // A later return refreshes again.
+    // A later return within the staleness window reuses the fresh data.
+    window.dispatchEvent(new Event('focus'))
+    await flushPromises()
+    expect(fetch).toHaveBeenCalledTimes(before + 1)
+
+    // A later return after the staleness window refreshes again.
+    await vi.advanceTimersByTimeAsync(30_000)
     window.dispatchEvent(new Event('focus'))
     await flushPromises()
     expect(fetch).toHaveBeenCalledTimes(before + 2)

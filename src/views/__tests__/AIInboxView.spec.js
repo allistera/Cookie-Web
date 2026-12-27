@@ -971,14 +971,20 @@ describe("Today's Events card", () => {
   })
 
   it('disappears once a refresh finds no events left', async () => {
-    respond([event('sync', 'Team sync', '14:00')])
-    const wrapper = mountView()
-    await flushPromises()
-    expect(wrapper.find('[data-testid="events-card"]').exists()).toBe(true)
+    vi.useFakeTimers()
+    try {
+      respond([event('sync', 'Team sync', '14:00')])
+      const wrapper = mountView()
+      await flushPromises()
+      expect(wrapper.find('[data-testid="events-card"]').exists()).toBe(true)
 
-    respond([])
-    window.dispatchEvent(new Event('focus'))
-    await flushPromises()
-    expect(wrapper.find('[data-testid="events-card"]').exists()).toBe(false)
+      respond([])
+      await vi.advanceTimersByTimeAsync(30_000)
+      window.dispatchEvent(new Event('focus'))
+      await flushPromises()
+      expect(wrapper.find('[data-testid="events-card"]').exists()).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

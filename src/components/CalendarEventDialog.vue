@@ -84,13 +84,17 @@ function onEventDialogKeydown(event) {
   }
 }
 
-watch([showNewEvent, eventCreationMode], ([open, mode]) => {
-  if (!open) return
-  nextTick(() => {
-    if (mode === 'ai') eventAiTextarea.value?.focus()
-    else eventTitleInput.value?.focus()
-  })
-})
+watch(
+  [showNewEvent, eventCreationMode],
+  ([open, mode]) => {
+    if (!open) return
+    nextTick(() => {
+      if (mode === 'ai') eventAiTextarea.value?.focus()
+      else eventTitleInput.value?.focus()
+    })
+  },
+  { immediate: true },
+)
 </script>
 
 <template>

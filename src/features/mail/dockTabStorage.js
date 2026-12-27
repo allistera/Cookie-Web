@@ -113,8 +113,34 @@ export function writeDockTabs(owner, tabs, now = Date.now()) {
 // Restores the signed-in account's tabs and stores them from then on.
 // `store` is the inbox store. Call it inside an effect scope (a component's,
 // or effectScope()): it stops when that scope does.
+const DOCK_TABS_SAVE_DEBOUNCE_MS = 250
+
+// Tabs added, removed, reordered or switched to a draft persist immediately;
+// typing into a subject line only changes the tab's text and is debounced.
+function dockTabStructureKey(serialized) {
+  return JSON.parse(serialized)
+    .map((tab) =>
+      tab.kind === 'compose' ? `compose:${tab.draftId ?? ''}` : `${tab.kind}:${tab.item?.id ?? ''}`,
+    )
+    .join('|')
+}
+
 export function keepDockTabs(store) {
-  const save = () => writeDockTabs(store.composeOwnerSub, storableDockTabs(store))
+  let saveTimer = null
+  const save = () => {
+    if (saveTimer !== null) {
+      clearTimeout(saveTimer)
+      saveTimer = null
+    }
+    writeDockTabs(store.composeOwnerSub, storableDockTabs(store))
+  }
+  const scheduleSave = () => {
+    if (saveTimer !== null) return
+    saveTimer = setTimeout(() => {
+      saveTimer = null
+      writeDockTabs(store.composeOwnerSub, storableDockTabs(store))
+    }, DOCK_TABS_SAVE_DEBOUNCE_MS)
+  }
 
   // A restored message whose draft has since been sent or discarded (from
   // another tab or device) has nothing to open. The drafts list is complete,
@@ -134,9 +160,13 @@ export function keepDockTabs(store) {
 
   watch(
     () => [store.composeOwnerSub, JSON.stringify(storableDockTabs(store))],
-    ([owner], [previousOwner] = []) => {
+    ([owner, serialized], [previousOwner, previousSerialized] = []) => {
       if (owner === previousOwner) {
-        save()
+        const structureChanged =
+          !previousSerialized ||
+          dockTabStructureKey(serialized) !== dockTabStructureKey(previousSerialized)
+        if (structureChanged) save()
+        else scheduleSave()
         return
       }
       // Another account (or the first look at this one): its stored tabs go
@@ -160,6 +190,7 @@ export function keepDockTabs(store) {
   window.addEventListener('pagehide', save)
   document.addEventListener('visibilitychange', onVisibilityChange)
   onScopeDispose(() => {
+    if (saveTimer !== null) clearTimeout(saveTimer)
     window.removeEventListener('pagehide', save)
     document.removeEventListener('visibilitychange', onVisibilityChange)
   })

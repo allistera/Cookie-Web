@@ -15,6 +15,7 @@ import {
   mockCalendarApi,
   mountCalendar,
   setupCalendarViewTests,
+  waitForEl,
 } from './calendarViewFixtures'
 
 setupCalendarViewTests()
@@ -31,7 +32,7 @@ describe('CalendarView', () => {
     await router.push('/calendar?date=2026-07-25&event=design')
     const wrapper = await mountCalendar({ global: { plugins: [router] } })
     expect(wrapper.get('.day-calendar > h2').text()).toContain('25')
-    expect(wrapper.get('.new-event-title-input').element.value).toBe('Design review')
+    expect((await waitForEl(wrapper, '.new-event-title-input')).element.value).toBe('Design review')
     expect(wrapper.get('input[type="date"]').element.value).toBe('2026-07-25')
     await router.push('/calendar?date=2026-07-24&event=recurring-review:2026-07-24')
     await flushPromises()
@@ -96,6 +97,7 @@ describe('CalendarView', () => {
     expect(standup.element.style.getPropertyValue('--event-color')).toBe('#4f7c6b')
 
     await wrapper.get('.calendar-view-tabs button:nth-child(3)').trigger('click')
+    await waitForEl(wrapper, '.month-event')
     const designReview = wrapper
       .findAll('.month-event')
       .find((event) => event.text().includes('Design review'))
@@ -110,11 +112,13 @@ describe('CalendarView', () => {
     expect(wrapper.find('.calendar-insights').exists()).toBe(true)
 
     await wrapper.get('.calendar-view-tabs button:nth-child(2)').trigger('click')
+    await waitForEl(wrapper, '.week-calendar')
     expect(wrapper.get('h1').text()).toBe('Jul 20 – 26, 2026')
     expect(wrapper.find('.week-calendar').exists()).toBe(true)
     expect(wrapper.find('.calendar-insights').exists()).toBe(false)
 
     await wrapper.get('.calendar-view-tabs button:nth-child(3)').trigger('click')
+    await waitForEl(wrapper, '.month-calendar')
     expect(wrapper.get('h1').text()).toBe('July 2026')
     expect(wrapper.find('.month-calendar').exists()).toBe(true)
     expect(wrapper.findAll('.month-day')).toHaveLength(35)
@@ -126,7 +130,7 @@ describe('CalendarView', () => {
     async (date) => {
       const wrapper = await mountCalendar()
       await wrapper.get('.calendar-view-tabs button:nth-child(3)').trigger('click')
-      await wrapper.get(`button[aria-label="View ${date}"]`).trigger('click')
+      await (await waitForEl(wrapper, `button[aria-label="View ${date}"]`)).trigger('click')
 
       expect(wrapper.get('h1').text()).toBe(date)
       expect(wrapper.find('.day-calendar').exists()).toBe(true)
@@ -226,7 +230,7 @@ describe('CalendarView', () => {
       expect(dayLine.attributes('aria-label')).toBe('Current time 10:30 AM')
 
       await wrapper.get('.calendar-view-tabs button:nth-child(2)').trigger('click')
-      const weekLine = wrapper.get('.week-current-time')
+      const weekLine = await waitForEl(wrapper, '.week-current-time')
       expect(weekLine.element.style.top).toBe('180px')
       // Today (Friday) is the fifth column of the Monday-first week; jsdom
       // serializes calc(4 * (100% / 7)) down to a percentage.
@@ -245,6 +249,7 @@ describe('CalendarView', () => {
       expect(wrapper.get('.day-current-time').element.style.left).toBe('25%')
 
       await wrapper.get('.calendar-view-tabs button:nth-child(2)').trigger('click')
+      await waitForEl(wrapper, '.week-calendar')
       expect(wrapper.find('.week-current-time').exists()).toBe(false)
     } finally {
       vi.useRealTimers()
@@ -263,7 +268,7 @@ describe('CalendarView', () => {
     const wrapper = await mountCalendar()
     await wrapper.get('.calendar-view-tabs button:nth-child(2)').trigger('click')
 
-    const banner = wrapper.get('.week-all-day-row')
+    const banner = await waitForEl(wrapper, '.week-all-day-row')
     expect(banner.text()).toContain('Company Holiday')
     expect(wrapper.findAll('.week-event').map((el) => el.text())).not.toContain('Company Holiday')
   })
@@ -273,7 +278,9 @@ describe('CalendarView', () => {
 
     await wrapper.get('.all-day-event').trigger('click')
 
-    expect(wrapper.get('.new-event-title-input').element.value).toBe('Company Holiday')
+    expect((await waitForEl(wrapper, '.new-event-title-input')).element.value).toBe(
+      'Company Holiday',
+    )
     wrapper.unmount()
   })
 
@@ -301,7 +308,7 @@ describe('CalendarView', () => {
     try {
       const wrapper = await mountCalendar()
       await wrapper.get('.calendar-view-tabs button:nth-child(3)').trigger('click')
-      expect(wrapper.get('.month-date.today').text()).toBe('24')
+      expect((await waitForEl(wrapper, '.month-date.today')).text()).toBe('24')
 
       vi.setSystemTime(new Date(2026, 6, 25, 0, 0))
       vi.advanceTimersByTime(60_000)
@@ -336,7 +343,7 @@ describe('CalendarView', () => {
       .findAll('.day-event')
       .find((event) => event.text().includes('Client call'))
     await clientCall.trigger('click')
-    await wrapper.get('.new-event-delete').trigger('click')
+    await (await waitForEl(wrapper, '.new-event-delete')).trigger('click')
     await flushPromises()
 
     expect(wrapper.text()).not.toContain('Scheduling conflict')
@@ -595,6 +602,7 @@ describe('CalendarView with Google Calendar', () => {
 
     const dentist = wrapper.findAll('.day-event').find((event) => event.text().includes('Dentist'))
     await dentist.trigger('click')
+    await waitForEl(wrapper, '.new-event-dialog')
 
     expect(wrapper.text()).toContain('One occurrence of a repeating Google Calendar event.')
     const link = wrapper.get('.new-event-google-note a')
@@ -651,7 +659,9 @@ describe('CalendarView with Google Calendar', () => {
       .find((el) => el.text().includes('Team offsite'))
     await offsite.trigger('click')
 
-    expect(wrapper.get('.new-event-title-input').attributes('disabled')).toBeDefined()
+    expect(
+      (await waitForEl(wrapper, '.new-event-title-input')).attributes('disabled'),
+    ).toBeDefined()
     expect(wrapper.text()).toContain('This Google calendar is read-only in Cookie.')
     expect(wrapper.text()).toContain('Google Calendar event.')
     expect(wrapper.find('.new-event-delete').exists()).toBe(false)
@@ -663,7 +673,7 @@ describe('CalendarView with Google Calendar', () => {
     const wrapper = await googleMount()
 
     await wrapper.get('.calendar-sidebar-create').trigger('click')
-    await wrapper.get('.new-event-advanced').trigger('click')
+    await (await waitForEl(wrapper, '.new-event-advanced')).trigger('click')
     const select = wrapper.get('select[aria-label="Event calendar"]')
     expect(select.findAll('option').map((option) => option.attributes('value'))).toEqual([
       'work',

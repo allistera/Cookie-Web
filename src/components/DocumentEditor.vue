@@ -6,6 +6,7 @@ import {
   onMounted,
   ref,
   shallowReactive,
+  toRaw,
   watch,
 } from 'vue'
 
@@ -385,12 +386,24 @@ function mountEditor() {
   editor = null
   // Pinia wraps document rows in reactive proxies. Editor.js tools may clone
   // their input internally, and structuredClone cannot copy a Vue Proxy, so
-  // hand the editor a plain JSON snapshot of the persisted block data, with
+  // hand the editor a plain detached copy of the persisted block data, with
   // its inline HTML sanitised (display only: nothing is saved back for it).
   const blocks = Array.isArray(props.doc.blocks)
-    ? sanitizeEditorBlocks(JSON.parse(JSON.stringify(props.doc.blocks)))
+    ? sanitizeEditorBlocks(clonePlain(props.doc.blocks))
     : []
   loadAndCreateEditor(blocks)
+}
+
+function clonePlain(value) {
+  const raw = toRaw(value)
+  if (raw === null || Object(raw) !== raw) return raw
+  if (Array.isArray(raw)) return raw.map((item) => (item === undefined ? null : clonePlain(item)))
+  const copy = {}
+  for (const key of Object.keys(raw)) {
+    const member = raw[key]
+    if (member !== undefined) copy[key] = clonePlain(member)
+  }
+  return copy
 }
 
 function loadAndCreateEditor(blocks) {
@@ -415,9 +428,7 @@ function loadAndCreateEditor(blocks) {
 function onOnline() {
   if (!editorLoadFailed || !holder.value) return
   loadAndCreateEditor(
-    Array.isArray(props.doc.blocks)
-      ? sanitizeEditorBlocks(JSON.parse(JSON.stringify(props.doc.blocks)))
-      : [],
+    Array.isArray(props.doc.blocks) ? sanitizeEditorBlocks(clonePlain(props.doc.blocks)) : [],
   )
 }
 

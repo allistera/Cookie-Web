@@ -15,6 +15,7 @@ export const useOutOfOfficeStore = defineStore('outOfOffice', {
     loaded: false,
     loading: false,
     saving: false,
+    lastLoadedAt: 0,
     error: '',
     conflict: false,
   }),
@@ -26,12 +27,14 @@ export const useOutOfOfficeStore = defineStore('outOfOffice', {
       this.ownerSub = owner
       this.document = outOfOfficeDefaults()
       this.loaded = this.loading = this.saving = false
+      this.lastLoadedAt = 0
       this.error = ''
       this.conflict = false
     },
-    async load({ force = false } = {}) {
+    async load({ force = false, maxAgeMs = 0 } = {}) {
       if (!this.ownerSub || this.loading || this.saving) return false
       if (this.loaded && !force) return true
+      if (this.loaded && maxAgeMs > 0 && Date.now() - this.lastLoadedAt < maxAgeMs) return true
       const generation = this.generation
       this.loading = true
       try {
@@ -45,6 +48,7 @@ export const useOutOfOfficeStore = defineStore('outOfOffice', {
         if (generation !== this.generation || document.revision < this.document.revision) return
         this.document = document
         this.loaded = true
+        this.lastLoadedAt = Date.now()
         if (!this.conflict) this.error = ''
         return true
       } catch {
@@ -90,6 +94,7 @@ export const useOutOfOfficeStore = defineStore('outOfOffice', {
         if (generation !== this.generation) return false
         this.document = document
         this.loaded = true
+        this.lastLoadedAt = Date.now()
         this.generation++
         this.loading = false
         return true

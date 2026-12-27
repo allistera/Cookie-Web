@@ -21,6 +21,7 @@ import {
   mockDayLane,
   mountCalendar,
   setupCalendarViewTests,
+  waitForEl,
 } from './calendarViewFixtures'
 
 // The event dialog, and events made, moved and edited on the grids.
@@ -32,7 +33,7 @@ describe('CalendarView events', () => {
     resetCalendarsStateForTests()
     let wrapper = await mountCalendar()
     await wrapper.get('.calendar-sidebar-create').trigger('click')
-    await wrapper.get('.new-event-advanced').trigger('click')
+    await (await waitForEl(wrapper, '.new-event-advanced')).trigger('click')
     expect(wrapper.get('select[aria-label="Event calendar"]').element.value).toBe('focus')
     wrapper.unmount()
 
@@ -41,7 +42,7 @@ describe('CalendarView events', () => {
     resetCalendarsStateForTests()
     wrapper = await mountCalendar()
     await wrapper.get('.calendar-sidebar-create').trigger('click')
-    await wrapper.get('.new-event-advanced').trigger('click')
+    await (await waitForEl(wrapper, '.new-event-advanced')).trigger('click')
     expect(wrapper.get('select[aria-label="Event calendar"]').element.value).toBe('personal')
     wrapper.unmount()
   })
@@ -51,7 +52,7 @@ describe('CalendarView events', () => {
 
     await wrapper.get('.calendar-sidebar-create').trigger('click')
 
-    const aiInput = wrapper.get('.new-event-ai-input')
+    const aiInput = await waitForEl(wrapper, '.new-event-ai-input')
     expect(aiInput.attributes('placeholder')).toBe('Dinner with Sam tomorrow at 7pm for two hours')
     expect(aiInput.element).toBe(document.activeElement)
     expect(wrapper.find('.new-event-title-input').exists()).toBe(false)
@@ -80,9 +81,9 @@ describe('CalendarView events', () => {
     const wrapper = await mountCalendar({ attachTo: document.body })
 
     await wrapper.get('.calendar-sidebar-create').trigger('click')
-    await wrapper
-      .get('.new-event-ai-input')
-      .setValue('Dinner with Sam tomorrow at 7pm for two hours')
+    await (
+      await waitForEl(wrapper, '.new-event-ai-input')
+    ).setValue('Dinner with Sam tomorrow at 7pm for two hours')
     await wrapper.get('.new-event-create').trigger('click')
     await flushPromises()
 
@@ -116,7 +117,9 @@ describe('CalendarView events', () => {
     const wrapper = await mountCalendar({ attachTo: document.body })
 
     await wrapper.get('.calendar-sidebar-create').trigger('click')
-    await wrapper.get('.new-event-ai-input').setValue('Dinner with Sam every Saturday at 7pm')
+    await (
+      await waitForEl(wrapper, '.new-event-ai-input')
+    ).setValue('Dinner with Sam every Saturday at 7pm')
     await wrapper.get('.new-event-create').trigger('click')
     await flushPromises()
 
@@ -142,7 +145,7 @@ describe('CalendarView events', () => {
     const wrapper = await mountCalendar({ attachTo: document.body })
 
     await wrapper.get('.calendar-sidebar-create').trigger('click')
-    await wrapper.get('.new-event-advanced').trigger('click')
+    await (await waitForEl(wrapper, '.new-event-advanced')).trigger('click')
     await wrapper.get('.new-event-title-input').setValue('Lunch with Mia')
 
     const create = wrapper.get('.new-event-create')
@@ -169,7 +172,7 @@ describe('CalendarView events', () => {
     })
     await router.push('/calendar?date=2026-07-24&event=standup')
     const wrapper = await mountCalendar({ global: { plugins: [router] } })
-    await wrapper.get('.new-event-title-input').setValue('My unsaved standup edits')
+    await (await waitForEl(wrapper, '.new-event-title-input')).setValue('My unsaved standup edits')
 
     const api = fetch.getMockImplementation()
     let finishRequest
@@ -237,7 +240,7 @@ describe('CalendarView events', () => {
       })
       await router.push('/calendar?date=2026-07-24&event=standup')
       const wrapper = await mountCalendar({ global: { plugins: [router] } })
-      await wrapper.get('.new-event-title-input').setValue('Keep these edits')
+      await (await waitForEl(wrapper, '.new-event-title-input')).setValue('Keep these edits')
       const api = fetch.getMockImplementation()
       const method = action === 'save' ? 'PATCH' : 'DELETE'
       fetch.mockImplementation((url, options = {}) =>
@@ -271,7 +274,7 @@ describe('CalendarView events', () => {
 
     const standup = wrapper.findAll('.day-event').find((event) => event.text().includes('Standup'))
     await standup.trigger('click')
-    await wrapper.get('.new-event-title-input').setValue('Daily Standup')
+    await (await waitForEl(wrapper, '.new-event-title-input')).setValue('Daily Standup')
 
     let releaseHeaders
     store.authHeaders.mockImplementationOnce(
@@ -332,7 +335,7 @@ describe('CalendarView events', () => {
     async function edit(title, { nextTitle = title, end, endDate } = {}) {
       const chip = wrapper.findAll('.day-event').find((event) => event.text().includes(title))
       await chip.trigger('click')
-      await wrapper.get('.new-event-title-input').setValue(nextTitle)
+      await (await waitForEl(wrapper, '.new-event-title-input')).setValue(nextTitle)
       if (endDate) await wrapper.findAll('input[type="date"]')[1].setValue(endDate)
       if (end) await wrapper.findAll('input[type="time"]')[1].setValue(end)
       await wrapper.get('.new-event-create').trigger('click')
@@ -342,6 +345,7 @@ describe('CalendarView events', () => {
 
     const late = wrapper.findAll('.day-event').find((event) => event.text().includes('Late show'))
     await late.trigger('click')
+    await waitForEl(wrapper, '.new-event-dialog')
     expect(wrapper.findAll('input[type="date"]').map((input) => input.element.value)).toEqual([
       '2026-07-24',
       '2026-07-25',
@@ -392,6 +396,7 @@ describe('CalendarView events', () => {
     const wrapper = await mountCalendar({ attachTo: document.body })
     const chip = wrapper.findAll('.all-day-event').find((el) => el.text().includes('Trip'))
     await chip.trigger('click')
+    await waitForEl(wrapper, '.new-event-dialog')
     expect(wrapper.findAll('input[type="date"]')[1].element.value).toBe('2026-07-26')
     await wrapper.get('.new-event-title-input').setValue('Road trip')
     await wrapper.get('.new-event-create').trigger('click')
@@ -408,7 +413,7 @@ describe('CalendarView events', () => {
   it('creates an overnight event, moving the end date with the start date', async () => {
     const wrapper = await mountCalendar({ attachTo: document.body })
     await wrapper.get('.calendar-sidebar-create').trigger('click')
-    await wrapper.get('.new-event-advanced').trigger('click')
+    await (await waitForEl(wrapper, '.new-event-advanced')).trigger('click')
     await wrapper.get('.new-event-title-input').setValue('Night flight')
     const dates = () => wrapper.findAll('input[type="date"]')
     const times = () => wrapper.findAll('input[type="time"]')
@@ -438,6 +443,7 @@ describe('CalendarView events', () => {
     const wrapper = await mountCalendar({ attachTo: document.body })
     const standup = wrapper.findAll('.day-event').find((event) => event.text().includes('Standup'))
     await standup.trigger('click')
+    await waitForEl(wrapper, '.new-event-dialog')
     await wrapper.findAll('input[type="date"]')[1].setValue('2026-07-23')
     await wrapper.get('.new-event-create').trigger('click')
     await flushPromises()
@@ -458,7 +464,7 @@ describe('CalendarView events', () => {
 
     const standup = wrapper.findAll('.day-event').find((event) => event.text().includes('Standup'))
     await standup.trigger('click')
-    await wrapper.get('.new-event-title-input').setValue('Daily Standup')
+    await (await waitForEl(wrapper, '.new-event-title-input')).setValue('Daily Standup')
 
     let releaseHeaders
     store.authHeaders.mockImplementationOnce(
@@ -503,7 +509,7 @@ describe('CalendarView events', () => {
     })
     const wrapper = await mountCalendar({ attachTo: document.body })
 
-    expect(wrapper.get('.new-event-title-input').element.value).toBe('Guided tour')
+    expect((await waitForEl(wrapper, '.new-event-title-input')).element.value).toBe('Guided tour')
     // Edits in the dialog do not break the link: it is keyed by the saved id.
     await wrapper.get('.new-event-title-input').setValue('Campus visit')
     await wrapper.get('.new-event-create').trigger('click')
@@ -539,7 +545,7 @@ describe('CalendarView events', () => {
 
     const standup = wrapper.findAll('.day-event').find((event) => event.text().includes('Standup'))
     await standup.trigger('click')
-    await wrapper.get('input[type="date"]').setValue('2026-07-27')
+    await (await waitForEl(wrapper, 'input[type="date"]')).setValue('2026-07-27')
     await wrapper.get('.new-event-create').trigger('click')
     await flushPromises()
 
@@ -570,7 +576,7 @@ describe('CalendarView events', () => {
     await opener.trigger('click')
     await flushPromises()
 
-    const dialog = wrapper.get('.new-event-dialog')
+    const dialog = await waitForEl(wrapper, '.new-event-dialog')
     const focusable = dialog
       .findAll('input, select, textarea, button')
       .filter((element) => !element.element.disabled)
@@ -602,6 +608,7 @@ describe('CalendarView events', () => {
     expect(Number.parseFloat(preview.width)).toBeCloseTo((1 / 24) * 100, 3)
     await lane.trigger('mouseup', { clientX: 200, button: 0 })
 
+    await waitForEl(wrapper, '.new-event-dialog')
     expect(wrapper.find('.new-event-datetime').exists()).toBe(true)
     const timeInputs = wrapper.findAll('input[type="time"]')
     expect(wrapper.get('input[type="date"]').element.value).toBe('2026-07-24')
@@ -620,6 +627,7 @@ describe('CalendarView events', () => {
   it('creates an event by dragging on a week-view day column, prefilling that day', async () => {
     const wrapper = await mountCalendar({ attachTo: document.body })
     await wrapper.get('.calendar-view-tabs button:nth-child(2)').trigger('click')
+    await waitForEl(wrapper, '.week-day-column')
 
     const column = wrapper.findAll('.week-day-column')[2]
     mockRect(column.element)
@@ -629,7 +637,7 @@ describe('CalendarView events', () => {
     await column.trigger('mousemove', { clientY: 144, button: 0 })
     await column.trigger('mouseup', { clientY: 144, button: 0 })
 
-    expect(wrapper.get('input[type="date"]').element.value).toBe('2026-07-22')
+    expect((await waitForEl(wrapper, 'input[type="date"]')).element.value).toBe('2026-07-22')
     const timeInputs = wrapper.findAll('input[type="time"]')
     expect(timeInputs[0].element.value).toBe('09:00')
     expect(timeInputs[1].element.value).toBe('10:00')
@@ -644,6 +652,7 @@ describe('CalendarView events', () => {
     await lane.trigger('mousedown', { clientX: 300, button: 0 })
     await lane.trigger('mouseup', { clientX: 300, button: 0 })
 
+    await waitForEl(wrapper, '.new-event-dialog')
     const timeInputs = wrapper.findAll('input[type="time"]')
     expect(timeInputs[0].element.value).toBe('11:00')
     expect(timeInputs[1].element.value).toBe('11:30')
@@ -661,6 +670,7 @@ describe('CalendarView events', () => {
     await lane.trigger('mousemove', { clientX: 100, button: 0 })
     await lane.trigger('mouseup', { clientX: 100, button: 0 })
 
+    await waitForEl(wrapper, '.new-event-dialog')
     const timeInputs = wrapper.findAll('input[type="time"]')
     expect(timeInputs[0].element.value).toBe('09:00')
     expect(timeInputs[1].element.value).toBe('11:00')
@@ -676,6 +686,7 @@ describe('CalendarView events', () => {
     await lane.trigger('mousemove', { clientX: 5000, button: 0 })
     await lane.trigger('mouseup', { clientX: 5000, button: 0 })
 
+    await waitForEl(wrapper, '.new-event-dialog')
     const timeInputs = wrapper.findAll('input[type="time"]')
     expect(timeInputs[0].element.value).toBe('22:00')
     expect(timeInputs[1].element.value).toBe('23:59')
@@ -764,6 +775,7 @@ describe('CalendarView events', () => {
     // Once the drag is over, a click opens the event as before.
     await new Promise((resolve) => setTimeout(resolve))
     await moved.trigger('click')
+    await waitForEl(wrapper, '.new-event-dialog')
     expect(wrapper.find('.new-event-dialog').exists()).toBe(true)
     wrapper.unmount()
   })
@@ -798,6 +810,7 @@ describe('CalendarView events', () => {
     await standup.trigger('click')
     await flushPromises()
 
+    await waitForEl(wrapper, '.new-event-dialog')
     expect(wrapper.find('.new-event-dialog').exists()).toBe(true)
     expect(eventWrites()).toEqual([])
     wrapper.unmount()
@@ -856,7 +869,7 @@ describe('CalendarView events', () => {
   it('defaults to editing one occurrence without sending the series repeat', async () => {
     const wrapper = await mountCalendar({ attachTo: document.body })
     await dayChip(wrapper, 'Recurring review').trigger('click')
-    expect(wrapper.get('[aria-label="Edit scope"]').element.value).toBe('occurrence')
+    expect((await waitForEl(wrapper, '[aria-label="Edit scope"]')).element.value).toBe('occurrence')
     expect(wrapper.find('[aria-label="Event repeats"]').exists()).toBe(false)
     await wrapper.get('input[type="date"]').setValue('2026-07-25')
     await wrapper.get('.new-event-title-input').setValue('Moved review')
@@ -876,7 +889,7 @@ describe('CalendarView events', () => {
   it('repeats monthly on the last Friday', async () => {
     const wrapper = await mountCalendar({ attachTo: document.body })
     await dayChip(wrapper, 'Standup').trigger('click')
-    await wrapper.get('[aria-label="Event repeats"]').setValue('monthly')
+    await (await waitForEl(wrapper, '[aria-label="Event repeats"]')).setValue('monthly')
     await wrapper.get('[aria-label="Monthly pattern"]').setValue('-1')
     await wrapper.get('[aria-label="Monthly weekday"]').setValue('FR')
     await wrapper.get('.new-event-create').trigger('click')
@@ -891,7 +904,7 @@ describe('CalendarView events', () => {
     const standup = wrapper.findAll('.day-event').find((event) => event.text().includes('Standup'))
     await standup.trigger('click')
 
-    expect(wrapper.get('.new-event-title-input').element.value).toBe('Standup')
+    expect((await waitForEl(wrapper, '.new-event-title-input')).element.value).toBe('Standup')
     expect(wrapper.get('input[type="date"]').element.value).toBe('2026-07-24')
     const timeInputs = wrapper.findAll('input[type="time"]')
     expect(timeInputs[0].element.value).toBe('09:00')
@@ -922,7 +935,7 @@ describe('CalendarView events', () => {
       .findAll('.day-event')
       .find((event) => event.text().includes('Recurring review'))
     await occurrence.trigger('click')
-    await wrapper.get('[aria-label="Edit scope"]').setValue('series')
+    await (await waitForEl(wrapper, '[aria-label="Edit scope"]')).setValue('series')
     await wrapper.get('select[aria-label="Event repeats"]').setValue('none')
     const before = fetch.mock.calls.filter(
       ([url, options]) =>
@@ -982,7 +995,7 @@ describe('CalendarView events', () => {
       .findAll('.day-event')
       .find((event) => event.text().includes('Recurring review'))
     await occurrence.trigger('click')
-    await wrapper.get('[aria-label="Edit scope"]').setValue('series')
+    await (await waitForEl(wrapper, '[aria-label="Edit scope"]')).setValue('series')
 
     expect(wrapper.get('input[type="date"]').element.value).toBe('2026-07-10')
     await wrapper.get('.new-event-title-input').setValue('Recurring review updated')
@@ -1008,7 +1021,7 @@ describe('CalendarView events', () => {
     const standup = wrapper.findAll('.day-event').find((event) => event.text().includes('Standup'))
     await standup.trigger('click')
 
-    expect(wrapper.get('.new-event-delete').exists).toBeTruthy()
+    expect((await waitForEl(wrapper, '.new-event-delete')).exists).toBeTruthy()
     await wrapper.get('.new-event-delete').trigger('click')
     await flushPromises()
 
@@ -1021,7 +1034,7 @@ describe('CalendarView events', () => {
     const wrapper = await mountCalendar({ attachTo: document.body })
 
     await wrapper.get('.calendar-sidebar-create').trigger('click')
-    await wrapper.get('.new-event-advanced').trigger('click')
+    await (await waitForEl(wrapper, '.new-event-advanced')).trigger('click')
 
     expect(wrapper.find('.new-event-delete').exists()).toBe(false)
     expect(wrapper.get('.new-event-create').text()).toBe('Create Event')
@@ -1031,7 +1044,7 @@ describe('CalendarView events', () => {
   it('persists created, edited, and deleted events through the backend across a remount', async () => {
     const wrapper = await mountCalendar({ attachTo: document.body })
     await wrapper.get('.calendar-sidebar-create').trigger('click')
-    await wrapper.get('.new-event-advanced').trigger('click')
+    await (await waitForEl(wrapper, '.new-event-advanced')).trigger('click')
     await wrapper.get('.new-event-title-input').setValue('Board game night')
     await wrapper.get('.new-event-create').trigger('click')
     await flushPromises()
@@ -1047,7 +1060,7 @@ describe('CalendarView events', () => {
       .findAll('.day-event')
       .find((event) => event.get('strong').text() === 'Standup')
     await standup.trigger('click')
-    await reloaded.get('.new-event-delete').trigger('click')
+    await (await waitForEl(reloaded, '.new-event-delete')).trigger('click')
     await flushPromises()
     reloaded.unmount()
 
@@ -1081,7 +1094,9 @@ describe('CalendarView events', () => {
       .find((event) => event.text().includes('Imported standup'))
     await synced.trigger('click')
 
-    expect(wrapper.get('.new-event-title-input').attributes('disabled')).toBeDefined()
+    expect(
+      (await waitForEl(wrapper, '.new-event-title-input')).attributes('disabled'),
+    ).toBeDefined()
     expect(wrapper.find('.new-event-delete').exists()).toBe(false)
     expect(wrapper.find('.new-event-create').exists()).toBe(false)
     expect(wrapper.text()).toContain('Synced from an external calendar')

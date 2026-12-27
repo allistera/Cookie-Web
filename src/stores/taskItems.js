@@ -197,10 +197,12 @@ export const TASK_PATCH = 'task-patch'
 // here a filter list keeps every row — sub-tasks too, which a query filter
 // lists in their own right; belongsToLoadedList, which can reach the store,
 // is the one that applies them.
-function belongsToList(item, project, items, today = localToday()) {
+function belongsToList(item, project, items, today = localToday(), parentIds = null) {
   if (project === null) return false
   if (isFilterProject(project)) return true
-  if (item.parentId) return items.some((row) => row.id === item.parentId)
+  if (item.parentId) {
+    return parentIds ? parentIds.has(item.parentId) : items.some((row) => row.id === item.parentId)
+  }
   // Today carries overdue tasks forward, so it is "due on or before".
   if (project === 'today') return Boolean(item.dueDate) && item.dueDate <= today
   // Upcoming is the week ahead: today and the six days after it.
@@ -248,10 +250,11 @@ export function applyQueuedTaskChanges(items, entries, project = null) {
   if (!entries.length) return items
   const next = overlayQueuedTaskChanges(items, entries)
   const changedIds = new Set(entries.map(({ payload }) => payload.id))
+  const parentIds = new Set(next.map((row) => row.id))
   return next.filter((item) => {
     if (!changedIds.has(item.id)) return true
     if (!item.parentId && item.completedAt) return false
-    return project === null || belongsToList(item, project, next)
+    return project === null || belongsToList(item, project, next, undefined, parentIds)
   })
 }
 
@@ -816,7 +819,7 @@ export const useTaskItemsStore = defineStore('taskItems', {
               body: joins ? { ...group, id, ...payload } : group,
               origin,
             }))
-            for (const entry of sent) await acknowledgeOutboxEntry(entry)
+            await Promise.all(sent.map((entry) => acknowledgeOutboxEntry(entry)))
             queued = queued.slice(taken)
             if (owner !== offlineOwner()) return null
             if (joins) break
