@@ -14,8 +14,8 @@ import CommitmentRow from '../components/CommitmentRow.vue'
 import { useDatedCommitments } from '../composables/useDatedCommitments'
 import DailyCapacity from '../components/DailyCapacity.vue'
 import TaskActivity from '../components/TaskActivity.vue'
-import TaskDetailPanel from '../components/TaskDetailPanel.vue'
 import TaskDisplay from '../components/TaskDisplay.vue'
+const TaskDetailPanel = defineAsyncComponent(() => import('../components/TaskDetailPanel.vue'))
 import {
   addDays,
   describeRule,

@@ -624,9 +624,20 @@ watch(
     sendersStore.setOwner(sub)
     bucketsStore.setOwner(sub)
     contactInsightsStore.setOwner?.(sub)
-    if (sub) store.loadComposePreferences()
-    if (sub) savedViewsStore.load()
-    if (sub) outOfOfficeStore.load()
+    if (sub) {
+      if (activeApp.value === 'email') {
+        store.loadComposePreferences()
+        savedViewsStore.load()
+        outOfOfficeStore.load()
+      } else {
+        scheduleIdleTask(() => {
+          if (store.composeOwnerSub !== sub) return
+          store.loadComposePreferences()
+          savedViewsStore.load()
+          outOfOfficeStore.load()
+        })
+      }
+    }
   },
   { immediate: true, flush: 'sync' },
 )
@@ -659,16 +670,24 @@ watch(
       // The first inbox page carries the same counts and Realtime identity,
       // so a session landing on the inbox list skips the separate state call.
       if (!landsOnInboxList()) store.loadInboxState()
-      // Load the full label palette so the sidebar lists every defined label,
-      // not only ones on loaded emails (and without needing settings opened).
-      store.loadLabels()
-      // Categories are another user-defined palette used by the reader, but
-      // each message can carry only one.
-      store.loadCategories()
-      // The sidebar's Drafts folder only renders once something is in it, so
-      // its count has to be known before it is opened. Scheduled's count
-      // arrives with the inbox state and first page.
-      store.loadDrafts({ silent: true })
+      const loadMailMetadata = () => {
+        // Load the full label palette so the sidebar lists every defined label,
+        // not only ones on loaded emails (and without needing settings opened).
+        store.loadLabels()
+        // Categories are another user-defined palette used by the reader, but
+        // each message can carry only one.
+        store.loadCategories()
+        // The sidebar's Drafts folder only renders once something is in it, so
+        // its count has to be known before it is opened. Scheduled's count
+        // arrives with the inbox state and first page.
+        store.loadDrafts({ silent: true })
+      }
+      if (activeApp.value === 'email') loadMailMetadata()
+      else
+        scheduleIdleTask(() => {
+          if (!isAuthenticated.value || user.value?.sub !== sub) return
+          loadMailMetadata()
+        })
     }
   },
   { immediate: true },
