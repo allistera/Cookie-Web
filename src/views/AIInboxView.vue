@@ -771,7 +771,7 @@ onUnmounted(() => {
   margin: 12px 16px 16px;
   padding: 12px;
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   color: var(--text-secondary);
   background: var(--bg-secondary);
 }

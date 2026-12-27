@@ -66,7 +66,7 @@ onMounted(load)
   margin: 6px 0 0 30px;
   padding: 12px 16px;
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background-color: var(--bg-card);
   font-size: 13px;
 }

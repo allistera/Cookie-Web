@@ -409,7 +409,7 @@ async function save() {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--accent);
+  color: var(--text-blue);
   font: inherit;
   font-weight: 600;
   text-decoration: none;

@@ -811,7 +811,7 @@ body {
 .settings-main {
   background-color: var(--bg-card);
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
 }
 
@@ -1116,7 +1116,7 @@ body {
   gap: 8px;
   background-color: var(--bg-input);
   border: none;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   padding: 7px 14px;
   font-family: var(--font-stack);
   font-size: 13px;
@@ -1155,7 +1155,7 @@ body {
   font-weight: 500;
   color: var(--text-blue);
   padding: 6px 12px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   transition: background-color var(--transition-fast);
 }
 
@@ -1302,7 +1302,7 @@ body {
   margin-right: 8px;
   background: var(--bg-card);
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   font-family: inherit;
   font-size: 13px;
   font-weight: 500;
@@ -1618,7 +1618,7 @@ body {
   gap: 6px;
   white-space: nowrap;
   padding: 6px 12px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   font-size: 13px;
   font-weight: 500;
   color: var(--text-primary);
@@ -1855,7 +1855,7 @@ body {
   width: 210px;
   padding: 6px;
   border: 1px solid var(--border-color);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background: var(--bg-dialog);
   box-shadow: var(--shadow-md);
 }
@@ -1874,7 +1874,7 @@ body {
   width: 100%;
   padding: 9px 10px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--text-primary);
   font-family: inherit;
@@ -1920,7 +1920,7 @@ body {
   width: 100%;
   padding: 8px;
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: var(--bg-card);
   color: var(--text-primary);
   color-scheme: light dark;
@@ -1956,7 +1956,7 @@ body {
   overflow-y: auto;
   padding: 6px;
   border: 1px solid var(--border-color);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background: var(--bg-dialog);
   box-shadow: var(--shadow-md);
 }
@@ -1968,7 +1968,7 @@ body {
   width: 100%;
   padding: 8px 10px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--text-primary);
   font-family: inherit;
@@ -2252,7 +2252,7 @@ body {
   padding: 4px 6px;
   background: var(--bg-card);
   border: 1px solid var(--border-color);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   box-shadow: var(--shadow-md);
 }
 
@@ -2272,7 +2272,7 @@ body {
   height: 32px;
   border: none;
   background: none;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   color: var(--text-secondary);
   cursor: pointer;
   transition: background-color var(--transition-fast);
@@ -2382,7 +2382,7 @@ body {
   padding: 0;
   border: none;
   background: none;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   color: var(--text-primary);
   cursor: pointer;
   transition: background-color var(--transition-fast);
@@ -2519,7 +2519,7 @@ body {
   width: 240px;
   padding: 6px;
   border: 1px solid var(--border-color);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background: var(--bg-dialog);
   box-shadow: var(--shadow-md);
 }
@@ -2531,7 +2531,7 @@ body {
   width: 100%;
   padding: 9px 10px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--text-primary);
   font-family: inherit;
@@ -2727,7 +2727,7 @@ body {
   margin-bottom: 22px;
   padding: 14px 16px;
   border: 1px solid color-mix(in srgb, var(--text-blue) 30%, var(--border-color));
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background: color-mix(in srgb, var(--text-blue) 7%, var(--bg-card));
   color: var(--text-primary);
 }
@@ -2823,7 +2823,7 @@ body {
   margin: -2px 0 14px;
   padding: 8px 10px;
   border: 1px solid color-mix(in srgb, var(--gemini-purple) 30%, var(--border-color));
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: color-mix(in srgb, var(--gemini-purple) 8%, var(--bg-card));
   color: color-mix(in srgb, var(--gemini-purple) 78%, var(--text-primary));
   font-size: 13.5px;
@@ -2883,7 +2883,7 @@ body {
 .ni-thread-message {
   width: 100%;
   border: 1px solid var(--border-color);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   padding: 10px 14px;
   background: var(--bg-hover);
   color: var(--text-primary);
@@ -3436,7 +3436,7 @@ button.ni-attachment:hover {
 .drawer-input {
   flex-grow: 1;
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   padding: 8px 16px;
   outline: none;
   font-family: var(--font-stack);
@@ -3446,7 +3446,8 @@ button.ni-attachment:hover {
 }
 
 .drawer-input:focus {
-  border-color: var(--text-blue);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 .drawer-send-btn {
@@ -3632,7 +3633,7 @@ button.chat-source:focus-visible {
 
 .modal-container {
   background-color: var(--bg-dialog);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   box-shadow: var(--shadow-lg);
   display: flex;
   flex-direction: column;
@@ -3779,7 +3780,7 @@ button.chat-source:focus-visible {
   background: none;
   color: var(--text-blue);
   padding: 6px 12px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
 }
 
 .btn-text:hover:not(:disabled) {
@@ -3956,6 +3957,7 @@ textarea.field {
   outline: none;
   border-color: var(--accent);
   background-color: var(--bg-card);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 .status-badge {
@@ -3980,7 +3982,7 @@ textarea.field {
   border: 1px solid var(--border-color);
   padding: 16px;
   background-color: var(--bg-header);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   max-height: 180px;
   overflow-y: auto;
   font-size: 13px;
@@ -4003,7 +4005,7 @@ textarea.field {
 #signatureCanvas {
   border: 1px dashed var(--border-color);
   background-color: var(--bg-card);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   cursor: crosshair;
 }
 
@@ -4017,7 +4019,7 @@ textarea.field {
   height: 620px;
   max-height: calc(100vh - 40px);
   background-color: var(--bg-card);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   box-shadow:
     0 0 0 1px rgba(15, 15, 15, 0.05),
     0 9px 24px rgba(15, 15, 15, 0.2);
@@ -4078,6 +4080,14 @@ body:has(.window-dock) .ni-reader {
   field-sizing: content;
   min-width: 46px;
   max-width: 55%;
+}
+
+.composer-subject-inline:focus-visible,
+.composer-to-inline:focus-visible,
+.composer-copy-input:focus-visible,
+.composer-field-input:focus-visible,
+.composer-ai-inline-input:focus-visible {
+  box-shadow: inset 0 -2px 0 var(--accent);
 }
 
 .composer-subject-inline::placeholder {
@@ -4174,7 +4184,7 @@ body:has(.window-dock) .ni-reader {
   max-width: 380px;
   background-color: var(--bg-card);
   border: 1px solid var(--border-color);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   box-shadow: var(--shadow-lg);
   padding: 6px 0;
   /* Popovers inside the composer sit above the composer itself. */
@@ -4286,7 +4296,7 @@ body:has(.window-dock) .ni-reader {
   gap: 6px;
   padding: 6px 8px;
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: var(--bg-hover);
   color: var(--text-primary);
   font-size: 12px;
@@ -4445,7 +4455,7 @@ body:has(.window-dock) .ni-reader {
   margin: 8px 0;
   padding: 10px 12px;
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background-color: var(--bg-hover);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 13px;
@@ -4487,7 +4497,7 @@ body:has(.window-dock) .ni-reader {
   overflow-y: auto;
   background-color: var(--bg-card);
   border: 1px solid var(--border-color);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   box-shadow: var(--shadow-lg);
   padding: 6px 0;
   z-index: calc(var(--z-composer) + 2);
@@ -4514,7 +4524,7 @@ body:has(.window-dock) .ni-reader {
   display: grid;
   gap: 12px;
   padding: 24px;
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background: var(--bg-dialog);
   color: var(--text-primary);
   box-shadow: var(--shadow-lg);
@@ -4544,7 +4554,7 @@ body:has(.window-dock) .ni-reader {
   width: 100%;
   padding: 9px 12px;
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: var(--bg-input);
   color: var(--text-primary);
 }
@@ -4565,7 +4575,7 @@ body:has(.window-dock) .ni-reader {
   overflow-y: auto;
   padding: 12px;
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   overflow-wrap: anywhere;
 }
 
@@ -4643,7 +4653,7 @@ body:has(.window-dock) .ni-reader {
   color: var(--text-primary);
   background-color: var(--bg-card);
   border: 1px solid var(--border-color);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   padding: 12px;
   min-height: 70px;
 }
@@ -4700,7 +4710,7 @@ body:has(.window-dock) .ni-reader {
 
 .composer-emoji-btn {
   padding: 6px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
 }
 
 .composer-emoji-btn[aria-expanded='true'] {
@@ -4722,7 +4732,7 @@ body:has(.window-dock) .ni-reader {
   display: flex;
   flex-direction: column;
   border: 1px solid var(--border-color);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background: var(--bg-dialog);
   box-shadow: var(--shadow-md);
   overflow: hidden;
@@ -4732,7 +4742,7 @@ body:has(.window-dock) .ni-reader {
   margin: 8px;
   padding: 8px 10px;
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: var(--bg-card);
   color: var(--text-primary);
   font-family: inherit;
@@ -4740,8 +4750,16 @@ body:has(.window-dock) .ni-reader {
   outline: none;
 }
 
+.composer-body textarea:focus-visible,
+.composer-editor:focus-visible {
+  outline: 2px solid var(--accent-soft);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
 .composer-emoji-search:focus {
-  border-color: var(--text-blue);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 /* Icons / Emoji tabs, shown only by the document icon picker */
@@ -4755,7 +4773,7 @@ body:has(.window-dock) .ni-reader {
   flex: 1;
   padding: 6px 10px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--text-secondary);
   font-family: inherit;
@@ -4814,10 +4832,14 @@ body:has(.window-dock) .ni-reader {
   cursor: pointer;
 }
 
-.composer-emoji-item:hover,
+.composer-emoji-item:hover {
+  background-color: var(--bg-hover);
+}
+
 .composer-emoji-item:focus-visible {
   background-color: var(--bg-hover);
-  outline: none;
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 .composer-emoji-empty {
@@ -4863,7 +4885,7 @@ body:has(.window-dock) .ni-reader {
   align-items: center;
   gap: 8px;
   padding: 8px 16px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background-color: var(--bg-input);
 }
 
@@ -4886,7 +4908,7 @@ body:has(.window-dock) .ni-reader {
   align-items: center;
   padding: 8px;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: none;
   cursor: pointer;
 }
@@ -5045,7 +5067,7 @@ body:has(.window-dock) .ni-reader {
   background: var(--bg-dialog);
   border: 1px solid var(--border-color);
   padding: 48px;
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   box-shadow: 0 16px 48px rgba(0, 0, 0, 0.16);
   display: flex;
   flex-direction: column;
@@ -5094,7 +5116,7 @@ body:has(.window-dock) .ni-reader {
   padding: 14px 28px;
   font-size: 16px;
   font-weight: 600;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   cursor: pointer;
   width: 100%;
   transition:
@@ -5720,7 +5742,7 @@ body:has(.window-dock) .ni-reader {
   appearance: none;
   width: 44px;
   height: 24px;
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background: var(--border-color);
   position: relative;
   cursor: pointer;
@@ -5770,7 +5792,7 @@ body:has(.window-dock) .ni-reader {
   display: flex;
   padding: 12px 14px;
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: var(--bg-input);
   min-height: 160px;
 }
@@ -5796,7 +5818,7 @@ body:has(.window-dock) .ni-reader {
   justify-content: space-between;
   padding: 8px 10px;
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
 }
 
 .snippet-trigger {
@@ -5834,7 +5856,7 @@ body:has(.window-dock) .ni-reader {
   margin-bottom: 20px;
   padding: 16px;
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: var(--bg-input);
 }
 
@@ -5853,7 +5875,7 @@ body:has(.window-dock) .ni-reader {
   padding: 8px 12px;
   margin-top: 8px;
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
 }
 
 .settings-legacy-list {
@@ -5975,7 +5997,7 @@ body:has(.window-dock) .ni-reader {
   min-width: 0;
   padding: 10px;
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
 }
 
 .rule-row-main {
@@ -6202,7 +6224,7 @@ body:has(.window-dock) .ni-reader {
   right: 0;
   background-color: var(--bg-dialog);
   border: 1px solid var(--border-color);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   padding: 16px;
   min-width: 240px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
@@ -6393,7 +6415,7 @@ body:has(.window-dock) .ni-reader {
   max-width: 92vw;
   background: #17181a;
   color: #e8e8e8;
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   border: 1px solid rgba(255, 255, 255, 0.08);
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
   overflow: hidden;
@@ -6427,6 +6449,10 @@ body:has(.window-dock) .ni-reader {
   font-size: 20px;
   font-family: inherit;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.cp-input:focus-visible {
+  border-bottom-color: rgba(255, 255, 255, 0.35);
 }
 
 .cp-list {
@@ -6509,7 +6535,7 @@ body:has(.window-dock) .ni-reader {
   max-height: 80vh;
   background: #17181a;
   color: #e8e8e8;
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   border: 1px solid rgba(255, 255, 255, 0.08);
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
   display: flex;
@@ -6621,7 +6647,7 @@ body:has(.window-dock) .ni-reader {
   min-height: 260px;
   padding: 24px;
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: var(--bg-input);
   color: var(--text-secondary);
   text-align: left;

@@ -122,7 +122,7 @@ const details = computed(() =>
   margin-bottom: 22px;
   padding: 14px 16px;
   border: 1px solid color-mix(in srgb, var(--text-blue) 30%, var(--border-color));
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background: color-mix(in srgb, var(--text-blue) 7%, var(--bg-card));
   color: var(--text-primary);
 }
@@ -202,7 +202,7 @@ const details = computed(() =>
 .invitation-card-event {
   padding: 7px 14px;
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: var(--bg-card);
   color: var(--text-primary);
   cursor: pointer;

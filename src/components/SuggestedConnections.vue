@@ -184,7 +184,7 @@ h3 {
   margin: 0;
 }
 h3 .material-symbols-outlined {
-  color: var(--accent);
+  color: var(--text-blue);
   font-size: 19px;
 }
 .material-symbols-outlined {

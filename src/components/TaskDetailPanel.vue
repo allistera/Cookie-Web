@@ -1177,7 +1177,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   background: var(--bg-dialog);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
   overflow: hidden;
 }
@@ -1217,7 +1217,7 @@ onBeforeUnmount(() => {
   align-items: center;
   padding: 6px;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: none;
   color: var(--text-secondary);
   cursor: pointer;
@@ -1491,7 +1491,7 @@ onBeforeUnmount(() => {
   margin: 0 0 12px;
   padding: 14px 16px;
   overflow-x: auto;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: var(--bg-input);
   font-family: var(--font-mono);
   font-size: 14px;
@@ -1523,7 +1523,7 @@ onBeforeUnmount(() => {
   flex: 0 0 auto;
   padding: 6px 12px;
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: var(--bg-dialog);
   font: inherit;
   font-size: 14px;
@@ -1599,7 +1599,7 @@ onBeforeUnmount(() => {
   margin-left: auto;
   padding: 6px 14px;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: var(--bg-input);
   font: inherit;
   font-size: 14px;
@@ -1805,7 +1805,7 @@ onBeforeUnmount(() => {
 
 .add-subtask-btn .material-symbols-outlined {
   font-size: 22px;
-  color: var(--accent);
+  color: var(--text-blue);
 }
 
 .add-subtask-btn:hover,
@@ -1825,7 +1825,7 @@ onBeforeUnmount(() => {
   color: inherit;
   background: transparent;
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   padding: 8px 10px;
 }
 
@@ -1940,7 +1940,7 @@ onBeforeUnmount(() => {
   padding: 10px 12px;
   gap: 10px;
   border: 1px solid var(--rail-border);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background: var(--rail-surface);
   color: var(--rail-text);
   font-size: 14px;

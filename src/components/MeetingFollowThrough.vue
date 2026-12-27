@@ -461,7 +461,7 @@ onBeforeUnmount(() => {
   margin-bottom: 12px;
   padding: 12px;
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
 }
 .follow-through-emails p {
   margin: 0 0 6px;

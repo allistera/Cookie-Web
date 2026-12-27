@@ -98,7 +98,7 @@ button:hover,
   right: 0;
   padding: 4px;
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: var(--bg-card);
   box-shadow: 0 4px 12px rgb(0 0 0 / 12%);
 }

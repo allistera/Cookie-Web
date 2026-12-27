@@ -190,7 +190,7 @@ dialog {
   border: 1px solid var(--border-color);
   background: var(--bg-dialog);
   color: var(--text-primary);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   padding: 20px;
   text-align: left;
   white-space: normal;

@@ -207,7 +207,7 @@ async function createAiDocument() {
   max-height: min(680px, calc(100vh - 40px));
   overflow-y: auto;
   border: 1px solid var(--border-color);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background: var(--bg-dialog);
   box-shadow: var(--shadow-lg);
 }
@@ -257,7 +257,7 @@ async function createAiDocument() {
   width: 100%;
   padding: 11px 12px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--text-primary);
   font: inherit;
@@ -283,7 +283,7 @@ async function createAiDocument() {
   width: 34px;
   height: 34px;
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: var(--bg-card);
   font-size: 18px;
 }
@@ -309,7 +309,7 @@ async function createAiDocument() {
   align-items: center;
   gap: 8px;
   padding: 8px 16px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: var(--bg-input);
 }
 

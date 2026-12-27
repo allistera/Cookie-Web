@@ -328,7 +328,7 @@ async function sendTest() {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--accent);
+  color: var(--text-blue);
   font: inherit;
   text-decoration: underline;
   cursor: pointer;

@@ -455,7 +455,7 @@ onBeforeUnmount(() => {
   gap: 8px;
   margin-bottom: 12px;
   padding: 8px 12px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: var(--bg-input);
   color: var(--text-secondary);
   font-size: 13px;

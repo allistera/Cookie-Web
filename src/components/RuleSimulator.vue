@@ -152,7 +152,7 @@ const summary = computed(() => {
   padding: 14px;
   background: var(--bg-card);
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   font-size: 13px;
   line-height: 1.45;
   color: var(--text-secondary);

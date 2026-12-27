@@ -235,7 +235,7 @@ footer {
   justify-content: space-between;
   background: var(--bg-hover);
   color: var(--text-secondary);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   margin-top: 6px;
   padding: 8px 12px;
 }

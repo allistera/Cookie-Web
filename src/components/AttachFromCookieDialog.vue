@@ -584,7 +584,7 @@ onBeforeUnmount(() => {
   margin: auto;
   padding: 0;
   border: 1px solid var(--border-color);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background: var(--bg-dialog);
   color: var(--text-primary);
   box-shadow: var(--shadow-md);
@@ -615,7 +615,7 @@ onBeforeUnmount(() => {
   width: 32px;
   height: 32px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--text-secondary);
   cursor: pointer;
@@ -690,7 +690,7 @@ onBeforeUnmount(() => {
   margin: 0;
   padding: 4px 10px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--text-primary);
   font: inherit;
@@ -774,7 +774,7 @@ label.attach-cookie-row:focus-within {
   font-size: 12px;
 }
 .attach-cookie-more {
-  color: var(--accent);
+  color: var(--text-blue);
   font-size: 13px;
   font-weight: 500;
 }

@@ -349,7 +349,7 @@ async function remove(blocker) {
   color: inherit;
   background: transparent;
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   padding: 8px 10px;
 }
 
@@ -358,7 +358,7 @@ async function remove(blocker) {
   overflow-y: auto;
   margin-top: 6px;
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
 }
 
 .task-dep-result {
@@ -399,7 +399,7 @@ async function remove(blocker) {
 
 .add-dep-btn .material-symbols-outlined {
   font-size: 20px;
-  color: var(--accent);
+  color: var(--text-blue);
 }
 
 .add-dep-btn:hover,

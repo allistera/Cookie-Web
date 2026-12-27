@@ -660,7 +660,7 @@ function detail(entry) {
   width: 32px;
   height: 32px;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--text-secondary);
   cursor: pointer;
@@ -747,7 +747,7 @@ function detail(entry) {
 .layout-grid .item-icon.has-image {
   justify-self: stretch;
   height: 96px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   overflow: hidden;
 }
 .layout-list .item-icon.has-image {
@@ -788,7 +788,7 @@ function detail(entry) {
   align-items: center;
   gap: 12px;
   padding: 8px 12px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   margin-bottom: 6px;
 }
 .layout-list .item-icon {

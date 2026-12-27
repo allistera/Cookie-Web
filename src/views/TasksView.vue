@@ -1491,7 +1491,7 @@ async function submitDraft() {
   border-bottom: 1px solid var(--border-color);
 }
 .task-day.drop-day {
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   outline: 2px dashed var(--accent-color, #4f7c6b);
   outline-offset: 4px;
 }

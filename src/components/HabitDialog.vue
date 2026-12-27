@@ -377,7 +377,7 @@ input {
   place-items: center;
   height: 40px;
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   color: inherit;
   font-size: 12px;
 }

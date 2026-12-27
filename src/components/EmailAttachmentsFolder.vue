@@ -342,7 +342,7 @@ function openEmail(attachment) {
   width: 32px;
   height: 32px;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--text-secondary);
   cursor: pointer;
@@ -409,7 +409,7 @@ function openEmail(attachment) {
   margin-bottom: 6px;
   background: var(--bg-card);
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
 }
 .attachment-row:hover {
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);

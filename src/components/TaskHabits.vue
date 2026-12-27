@@ -310,7 +310,7 @@ ul {
 }
 li {
   margin-left: -10px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
 }
 li:hover {
   background: var(--bg-hover);

@@ -625,12 +625,13 @@ function isBusy(comment) {
   display: flex;
   flex-direction: column;
   border: 1px solid var(--border-color);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background: var(--bg-dialog);
 }
 
 .task-comment-composer-box:focus-within {
-  border-color: var(--text-secondary);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 .task-comment-composer-box.sending {
@@ -647,19 +648,20 @@ function isBusy(comment) {
   color: inherit;
   background: transparent;
   border: none;
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   resize: none;
   outline: none;
 }
 
 .task-comment-edit-input {
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   resize: vertical;
 }
 
 .task-comment-edit-input:focus {
-  border-color: var(--text-secondary);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 .task-comment-edit-actions {
@@ -685,7 +687,7 @@ function isBusy(comment) {
   height: 32px;
   padding: 0;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: none;
   color: var(--text-secondary);
   cursor: pointer;

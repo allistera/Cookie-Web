@@ -169,7 +169,7 @@ onBeforeUnmount(() => {
   box-sizing: border-box;
   margin: 10px auto 0;
   padding: 8px 14px;
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background: var(--bg-dialog);
   font-size: 14px;
   text-align: center;

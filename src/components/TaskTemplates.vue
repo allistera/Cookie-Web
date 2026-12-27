@@ -538,10 +538,10 @@ select:focus-visible {
 }
 .empty .material-symbols-outlined,
 .entry .material-symbols-outlined:first-child {
-  color: var(--accent);
+  color: var(--text-blue);
   background: var(--accent-soft);
   padding: 7px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
 }
 .empty .material-symbols-outlined {
   font-size: 28px;
@@ -631,7 +631,7 @@ li {
 }
 .step-links button,
 .move button {
-  color: var(--accent);
+  color: var(--text-blue);
   font-size: 13px;
   padding: 4px;
 }
@@ -643,7 +643,7 @@ li {
   margin: 9px 0;
   background: var(--bg-card);
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   padding: 12px;
   display: grid;
   gap: 10px;

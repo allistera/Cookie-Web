@@ -271,7 +271,7 @@ defineExpose({ open: openPicker })
   max-width: 280px;
   padding: 6px 10px;
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: transparent;
   font: inherit;
   font-size: 14px;
@@ -332,7 +332,7 @@ defineExpose({ open: openPicker })
   padding: 10px 10px 4px;
   background: var(--bg-dialog);
   border: 1px solid var(--border-color);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   box-shadow: var(--shadow-lg);
 }
 
@@ -342,7 +342,7 @@ defineExpose({ open: openPicker })
   box-sizing: border-box;
   padding: 10px 12px;
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: var(--bg-primary);
   font: inherit;
   font-size: 15px;

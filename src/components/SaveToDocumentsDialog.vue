@@ -190,7 +190,7 @@ onMounted(() => {
   margin: auto;
   padding: 0;
   border: 1px solid var(--border-color);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background: var(--bg-dialog);
   color: var(--text-primary);
   box-shadow: var(--shadow-md);
@@ -233,7 +233,7 @@ onMounted(() => {
   width: 32px;
   height: 32px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--text-secondary);
   cursor: pointer;
@@ -255,7 +255,7 @@ onMounted(() => {
 .save-documents-row {
   display: flex;
   align-items: center;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
 }
 .save-documents-row:hover,
 .save-documents-row:focus-within {
@@ -306,7 +306,7 @@ button.save-documents-arrow:focus-visible {
 .save-documents-choice:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
 }
 .save-documents-icon {
   flex: none;

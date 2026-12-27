@@ -295,7 +295,7 @@ function remove(automation) {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--accent);
+  color: var(--text-blue);
   font: inherit;
   font-weight: 600;
   text-decoration: none;
@@ -367,7 +367,7 @@ function remove(automation) {
   display: inline-flex;
   padding: 6px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: none;
   color: var(--text-secondary);
   cursor: pointer;
@@ -394,7 +394,7 @@ function remove(automation) {
   width: 100%;
   padding: 8px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: none;
   color: inherit;
   font: inherit;

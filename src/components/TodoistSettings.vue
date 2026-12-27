@@ -303,7 +303,7 @@ onMounted(load)
   border-radius: var(--radius-card);
 }
 .todoist-account .material-symbols-outlined {
-  color: var(--accent);
+  color: var(--text-blue);
 }
 .todoist-copy {
   display: grid;
