@@ -86,9 +86,16 @@ describe('CalendarView tasks', () => {
     expect(chip.classes()).toContain('task-done')
   })
 
+  const taskDetailStub = {
+    name: 'TaskDetailPanel',
+    props: ['taskId'],
+    emits: ['open', 'close'],
+    template: '<div class="task-detail-panel-stub" :data-task-id="taskId" />',
+  }
+
   it('ticks a task off from its Day view checkbox without opening the panel', async () => {
     stubTaskStores()
-    const wrapper = await mountCalendar({ global: { stubs: { TaskDetailPanel: true } } })
+    const wrapper = await mountCalendar({ global: { stubs: { TaskDetailPanel: taskDetailStub } } })
 
     // Both an all-day task and a timed one carry the checkbox.
     for (const [chipClass, title] of [
@@ -108,7 +115,8 @@ describe('CalendarView tasks', () => {
 
     // The text still opens the panel, and a second click unticks the task.
     await wrapper.get('.all-day-event.task-event').trigger('click')
-    expect(wrapper.findComponent({ name: 'TaskDetailPanel' }).props('taskId')).toBe('task-1')
+    await flushPromises()
+    expect(wrapper.findComponent(taskDetailStub).props('taskId')).toBe('task-1')
     await wrapper.get('.all-day-event.task-event [role="checkbox"]').trigger('click')
     await flushPromises()
     expect(wrapper.get('.all-day-event.task-event').classes()).not.toContain('task-done')
@@ -275,13 +283,13 @@ describe('CalendarView tasks', () => {
     await router.push('/calendar')
     const loadDetail = stubTaskStores()
     const wrapper = await mountCalendar({
-      global: { plugins: [router], stubs: { TaskDetailPanel: true } },
+      global: { plugins: [router], stubs: { TaskDetailPanel: taskDetailStub } },
     })
 
     await wrapper.get('.all-day-event.task-event').trigger('click')
     await flushPromises()
 
-    const panel = wrapper.findComponent({ name: 'TaskDetailPanel' })
+    const panel = wrapper.findComponent(taskDetailStub)
     expect(panel.props('taskId')).toBe('task-1')
     // The calendar never loaded the Tasks list, so the task is read for it.
     expect(loadDetail).toHaveBeenCalledWith('task-1')
@@ -291,9 +299,9 @@ describe('CalendarView tasks', () => {
     // Stepping to another task from the panel swaps it; closing leaves the
     // calendar as it was.
     await panel.vm.$emit('open', 'task-2')
-    expect(wrapper.findComponent({ name: 'TaskDetailPanel' }).props('taskId')).toBe('task-2')
-    await wrapper.findComponent({ name: 'TaskDetailPanel' }).vm.$emit('close')
-    expect(wrapper.findComponent({ name: 'TaskDetailPanel' }).exists()).toBe(false)
+    expect(wrapper.findComponent(taskDetailStub).props('taskId')).toBe('task-2')
+    await wrapper.findComponent(taskDetailStub).vm.$emit('close')
+    expect(wrapper.findComponent(taskDetailStub).exists()).toBe(false)
     expect(router.currentRoute.value.fullPath).toBe('/calendar')
   })
 
@@ -433,15 +441,13 @@ describe('CalendarView tasks', () => {
     await router.push('/calendar')
     stubTaskStores()
     const wrapper = await mountCalendar({
-      global: { plugins: [router], stubs: { TaskDetailPanel: true } },
+      global: { plugins: [router], stubs: { TaskDetailPanel: taskDetailStub } },
     })
 
     await wrapper.findAll('.someday-title')[1].trigger('click')
     await flushPromises()
 
-    expect(wrapper.findComponent({ name: 'TaskDetailPanel' }).props('taskId')).toBe(
-      'task-someday-2',
-    )
+    expect(wrapper.findComponent(taskDetailStub).props('taskId')).toBe('task-someday-2')
     expect(router.currentRoute.value.fullPath).toBe('/calendar')
   })
 

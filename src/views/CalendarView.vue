@@ -11,7 +11,16 @@ import {
   formatWeekdayShort,
   startOfWeek,
 } from '../utils/calendarTime'
-import { computed, nextTick, onMounted, onUnmounted, provide, ref, watch } from 'vue'
+import {
+  computed,
+  defineAsyncComponent,
+  nextTick,
+  onMounted,
+  onUnmounted,
+  provide,
+  ref,
+  watch,
+} from 'vue'
 import { useRouter } from 'vue-router'
 import { useInboxStore } from '../stores/inbox'
 import { useAppBusStore } from '../stores/appBus'
@@ -42,7 +51,7 @@ import CalendarSidebar from '../components/CalendarSidebar.vue'
 import CalendarSomedayRow from '../components/CalendarSomedayRow.vue'
 import CalendarWeekGrid from '../components/CalendarWeekGrid.vue'
 import SidebarResizer from '../components/SidebarResizer.vue'
-import TaskDetailPanel from '../components/TaskDetailPanel.vue'
+const TaskDetailPanel = defineAsyncComponent(() => import('../components/TaskDetailPanel.vue'))
 import {
   conflictKey,
   loadDismissedConflicts,

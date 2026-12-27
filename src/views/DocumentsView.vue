@@ -14,17 +14,11 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vu
 import { useDocumentsStore } from '../stores/documents'
 import { useDocumentFilesStore } from '../stores/documentFiles'
 import { useDocumentTemplatesStore } from '../stores/documentTemplates'
-import NewDocumentDialog from '../components/NewDocumentDialog.vue'
-import DocumentCalendarSidebar from '../components/DocumentCalendarSidebar.vue'
 import { dateKey } from '../utils/calendarDates'
 import { dailyEventsKey, useDailyNoteEvents } from '../composables/useDailyNote'
 import { useCalendarRail } from '../composables/useCalendarRail'
-import DocumentExportDropdown from '../components/DocumentExportDropdown.vue'
 import DocumentIcon from '../components/DocumentIcon.vue'
 import DocumentsBrowser from '../components/DocumentsBrowser.vue'
-import EmailAttachmentsFolder from '../components/EmailAttachmentsFolder.vue'
-import FilePreview from '../components/FilePreview.vue'
-import MeetingFollowThrough from '../components/MeetingFollowThrough.vue'
 import { useBucketCandidate } from '../composables/useBucketCandidate'
 import { documentBucketItem } from '../lib/bucketItems'
 import { documentContentKey, requestDocumentChat } from '../features/documents/documentAi'
@@ -43,6 +37,21 @@ const DocumentVersionHistory = defineAsyncComponent(
 )
 const DocumentVersionView = defineAsyncComponent(
   () => import('../components/DocumentVersionView.vue'),
+)
+// Conditional panels, dialogs and file views stay out of the dashboard chunk.
+const NewDocumentDialog = defineAsyncComponent(() => import('../components/NewDocumentDialog.vue'))
+const DocumentCalendarSidebar = defineAsyncComponent(
+  () => import('../components/DocumentCalendarSidebar.vue'),
+)
+const DocumentExportDropdown = defineAsyncComponent(
+  () => import('../components/DocumentExportDropdown.vue'),
+)
+const EmailAttachmentsFolder = defineAsyncComponent(
+  () => import('../components/EmailAttachmentsFolder.vue'),
+)
+const FilePreview = defineAsyncComponent(() => import('../components/FilePreview.vue'))
+const MeetingFollowThrough = defineAsyncComponent(
+  () => import('../components/MeetingFollowThrough.vue'),
 )
 
 const store = useDocumentsStore()
