@@ -5,6 +5,7 @@ import { authHeaders as buildAuthHeaders } from '../lib/authHeaders'
 import { TASKS_API_URL } from '../lib/apiWorkers'
 import { blockedLine, dependenciesApi } from '../features/tasks/taskDependencies'
 import { isNetworkError } from '../lib/connectivity'
+import { createOwnerKeyedQueue } from '../lib/keyedQueue'
 import { localToday } from '../lib/localDate'
 import { offlineOwner, readOfflineCache, writeOfflineCache } from '../lib/offlineCache'
 import { getOfflineDb } from '../lib/offlineDb'
@@ -35,18 +36,7 @@ import { useTaskLabelsStore } from './taskLabels'
 // failed older request not to roll back a newer order.
 let reorderQueue = Promise.resolve()
 let reorderSeq = 0
-const itemMutations = new WeakMap()
-
-function serializeItem(store, id, perform) {
-  const queue = itemMutations.get(store) ?? new Map()
-  itemMutations.set(store, queue)
-  const prior = queue.get(id)
-  const pending = prior ? prior.then(perform, perform) : perform()
-  queue.set(id, pending)
-  return pending.finally(() => {
-    if (queue.get(id) === pending) queue.delete(id)
-  })
-}
+const serializeItem = createOwnerKeyedQueue()
 
 const completesOccurrence = (edit) =>
   edit.completed === true && Object.hasOwn(edit, 'expectedDueDate')

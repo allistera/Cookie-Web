@@ -6,6 +6,7 @@ import { authHeaders as buildAuthHeaders } from '../lib/authHeaders'
 import { TASKS_API_URL } from '../lib/apiWorkers'
 import { isNetworkError } from '../lib/connectivity'
 import { offlineOwner, readOfflineCache, writeOfflineCache } from '../lib/offlineCache'
+import { createOwnerKeyedQueue } from '../lib/keyedQueue'
 import { createSharedLoad } from '../lib/sharedLoad'
 import { useToastStore } from './toasts'
 import { useTaskCommentsStore } from './taskComments'
@@ -13,7 +14,7 @@ import { useTaskItemsStore } from './taskItems'
 import { useTaskLabelsStore } from './taskLabels'
 
 const projectLoads = createSharedLoad()
-const projectMutations = new WeakMap()
+const serializeProject = createOwnerKeyedQueue()
 
 // Cookie-owned projects for the Tasks sidebar. Shaped after stores/documents.js:
 // the same auth headers, the same request helper, and local state updated
@@ -181,15 +182,7 @@ export const useProjectsStore = defineStore('projects', {
           return null
         }
       }
-      const store = toRaw(this)
-      const queue = projectMutations.get(store) ?? new Map()
-      projectMutations.set(store, queue)
-      const prior = queue.get(id)
-      const pending = prior ? prior.then(perform) : perform()
-      queue.set(id, pending)
-      return pending.finally(() => {
-        if (queue.get(id) === pending) queue.delete(id)
-      })
+      return serializeProject(toRaw(this), id, perform)
     },
 
     setFavorite(id, isFavorite) {

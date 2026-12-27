@@ -14,6 +14,7 @@ import {
 } from '../lib/apiWorkers'
 import { parseEnrichmentSettings } from '../features/mail/enrichmentSettings'
 import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
+import { createKeyedQueue } from '../lib/keyedQueue'
 import { ruleTimeZone } from '../lib/ruleActions'
 
 const STALE = Symbol('stale')
@@ -52,23 +53,12 @@ async function loadContactDirectory(store, generation) {
   }
 }
 
-const pendingRuleUpdates = new Map()
+const queueRuleUpdate = createKeyedQueue()
 const latestRuleSeq = new Map()
 let ruleUpdateSeq = 0
-const pendingLabelAutoApply = new Map()
+const queueLabelAutoApply = createKeyedQueue()
 const latestLabelAutoApplySeq = new Map()
 let labelAutoApplySeq = 0
-
-function serializeById(map, id, run) {
-  const chained = (map.get(id) ?? Promise.resolve()).catch(() => {}).then(run)
-  map.set(id, chained)
-  chained
-    .finally(() => {
-      if (map.get(id) === chained) map.delete(id)
-    })
-    .catch(() => {})
-  return chained
-}
 
 function allMailLists(store) {
   return [
@@ -795,7 +785,7 @@ export const mailSettingsActions = {
     latestRuleSeq.set(rule.id, seq)
     const previous = { ...rule }
     Object.assign(rule, changes)
-    return serializeById(pendingRuleUpdates, rule.id, async () => {
+    return queueRuleUpdate(rule.id, async () => {
       if (generation !== this.composeGeneration) return false
       try {
         const data = await accountRequest(this, generation, `${LABELS_API_URL}/labels/rules`, {
@@ -827,7 +817,7 @@ export const mailSettingsActions = {
     latestLabelAutoApplySeq.set(label.id, seq)
     const previous = label.auto_apply
     label.auto_apply = autoApply
-    return serializeById(pendingLabelAutoApply, label.id, async () => {
+    return queueLabelAutoApply(label.id, async () => {
       if (generation !== this.composeGeneration) return false
       try {
         const data = await accountRequest(this, generation, `${LABELS_API_URL}/labels`, {
