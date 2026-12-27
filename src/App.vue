@@ -163,11 +163,29 @@ function onRailKeydown(event) {
   else toggleRail(tasksRail, calendarRail)
 }
 
-// The sidebar link tracks pending sender reviews; the header bell tracks
-// unread inbox mail (respecting Inbox Pause via visibleUnreadCount).
+// The sidebar link tracks pending sender reviews; the header bell tracks both
+// unread inbox mail and pending sender reviews (both respect Inbox Pause).
 const screeningNotificationCount = computed(() => (store.inboxPause ? 0 : store.screeningCount))
 const screeningRoute = '/inbox?filter=screening'
-const notificationCount = computed(() => store.visibleUnreadCount)
+const notificationCount = computed(
+  () => store.visibleUnreadCount + screeningNotificationCount.value,
+)
+const notificationLabel = computed(() => {
+  const parts = []
+  if (store.visibleUnreadCount) {
+    parts.push(
+      `${store.visibleUnreadCount} unread email${store.visibleUnreadCount === 1 ? '' : 's'}`,
+    )
+  }
+  if (screeningNotificationCount.value) {
+    parts.push(
+      `${screeningNotificationCount.value} new sender${screeningNotificationCount.value === 1 ? '' : 's'}`,
+    )
+  }
+  if (!parts.length) return ''
+  return store.visibleUnreadCount ? `Open ${parts.join(' and ')}` : `Review ${parts[0]}`
+})
+const notificationTarget = computed(() => (store.visibleUnreadCount ? '/inbox' : screeningRoute))
 
 // Keep conditional destinations in the editor so an empty folder keeps
 // its place. Drafts is a child of Sent and moves with it.
@@ -876,8 +894,8 @@ onUnmounted(() => {
             v-if="notificationCount"
             class="header-notification-btn"
             type="button"
-            :aria-label="`Open ${notificationCount} unread email${notificationCount === 1 ? '' : 's'}`"
-            @click="router.push('/inbox')"
+            :aria-label="notificationLabel"
+            @click="router.push(notificationTarget)"
           >
             <span class="material-symbols-outlined" aria-hidden="true">notifications</span>
             <span class="header-notification-count" aria-hidden="true">{{

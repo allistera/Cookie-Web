@@ -192,7 +192,7 @@ test('The header app switcher opens the interactive Calendar views and returns t
   await expect(page.locator('.left-sidebar')).toBeVisible()
 })
 
-test('The header notification shows unread emails and opens the inbox', async ({ page }) => {
+test('The header notification alerts on unread emails and new senders', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   let unreadCount = 0
   let screeningCount = 2
@@ -210,18 +210,24 @@ test('The header notification shows unread emails and opens the inbox', async ({
       },
     }),
   )
-  // No unread mail: no bell, even with senders awaiting review.
+  // Only new senders awaiting review: bell shows 2 and opens screening.
   await page.goto('/documents')
-  await expect(page.locator('.header-notification-btn')).toHaveCount(0)
+  const sendersButton = page.getByRole('button', {
+    name: 'Review 2 new senders',
+  })
+  await expect(sendersButton).toBeVisible()
+  await expect(sendersButton.locator('.header-notification-count')).toHaveText('2')
+  await sendersButton.click()
+  await expect(page).toHaveURL(/\/inbox\?filter=screening$/)
 
-  // Three unread emails (and two senders awaiting review): bell shows 3 and opens Inbox.
+  // Three unread emails and two new senders: bell shows 5 and opens Inbox.
   unreadCount = 3
-  await page.reload()
+  await page.goto('/documents')
   const notificationButton = page.getByRole('button', {
-    name: 'Open 3 unread emails',
+    name: 'Open 3 unread emails and 2 new senders',
   })
   await expect(notificationButton).toBeVisible()
-  await expect(notificationButton.locator('.header-notification-count')).toHaveText('3')
+  await expect(notificationButton.locator('.header-notification-count')).toHaveText('5')
 
   await notificationButton.click()
   await expect(page).toHaveURL(/\/inbox$/)
