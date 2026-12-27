@@ -755,13 +755,12 @@ li a:hover {
   font-weight: 500;
 }
 .primary-btn {
-  background: var(--text-blue);
+  background: var(--accent);
   color: #fff;
 }
 .primary-btn:hover:not(:disabled) {
-  background: var(--text-blue);
+  background: var(--accent-hover);
   color: #fff;
-  opacity: 0.9;
 }
 .form-hint,
 .form-error {

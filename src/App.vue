@@ -1371,8 +1371,8 @@ onUnmounted(() => {
    room to spare; the search page's "Ask the assistant" still opens the
    drawer there. */
 .ai-chat-trigger.active {
-  color: #5e6ad2;
-  background: rgba(94, 106, 210, 0.12);
+  color: var(--text-blue);
+  background: var(--accent-soft);
 }
 
 @media (max-width: 760px) {

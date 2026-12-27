@@ -312,7 +312,7 @@ function folderLabel(folder) {
 }
 
 .saved-views-dialog::backdrop {
-  background: rgb(0 0 0 / 55%);
+  background: var(--backdrop);
 }
 
 .saved-views-dialog header,

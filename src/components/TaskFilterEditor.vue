@@ -318,7 +318,7 @@ async function save() {
 }
 
 .task-filter-editor::backdrop {
-  background: rgba(0, 0, 0, 0.35);
+  background: var(--backdrop);
 }
 
 .task-filter-editor-body {

@@ -263,7 +263,7 @@ onMounted(() => {
   overflow-wrap: anywhere;
 }
 .habit-dialog::backdrop {
-  background: rgb(0 0 0 / 34%);
+  background: var(--backdrop);
 }
 .btn-icon {
   flex-shrink: 0;

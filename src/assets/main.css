@@ -11,22 +11,36 @@
   --border-color: #e4e2e7;
 
   --text-primary: #282a30;
-  --text-secondary: #6b6f76;
+  --text-secondary: #5f636b;
   --accent: #5e6ad2;
-  --accent-hover: #5058bf;
+  --accent-hover: #4b55b8;
   --accent-soft: rgba(94, 106, 210, 0.12);
-  --text-blue: var(--accent);
+  --text-blue: #4b55b8;
   --text-blue-dark: #2e3358;
-  --text-green: #4cb782;
-  --text-purple: #6e79d6;
+  --text-green: #177249;
+  --text-purple: #5948b8;
   --gemini-purple: #6e79d6;
-  --schedule-line: #b45309;
+  --schedule-line: #9a4706;
   /* Document code blocks (see DocumentEditor.vue's .code-block rules). */
   --code-keyword: #7c3aed;
   --code-string: #15803d;
-  --code-number: #b45309;
+  --code-number: #9a4706;
   --code-title: #1d4ed8;
   --code-attr: #0e7490;
+
+  /* Inbox accent & star tokens (used by Traditional Inbox). */
+  --ni-accent: #5e6ad2;
+  --ni-accent-bg: rgba(35, 131, 226, 0.1);
+  --ni-star: #c2410c;
+  --ni-pressed-tint: rgba(0, 0, 0, 0.08);
+
+  /* Task priority accents (shared by TasksView, TasksRail, TaskDetailPanel, TaskSchedulePicker). */
+  --priority-1: #d1453b;
+  --priority-2: #eb8909;
+  --priority-3: #246fe0;
+
+  /* Modal backdrop overlay. */
+  --backdrop: rgba(0, 0, 0, 0.4);
 
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.06), 0 0 0 1px rgba(0, 0, 0, 0.02);
   --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.08), 0 0 0 1px rgba(0, 0, 0, 0.03);
@@ -39,10 +53,11 @@
   --accent-color: var(--accent);
 
   /* Errors and destructive actions. */
-  --danger: #e5484d;
+  --danger: #cc3338;
+  --danger-fill: #cc3338;
   --danger-soft: rgba(229, 72, 77, 0.12);
   /* Warnings short of an error, such as mail Email Expiry will delete. */
-  --warning: #b45309;
+  --warning: #9a4706;
   --warning-soft: rgba(217, 119, 6, 0.12);
 
   /* Page frame: every page starts its title at the same gutter and height,
@@ -102,12 +117,14 @@
   --text-primary: #f7f8f8;
   --text-secondary: #8a8f98;
   --accent: #5e6ad2;
-  --accent-hover: #6e79e0;
+  --accent-hover: #4f5ac4;
   --accent-soft: rgba(94, 106, 210, 0.24);
   --text-blue: #858df8;
   --text-blue-dark: #e3e6ff;
   --text-green: #5ecb93;
+  --text-purple: #a29bfe;
   --danger: #eb6e6e;
+  --danger-fill: #c93b3f;
   --danger-soft: rgba(235, 110, 110, 0.16);
   --warning: #e0a458;
   --warning-soft: rgba(224, 164, 88, 0.14);
@@ -117,6 +134,14 @@
   --code-number: #fcd34d;
   --code-title: #93c5fd;
   --code-attr: #67e8f9;
+  --ni-accent: #858df8;
+  --ni-accent-bg: rgba(127, 207, 255, 0.12);
+  --ni-star: #f0a35a;
+  --ni-pressed-tint: rgba(255, 255, 255, 0.12);
+  --priority-1: #f06e64;
+  --priority-2: #f5a623;
+  --priority-3: #5b9cf5;
+  --backdrop: rgba(0, 0, 0, 0.65);
 
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.5);
   --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.5);
@@ -280,11 +305,16 @@ body {
   justify-content: center;
 }
 
-.app-switcher-trigger:hover,
+.app-switcher-trigger:hover {
+  background-color: var(--bg-hover);
+  color: var(--text-primary);
+}
+
 .app-switcher-trigger:focus-visible {
   background-color: var(--bg-hover);
   color: var(--text-primary);
-  outline: none;
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 .app-switcher-trigger .material-symbols-outlined {
@@ -309,11 +339,16 @@ body {
     color var(--transition-fast);
 }
 
-.header-notification-btn:hover,
+.header-notification-btn:hover {
+  background-color: var(--bg-hover);
+  color: var(--text-primary);
+}
+
 .header-notification-btn:focus-visible {
   background-color: var(--bg-hover);
   color: var(--text-primary);
-  outline: none;
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 .header-notification-btn > .material-symbols-outlined {
@@ -325,7 +360,7 @@ body {
   height: 17px;
   padding: 0 4px;
   border-radius: 999px;
-  background-color: var(--danger);
+  background-color: var(--danger-fill);
   color: white;
   display: inline-flex;
   align-items: center;
@@ -394,10 +429,14 @@ body {
   font-weight: 700;
 }
 
-.app-switcher-menu-item:hover,
+.app-switcher-menu-item:hover {
+  background-color: color-mix(in srgb, var(--bg-card) 92%, var(--text-primary) 8%);
+}
+
 .app-switcher-menu-item:focus-visible {
   background-color: color-mix(in srgb, var(--bg-card) 92%, var(--text-primary) 8%);
-  outline: none;
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 .app-switcher-menu-item .material-symbols-outlined {
@@ -451,7 +490,6 @@ body {
 }
 
 .search-bar-container:hover {
-  background-color: var(--bg-hover);
   background-color: color-mix(in srgb, var(--bg-input) 80%, black 5%);
 }
 
@@ -693,10 +731,15 @@ body {
   cursor: pointer;
 }
 
-.sb-section-toggle:hover,
+.sb-section-toggle:hover {
+  color: var(--text-primary);
+}
+
 .sb-section-toggle:focus-visible {
   color: var(--text-primary);
-  outline: none;
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
 }
 
 .sb-section-toggle .material-symbols-outlined {
@@ -1226,19 +1269,6 @@ body {
 }
 
 /* Traditional Inbox View (Notion Mail style) */
-:root {
-  --ni-accent: #5e6ad2;
-  --ni-accent-bg: rgba(35, 131, 226, 0.1);
-  --ni-star: #c2410c;
-  --ni-pressed-tint: rgba(0, 0, 0, 0.08);
-}
-
-[data-theme='dark'] {
-  --ni-accent: #858df8;
-  --ni-accent-bg: rgba(127, 207, 255, 0.12);
-  --ni-star: #f0a35a;
-  --ni-pressed-tint: rgba(255, 255, 255, 0.12);
-}
 
 .ni-header {
   display: flex;
@@ -1901,13 +1931,13 @@ body {
 .ni-schedule-menu .ni-schedule-custom-submit {
   justify-content: center;
   margin-top: 8px;
-  background: var(--text-blue);
+  background: var(--accent);
   color: white;
 }
 
 .ni-schedule-menu .ni-schedule-custom-submit:hover,
 .ni-schedule-menu .ni-schedule-custom-submit:focus-visible {
-  background: color-mix(in srgb, var(--text-blue) 88%, black);
+  background: var(--accent-hover);
 }
 
 .ni-schedule-menu .ni-schedule-custom-submit:disabled {
@@ -2258,14 +2288,14 @@ body {
 }
 
 .ni-action-btn.starred {
-  color: #f2c94c;
+  color: var(--ni-star);
 }
 
-/* The open row: a lavender tint with a periwinkle bar down its left edge. */
+/* The open row: a subtle accent tint with an accent bar down its left edge. */
 .ni-row.selected {
   border-radius: 0;
-  background: #f6f5ff;
-  box-shadow: inset 4px 0 0 #a786e2;
+  background: color-mix(in srgb, var(--accent) 8%, var(--bg-card));
+  box-shadow: inset 4px 0 0 var(--accent);
 }
 
 [data-theme='dark'] .ni-row.selected {
@@ -2727,8 +2757,8 @@ body {
 .ni-calendar-suggestion-action {
   padding: 7px 12px;
   border: 0;
-  border-radius: 8px;
-  background: var(--text-blue);
+  border-radius: var(--radius-control);
+  background: var(--accent);
   color: #fff;
   cursor: pointer;
   font-family: inherit;
@@ -3312,7 +3342,7 @@ button.ni-attachment:hover {
 }
 
 .text-green {
-  color: #4cb782;
+  color: var(--text-green);
 }
 
 .voice-icon-size {
@@ -3420,7 +3450,7 @@ button.ni-attachment:hover {
 }
 
 .drawer-send-btn {
-  background-color: var(--text-blue);
+  background-color: var(--accent);
   color: #ffffff;
   border: none;
   border-radius: 50%;
@@ -3459,7 +3489,7 @@ button.ni-attachment:hover {
 
 .chat-msg.user {
   align-self: flex-end;
-  background-color: var(--text-blue);
+  background-color: var(--accent);
   color: #ffffff;
   border-top-right-radius: 4px;
 }
@@ -3737,12 +3767,12 @@ button.chat-source:focus-visible {
 }
 
 .btn-success {
-  background-color: #4cb782;
+  background-color: #177249;
   color: #ffffff;
 }
 
 .btn-success:hover {
-  background-color: #3fa572;
+  background-color: #125c3b;
 }
 
 .btn-text {
@@ -3936,13 +3966,13 @@ textarea.field {
 }
 
 .status-pending {
-  background-color: rgba(242, 153, 74, 0.16);
-  color: #b25e09;
+  background-color: var(--warning-soft);
+  color: var(--warning);
 }
 
 .status-confirmed {
-  background-color: rgba(76, 183, 130, 0.16);
-  color: #1d7f56;
+  background-color: color-mix(in srgb, var(--text-green) 14%, transparent);
+  color: var(--text-green);
 }
 
 /* Waiver Specific Signature Pad */

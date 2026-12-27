@@ -200,7 +200,7 @@ onMounted(() => {
   flex-direction: column;
 }
 .save-documents-dialog::backdrop {
-  background: rgb(0 0 0 / 40%);
+  background: var(--backdrop);
 }
 .save-documents-header {
   display: flex;

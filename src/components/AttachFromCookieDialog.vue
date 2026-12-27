@@ -594,7 +594,7 @@ onBeforeUnmount(() => {
   flex-direction: column;
 }
 .attach-cookie-dialog::backdrop {
-  background: rgb(0 0 0 / 40%);
+  background: var(--backdrop);
 }
 .attach-cookie-header {
   display: flex;
@@ -818,7 +818,7 @@ label.attach-cookie-row:focus-within {
   font-size: 13px;
 }
 .attach-cookie-summary.is-problem {
-  color: var(--danger, #d14343);
+  color: var(--danger);
 }
 @media (max-width: 520px) {
   .attach-cookie-controls {

@@ -141,7 +141,7 @@ li:hover {
   flex-direction: column;
 }
 .sidebar-order::backdrop {
-  background: rgb(0 0 0 / 45%);
+  background: var(--backdrop);
 }
 header,
 footer {

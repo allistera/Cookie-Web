@@ -448,7 +448,7 @@ onMounted(async () => {
   flex-direction: column;
 }
 .templates::backdrop {
-  background: rgb(0 0 0 / 34%);
+  background: var(--backdrop);
 }
 header,
 footer,
@@ -695,7 +695,7 @@ footer .btn-danger {
   margin-right: auto;
 }
 footer .btn-danger:not(.btn-text) {
-  background: var(--danger);
+  background: var(--danger-fill);
   color: white;
   margin: 0;
 }

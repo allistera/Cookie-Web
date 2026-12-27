@@ -199,7 +199,7 @@ async function createAiDocument() {
   display: grid;
   place-items: center;
   padding: 20px;
-  background: rgba(0, 0, 0, 0.36);
+  background: var(--backdrop);
 }
 
 .new-document-dialog {

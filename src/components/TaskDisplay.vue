@@ -119,7 +119,7 @@ const count = computed(() => Number(props.layout === 'board') + Number(props.gro
   display: flex;
   gap: 4px;
   padding: 4px;
-  background: var(--bg-main, #8881);
+  background: var(--bg-input);
   border-radius: 10px;
 }
 .display-layouts button {

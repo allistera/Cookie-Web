@@ -845,7 +845,7 @@ watch(
 .new-event-repeat-day.is-selected {
   border-color: var(--calendar-emphasis);
   background: var(--calendar-emphasis);
-  color: var(--calendar-emphasis-ink, #fff);
+  color: var(--calendar-on-emphasis);
 }
 
 .new-event-dialog-actions {

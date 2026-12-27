@@ -330,7 +330,7 @@ async function remove(blocker) {
 
 .task-dep-remove:hover {
   color: var(--text-primary);
-  background: var(--hover-bg, rgba(127, 127, 127, 0.15));
+  background: var(--bg-hover);
 }
 
 .task-dep-remove .material-symbols-outlined {
@@ -379,7 +379,7 @@ async function remove(blocker) {
 }
 
 .task-dep-error {
-  color: var(--danger, #c62828);
+  color: var(--danger);
 }
 
 .add-dep-btn,

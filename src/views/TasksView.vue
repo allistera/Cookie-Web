@@ -1874,7 +1874,7 @@ async function submitDraft() {
   right: 0;
   top: 6px;
   height: 2px;
-  background: var(--accent-color, #4f7c6b);
+  background: var(--accent);
   opacity: 0;
   transition: opacity var(--transition-fast) ease;
 }
@@ -1891,7 +1891,7 @@ async function submitDraft() {
   padding: 1px;
   border: none;
   border-radius: 50%;
-  background: var(--accent-color, #4f7c6b);
+  background: var(--accent);
   color: #fff;
   cursor: pointer;
   opacity: 0;
@@ -2080,18 +2080,18 @@ async function submitDraft() {
 /* Todoist's colours, shared with the detail panel's flags (features/tasks/taskPriority).
    P4 keeps the plain circle. */
 .task-check.priority-1 {
-  border-color: #d1453b;
-  background: rgba(209, 69, 59, 0.12);
+  border-color: var(--priority-1);
+  background: color-mix(in srgb, var(--priority-1) 12%, transparent);
 }
 
 .task-check.priority-2 {
-  border-color: #eb8909;
-  background: rgba(235, 137, 9, 0.12);
+  border-color: var(--priority-2);
+  background: color-mix(in srgb, var(--priority-2) 12%, transparent);
 }
 
 .task-check.priority-3 {
-  border-color: #246fe0;
-  background: rgba(36, 111, 224, 0.12);
+  border-color: var(--priority-3);
+  background: color-mix(in srgb, var(--priority-3) 12%, transparent);
 }
 
 .task-content {
