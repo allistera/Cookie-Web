@@ -13,20 +13,7 @@ const count = computed(() => Number(props.layout === 'board') + Number(props.gro
       class="btn btn-secondary display-trigger"
       popovertarget="task-display-options"
     >
-      <svg
-        width="22"
-        height="22"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.6"
-        aria-hidden="true"
-      >
-        <rect x="3" y="3" width="18" height="18" rx="3" />
-        <path v-if="layout === 'board'" d="M9 7v10M15 7v10" />
-        <path v-else d="M7 9h10M7 15h10" />
-      </svg>
-      <span>{{ count ? `Display: ${count}` : 'Display' }}</span>
+      {{ count ? `Display: ${count}` : 'Display' }}
     </button>
     <div
       id="task-display-options"
