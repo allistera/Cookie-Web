@@ -385,14 +385,17 @@ describe('application shell', () => {
     )
   })
 
-  it('hides sender prompts during Pause and shows only unread Important mail in the bell', async () => {
+  it('hides sender prompts during Pause and combines unread mail with new senders in the bell', async () => {
     await render()
     store.userId = 'paused-senders'
     store.isInboxLoaded = true
     store.screeningCount = 2
     store.unreadInboxCount = 5
     await nextTick()
-    expect(wrapper.get('.header-notification-count').text()).toBe('5')
+    expect(wrapper.get('.header-notification-count').text()).toBe('7')
+    expect(wrapper.get('.header-notification-btn').attributes('aria-label')).toBe(
+      'Open 5 unread emails and 2 new senders',
+    )
     pauseInbox(store.userId)
     store.screeningCount = 3
     await nextTick()
@@ -400,8 +403,24 @@ describe('application shell', () => {
     expect(wrapper.get('.left-sidebar').text()).not.toContain('New senders')
     resumeInbox(store.userId)
     await nextTick()
-    expect(wrapper.get('.header-notification-count').text()).toBe('5')
+    expect(wrapper.get('.header-notification-count').text()).toBe('8')
+    expect(wrapper.get('.header-notification-btn').attributes('aria-label')).toBe(
+      'Open 5 unread emails and 3 new senders',
+    )
     expect(wrapper.get('.left-sidebar').text()).toContain('New senders')
+
+    // Only new senders left: bell routes directly to screening review.
+    store.unreadInboxCount = 0
+    store.screeningCount = 1
+    await nextTick()
+    expect(wrapper.get('.header-notification-count').text()).toBe('1')
+    expect(wrapper.get('.header-notification-btn').attributes('aria-label')).toBe(
+      'Review 1 new sender',
+    )
+    await wrapper.get('.header-notification-btn').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/inbox')
+    expect(router.currentRoute.value.query.filter).toBe('screening')
   })
 
   it('groups AI Today and New senders under Areas, apart from the mail boxes', async () => {
