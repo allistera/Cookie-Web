@@ -4,14 +4,14 @@ import { jsonRequest } from '../lib/jsonRequest'
 
 import { authHeaders as buildAuthHeaders } from '../lib/authHeaders'
 import { TASKS_API_URL } from '../lib/apiWorkers'
+import { createOwnerKeyedQueue } from '../lib/keyedQueue'
 import { createSharedLoad } from '../lib/sharedLoad'
 import { useToastStore } from './toasts'
 import { useTaskFiltersStore } from './taskFilters'
 import { useTaskItemsStore } from './taskItems'
 
 const labelLoads = createSharedLoad()
-// Pending edits per label id, per store: one PATCH at a time per label.
-const labelMutations = new WeakMap()
+const serializeLabel = createOwnerKeyedQueue()
 
 function byNameOrder(a, b) {
   return a.name.localeCompare(b.name)
@@ -140,15 +140,7 @@ export const useTaskLabelsStore = defineStore('taskLabels', {
           return null
         }
       }
-      const store = toRaw(this)
-      const queue = labelMutations.get(store) ?? new Map()
-      labelMutations.set(store, queue)
-      const prior = queue.get(id)
-      const pending = prior ? prior.then(perform) : perform()
-      queue.set(id, pending)
-      return pending.finally(() => {
-        if (queue.get(id) === pending) queue.delete(id)
-      })
+      return serializeLabel(toRaw(this), id, perform)
     },
 
     renameLabel(id, name) {
@@ -180,15 +172,7 @@ export const useTaskLabelsStore = defineStore('taskLabels', {
           return false
         }
       }
-      const store = toRaw(this)
-      const queue = labelMutations.get(store) ?? new Map()
-      labelMutations.set(store, queue)
-      const prior = queue.get(id)
-      const pending = prior ? prior.then(perform) : perform()
-      queue.set(id, pending)
-      return pending.finally(() => {
-        if (queue.get(id) === pending) queue.delete(id)
-      })
+      return serializeLabel(toRaw(this), id, perform)
     },
   },
 })
