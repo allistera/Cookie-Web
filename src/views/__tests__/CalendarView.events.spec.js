@@ -117,7 +117,9 @@ describe('CalendarView events', () => {
     const wrapper = await mountCalendar({ attachTo: document.body })
 
     await wrapper.get('.calendar-sidebar-create').trigger('click')
-    await (await waitForEl(wrapper, '.new-event-ai-input')).setValue('Dinner with Sam every Saturday at 7pm')
+    await (
+      await waitForEl(wrapper, '.new-event-ai-input')
+    ).setValue('Dinner with Sam every Saturday at 7pm')
     await wrapper.get('.new-event-create').trigger('click')
     await flushPromises()
 
@@ -1092,7 +1094,9 @@ describe('CalendarView events', () => {
       .find((event) => event.text().includes('Imported standup'))
     await synced.trigger('click')
 
-    expect((await waitForEl(wrapper, '.new-event-title-input')).attributes('disabled')).toBeDefined()
+    expect(
+      (await waitForEl(wrapper, '.new-event-title-input')).attributes('disabled'),
+    ).toBeDefined()
     expect(wrapper.find('.new-event-delete').exists()).toBe(false)
     expect(wrapper.find('.new-event-create').exists()).toBe(false)
     expect(wrapper.text()).toContain('Synced from an external calendar')

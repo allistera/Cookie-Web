@@ -278,7 +278,9 @@ describe('CalendarView', () => {
 
     await wrapper.get('.all-day-event').trigger('click')
 
-    expect((await waitForEl(wrapper, '.new-event-title-input')).element.value).toBe('Company Holiday')
+    expect((await waitForEl(wrapper, '.new-event-title-input')).element.value).toBe(
+      'Company Holiday',
+    )
     wrapper.unmount()
   })
 
@@ -657,7 +659,9 @@ describe('CalendarView with Google Calendar', () => {
       .find((el) => el.text().includes('Team offsite'))
     await offsite.trigger('click')
 
-    expect((await waitForEl(wrapper, '.new-event-title-input')).attributes('disabled')).toBeDefined()
+    expect(
+      (await waitForEl(wrapper, '.new-event-title-input')).attributes('disabled'),
+    ).toBeDefined()
     expect(wrapper.text()).toContain('This Google calendar is read-only in Cookie.')
     expect(wrapper.text()).toContain('Google Calendar event.')
     expect(wrapper.find('.new-event-delete').exists()).toBe(false)
