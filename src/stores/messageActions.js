@@ -2,7 +2,7 @@ import { cacheMailSchedule, offlineOwner } from '../lib/offlineCache'
 import { isNetworkError, noteNetworkFailure } from '../lib/connectivity'
 import { OUTBOX_STORE, getOfflineDb } from '../lib/offlineDb'
 import { enqueueOutbox, enqueueOutboxBatch, refreshOutboxPending, stillQueued } from '../lib/outbox'
-import { MESSAGE_PATCH, matchingEmailCopies } from './mailboxModel'
+import { MESSAGE_PATCH, allEmailLists, matchingEmailCopies } from './mailboxModel'
 import { MESSAGES_API_URL } from '../lib/apiWorkers'
 import { jsonRequest } from '../lib/jsonRequest'
 import {
@@ -458,17 +458,7 @@ export const messageActions = {
   // list (including Done) and persists the is_deleted flag.
   deleteEmail(email, shouldNotify = true, undoActions = null, persist = null) {
     if (!email) return null
-    const positions = captureListPositions(email, [
-      this.traditionalEmails,
-      this.starredEmails,
-      this.labelEmails,
-      this.snoozedEmails,
-      this.spamEmails,
-      this.doneEmails,
-      this.sentEmails,
-      this.screeningEmails,
-      this.blockedEmails,
-    ])
+    const positions = captureListPositions(email, allEmailLists(this))
     const wasUnreadInbox = positions[0].index > -1 && email.unread && isInboxRow(this, email)
     // Done hides spam and snoozed mail too, so only a live row lowers
     // either count.

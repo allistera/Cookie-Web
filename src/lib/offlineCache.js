@@ -3,7 +3,7 @@ import { CACHE_STORE, getOfflineDb } from './offlineDb'
 
 // Unwrap Vue reactive proxies and drop non-cloneable function/undefined
 // fields without the full JSON.parse(JSON.stringify(...)) round-trip.
-function toPlain(value) {
+export function toPlain(value) {
   const raw = toRaw(value)
   if (raw === null || raw !== Object(raw)) return raw
   if (raw instanceof Date) return raw.toISOString()

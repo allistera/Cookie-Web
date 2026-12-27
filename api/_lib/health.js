@@ -16,6 +16,10 @@ import {
 
 /** @internal */
 export const HEALTH_TIMEOUT_MS = 3000
+/** @internal */
+export const HEALTH_CACHE_MS = 30_000
+/** @internal */
+export const MEILISEARCH_HOST = 'meilisearch.infinitywave.online'
 
 // Fixed project endpoints; caller input never selects probe destinations.
 export const BACKENDS = {
@@ -61,7 +65,7 @@ export function createHealthChecks(overrides = {}) {
         signal.removeEventListener('abort', cancel)
       }
     },
-    meilisearch: http('https://meilisearch.infinitywave.online/health', 'available'),
+    meilisearch: http(`https://${MEILISEARCH_HOST}/health`, 'available'),
     ...Object.fromEntries(
       Object.entries(BACKENDS).map(([name, origin]) => [name, http(`${origin}/health`, 'ok')]),
     ),

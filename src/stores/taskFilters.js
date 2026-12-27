@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 
 import { TASKS_API_URL } from '../lib/apiWorkers'
 import { authHeaders as buildAuthHeaders } from '../lib/authHeaders'
+import { deepEqual } from '../lib/deepEqual'
 import { jsonRequest } from '../lib/jsonRequest'
 import { createSharedLoad } from '../lib/sharedLoad'
 import { isQueryFilter, newFilterRule } from '../features/tasks/taskFilters'
@@ -29,7 +30,7 @@ function pickFields(filter) {
 }
 
 function sameFields(a, b) {
-  return JSON.stringify(pickFields(a)) === JSON.stringify(pickFields(b))
+  return deepEqual(pickFields(a), pickFields(b))
 }
 
 // Saved task filters for the Tasks sidebar. The Worker keeps them as one

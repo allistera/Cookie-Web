@@ -1,11 +1,11 @@
 import { getSql } from './_lib/db.js'
-import { createHealthChecks, runHealthChecks } from './_lib/health.js'
+import { createHealthChecks, HEALTH_CACHE_MS, runHealthChecks } from './_lib/health.js'
 
 // The endpoint is public, and each run probes every Worker and the database,
 // so one run's result answers every request for the next 30 seconds
 // (requests that arrive while it runs wait for it). The cache lives in the
 // function instance's memory.
-export const HEALTH_CACHE_MS = 30_000
+export { HEALTH_CACHE_MS }
 
 export function createHandler(overrides = {}) {
   const checks = overrides.checks ?? createHealthChecks({ getSql, ...overrides })
