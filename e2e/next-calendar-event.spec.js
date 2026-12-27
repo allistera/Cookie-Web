@@ -59,6 +59,7 @@ test('Mail shows today’s next event beside the tabs, then hides it when no eve
   await resume.click()
 
   events = []
+  await page.clock.fastForward(30_000)
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await expect(chip).toBeHidden()
   const mobileButton = await pause.boundingBox()

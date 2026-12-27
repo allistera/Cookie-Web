@@ -479,6 +479,14 @@ export async function mountCalendar(options) {
   return wrapper
 }
 
+// Wait for a lazily loaded child (event dialog, week/month grid) to mount.
+export async function waitForEl(wrapper, selector) {
+  await vi.waitFor(() => {
+    if (!wrapper.find(selector).exists()) throw new Error(`Waiting for ${selector}`)
+  })
+  return wrapper.get(selector)
+}
+
 // Every CalendarView spec runs against the same fake day and backend.
 export function setupCalendarViewTests() {
   beforeEach(() => {
