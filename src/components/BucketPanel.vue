@@ -279,7 +279,7 @@ onBeforeUnmount(() => {
   min-width: 0;
   padding: 4px 6px;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--text-primary);
   font-family: inherit;
@@ -424,7 +424,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 4px;
   padding: 8px 8px 8px 10px;
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background: var(--bg-card);
   box-shadow: var(--shadow-sm);
 }
@@ -437,7 +437,7 @@ onBeforeUnmount(() => {
   gap: 12px;
   color: inherit;
   text-decoration: none;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
 }
 
 .bucket-item-link:focus-visible {

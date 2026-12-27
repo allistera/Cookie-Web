@@ -287,7 +287,7 @@ onBeforeUnmount(() => observer?.disconnect())
 }
 
 .feed-post-open:hover {
-  color: var(--accent);
+  color: var(--text-blue);
 }
 
 /* Holds the place of a body still to come, so the posts below it stay out of

@@ -133,7 +133,7 @@ li:hover {
   padding: 0;
   margin: auto;
   border: 1px solid var(--border-color);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   font-size: 14px;
 }
 .sidebar-order[open] {

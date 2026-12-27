@@ -398,7 +398,7 @@ onMounted(() => {
 
 .connection-icon .material-symbols-outlined {
   font-size: 22px;
-  color: var(--accent);
+  color: var(--text-blue);
 }
 
 .connection-card {
@@ -469,7 +469,7 @@ onMounted(() => {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--accent);
+  color: var(--text-blue);
   font: inherit;
   font-weight: 600;
   text-decoration: none;
@@ -484,7 +484,7 @@ onMounted(() => {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--accent);
+  color: var(--text-blue);
   font: inherit;
   font-weight: 600;
   cursor: pointer;

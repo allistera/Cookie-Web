@@ -327,7 +327,7 @@ onUnmounted(() => {
   margin-left: 8px;
   background: var(--bg-card);
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   overflow: hidden;
   color: var(--text-primary);
 }

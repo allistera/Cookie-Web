@@ -305,7 +305,7 @@ async function copy(text) {
   margin: 0;
   padding: 12px 92px 12px 12px;
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background-color: var(--bg-input);
   white-space: pre-wrap;
 }

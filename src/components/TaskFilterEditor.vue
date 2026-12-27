@@ -355,7 +355,7 @@ async function save() {
   margin-top: 14px;
   padding: 2px;
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: var(--bg-input);
 }
 
@@ -483,7 +483,7 @@ async function save() {
   gap: 8px;
   padding: 8px;
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: var(--bg-input);
 }
 

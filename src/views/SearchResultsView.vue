@@ -543,11 +543,11 @@ const errorMessage = computed(() => {
 }
 
 .search-result-doc-tag {
-  color: var(--accent);
+  color: var(--text-blue);
 }
 
 .search-result-file-origin {
-  color: var(--accent);
+  color: var(--text-blue);
   font-size: 12px;
 }
 
@@ -590,7 +590,7 @@ const errorMessage = computed(() => {
 .search-result-file .material-symbols-outlined,
 .search-result-event .material-symbols-outlined,
 .search-result-task-icon {
-  color: var(--accent);
+  color: var(--text-blue);
 }
 
 .search-result-file-body,
@@ -621,7 +621,7 @@ const errorMessage = computed(() => {
 
 .search-result-event-when,
 .search-result-task-due {
-  color: var(--accent);
+  color: var(--text-blue);
   flex-shrink: 0;
 }
 

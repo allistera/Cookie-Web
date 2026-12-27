@@ -232,7 +232,7 @@ function toggleGroup(id) {
 
 .gallery-app .material-symbols-outlined {
   font-size: 16px;
-  color: var(--accent);
+  color: var(--text-blue);
 }
 
 .gallery-card-title {

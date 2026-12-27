@@ -204,7 +204,7 @@ const eventsForDate = (date) => eventsByDate.value.get(dateKey(date)) ?? EMPTY_E
   min-height: 28px;
   padding: 5px 8px;
   border: 1px solid var(--event-color, var(--calendar-event-line));
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: color-mix(
     in srgb,
     var(--event-color, var(--calendar-event-surface)) 16%,

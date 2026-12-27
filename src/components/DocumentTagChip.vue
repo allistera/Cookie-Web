@@ -198,7 +198,7 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
   max-width: min(300px, calc(100vw - 48px));
   padding: 12px;
   border: 1px solid var(--border-color);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background: var(--bg-dialog);
   box-shadow: var(--shadow-md);
   color: var(--text-primary);

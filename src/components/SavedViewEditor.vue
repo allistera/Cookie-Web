@@ -201,7 +201,7 @@ async function save({ asNew = false } = {}) {
 .saved-view-editor {
   width: min(480px, calc(100vw - 32px));
   border: 1px solid var(--border-color);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   padding: 20px;
   background: var(--bg-card);
   color: var(--text-primary);

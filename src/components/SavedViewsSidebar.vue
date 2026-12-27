@@ -265,7 +265,7 @@ function folderLabel(folder) {
   min-width: 120px;
   padding: 4px;
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: var(--bg-card);
   box-shadow: 0 6px 20px rgb(0 0 0 / 12%);
 }
@@ -296,7 +296,7 @@ function folderLabel(folder) {
 .saved-views-heading button {
   border: 0;
   background: none;
-  color: var(--accent);
+  color: var(--text-blue);
   cursor: pointer;
   font: inherit;
 }
@@ -305,7 +305,7 @@ function folderLabel(folder) {
   width: min(520px, calc(100vw - 32px));
   max-height: min(680px, calc(100vh - 32px));
   border: 1px solid var(--border-color);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   padding: 20px;
   background: var(--bg-card);
   color: var(--text-primary);

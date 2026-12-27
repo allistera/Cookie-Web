@@ -116,7 +116,8 @@ function onKeydown(event) {
 }
 
 .task-label-picker:focus-within {
-  border-color: var(--text-secondary);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 .task-label-chip {

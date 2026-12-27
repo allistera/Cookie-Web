@@ -1368,7 +1368,7 @@ function onEditorSave(payload) {
   margin: 12px 16px;
   padding: 8px 10px;
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   color: var(--text-secondary);
   font-size: 12px;
 }
@@ -1439,7 +1439,7 @@ function onEditorSave(payload) {
 }
 .document-ai-input-wrap {
   border: 1px solid var(--border-color);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background: var(--bg-primary);
   padding: 12px;
 }

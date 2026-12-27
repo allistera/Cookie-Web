@@ -813,6 +813,19 @@ async function exportToPDF() {
   outline: none;
 }
 
+.document-title:focus-visible,
+.document-blocks :deep(.kanban-lane__title:focus-visible),
+.document-blocks :deep(.kanban-task__title:focus-visible),
+.document-blocks :deep(.kanban-task__description:focus-visible) {
+  box-shadow: inset 0 -2px 0 var(--accent-soft);
+}
+
+.document-blocks :deep(.code-block__textarea:focus-visible) {
+  outline: 2px solid var(--accent-soft);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
 .document-title:empty::before {
   content: attr(data-placeholder);
   color: var(--text-secondary);
@@ -942,7 +955,7 @@ async function exportToPDF() {
 .document-blocks :deep(.code-block) {
   margin: 8px 0;
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: var(--bg-input);
   overflow: hidden;
 }
@@ -1095,7 +1108,7 @@ async function exportToPDF() {
   min-height: 180px;
   overflow: hidden;
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: var(--bg-card);
   box-shadow: var(--shadow-sm);
 }
@@ -1138,7 +1151,7 @@ async function exportToPDF() {
   height: 420px;
   overflow: hidden;
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: var(--bg-card);
 }
 
@@ -1305,7 +1318,7 @@ async function exportToPDF() {
   gap: 8px;
   padding: 10px;
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: var(--bg-card);
 }
 

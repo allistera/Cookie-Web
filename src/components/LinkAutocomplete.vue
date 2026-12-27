@@ -121,7 +121,7 @@ defineExpose({ handleKey })
   padding: 4px;
   background: var(--bg-dialog);
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   box-shadow: var(--shadow-lg);
   color: var(--text-primary);
   font-size: 14px;

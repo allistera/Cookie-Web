@@ -395,7 +395,7 @@ onBeforeUnmount(() => {
   gap: 8px;
   margin: 0 0 20px;
   padding: 9px 11px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   font-size: 13px;
   line-height: 1.4;
 }
@@ -532,7 +532,7 @@ onBeforeUnmount(() => {
   resize: vertical;
   padding: 10px 11px;
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: var(--bg-card);
   color: var(--text-primary);
   font: inherit;

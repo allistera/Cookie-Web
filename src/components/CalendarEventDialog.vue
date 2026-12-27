@@ -704,7 +704,7 @@ watch(
 }
 
 .new-event-pin.pinned {
-  color: var(--accent);
+  color: var(--text-blue);
 }
 
 .new-event-readonly-note {

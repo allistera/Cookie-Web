@@ -451,7 +451,7 @@ defineExpose({ open: openPicker })
   width: 100%;
   padding: 9px 12px;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: var(--bg-hover);
   font: inherit;
   font-size: 15px;
@@ -501,7 +501,7 @@ defineExpose({ open: openPicker })
   box-sizing: border-box;
   background: var(--bg-dialog);
   border: 1px solid var(--border-color);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   box-shadow: var(--shadow-lg);
   overflow: hidden;
 }
@@ -564,7 +564,7 @@ defineExpose({ open: openPicker })
 
 .task-schedule-shortcut .material-symbols-outlined {
   font-size: 22px;
-  color: var(--accent);
+  color: var(--text-blue);
 }
 
 .task-schedule-shortcut[data-shortcut='tomorrow'] .material-symbols-outlined {
@@ -722,7 +722,7 @@ defineExpose({ open: openPicker })
   gap: 8px;
   padding: 10px;
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: var(--bg-primary);
   font: inherit;
   font-size: 15px;
