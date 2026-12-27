@@ -4,7 +4,7 @@
 // and other pages (readerOnly) can open one here. Actions that take the email
 // out of the list and move on to the next one are the view's, raised as
 // events: they need the list the reader steps through.
-import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 
 import { useInboxStore } from '../stores/inbox'
@@ -26,21 +26,12 @@ import {
   useEmailDisplay,
 } from '../composables/useEmailDisplay'
 import { lazyComponent } from '../router/chunkReload'
-import { scheduleIdleTask } from '../lib/scheduleIdleTask'
 import ContactAddress from './ContactAddress.vue'
 import EmailBody from './EmailBody.vue'
 import MessageAttachments from './MessageAttachments.vue'
+import ReplyComposer from './ReplyComposer.vue'
 import ScheduleMenu from './ScheduleMenu.vue'
 import ThreadMessage from './ThreadMessage.vue'
-
-const loadReplyComposer = () => import('./ReplyComposer.vue')
-const ReplyComposer = shallowRef(lazyComponent(loadReplyComposer))
-function prefetchReplyComposer() {
-  loadReplyComposer().then(
-    (module) => module && (ReplyComposer.value = module.default),
-    () => {},
-  )
-}
 
 const SmartSnoozeDialog = lazyComponent(() => import('./SmartSnoozeDialog.vue'))
 const smartOpen = ref(false)
@@ -426,13 +417,10 @@ function onDocumentClick(e) {
   }
 }
 
-let cancelReplyPrefetch = () => {}
 onMounted(() => {
   document.addEventListener('click', onDocumentClick)
-  cancelReplyPrefetch = scheduleIdleTask(prefetchReplyComposer)
 })
 onUnmounted(() => {
-  cancelReplyPrefetch()
   document.removeEventListener('click', onDocumentClick)
 })
 </script>
