@@ -22,6 +22,7 @@ import {
   parseEnrichmentSettings,
   defaultEnrichmentSettings,
 } from '../features/mail/enrichmentSettings'
+import { allEmailLists } from './mailboxModel'
 import { htmlToText } from '../features/mail/composeHtml'
 import { authHeaders as buildAuthHeaders } from '../lib/authHeaders'
 import { TASKS_API_URL } from '../lib/apiWorkers'
@@ -392,18 +393,11 @@ export const useInboxStore = defineStore('inbox', {
     // email of a list.
     emailById: (state) => (id) => {
       if (!id) return null
-      return (
-        state.traditionalEmails.find((e) => e.id === id) ??
-        state.starredEmails.find((e) => e.id === id) ??
-        state.labelEmails.find((e) => e.id === id) ??
-        state.sentEmails.find((e) => e.id === id) ??
-        state.spamEmails.find((e) => e.id === id) ??
-        state.screeningEmails.find((e) => e.id === id) ??
-        state.blockedEmails.find((e) => e.id === id) ??
-        state.snoozedEmails.find((e) => e.id === id) ??
-        state.doneEmails.find((e) => e.id === id) ??
-        (state.linkedEmail?.id === id ? state.linkedEmail : null)
-      )
+      for (const list of allEmailLists(state)) {
+        const match = list.find((e) => e.id === id)
+        if (match) return match
+      }
+      return state.linkedEmail?.id === id ? state.linkedEmail : null
     },
     // The reading panel can also show a linked message outside the loaded lists.
     openEmail() {

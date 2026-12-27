@@ -15,6 +15,7 @@ import {
 import { parseEnrichmentSettings } from '../features/mail/enrichmentSettings'
 import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import { createKeyedQueue } from '../lib/keyedQueue'
+import { allEmailLists } from './mailboxModel'
 import { ruleTimeZone } from '../lib/ruleActions'
 
 const STALE = Symbol('stale')
@@ -59,20 +60,6 @@ let ruleUpdateSeq = 0
 const queueLabelAutoApply = createKeyedQueue()
 const latestLabelAutoApplySeq = new Map()
 let labelAutoApplySeq = 0
-
-function allMailLists(store) {
-  return [
-    store.traditionalEmails,
-    store.starredEmails,
-    store.labelEmails,
-    store.sentEmails,
-    store.spamEmails,
-    store.screeningEmails,
-    store.blockedEmails,
-    store.snoozedEmails,
-    store.doneEmails,
-  ]
-}
 
 export const mailSettingsActions = {
   async loadReadReceipts(emails) {
@@ -678,7 +665,7 @@ export const mailSettingsActions = {
       })
       if (data === STALE) return false
       this.categories = this.categories.filter((category) => category.id !== id)
-      for (const list of allMailLists(this)) {
+      for (const list of allEmailLists(this)) {
         for (const email of list) {
           if (email.category?.id === id) email.category = null
         }
@@ -727,7 +714,7 @@ export const mailSettingsActions = {
       if (data === STALE) return false
       this.labels = this.labels.filter((label) => label.id !== id)
       if (deleted?.name) {
-        for (const list of allMailLists(this)) {
+        for (const list of allEmailLists(this)) {
           for (const email of list) {
             if (email.labels?.some((item) => item.name === deleted.name)) {
               email.labels = email.labels.filter((item) => item.name !== deleted.name)
@@ -762,7 +749,7 @@ export const mailSettingsActions = {
       Object.assign(label, updatedLabel)
       this.labels.sort((a, b) => a.name.localeCompare(b.name))
       if (this.labelFolderName === previousName) this.labelFolderName = updatedLabel.name
-      for (const list of allMailLists(this)) {
+      for (const list of allEmailLists(this)) {
         for (const email of list) {
           for (const messageLabel of email.labels || []) {
             if (messageLabel.name === previousName) messageLabel.name = updatedLabel.name

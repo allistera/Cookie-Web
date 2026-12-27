@@ -3,6 +3,7 @@ import { useRouter } from 'vue-router'
 
 import { useInboxStore } from '../stores/inbox'
 import { useAppBusStore } from '../stores/appBus'
+import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import { detectCalendarSuggestion, formatCalendarSuggestion } from '../utils/calendarSuggestion'
 import { calendarEventsUrl, calendarSession, isCalendarSessionCurrent } from './useCalendars'
 import {
@@ -100,9 +101,10 @@ export function useCalendarSuggestion() {
     try {
       const headers = await store.authHeaders()
       if (seq !== suggestionDayRequest || !isCalendarSessionCurrent(session)) return
-      const response = await fetch(calendarEventsUrl(range.from, range.to), { headers })
-      if (!response.ok) throw new Error('Calendar unavailable')
-      const body = await response.json()
+      const body = await jsonRequest(calendarEventsUrl(range.from, range.to), {
+        ...UNTRACKED,
+        headers,
+      })
       if (seq !== suggestionDayRequest || !isCalendarSessionCurrent(session)) return
       suggestionDayEvents.value = Array.isArray(body.events) ? body.events : []
       suggestionRemembered.value = remembered

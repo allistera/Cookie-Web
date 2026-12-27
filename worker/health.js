@@ -2,16 +2,20 @@
 // "postgres.js must stay on v3"), so this Worker has v3 under its own name.
 import postgres from 'postgres-v3'
 
-import { BACKENDS, createHealthChecks, runHealthChecks } from '../api/_lib/health.js'
+import {
+  BACKENDS,
+  createHealthChecks,
+  HEALTH_CACHE_MS,
+  MEILISEARCH_HOST,
+  runHealthChecks,
+} from '../api/_lib/health.js'
 
 /** @internal */
-export const HEALTH_CACHE_MS = 30_000
+export { HEALTH_CACHE_MS }
 
 const SERVICE_BY_HOST = new Map(
   Object.entries(BACKENDS).map(([name, origin]) => [new URL(origin).host, name.toUpperCase()]),
 )
-
-const MEILISEARCH_HOST = 'meilisearch.infinitywave.online'
 
 // Sends each API Worker's probe over its service binding (named after the
 // backend, in capitals), so the probes do not compete for the six connections

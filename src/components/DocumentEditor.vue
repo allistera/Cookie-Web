@@ -6,7 +6,6 @@ import {
   onMounted,
   ref,
   shallowReactive,
-  toRaw,
   watch,
 } from 'vue'
 
@@ -14,6 +13,7 @@ import { useDocumentsStore } from '../stores/documents'
 import { useToastStore } from '../stores/toasts'
 import { TASKS_API_URL } from '../lib/apiWorkers'
 import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
+import { toPlain } from '../lib/offlineCache'
 import { formatInsertedDate } from '../features/documents/documentDates'
 import { createDocumentSaveScheduler } from '../features/documents/documentSaveScheduler'
 import { CodeBlockTool } from '../features/documents/codeBlockTool'
@@ -389,21 +389,9 @@ function mountEditor() {
   // hand the editor a plain detached copy of the persisted block data, with
   // its inline HTML sanitised (display only: nothing is saved back for it).
   const blocks = Array.isArray(props.doc.blocks)
-    ? sanitizeEditorBlocks(clonePlain(props.doc.blocks))
+    ? sanitizeEditorBlocks(toPlain(props.doc.blocks))
     : []
   loadAndCreateEditor(blocks)
-}
-
-function clonePlain(value) {
-  const raw = toRaw(value)
-  if (raw === null || Object(raw) !== raw) return raw
-  if (Array.isArray(raw)) return raw.map((item) => (item === undefined ? null : clonePlain(item)))
-  const copy = {}
-  for (const key of Object.keys(raw)) {
-    const member = raw[key]
-    if (member !== undefined) copy[key] = clonePlain(member)
-  }
-  return copy
 }
 
 function loadAndCreateEditor(blocks) {
@@ -428,7 +416,7 @@ function loadAndCreateEditor(blocks) {
 function onOnline() {
   if (!editorLoadFailed || !holder.value) return
   loadAndCreateEditor(
-    Array.isArray(props.doc.blocks) ? sanitizeEditorBlocks(clonePlain(props.doc.blocks)) : [],
+    Array.isArray(props.doc.blocks) ? sanitizeEditorBlocks(toPlain(props.doc.blocks)) : [],
   )
 }
 
