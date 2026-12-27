@@ -163,9 +163,11 @@ function onRailKeydown(event) {
   else toggleRail(tasksRail, calendarRail)
 }
 
-// The bell and sidebar both point to pending sender reviews.
-const notificationCount = computed(() => (store.inboxPause ? 0 : store.screeningCount))
+// The sidebar link tracks pending sender reviews; the header bell tracks
+// unread inbox mail (respecting Inbox Pause via visibleUnreadCount).
+const screeningNotificationCount = computed(() => (store.inboxPause ? 0 : store.screeningCount))
 const screeningRoute = '/inbox?filter=screening'
+const notificationCount = computed(() => store.visibleUnreadCount)
 
 // Keep conditional destinations in the editor so an empty folder keeps
 // its place. Drafts is a child of Sent and moves with it.
@@ -215,7 +217,7 @@ const mailSections = computed(() => [
         icon: 'person',
         to: screeningRoute,
         active: route.query.filter === 'screening',
-        hidden: !notificationCount.value && route.query.filter !== 'screening',
+        hidden: !screeningNotificationCount.value && route.query.filter !== 'screening',
       },
     ],
   },
@@ -853,8 +855,8 @@ onUnmounted(() => {
             v-if="notificationCount"
             class="header-notification-btn"
             type="button"
-            :aria-label="`Open ${notificationCount} notification${notificationCount === 1 ? '' : 's'}: ${notificationCount} new sender${notificationCount === 1 ? '' : 's'} to review`"
-            @click="router.push(screeningRoute)"
+            :aria-label="`Open ${notificationCount} unread email${notificationCount === 1 ? '' : 's'}`"
+            @click="router.push('/inbox')"
           >
             <span class="material-symbols-outlined" aria-hidden="true">notifications</span>
             <span class="header-notification-count" aria-hidden="true">{{

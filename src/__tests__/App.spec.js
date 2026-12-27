@@ -367,26 +367,32 @@ describe('application shell', () => {
     expect(store.isShortcutsHelpOpen).toBe(true)
   })
 
-  it('shows sender-review notifications and routes to the screening inbox', async () => {
+  it('shows unread email notifications and routes to the inbox', async () => {
     await render()
-    store.screeningCount = 101
+    store.screeningCount = 0
+    store.unreadInboxCount = 101
     await nextTick()
     expect(wrapper.get('.header-notification-count').text()).toBe('99+')
     await wrapper.get('.header-notification-btn').trigger('click')
     await flushPromises()
-    expect(router.currentRoute.value.query.filter).toBe('screening')
-    store.screeningCount = 1
+    expect(router.currentRoute.value.path).toBe('/inbox')
+    expect(router.currentRoute.value.query.filter).toBeUndefined()
+    store.unreadInboxCount = 1
     await nextTick()
     expect(wrapper.get('.header-notification-count').text()).toBe('1')
+    expect(wrapper.get('.header-notification-btn').attributes('aria-label')).toBe(
+      'Open 1 unread email',
+    )
   })
 
-  it('hides sender prompts during Pause and restores the latest count on Resume', async () => {
+  it('hides sender prompts during Pause and shows only unread Important mail in the bell', async () => {
     await render()
     store.userId = 'paused-senders'
     store.isInboxLoaded = true
     store.screeningCount = 2
+    store.unreadInboxCount = 5
     await nextTick()
-    expect(wrapper.get('.header-notification-count').text()).toBe('2')
+    expect(wrapper.get('.header-notification-count').text()).toBe('5')
     pauseInbox(store.userId)
     store.screeningCount = 3
     await nextTick()
@@ -394,7 +400,7 @@ describe('application shell', () => {
     expect(wrapper.get('.left-sidebar').text()).not.toContain('New senders')
     resumeInbox(store.userId)
     await nextTick()
-    expect(wrapper.get('.header-notification-count').text()).toBe('3')
+    expect(wrapper.get('.header-notification-count').text()).toBe('5')
     expect(wrapper.get('.left-sidebar').text()).toContain('New senders')
   })
 
