@@ -697,7 +697,7 @@ onUnmounted(() => {
   border-radius: var(--radius-card);
 }
 .promise-dialog::backdrop {
-  background: rgb(0 0 0 / 35%);
+  background: var(--backdrop);
 }
 .promise-dialog header {
   display: flex;
@@ -727,13 +727,13 @@ onUnmounted(() => {
   --calendar-event-ink: var(--text-primary);
   --calendar-conflict-line: var(--danger);
   --calendar-conflict-surface: var(--danger-soft);
-  --calendar-accepted-line: #4cb782;
-  --calendar-accepted-surface: rgba(76, 183, 130, 0.12);
-  --calendar-accepted-ink: #1d7f56;
+  --calendar-accepted-line: var(--text-green);
+  --calendar-accepted-surface: color-mix(in srgb, var(--text-green) 12%, transparent);
+  --calendar-accepted-ink: var(--text-green);
   --calendar-suggested: var(--text-purple);
   --calendar-input: var(--bg-input);
-  --calendar-overlay: rgba(0, 0, 0, 0.35);
-  --calendar-emphasis: var(--text-blue);
+  --calendar-overlay: var(--backdrop);
+  --calendar-emphasis: var(--accent);
   --calendar-on-emphasis: #ffffff;
   --calendar-time-line: var(--danger);
   --calendar-card-shadow: var(--shadow-sm);

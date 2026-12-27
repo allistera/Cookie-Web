@@ -757,7 +757,7 @@ function detail(entry) {
   overflow: hidden;
 }
 .item-folder {
-  color: #4a7de0;
+  color: var(--text-blue);
   font-variation-settings: 'FILL' 1;
 }
 .layout-grid .item-kind {

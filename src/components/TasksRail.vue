@@ -465,18 +465,18 @@ onUnmounted(() => {
 /* The Tasks view's priority colours (features/tasks/taskPriority). P4 keeps the plain
    circle. */
 .tr-check.priority-1 {
-  border-color: #d1453b;
-  background: rgba(209, 69, 59, 0.12);
+  border-color: var(--priority-1);
+  background: color-mix(in srgb, var(--priority-1) 12%, transparent);
 }
 
 .tr-check.priority-2 {
-  border-color: #eb8909;
-  background: rgba(235, 137, 9, 0.12);
+  border-color: var(--priority-2);
+  background: color-mix(in srgb, var(--priority-2) 12%, transparent);
 }
 
 .tr-check.priority-3 {
-  border-color: #246fe0;
-  background: rgba(36, 111, 224, 0.12);
+  border-color: var(--priority-3);
+  background: color-mix(in srgb, var(--priority-3) 12%, transparent);
 }
 
 .tr-open {

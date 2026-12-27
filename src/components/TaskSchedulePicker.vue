@@ -533,7 +533,7 @@ defineExpose({ open: openPicker })
 .task-schedule-error {
   margin: 6px 0 0;
   font-size: 12px;
-  color: #d1453b;
+  color: var(--danger);
 }
 
 .task-schedule-shortcuts {
@@ -568,11 +568,11 @@ defineExpose({ open: openPicker })
 }
 
 .task-schedule-shortcut[data-shortcut='tomorrow'] .material-symbols-outlined {
-  color: #e8a33d;
+  color: var(--priority-2);
 }
 
 .task-schedule-shortcut[data-shortcut='next-weekend'] .material-symbols-outlined {
-  color: #246fe0;
+  color: var(--priority-3);
 }
 
 .task-schedule-nodate .material-symbols-outlined {
@@ -689,18 +689,18 @@ defineExpose({ open: openPicker })
   height: 4px;
   margin-left: -2px;
   border-radius: 50%;
-  background: #d1453b;
+  background: var(--danger-fill);
 }
 
 .task-schedule-day.selected,
 .task-schedule-day.selected:hover {
-  background: #d1453b;
-  color: white;
+  background: var(--danger-fill);
+  color: #fff;
   font-weight: 700;
 }
 
 .task-schedule-day.selected.today::after {
-  background: white;
+  background: #fff;
 }
 
 .task-schedule-blank {

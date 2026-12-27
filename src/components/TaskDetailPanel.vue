@@ -1163,7 +1163,7 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   padding: 7vh 24px;
-  background: rgba(0, 0, 0, 0.35);
+  background: var(--backdrop);
 }
 
 .task-panel-backdrop.expanded {
@@ -2069,13 +2069,13 @@ onBeforeUnmount(() => {
   font-variation-settings: 'FILL' 1;
 }
 .priority-flag.priority-1 {
-  color: #c85b49;
+  color: var(--priority-1);
 }
 .priority-flag.priority-2 {
-  color: #d49a35;
+  color: var(--priority-2);
 }
 .priority-flag.priority-3 {
-  color: #408b9b;
+  color: var(--priority-3);
 }
 .task-panel-added {
   margin: auto 0 0;

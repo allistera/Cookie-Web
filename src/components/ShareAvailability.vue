@@ -375,14 +375,14 @@ onUnmounted(() => {
   max-height: calc(100dvh - 48px);
   box-sizing: border-box;
   overflow: auto;
-  border: 1px solid var(--border-color, #ccc);
-  border-radius: 12px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-card);
   padding: 24px;
-  background: var(--bg-primary, white);
-  color: var(--text-primary, #222);
+  background: var(--bg-dialog);
+  color: var(--text-primary);
 }
 .availability-dialog::backdrop {
-  background: rgb(0 0 0 / 40%);
+  background: var(--backdrop);
 }
 .availability-header,
 .availability-actions {
@@ -419,7 +419,7 @@ onUnmounted(() => {
   width: 100%;
   min-width: 0;
   padding: 8px;
-  border: 1px solid var(--border-color, #aaa);
+  border: 1px solid var(--border-color);
   border-radius: 6px;
   color: inherit;
   background: inherit;
@@ -427,7 +427,7 @@ onUnmounted(() => {
 }
 .availability-dialog fieldset {
   margin: 16px 0;
-  border: 1px solid var(--border-color, #ccc);
+  border: 1px solid var(--border-color);
   border-radius: 6px;
 }
 .availability-calendar {

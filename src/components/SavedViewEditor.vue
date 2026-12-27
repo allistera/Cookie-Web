@@ -208,7 +208,7 @@ async function save({ asNew = false } = {}) {
 }
 
 .saved-view-editor::backdrop {
-  background: rgb(0 0 0 / 55%);
+  background: var(--backdrop);
 }
 
 .saved-view-editor h2 {

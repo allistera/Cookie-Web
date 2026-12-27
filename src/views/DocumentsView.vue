@@ -1472,8 +1472,8 @@ function onEditorSave(payload) {
   display: inline-flex;
   padding: 6px;
   border: 0;
-  border-radius: 8px;
-  background: var(--gemini-purple);
+  border-radius: var(--radius-control);
+  background: var(--accent);
   color: white;
   cursor: pointer;
 }
@@ -1510,7 +1510,7 @@ function onEditorSave(payload) {
 }
 .document-ai-message button {
   padding: 6px 10px;
-  background: var(--gemini-purple);
+  background: var(--accent);
   color: white;
   border: 0;
   border-radius: 6px;

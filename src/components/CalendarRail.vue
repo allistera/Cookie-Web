@@ -1016,9 +1016,9 @@ onUnmounted(() => {
   place-items: center;
   width: 14px;
   height: 14px;
-  border: 2px solid var(--calendar-color, var(--text-blue));
+  border: 2px solid var(--calendar-color, var(--accent));
   border-radius: 4px;
-  background: var(--calendar-color, var(--text-blue));
+  background: var(--calendar-color, var(--accent));
   color: #fff;
 }
 

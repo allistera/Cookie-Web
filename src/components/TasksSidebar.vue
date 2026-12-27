@@ -973,7 +973,7 @@ function onLabelDrop(label, event) {
   margin: 4px 0;
 }
 .project-menu .project-menu-delete {
-  color: var(--accent-red, #dc2626);
+  color: var(--danger);
 }
 @media (hover: none) {
   .project-item .row-actions {
