@@ -831,6 +831,7 @@ export const useTaskItemsStore = defineStore('taskItems', {
             Object.assign(this.items.find((row) => row.id === id) ?? item, confirmed)
           }
           item = this.items.find((row) => row.id === id) ?? item
+          const wasDetailOnly = Boolean(item.detailOnly)
           Object.assign(item, updated)
           const onScreen = this.items.includes(item)
           this.settleItemInList(item, { retainOpenDetail })
@@ -850,7 +851,8 @@ export const useTaskItemsStore = defineStore('taskItems', {
             onScreen &&
             Object.hasOwn(payload, 'projectId') &&
             this.loadedProject &&
-            !skipProjectReload
+            !skipProjectReload &&
+            (this.nextCursor || wasDetailOnly)
           ) {
             await this.loadItems(this.loadedProject, { force: true, preserveOnError: true })
           }

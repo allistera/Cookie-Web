@@ -57,7 +57,10 @@ export async function unsnoozeEmail(store, email) {
     await store.sendMessagePatch(email.id, { smart_snooze: null }, offlineOwner(), true)
     if (generation !== store.composeGeneration) return
     store.releaseEmail(email.id)
-    await store.refreshInbox()
+    await Promise.all([
+      store.isInboxLoaded ? store.refreshInboxEmails() : store.loadInboxState({ force: true }),
+      store.isSnoozedLoaded ? store.loadSnoozedEmails() : Promise.resolve(),
+    ])
     store.notify('Returned to Inbox.', 'info')
   } catch {
     if (generation === store.composeGeneration)
