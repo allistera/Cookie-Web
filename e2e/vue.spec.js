@@ -192,38 +192,39 @@ test('The header app switcher opens the interactive Calendar views and returns t
   await expect(page.locator('.left-sidebar')).toBeVisible()
 })
 
-test('The header notification shows New senders awaiting approval and opens that list', async ({
-  page,
-}) => {
+test('The header notification shows unread emails and opens the inbox', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  // No sender is waiting in the fixture mailbox: no bell, even with unread mail.
-  await page.goto('/documents')
-  await expect(page.locator('.header-notification-btn')).toHaveCount(0)
-
-  // Two senders awaiting approval, as the emails Worker reports them.
+  let unreadCount = 0
+  let screeningCount = 2
   await page.route('**/emails/state', (route) =>
     route.fulfill({
       json: {
-        unreadCount: 3,
+        unreadCount,
         spamCount: 0,
         snoozedCount: 0,
         scheduledCount: 0,
         starredCount: 0,
-        screeningCount: 2,
+        screeningCount,
         blockedCount: 0,
         userId: '11111111-1111-4111-8111-111111111111',
       },
     }),
   )
+  // No unread mail: no bell, even with senders awaiting review.
+  await page.goto('/documents')
+  await expect(page.locator('.header-notification-btn')).toHaveCount(0)
+
+  // Three unread emails (and two senders awaiting review): bell shows 3 and opens Inbox.
+  unreadCount = 3
   await page.reload()
   const notificationButton = page.getByRole('button', {
-    name: 'Open 2 notifications: 2 new senders to review',
+    name: 'Open 3 unread emails',
   })
   await expect(notificationButton).toBeVisible()
-  await expect(notificationButton.locator('.header-notification-count')).toHaveText('2')
+  await expect(notificationButton.locator('.header-notification-count')).toHaveText('3')
 
   await notificationButton.click()
-  await expect(page).toHaveURL(/\/inbox\?filter=screening$/)
+  await expect(page).toHaveURL(/\/inbox$/)
 })
 
 test('Calendar shows a task on its due date and opens it in a panel there', async ({ page }) => {
