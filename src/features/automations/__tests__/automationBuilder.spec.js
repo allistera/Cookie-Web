@@ -101,6 +101,28 @@ describe('automationBuilder', () => {
     expect(compiled.expression).toBe('')
   })
 
+  it('compiles amount threshold, task priority, and IF / OTHERWISE branches', () => {
+    const compiled = compileWorkflow({
+      trigger: { type: 'email_received', from: 'supplier.example', subject: 'Invoice' },
+      matchMode: 'all',
+      conditions: [
+        { ...newCondition('amount_threshold'), operator: 'gt', currency: 'GBP', value: '500' },
+      ],
+      actions: [
+        { ...newAction('create_task'), value: 'Approve invoice', priority: 'high', due: 'today' },
+      ],
+      elseActions: [{ ...newAction('archive_email') }],
+    })
+    expect(compiled.instruction).toBe(
+      [
+        'IF the invoice or total amount exceeds £500:',
+        'Create a high-priority task (priority 2) titled “Approve invoice” due today.',
+        'OTHERWISE:',
+        'Mark matching emails done.',
+      ].join('\n'),
+    )
+  })
+
   it('provides a sensible default workflow and suggested name', () => {
     const workflow = defaultWorkflow()
     expect(compileWorkflow(workflow).expression).toBe('0 9 * * *')

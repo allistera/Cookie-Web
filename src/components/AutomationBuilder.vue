@@ -2,8 +2,11 @@
 import { computed } from 'vue'
 import {
   ACTION_TYPES,
+  AMOUNT_CURRENCIES,
+  AMOUNT_OPERATORS,
   CONDITION_TYPES,
   MAX_INSTRUCTION_LENGTH,
+  TASK_PRIORITIES,
   TRIGGER_TYPES,
   WEEKDAYS,
   compileWorkflow,
@@ -77,6 +80,23 @@ function moveAction(index, delta) {
   const [moved] = list.splice(index, 1)
   list.splice(target, 0, moved)
   patchWorkflow({ actions: list })
+}
+
+function addElseAction() {
+  const current = props.modelValue.elseActions ?? []
+  patchWorkflow({ elseActions: [...current, newAction('archive_email')] })
+}
+
+function updateElseAction(id, patch) {
+  const current = props.modelValue.elseActions ?? []
+  patchWorkflow({
+    elseActions: current.map((action) => (action.id === id ? { ...action, ...patch } : action)),
+  })
+}
+
+function removeElseAction(id) {
+  const current = props.modelValue.elseActions ?? []
+  patchWorkflow({ elseActions: current.filter((action) => action.id !== id) })
 }
 
 const conditionMeta = (type) => CONDITION_TYPES.find((item) => item.type === type)
@@ -309,7 +329,14 @@ const actionMeta = (type) => ACTION_TYPES.find((item) => item.type === type)
             @change="
               updateCondition(condition.id, {
                 type: $event.target.value,
-                value: $event.target.value === 'calendar_upcoming' ? '2' : '',
+                value:
+                  $event.target.value === 'calendar_upcoming'
+                    ? '2'
+                    : $event.target.value === 'amount_threshold'
+                      ? '500'
+                      : '',
+                operator: 'gt',
+                currency: 'GBP',
               })
             "
           >
@@ -318,8 +345,40 @@ const actionMeta = (type) => ACTION_TYPES.find((item) => item.type === type)
             </option>
           </select>
 
+          <template v-if="conditionMeta(condition.type)?.valueType === 'amount'">
+            <select
+              class="field builder-due"
+              aria-label="Amount operator"
+              :value="condition.operator || 'gt'"
+              @change="updateCondition(condition.id, { operator: $event.target.value })"
+            >
+              <option v-for="op in AMOUNT_OPERATORS" :key="op.value" :value="op.value">
+                {{ op.label }}
+              </option>
+            </select>
+            <select
+              class="field builder-currency"
+              aria-label="Amount currency"
+              :value="condition.currency || 'GBP'"
+              @change="updateCondition(condition.id, { currency: $event.target.value })"
+            >
+              <option v-for="curr in AMOUNT_CURRENCIES" :key="curr.value" :value="curr.value">
+                {{ curr.label }}
+              </option>
+            </select>
+            <input
+              type="number"
+              min="0"
+              step="any"
+              class="field builder-amount"
+              aria-label="Amount threshold"
+              placeholder="500"
+              :value="condition.value"
+              @input="updateCondition(condition.id, { value: $event.target.value })"
+            />
+          </template>
           <label
-            v-if="conditionMeta(condition.type)?.valueType === 'hours'"
+            v-else-if="conditionMeta(condition.type)?.valueType === 'hours'"
             class="builder-inline-field"
           >
             <input
@@ -464,6 +523,16 @@ const actionMeta = (type) => ACTION_TYPES.find((item) => item.type === type)
                 <option value="tomorrow">Due tomorrow</option>
                 <option value="none">No due date</option>
               </select>
+              <select
+                class="field builder-due"
+                aria-label="Task priority"
+                :value="action.priority || 'normal'"
+                @change="updateAction(action.id, { priority: $event.target.value })"
+              >
+                <option v-for="p in TASK_PRIORITIES" :key="p.value" :value="p.value">
+                  {{ p.label }}
+                </option>
+              </select>
             </template>
 
             <template v-else-if="action.type === 'create_document'">
@@ -543,6 +612,110 @@ const actionMeta = (type) => ACTION_TYPES.find((item) => item.type === type)
       </button>
     </section>
 
+    <!-- OTHERWISE: Else branch (shown when conditions exist) -->
+    <template v-if="modelValue.conditions.length">
+      <div class="builder-connector" aria-hidden="true">
+        <span class="builder-connector-line"></span>
+        <span class="material-symbols-outlined builder-connector-arrow">expand_more</span>
+      </div>
+
+      <section class="builder-node builder-node-else" aria-label="Otherwise actions">
+        <header class="builder-node-header">
+          <span class="builder-node-badge is-else">
+            <span class="material-symbols-outlined" aria-hidden="true">filter_alt</span>
+            Else
+          </span>
+          <span class="builder-node-title">Otherwise</span>
+          <span class="builder-node-optional">Optional</span>
+        </header>
+
+        <div v-if="(modelValue.elseActions ?? []).length" class="builder-step-list">
+          <div
+            v-for="(action, index) in modelValue.elseActions"
+            :key="action.id"
+            class="builder-step-card builder-action-card"
+          >
+            <div class="builder-action-top">
+              <span class="builder-step-index">{{ index + 1 }}</span>
+              <select
+                class="field builder-select"
+                :aria-label="`Otherwise action ${index + 1} type`"
+                :value="action.type"
+                @change="
+                  updateElseAction(action.id, { type: $event.target.value, value: '', detail: '' })
+                "
+              >
+                <option v-for="option in ACTION_TYPES" :key="option.type" :value="option.type">
+                  {{ option.label }}
+                </option>
+              </select>
+              <div class="builder-step-tools">
+                <button
+                  type="button"
+                  class="builder-icon-btn"
+                  title="Remove otherwise action"
+                  :aria-label="`Remove otherwise action ${index + 1}`"
+                  @click="removeElseAction(action.id)"
+                >
+                  <span class="material-symbols-outlined" aria-hidden="true">close</span>
+                </button>
+              </div>
+            </div>
+
+            <div
+              v-if="
+                [
+                  'create_task',
+                  'create_document',
+                  'label_email',
+                  'create_event',
+                  'send_notification',
+                  'custom',
+                ].includes(action.type)
+              "
+              class="builder-action-params"
+            >
+              <template v-if="action.type === 'create_task'">
+                <input
+                  type="text"
+                  class="field builder-grow"
+                  aria-label="Otherwise task title"
+                  placeholder="Task title"
+                  :value="action.value"
+                  @input="updateElseAction(action.id, { value: $event.target.value })"
+                />
+                <select
+                  class="field builder-due"
+                  aria-label="Otherwise task priority"
+                  :value="action.priority || 'normal'"
+                  @change="updateElseAction(action.id, { priority: $event.target.value })"
+                >
+                  <option v-for="p in TASK_PRIORITIES" :key="p.value" :value="p.value">
+                    {{ p.label }}
+                  </option>
+                </select>
+              </template>
+              <input
+                v-else
+                type="text"
+                class="field builder-grow"
+                :aria-label="`Otherwise ${actionMeta(action.type).label} value`"
+                placeholder="Details or label"
+                :value="action.value"
+                @input="updateElseAction(action.id, { value: $event.target.value })"
+              />
+            </div>
+          </div>
+        </div>
+        <p v-else class="builder-node-summary">Do nothing when the condition(s) are not met.</p>
+
+        <button type="button" class="builder-add-btn" @click="addElseAction">
+          <span class="material-symbols-outlined" aria-hidden="true">add</span>
+          Add otherwise action
+        </button>
+      </section>
+    </template>
+
     <!-- Live compiled preview -->
     <div class="builder-preview" role="status">
       <div class="builder-preview-header">
@@ -587,6 +760,18 @@ const actionMeta = (type) => ACTION_TYPES.find((item) => item.type === type)
 
 .builder-node-actions {
   border-left: 3px solid #059669;
+}
+
+.builder-node-else {
+  border-left: 3px solid var(--text-secondary);
+}
+
+.builder-currency {
+  width: 96px;
+}
+
+.builder-amount {
+  width: 110px;
 }
 
 .builder-node-header {
