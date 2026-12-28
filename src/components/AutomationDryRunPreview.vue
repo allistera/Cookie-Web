@@ -1,6 +1,12 @@
 <script setup>
 import { computed } from 'vue'
 
+import {
+  argEntries,
+  formatArgValue,
+  modelDisplayName,
+} from '../features/automations/automationRunFormat'
+
 const props = defineProps({
   run: { type: Object, required: true },
   canRunNow: { type: Boolean, default: false },
@@ -39,23 +45,8 @@ function toolLabel(name) {
     .replaceAll('_', ' ')
 }
 
-function formatArgValue(value) {
-  if (value === null || value === undefined) return '—'
-  if (value === true) return 'Yes'
-  if (value === false) return 'No'
-  if (Array.isArray(value)) return value.map((item) => formatArgValue(item)).join(', ') || '[]'
-  if (Object(value) === value) return JSON.stringify(value)
-  return String(value)
-}
-
-function argEntries(args) {
-  if (!args || Array.isArray(args) || Object(args) !== args) return []
-  return Object.entries(args)
-    .filter(([, value]) => value !== undefined)
-    .map(([key, value]) => ({ key, value: formatArgValue(value) }))
-}
-
 const details = computed(() => props.run.details ?? {})
+const model = computed(() => modelDisplayName(details.value.model || props.run.model))
 const plannedActions = computed(() =>
   Array.isArray(details.value.plannedActions) ? details.value.plannedActions : [],
 )
@@ -78,6 +69,7 @@ const chainedAutomations = computed(() =>
       <div class="dry-run-title-group">
         <span class="dry-run-badge">Dry run</span>
         <strong v-if="run.automationName" class="dry-run-name">{{ run.automationName }}</strong>
+        <code v-if="model" class="dry-run-model" data-testid="dry-run-model">{{ model }}</code>
         <span class="dry-run-safe">No changes were made</span>
       </div>
       <button
@@ -163,6 +155,15 @@ const chainedAutomations = computed(() =>
           >
             {{ entry.failed ? 'Failed' : entry.simulated ? 'Simulated' : 'Read' }}
           </span>
+          <dl v-if="argEntries(entry.input).length" class="dry-run-args">
+            <div v-for="arg in argEntries(entry.input)" :key="arg.key" class="dry-run-arg">
+              <dt>{{ arg.key }}</dt>
+              <dd>{{ arg.value }}</dd>
+            </div>
+          </dl>
+          <p v-else-if="entry.input !== undefined && entry.input !== null" class="dry-run-empty">
+            {{ formatArgValue(entry.input) }}
+          </p>
         </li>
       </ol>
     </div>
@@ -222,6 +223,15 @@ const chainedAutomations = computed(() =>
 .dry-run-name {
   font-size: 14px;
   color: var(--text-primary);
+}
+
+.dry-run-model {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background-color: var(--bg-input);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 11px;
 }
 
 .dry-run-safe {

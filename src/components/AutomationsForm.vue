@@ -28,6 +28,7 @@ import { automationRoute, automationSection } from '../features/automations/auto
 import { MCP_CONNECTIONS, mcpConnections } from '../features/automations/mcpConnections'
 import AutomationBuilder from './AutomationBuilder.vue'
 import AutomationDryRunPreview from './AutomationDryRunPreview.vue'
+import AutomationRunDetails from './AutomationRunDetails.vue'
 import {
   compileWorkflow,
   defaultWorkflow,
@@ -267,6 +268,46 @@ const canSave = computed(
 
 const dashboardRoute = automationRoute(automationSection('dashboard'))
 const cookieConnectionRoute = automationConnection('cookie').to
+
+// Recent runs (with details/logs) shown inside an automation's settings.
+const recentRuns = ref([])
+const runsLoading = ref(false)
+const runsFailed = ref(false)
+const expandedRunId = ref(null)
+let runsSeq = 0
+
+async function loadRecentRuns(automationId = automation.value?.id) {
+  if (!isSettings || !automationId) return
+  const seq = ++runsSeq
+  runsLoading.value = true
+  runsFailed.value = false
+  try {
+    const runs = await store.loadAutomationRuns(automationId)
+    if (seq !== runsSeq) return
+    recentRuns.value = runs
+    if (
+      runs.length &&
+      (!expandedRunId.value || !runs.some((run) => run.id === expandedRunId.value))
+    ) {
+      expandedRunId.value = runs[0].id
+    } else if (!runs.length) {
+      expandedRunId.value = null
+    }
+  } catch (error) {
+    console.error('Failed to load recent automation runs:', error)
+    if (seq === runsSeq) runsFailed.value = true
+  } finally {
+    if (seq === runsSeq) runsLoading.value = false
+  }
+}
+
+watch(
+  () => automation.value?.id,
+  (automationId) => {
+    if (isSettings && automationId) loadRecentRuns(automationId)
+  },
+  { immediate: true },
+)
 
 async function dryRun() {
   if (!canDryRun.value) return
@@ -556,6 +597,73 @@ async function save() {
           @close="dryRunResult = null"
         />
       </form>
+
+      <section
+        v-if="isSettings"
+        class="form-runs"
+        aria-labelledby="automation-runs-title"
+        data-testid="automation-settings-runs"
+      >
+        <div class="form-runs-header">
+          <h2 id="automation-runs-title" class="section-title">Recent runs</h2>
+          <button
+            type="button"
+            class="btn btn-secondary"
+            :disabled="runsLoading"
+            @click="loadRecentRuns()"
+          >
+            {{ runsLoading ? 'Refreshing...' : 'Refresh' }}
+          </button>
+        </div>
+
+        <p v-if="runsLoading && !recentRuns.length" class="form-note">Loading recent runs…</p>
+        <p v-else-if="runsFailed && !recentRuns.length" class="form-note" role="alert">
+          Could not load recent runs.
+          <button type="button" class="form-link" @click="loadRecentRuns()">Try again</button>
+        </p>
+        <ol v-else-if="recentRuns.length" class="settings-runs">
+          <li
+            v-for="run in recentRuns"
+            :key="run.id"
+            class="settings-run"
+            :class="`is-${run.status}`"
+            data-testid="settings-run"
+          >
+            <button
+              type="button"
+              class="settings-run-toggle"
+              :aria-expanded="expandedRunId === run.id"
+              @click="expandedRunId = expandedRunId === run.id ? null : run.id"
+            >
+              <span class="settings-run-dot" aria-hidden="true"></span>
+              <span class="settings-run-text">
+                <span class="settings-run-summary">
+                  <template v-if="run.status === 'running'">Running...</template>
+                  <template v-else>
+                    <span v-if="run.status === 'failed'" class="settings-run-failed">Failed.</span>
+                    {{ run.summary }}
+                  </template>
+                </span>
+                <span v-if="run.model" class="settings-run-meta">
+                  <code class="settings-run-model" data-testid="settings-run-model">{{
+                    run.model
+                  }}</code>
+                </span>
+              </span>
+              <time class="settings-run-time" :datetime="run.startedAt">{{
+                formatMoment(run.startedAt, timeZone)
+              }}</time>
+              <span class="material-symbols-outlined settings-run-chevron" aria-hidden="true">{{
+                expandedRunId === run.id ? 'expand_less' : 'expand_more'
+              }}</span>
+            </button>
+            <AutomationRunDetails v-if="expandedRunId === run.id" :run="run" />
+          </li>
+        </ol>
+        <p v-else class="form-note" data-testid="settings-runs-empty">
+          No runs yet for this automation.
+        </p>
+      </section>
     </template>
 
     <p v-else-if="store.loadFailed && !store.isLoaded" class="form-note" role="alert">
@@ -726,6 +834,121 @@ async function save() {
   background: var(--bg-dialog);
   color: var(--text-primary);
   box-shadow: var(--shadow-sm);
+}
+
+.form-runs {
+  margin-top: 36px;
+  padding-top: 24px;
+  border-top: 1px solid var(--border-color);
+}
+
+.form-runs-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.form-runs-header h2 {
+  margin: 0;
+}
+
+.settings-runs {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-run-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  padding: 8px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.settings-run-toggle:hover,
+.settings-run-toggle[aria-expanded='true'] {
+  background-color: var(--bg-input);
+}
+
+.settings-run-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.settings-run-dot {
+  flex-shrink: 0;
+  width: 10px;
+  height: 10px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background-color: var(--text-secondary);
+}
+
+.settings-run.is-succeeded .settings-run-dot {
+  background-color: var(--text-green);
+}
+
+.settings-run.is-failed .settings-run-dot {
+  background-color: var(--danger);
+}
+
+.settings-run-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.settings-run-summary {
+  color: var(--text-primary);
+  font-size: 13px;
+}
+
+.settings-run-failed {
+  margin-inline-end: 4px;
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.settings-run-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.settings-run-model {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background-color: var(--bg-input);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.settings-run-time {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.settings-run-chevron {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+  font-size: 18px;
 }
 
 @media (max-width: 760px) {
