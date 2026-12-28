@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 
+import router from '../router'
 import { useContactInsightsStore } from '../stores/contactInsights'
 import { formatEmailDate } from '../stores/inbox'
 
@@ -129,6 +130,15 @@ function onKeydown(event) {
   if (event.key === 'Escape') void close()
 }
 
+async function openFullProfile() {
+  const address = contact.value?.address
+  if (!address) return
+  await close()
+  if (!store.isOpen) {
+    void router.push({ name: 'person-detail', params: { address } })
+  }
+}
+
 onBeforeUnmount(() => {
   window.clearTimeout(saveTimer)
   if (!isClosing) void persist()
@@ -157,6 +167,11 @@ onBeforeUnmount(() => {
           <span>{{ contact.address }}</span>
         </span>
       </section>
+
+      <button type="button" class="contact-full-profile" @click="openFullProfile">
+        Open full profile
+        <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
+      </button>
 
       <p v-if="blocked" class="contact-screening-blocked" :data-scope="blocked.scope">
         <span class="material-symbols-outlined" aria-hidden="true">block</span>
@@ -350,7 +365,34 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding-bottom: 20px;
+  padding-bottom: 12px;
+}
+
+.contact-full-profile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  margin-bottom: 16px;
+  padding: 7px 10px;
+  border: 1px solid var(--border-color);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-blue);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.contact-full-profile:hover {
+  background: var(--accent-soft);
+  border-color: var(--text-blue);
+}
+
+.contact-full-profile .material-symbols-outlined {
+  font-size: 16px;
 }
 
 .contact-identity > span:last-child {

@@ -355,6 +355,12 @@ export function useCommands() {
         run: () => router.push({ name: 'timeline' }),
       },
       {
+        id: 'go-people',
+        title: 'Go to People',
+        icon: 'person',
+        run: () => router.push({ name: 'people' }),
+      },
+      {
         id: 'go-inbox',
         title: 'Go to Inbox',
         icon: 'inbox',

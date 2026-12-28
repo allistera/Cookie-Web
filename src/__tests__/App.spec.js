@@ -436,6 +436,7 @@ describe('application shell', () => {
       'AI Today',
       'Commitments',
       'Timeline',
+      'People',
       'Paper Trail',
       'The Feed',
       'New senders',
@@ -446,9 +447,9 @@ describe('application shell', () => {
     expect(
       wrapper
         .findAll('.left-sidebar .sidebar-nav .nav-text')
-        .slice(0, 6)
+        .slice(0, 7)
         .map((node) => node.text()),
-    ).toEqual(['AI Today', 'Commitments', 'Timeline', 'Paper Trail', 'The Feed', 'Inbox'])
+    ).toEqual(['AI Today', 'Commitments', 'Timeline', 'People', 'Paper Trail', 'The Feed', 'Inbox'])
   })
 
   it('restores conditional boxes in place and keeps Drafts with Sent across More', async () => {
