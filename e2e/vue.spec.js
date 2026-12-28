@@ -1804,7 +1804,8 @@ test('Paper Trail sits under Commitments and Timeline and lists mail the classif
   const labels = await page.locator('.sidebar-nav .nav-item .nav-text').allTextContents()
   expect(labels.indexOf('Commitments')).toBe(labels.indexOf('AI Today') + 1)
   expect(labels.indexOf('Timeline')).toBe(labels.indexOf('Commitments') + 1)
-  expect(labels.indexOf('Paper Trail')).toBe(labels.indexOf('Timeline') + 1)
+  expect(labels.indexOf('People')).toBe(labels.indexOf('Timeline') + 1)
+  expect(labels.indexOf('Paper Trail')).toBe(labels.indexOf('People') + 1)
   // A system label: the sidebar's Labels section does not list it as well.
   expect(labels.filter((label) => label === 'Paper Trail')).toHaveLength(1)
 
