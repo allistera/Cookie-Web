@@ -1,16 +1,19 @@
 <script setup>
-import { onBeforeUnmount, onMounted, reactive, ref, shallowReactive, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowReactive, watch } from 'vue'
 
 import EmailBody from './EmailBody.vue'
 import FeedReadingList from './FeedReadingList.vue'
 import FeedBookmarks from './FeedBookmarks.vue'
 import { useReadLater } from '../features/mail/useReadLater'
+import { useRssFeedItems } from '../features/mail/useRssFeedItems'
+import { safeFeedLink } from '../features/mail/rssFeeds'
 import { useInboxStore } from '../stores/inbox'
 import { normalizeSender, useSendersStore } from '../stores/senders'
 
-// The Feed, read like a blog: each of today's newsletters is a post with its
-// content open, newest first. A post's title opens it in the reader, which
-// keeps reply, labels and unsubscribe.
+// The Feed, read like a blog: each of today's newsletters and followed RSS
+// posts appears open, newest first. A newsletter's title opens it in the
+// reader (keeping reply, labels and unsubscribe); an RSS post links to its
+// original site.
 const props = defineProps({
   // The Feed's list rows (see features/mail/theFeed.js).
   emails: { type: Array, required: true },
@@ -35,6 +38,49 @@ const {
   saved,
   toggle,
 } = useReadLater(props)
+const {
+  items: rssItems,
+  loading: rssLoading,
+  failed: rssFailed,
+  pending: rssPending,
+  load: loadRssItems,
+  markDone: markRssDone,
+} = useRssFeedItems(props)
+
+const TIME_FMT = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
+
+function formatPublishedTime(value) {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? '' : TIME_FMT.format(date)
+}
+
+function entryTime(entry) {
+  const raw = entry.kind === 'email' ? entry.email.sentAt : entry.item.publishedAt
+  const ms = raw ? new Date(raw).getTime() : 0
+  return Number.isFinite(ms) ? ms : 0
+}
+
+const entries = computed(() => {
+  const emails =
+    feedFilter.value === 'rss'
+      ? []
+      : props.emails.map((email) => ({ kind: 'email', key: `email:${email.id}`, email }))
+  const rss =
+    feedFilter.value === 'newsletters'
+      ? []
+      : rssItems.value.map((item) => ({ kind: 'rss', key: `rss:${item.id}`, item }))
+  return [...emails, ...rss].sort((a, b) => entryTime(b) - entryTime(a))
+})
+
+const FILTER_OPTIONS = [
+  { value: 'all', label: 'All' },
+  { value: 'newsletters', label: 'Newsletters' },
+  { value: 'rss', label: 'RSS' },
+]
+const feedFilter = ref('all')
+const showRss = computed(() => feedFilter.value !== 'newsletters')
+const showNewsletters = computed(() => feedFilter.value !== 'rss')
+const visibleRssCount = computed(() => (showRss.value ? rssItems.value.length : 0))
 
 // Bodies by email id, held here as well as in the store's cache: that cache
 // is bounded, and a post must keep its content once it has been shown.
@@ -89,6 +135,13 @@ onMounted(() => {
 })
 watch(() => props.emails, loadNewPosts, { flush: 'post' })
 watch(
+  feedFilter,
+  () => {
+    if (feedFilter.value !== 'rss') loadNewPosts()
+  },
+  { flush: 'post' },
+)
+watch(
   () => props.savedOnly,
   () => {
     observer?.disconnect()
@@ -130,81 +183,168 @@ onBeforeUnmount(() => observer?.disconnect())
       </button>
     </template>
     <template v-else>
-      <article
-        v-for="email in emails"
-        :key="email.id"
-        class="feed-post"
-        :data-post-id="email.id"
-        :aria-labelledby="`feed-post-${email.id}`"
-      >
-        <header class="feed-post-header">
-          <div class="feed-post-heading">
-            <p class="feed-post-meta">
-              <span
-                v-if="email.unread"
-                class="feed-post-unread"
-                role="img"
-                aria-label="Unread"
-              ></span>
-              <span class="feed-post-sender">{{ email.sender }}</span>
-              <span>{{ email.date }}</span>
-              <span v-if="email.isArchived" class="feed-post-done">Done</span>
-            </p>
-            <h2 :id="`feed-post-${email.id}`" class="feed-post-title">
-              <!-- feed-post-open: the inbox view keeps the reader open on it. -->
-              <button
-                type="button"
-                class="feed-post-open"
-                title="Open in the reader"
-                @click="emit('open', email)"
-              >
-                {{ email.subject }}
-              </button>
-            </h2>
-          </div>
+      <div class="feed-filters-wrap">
+        <div class="feed-filters" role="group" aria-label="Filter feed">
           <button
-            v-if="!email.isArchived"
+            v-for="option in FILTER_OPTIONS"
+            :key="option.value"
             type="button"
-            class="ni-reader-btn"
-            title="Done"
-            :aria-label="`Mark ${email.subject} done`"
-            @click="emit('done', email)"
+            class="feed-filter-btn"
+            :aria-pressed="feedFilter === option.value"
+            @click="feedFilter = option.value"
           >
-            <span class="material-symbols-outlined">check_box</span>
+            {{ option.label }}
           </button>
-        </header>
-        <FeedBookmarks
-          :email="email"
-          :body="bodies.get(email.id)"
-          :saved="saved"
-          :busy="changing || loading || listFailed"
-          @toggle="toggle"
-        />
-
-        <p v-if="failed.has(email.id)" class="feed-post-status">
-          Couldn't load this newsletter.
-          <button type="button" class="btn btn-text" @click="load(email)">Try again</button>
-        </p>
-        <div
-          v-else-if="!bodies.has(email.id)"
-          class="feed-post-loading"
-          role="status"
-          aria-label="Loading newsletter"
-        >
-          <div class="spinner feed-post-spinner" aria-hidden="true"></div>
         </div>
-        <EmailBody
+      </div>
+      <p v-if="showRss && rssFailed" class="feed-post-status feed-rss-error" role="alert">
+        Couldn’t load followed sites.
+        <button type="button" class="btn btn-text" @click="loadRssItems">Try again</button>
+      </p>
+      <p
+        v-if="feedFilter === 'rss' && !rssItems.length && !rssLoading && !rssFailed"
+        class="ni-empty feed-rss-empty"
+      >
+        No RSS posts today.
+      </p>
+      <template v-for="entry in entries" :key="entry.key">
+        <article
+          v-if="entry.kind === 'email'"
+          class="feed-post"
+          :data-post-id="entry.email.id"
+          :aria-labelledby="`feed-post-${entry.email.id}`"
+        >
+          <header class="feed-post-header">
+            <div class="feed-post-heading">
+              <p class="feed-post-meta">
+                <span
+                  v-if="entry.email.unread"
+                  class="feed-post-unread"
+                  role="img"
+                  aria-label="Unread"
+                ></span>
+                <span class="feed-post-sender">{{ entry.email.sender }}</span>
+                <span>{{ entry.email.date }}</span>
+                <span v-if="entry.email.isArchived" class="feed-post-done">Done</span>
+              </p>
+              <h2 :id="`feed-post-${entry.email.id}`" class="feed-post-title">
+                <!-- feed-post-open: the inbox view keeps the reader open on it. -->
+                <button
+                  type="button"
+                  class="feed-post-open"
+                  title="Open in the reader"
+                  @click="emit('open', entry.email)"
+                >
+                  {{ entry.email.subject }}
+                </button>
+              </h2>
+            </div>
+            <button
+              v-if="!entry.email.isArchived"
+              type="button"
+              class="ni-reader-btn"
+              title="Done"
+              :aria-label="`Mark ${entry.email.subject} done`"
+              @click="emit('done', entry.email)"
+            >
+              <span class="material-symbols-outlined">check_box</span>
+            </button>
+          </header>
+          <FeedBookmarks
+            :email="entry.email"
+            :body="bodies.get(entry.email.id)"
+            :saved="saved"
+            :busy="changing || loading || listFailed"
+            @toggle="toggle"
+          />
+
+          <p v-if="failed.has(entry.email.id)" class="feed-post-status">
+            Couldn't load this newsletter.
+            <button type="button" class="btn btn-text" @click="load(entry.email)">Try again</button>
+          </p>
+          <div
+            v-else-if="!bodies.has(entry.email.id)"
+            class="feed-post-loading"
+            role="status"
+            aria-label="Loading newsletter"
+          >
+            <div class="spinner feed-post-spinner" aria-hidden="true"></div>
+          </div>
+          <EmailBody
+            v-else
+            :html="bodies.get(entry.email.id).html"
+            :text="bodies.get(entry.email.id).text ?? entry.email.body ?? entry.email.snippet ?? ''"
+            :sender="entry.email.sender"
+            :from-address="entry.email.isSent ? null : entry.email.address || ''"
+            body-resolved
+            :show-images="showsImages(entry.email)"
+            @keydown="emit('keydown', $event)"
+          />
+        </article>
+        <article
           v-else
-          :html="bodies.get(email.id).html"
-          :text="bodies.get(email.id).text ?? email.body ?? email.snippet ?? ''"
-          :sender="email.sender"
-          :from-address="email.isSent ? null : email.address || ''"
-          body-resolved
-          :show-images="showsImages(email)"
-          @keydown="emit('keydown', $event)"
-        />
-      </article>
-      <slot />
+          class="feed-post feed-post-rss"
+          :data-rss-item-id="entry.item.id"
+          :aria-labelledby="`feed-rss-${entry.item.id}`"
+        >
+          <header class="feed-post-header">
+            <div class="feed-post-heading">
+              <p class="feed-post-meta">
+                <span
+                  v-if="!entry.item.isRead"
+                  class="feed-post-unread"
+                  role="img"
+                  aria-label="Unread"
+                ></span>
+                <span class="feed-post-sender">{{ entry.item.feedTitle }}</span>
+                <span v-if="entry.item.author">{{ entry.item.author }}</span>
+                <span>{{ formatPublishedTime(entry.item.publishedAt) }}</span>
+                <span class="feed-post-source">RSS</span>
+                <span v-if="entry.item.isDone" class="feed-post-done">Done</span>
+              </p>
+              <h2 :id="`feed-rss-${entry.item.id}`" class="feed-post-title">
+                <a
+                  v-if="safeFeedLink(entry.item.url)"
+                  class="feed-post-open feed-post-external"
+                  :href="safeFeedLink(entry.item.url)"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {{ entry.item.title }}
+                </a>
+                <span v-else>{{ entry.item.title }}</span>
+              </h2>
+            </div>
+            <button
+              v-if="!entry.item.isDone"
+              type="button"
+              class="ni-reader-btn"
+              title="Done"
+              :aria-label="`Mark ${entry.item.title} done`"
+              :disabled="rssPending.has(entry.item.id)"
+              @click="markRssDone(entry.item)"
+            >
+              <span class="material-symbols-outlined">check_box</span>
+            </button>
+          </header>
+          <EmailBody
+            :html="entry.item.contentHtml"
+            :text="entry.item.summary || ''"
+            :sender="entry.item.feedTitle"
+            :from-address="null"
+            body-resolved
+            show-images
+            @keydown="emit('keydown', $event)"
+          />
+          <p v-if="!entry.item.contentHtml && safeFeedLink(entry.item.url)" class="feed-rss-link">
+            <a :href="safeFeedLink(entry.item.url)" target="_blank" rel="noopener noreferrer">
+              Read original post
+              <span class="material-symbols-outlined" aria-hidden="true">open_in_new</span>
+            </a>
+          </p>
+        </article>
+      </template>
+      <slot v-if="showNewsletters" :has-rss-items="visibleRssCount > 0" />
     </template>
   </div>
 </template>
@@ -216,13 +356,91 @@ onBeforeUnmount(() => observer?.disconnect())
   padding: 0 0 24px;
 }
 
+.feed-filters-wrap,
+.feed-rss-empty {
+  max-width: 720px;
+  margin: 0 auto;
+}
+
+.feed-filters {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: 12px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--bg-input);
+}
+
+.feed-filter-btn {
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.feed-filter-btn:hover {
+  color: var(--text-primary);
+}
+
+.feed-filter-btn[aria-pressed='true'] {
+  color: var(--text-primary);
+  background: var(--bg-dialog);
+  box-shadow: var(--shadow-sm);
+}
+
 .feed-post {
   max-width: 720px;
   margin: 0 auto;
   padding: 32px 0 40px;
 }
 
-.feed-post + .feed-post {
+.feed-post + .feed-filters-wrap,
+.feed-rss-empty {
+  max-width: 720px;
+  margin: 0 auto;
+}
+
+.feed-filters {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: 12px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--bg-input);
+}
+
+.feed-filter-btn {
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.feed-filter-btn:hover {
+  color: var(--text-primary);
+}
+
+.feed-filter-btn[aria-pressed='true'] {
+  color: var(--text-primary);
+  background: var(--bg-dialog);
+  box-shadow: var(--shadow-sm);
+}
+
+.feed-post {
   border-top: 1px solid var(--border-color);
 }
 
@@ -260,11 +478,42 @@ onBeforeUnmount(() => observer?.disconnect())
   font-weight: 600;
 }
 
-.feed-post-done {
+.feed-post-done,
+.feed-post-source {
   padding: 1px 8px;
   border-radius: 999px;
   background: var(--bg-input);
   font-size: 12px;
+}
+
+.feed-post-external {
+  text-decoration: none;
+}
+
+.feed-rss-error {
+  max-width: 720px;
+  margin: 12px auto 0;
+}
+
+.feed-rss-link {
+  margin: 12px 0 0;
+  font-size: 14px;
+}
+
+.feed-rss-link a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-blue);
+  text-decoration: none;
+}
+
+.feed-rss-link a:hover {
+  text-decoration: underline;
+}
+
+.feed-rss-link .material-symbols-outlined {
+  font-size: 16px;
 }
 
 .feed-post-title {

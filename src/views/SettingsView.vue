@@ -37,6 +37,7 @@ const DailyNoteSettings = lazyComponent(() => import('../components/DailyNoteSet
 const OutOfOfficeSettings = lazyComponent(() => import('../components/OutOfOfficeSettings.vue'))
 const SenderSettings = lazyComponent(() => import('../components/SenderSettings.vue'))
 const SubscriptionSettings = lazyComponent(() => import('../components/SubscriptionSettings.vue'))
+const FeedSettings = lazyComponent(() => import('../components/FeedSettings.vue'))
 const SpamRetentionSettings = lazyComponent(() => import('../components/SpamRetentionSettings.vue'))
 const EmailExpirySettings = lazyComponent(() => import('../components/EmailExpirySettings.vue'))
 const AiTodaySettings = lazyComponent(() => import('../components/AiTodaySettings.vue'))
@@ -843,6 +844,7 @@ function toggleRuleEnabled(rule) {
         <div class="settings-pane">
           <OutOfOfficeSettings v-if="activeSection === 'out-of-office'" />
           <SubscriptionSettings v-if="activeSection === 'subscriptions'" />
+          <FeedSettings v-if="activeSection === 'feeds'" />
           <SenderSettings v-if="activeSection === 'senders'" />
           <div
             v-if="

@@ -217,7 +217,20 @@ describe('Read Later', () => {
   })
 
   it('retries a failed list and leaves bookmarks untouched on a failed write', async () => {
-    fetch.mockResolvedValueOnce(new Response(null, { status: 503 }))
+    let readLaterCalls = 0
+    fetch.mockImplementation(async (url, init = {}) => {
+      if (url.includes('/messages/feed-items')) return Response.json({ items: [] })
+      if (url.includes('/messages/read-later')) {
+        if (init.method === 'POST' || init.method === 'DELETE') {
+          return new Response(null, { status: 500 })
+        }
+        readLaterCalls += 1
+        if (readLaterCalls === 1) return new Response(null, { status: 503 })
+        if (readLaterCalls === 2) return Response.json({ items: [], nextCursor: null })
+        return Response.json({ items: [item], nextCursor: null })
+      }
+      return Response.json({ items: [], nextCursor: null })
+    })
     const wrapper = mountFeed([newsletter('one')])
     await flushPromises()
     expect(wrapper.get('[role="alert"]').text()).toContain('Couldn’t load Read Later')
@@ -225,15 +238,12 @@ describe('Read Later', () => {
     await flushPromises()
     const save = wrapper.get('.feed-bookmarks .save')
     expect(save.attributes('disabled')).toBeUndefined()
-    fetch.mockResolvedValueOnce(new Response(null, { status: 500 }))
     await save.trigger('click')
     await flushPromises()
     expect(save.attributes('aria-pressed')).toBe('false')
     expect(useToastStore().toasts.at(-1).message).toContain('Could not save')
-    fetch.mockResolvedValueOnce(Response.json({ items: [item], nextCursor: null }))
     await wrapper.setProps({ savedOnly: true })
     await flushPromises()
-    fetch.mockResolvedValueOnce(new Response(null, { status: 500 }))
     await wrapper.get('.reading-list .ni-reader-btn').trigger('click')
     await flushPromises()
     expect(wrapper.get('.reading-list').text()).toContain('Issue one')
@@ -242,19 +252,28 @@ describe('Read Later', () => {
   })
 
   it('refreshes the new view after an in-flight save and never posts twice', async () => {
+    const pending = Promise.withResolvers()
+    let readLaterGets = 0
+    fetch.mockImplementation(async (url, init = {}) => {
+      if (url.includes('/messages/feed-items')) return Response.json({ items: [] })
+      if (url.includes('/messages/read-later') && init.method === 'POST') return pending.promise
+      if (url.includes('/messages/read-later')) {
+        readLaterGets += 1
+        return readLaterGets === 1
+          ? Response.json({ items: [], nextCursor: null })
+          : Response.json({ items: [item], nextCursor: null })
+      }
+      return Response.json({ items: [], nextCursor: null })
+    })
     const wrapper = mountFeed([newsletter('one')])
     await flushPromises()
-    const pending = Promise.withResolvers()
-    fetch
-      .mockReturnValueOnce(pending.promise)
-      .mockResolvedValueOnce(Response.json({ items: [item], nextCursor: null }))
     const save = wrapper.get('.feed-bookmarks .save')
     await save.trigger('click')
     await save.trigger('click')
     await wrapper.setProps({ savedOnly: true })
     pending.resolve(Response.json({ item }))
     await flushPromises()
-    expect(fetch.mock.calls.filter(([, init]) => init.method === 'POST')).toHaveLength(1)
+    expect(fetch.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1)
     expect(wrapper.findAll('.reading-list li')).toHaveLength(1)
     expect(wrapper.get('.reading-list').text()).toContain('Issue one')
     wrapper.unmount()
@@ -262,30 +281,166 @@ describe('Read Later', () => {
 
   it('ignores a stale Today response, loads older saves, and aborts on leaving', async () => {
     const pending = Promise.withResolvers()
-    fetch
-      .mockReturnValueOnce(pending.promise)
-      .mockResolvedValueOnce(Response.json({ items: [item], nextCursor: 'older' }))
+    let firstReadLaterSignal
+    fetch.mockImplementation(async (url, init = {}) => {
+      if (url.includes('/messages/feed-items')) return Response.json({ items: [] })
+      if (url.includes('/messages/read-later')) {
+        if (!firstReadLaterSignal) {
+          firstReadLaterSignal = init.signal
+          return pending.promise
+        }
+        if (url.includes('cursor=older')) {
+          return Response.json({
+            items: [
+              { ...item, id: 'save-2', url: 'https://news.example/read', title: 'The article' },
+            ],
+            nextCursor: null,
+          })
+        }
+        return Response.json({ items: [item], nextCursor: 'older' })
+      }
+      return Response.json({ items: [], nextCursor: null })
+    })
     const wrapper = mountFeed([newsletter('one')])
     await flushPromises()
-    const firstSignal = fetch.mock.calls[0][1].signal
     await wrapper.setProps({ savedOnly: true })
     await flushPromises()
-    expect(firstSignal.aborted).toBe(true)
+    expect(firstReadLaterSignal.aborted).toBe(true)
     pending.resolve(Response.json({ items: [], nextCursor: null }))
     await flushPromises()
     expect(wrapper.get('.reading-list').text()).toContain('Issue one')
-    fetch.mockResolvedValueOnce(
-      Response.json({
-        items: [{ ...item, id: 'save-2', url: 'https://news.example/read', title: 'The article' }],
-        nextCursor: null,
-      }),
-    )
     await wrapper.get('.ni-load-more').trigger('click')
     await flushPromises()
-    expect(fetch.mock.calls.at(-1)[0]).toContain('cursor=older')
+    expect(fetch.mock.calls.some(([url]) => url.includes('cursor=older'))).toBe(true)
     expect(wrapper.findAll('.reading-list li')).toHaveLength(2)
     expect(wrapper.find('.ni-load-more').exists()).toBe(false)
+    const lastReadLaterCall = fetch.mock.calls.findLast(([url]) =>
+      url.includes('/messages/read-later'),
+    )
     wrapper.unmount()
-    expect(fetch.mock.calls.at(-1)[1].signal.aborted).toBe(true)
+    expect(lastReadLaterCall[1].signal.aborted).toBe(true)
+  })
+})
+
+describe('Followed RSS posts', () => {
+  const rssItem = (id, extra = {}) => ({
+    id,
+    feedId: 'feed-1',
+    feedTitle: 'Engineering Log',
+    siteUrl: 'https://eng.example/',
+    url: `https://eng.example/${id}`,
+    title: `Post ${id}`,
+    author: 'Alex',
+    summary: 'Short summary',
+    contentHtml: `<p>Body of ${id}</p>`,
+    publishedAt: '2026-12-28T10:00:00.000Z',
+    isRead: false,
+    isDone: false,
+    ...extra,
+  })
+
+  it('shows RSS posts beside newsletters newest first and marks a post done', async () => {
+    vi.spyOn(store, 'fetchMessageBody').mockResolvedValue(body('Newsletter body'))
+    fetch.mockImplementation(async (url, init = {}) => {
+      if (url.includes('/messages/feed-items') && init.method === 'PATCH') {
+        return Response.json({ item: rssItem('new', { isDone: true, isRead: true }) })
+      }
+      if (url.includes('/messages/feed-items')) {
+        return Response.json({
+          items: [
+            rssItem('new', { publishedAt: '2026-12-28T10:00:00.000Z' }),
+            rssItem('old', { publishedAt: '2026-12-28T07:00:00.000Z', isDone: true, isRead: true }),
+          ],
+        })
+      }
+      return Response.json({ items: [], nextCursor: null })
+    })
+
+    const wrapper = mountFeed([newsletter('mid', { sentAt: '2026-12-28T08:30:00.000Z' })])
+    await flushPromises()
+
+    const posts = wrapper.findAll('.feed-post')
+    expect(posts.map((post) => post.get('h2').text())).toEqual([
+      'Post new',
+      'Issue mid',
+      'Post old',
+    ])
+    expect(posts[0].get('a.feed-post-open').attributes('href')).toBe('https://eng.example/new')
+    expect(posts[0].text()).toContain('Engineering Log')
+    expect(posts[0].text()).toContain('RSS')
+
+    await posts[0].get('[aria-label="Mark Post new done"]').trigger('click')
+    await flushPromises()
+    expect(posts[0].get('.feed-post-done').text()).toBe('Done')
+    expect(posts[0].find('[aria-label="Mark Post new done"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('filters between all items, newsletters only, and RSS posts only', async () => {
+    vi.spyOn(store, 'fetchMessageBody').mockResolvedValue(body('Newsletter body'))
+    fetch.mockImplementation(async (url) =>
+      url.includes('/messages/feed-items')
+        ? Response.json({ items: [rssItem('one')] })
+        : Response.json({ items: [], nextCursor: null }),
+    )
+    const wrapper = mountFeed([newsletter('mail-1', { sentAt: '2026-12-28T09:00:00.000Z' })])
+    await flushPromises()
+
+    const filterBtn = (label) =>
+      wrapper.findAll('.feed-filter-btn').find((button) => button.text() === label)
+
+    expect(wrapper.findAll('.feed-post')).toHaveLength(2)
+    expect(filterBtn('All').attributes('aria-pressed')).toBe('true')
+
+    await filterBtn('Newsletters').trigger('click')
+    expect(filterBtn('Newsletters').attributes('aria-pressed')).toBe('true')
+    expect(wrapper.findAll('.feed-post').map((post) => post.get('h2').text())).toEqual([
+      'Issue mail-1',
+    ])
+
+    await filterBtn('RSS').trigger('click')
+    expect(filterBtn('RSS').attributes('aria-pressed')).toBe('true')
+    expect(wrapper.findAll('.feed-post').map((post) => post.get('h2').text())).toEqual(['Post one'])
+    expect(wrapper.find('.after-posts').exists()).toBe(false)
+
+    await filterBtn('All').trigger('click')
+    expect(wrapper.findAll('.feed-post')).toHaveLength(2)
+    expect(wrapper.find('.after-posts').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('shows an empty message when filtering to RSS with no posts today', async () => {
+    fetch.mockImplementation(async () => Response.json({ items: [], nextCursor: null }))
+    const wrapper = mountFeed([newsletter('mail-1')])
+    await flushPromises()
+
+    const rssBtn = wrapper.findAll('.feed-filter-btn').find((button) => button.text() === 'RSS')
+    await rssBtn.trigger('click')
+    expect(wrapper.get('.feed-rss-empty').text()).toBe('No RSS posts today.')
+    expect(wrapper.findAll('.feed-post')).toHaveLength(0)
+    expect(wrapper.find('.after-posts').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('shows a retry message when loading followed sites fails', async () => {
+    fetch.mockImplementation(async (url) =>
+      url.includes('/messages/feed-items')
+        ? new Response(null, { status: 503 })
+        : Response.json({ items: [], nextCursor: null }),
+    )
+    const wrapper = mountFeed([])
+    await flushPromises()
+    expect(wrapper.get('.feed-rss-error').text()).toContain('Couldn’t load followed sites.')
+
+    fetch.mockImplementation(async (url) =>
+      url.includes('/messages/feed-items')
+        ? Response.json({ items: [rssItem('retry')] })
+        : Response.json({ items: [], nextCursor: null }),
+    )
+    await wrapper.get('.feed-rss-error button').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.feed-rss-error').exists()).toBe(false)
+    expect(wrapper.text()).toContain('Post retry')
+    wrapper.unmount()
   })
 })

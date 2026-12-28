@@ -746,18 +746,27 @@ onUnmounted(() => {
       @done="removeEmail"
       @keydown="forwardEmailKeydown"
     >
-      <div
-        v-if="store.isLabelRefreshing && !filteredEmails.length"
-        class="ni-empty ni-label-loading"
-        role="status"
-        aria-label="Loading emails"
-      >
-        <div class="spinner" aria-hidden="true"></div>
-      </div>
-      <div class="ni-empty" v-else-if="!filteredEmails.length">{{ emptyText }}</div>
-      <button v-if="showLoadMore" class="ni-load-more" :disabled="isLoadingMore" @click="loadMore">
-        {{ isLoadingMore ? 'Loading…' : 'Load more' }}
-      </button>
+      <template #default="{ hasRssItems }">
+        <div
+          v-if="store.isLabelRefreshing && !filteredEmails.length"
+          class="ni-empty ni-label-loading"
+          role="status"
+          aria-label="Loading emails"
+        >
+          <div class="spinner" aria-hidden="true"></div>
+        </div>
+        <div class="ni-empty" v-else-if="!filteredEmails.length && !hasRssItems">
+          {{ emptyText }}
+        </div>
+        <button
+          v-if="showLoadMore"
+          class="ni-load-more"
+          :disabled="isLoadingMore"
+          @click="loadMore"
+        >
+          {{ isLoadingMore ? 'Loading…' : 'Load more' }}
+        </button>
+      </template>
     </TheFeed>
 
     <!-- Email list -->
