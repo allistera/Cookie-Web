@@ -5,7 +5,7 @@ export function bucketStorageKey(owner) {
   return `${STORAGE_PREFIX}${owner}`
 }
 
-const BUCKET_KINDS = ['email', 'document', 'task', 'event']
+const BUCKET_KINDS = ['email', 'document', 'task', 'event', 'file', 'attachment']
 
 export const BUCKET_DEFAULT_ICON = 'ms:work'
 

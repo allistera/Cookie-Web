@@ -182,7 +182,14 @@ Cookie-Worker lives in the separate [Cookie-Worker repository](https://github.co
   a click outside close it with the bucket kept. There is one bucket per
   account, kept in this browser's localStorage, so it does not follow the
   account to other devices. The event dialog also has a pin button, since a
-  plain `b` there types into the title.
+  plain `b` there types into the title. Pin an uploaded file from its preview
+  with `b` or use the pin beside a downloadable email attachment.
+- **Turn into Space** saves a named Bucket to your account without an expiry.
+  Reopen it in **Email → Spaces** or **Open Spaces** in the command palette.
+  Search Cookie, accept individual suggestions or add pins from a new Bucket.
+  **Ask this Space** uses excerpts from saved items only. Removing a link or
+  deleting a Space keeps the original items. Spaces require the search Worker's
+  `/spaces` routes and migration `0163_spaces.sql`.
 - Manage sender acceptance and blocking in Settings → Senders. In New senders,
   select one held email and choose **Restore this message only** to release it
   without accepting its sender. With screening enabled, future mail stays held.

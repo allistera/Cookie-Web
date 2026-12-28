@@ -210,6 +210,12 @@ export function useCommands() {
         run: () => buckets.open(),
       },
       {
+        id: 'spaces-open',
+        title: 'Open Spaces',
+        icon: 'grid_view',
+        run: () => router.push('/spaces'),
+      },
+      {
         id: 'calendar-create-event',
         title: 'Create Event',
         icon: 'add',

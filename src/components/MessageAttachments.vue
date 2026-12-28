@@ -1,4 +1,6 @@
 <script setup>
+import { useBucketPin } from '../composables/useBucketCandidate'
+import { fileBucketItem } from '../lib/bucketItems'
 import SaveToDocumentsButton from './SaveToDocumentsButton.vue'
 import { attachmentIcon, formatFileSize } from '../features/mail/attachments'
 import { useInboxStore } from '../stores/inbox'
@@ -7,9 +9,11 @@ import { useInboxStore } from '../stores/inbox'
 // scrolling it. A stored file downloads when pressed and can be saved to
 // Documents; one whose contents were not kept is only named.
 defineProps({
+  messageId: { type: String, default: '' },
   attachments: { type: Array, required: true },
 })
 const store = useInboxStore()
+const pin = useBucketPin()
 </script>
 
 <template>
@@ -34,6 +38,16 @@ const store = useInboxStore()
           formatFileSize(attachment.size_bytes)
         }}</span>
       </component>
+      <button
+        v-if="messageId && attachment.downloadable"
+        type="button"
+        class="btn btn-text btn-icon"
+        :aria-label="`Toggle ${attachment.filename || 'attachment'} in Bucket`"
+        title="Toggle in Bucket"
+        @click="pin(fileBucketItem(attachment, messageId))"
+      >
+        <span class="material-symbols-outlined" aria-hidden="true">push_pin</span>
+      </button>
       <SaveToDocumentsButton v-if="attachment.downloadable" :attachment="attachment" />
     </span>
   </div>

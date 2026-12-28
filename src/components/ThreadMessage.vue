@@ -89,7 +89,7 @@ watch(
     <template v-else>
       <ExpiryNotice :message-id="message.id" :starred="Boolean(message.is_starred)" />
 
-      <MessageAttachments :attachments="body.attachments ?? []" />
+      <MessageAttachments :attachments="body.attachments ?? []" :message-id="message.id" />
 
       <DocumentMentions type="email" :id="message.id" />
 
