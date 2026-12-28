@@ -28,7 +28,35 @@ export const TRIGGER_TYPES = [
   { type: 'custom', label: 'Custom cron', icon: 'bolt' },
 ]
 
+export const AMOUNT_OPERATORS = [
+  { value: 'gt', label: 'exceeds' },
+  { value: 'gte', label: 'is at least' },
+  { value: 'lt', label: 'is under' },
+  { value: 'lte', label: 'is at most' },
+  { value: 'eq', label: 'equals' },
+]
+
+export const AMOUNT_CURRENCIES = [
+  { value: 'GBP', symbol: '£', label: '£ (GBP)' },
+  { value: 'USD', symbol: '$', label: '$ (USD)' },
+  { value: 'EUR', symbol: '€', label: '€ (EUR)' },
+]
+
+export const TASK_PRIORITIES = [
+  { value: 'normal', label: 'Normal priority', text: '', code: null },
+  { value: 'high', label: 'High priority', text: 'high-priority', code: 2 },
+  { value: 'urgent', label: 'Urgent', text: 'urgent', code: 1 },
+  { value: 'low', label: 'Low priority', text: 'low-priority', code: 4 },
+]
+
 export const CONDITION_TYPES = [
+  {
+    type: 'amount_threshold',
+    label: 'Invoice / amount',
+    icon: 'filter_alt',
+    needsValue: true,
+    valueType: 'amount',
+  },
   {
     type: 'email_from',
     label: 'Email is from',
@@ -111,7 +139,9 @@ export function newCondition(type = 'email_from') {
   return {
     id: stepId('cond'),
     type,
-    value: type === 'calendar_upcoming' ? '2' : '',
+    value: type === 'calendar_upcoming' ? '2' : type === 'amount_threshold' ? '500' : '',
+    operator: 'gt',
+    currency: 'GBP',
   }
 }
 
@@ -122,6 +152,7 @@ export function newAction(type = 'create_task') {
     value: '',
     detail: '',
     due: 'today',
+    priority: 'normal',
   }
 }
 
@@ -131,6 +162,7 @@ export function defaultWorkflow() {
     matchMode: 'all',
     conditions: [],
     actions: [newAction('reschedule_overdue')],
+    elseActions: [],
   }
 }
 
@@ -189,6 +221,17 @@ export function triggerToCron(trigger) {
 function describeCondition(condition) {
   const value = String(condition?.value ?? '').trim()
   switch (condition?.type) {
+    case 'amount_threshold': {
+      const op =
+        AMOUNT_OPERATORS.find((item) => item.value === condition.operator)?.label ?? 'exceeds'
+      const symbol =
+        AMOUNT_CURRENCIES.find((item) => item.value === condition.currency)?.symbol ?? '£'
+      const amount = Number(value)
+      if (!value || !Number.isFinite(amount) || amount < 0) {
+        return `the invoice or total amount ${op} the specified threshold`
+      }
+      return `the invoice or total amount ${op} ${symbol}${value}`
+    }
     case 'email_from':
       return value ? `an email arrived from “${value}”` : 'a matching email arrived from a sender'
     case 'email_subject':
@@ -219,9 +262,14 @@ function describeAction(action) {
   const detail = String(action?.detail ?? '').trim()
   switch (action?.type) {
     case 'create_task': {
+      const priority = TASK_PRIORITIES.find((item) => item.value === action.priority)
+      const noun = priority?.text ? `${priority.text} task (priority ${priority.code})` : 'task'
+      const article = priority?.value === 'urgent' ? 'an' : 'a'
       const due =
         action.due === 'today' ? ' due today' : action.due === 'tomorrow' ? ' due tomorrow' : ''
-      const base = value ? `Create a task titled “${value}”${due}` : `Create a task${due}`
+      const base = value
+        ? `Create ${article} ${noun} titled “${value}”${due}`
+        : `Create ${article} ${noun}${due}`
       return detail ? `${base} with details: ${detail}.` : `${base}.`
     }
     case 'reschedule_overdue':
@@ -270,23 +318,41 @@ export function compileWorkflow(workflow, timeZone) {
   const expression = isEvent ? '' : triggerToCron(trigger)
   const conditionLines = (workflow?.conditions ?? []).map(describeCondition).filter(Boolean)
   const actionLines = (workflow?.actions ?? []).map(describeAction).filter(Boolean)
+  const elseLines = conditionLines.length
+    ? (workflow?.elseActions ?? []).map(describeAction).filter(Boolean)
+    : []
+
+  const formatSteps = (lines) =>
+    lines.length === 1 ? [lines[0]] : lines.map((line, index) => `${index + 1}. ${line}`)
 
   const parts = []
-  if (conditionLines.length === 1) {
-    parts.push(`Only proceed if ${conditionLines[0]}.`)
-  } else if (conditionLines.length > 1) {
-    const joiner = workflow?.matchMode === 'any' ? 'ANY' : 'ALL'
-    parts.push(`Only proceed if ${joiner} of these conditions are true:`)
-    for (const line of conditionLines) parts.push(`- ${line}`)
-  }
+  if (conditionLines.length && elseLines.length) {
+    if (conditionLines.length === 1) {
+      parts.push(`IF ${conditionLines[0]}:`)
+    } else {
+      const joiner = workflow?.matchMode === 'any' ? 'ANY' : 'ALL'
+      parts.push(`IF ${joiner} of these conditions are true:`)
+      for (const line of conditionLines) parts.push(`- ${line}`)
+      parts.push('THEN:')
+    }
+    parts.push(...formatSteps(actionLines))
+    parts.push('OTHERWISE:')
+    parts.push(...formatSteps(elseLines))
+  } else {
+    if (conditionLines.length === 1) {
+      parts.push(`Only proceed if ${conditionLines[0]}.`)
+    } else if (conditionLines.length > 1) {
+      const joiner = workflow?.matchMode === 'any' ? 'ANY' : 'ALL'
+      parts.push(`Only proceed if ${joiner} of these conditions are true:`)
+      for (const line of conditionLines) parts.push(`- ${line}`)
+    }
 
-  if (actionLines.length === 1) {
-    parts.push(actionLines[0])
-  } else if (actionLines.length > 1) {
-    parts.push('Then perform these actions in order:')
-    actionLines.forEach((line, index) => {
-      parts.push(`${index + 1}. ${line}`)
-    })
+    if (actionLines.length === 1) {
+      parts.push(actionLines[0])
+    } else if (actionLines.length > 1) {
+      parts.push('Then perform these actions in order:')
+      parts.push(...formatSteps(actionLines))
+    }
   }
 
   const instruction = parts.join('\n').trim()

@@ -62,4 +62,23 @@ describe('AutomationBuilder', () => {
       'When an email arrives from “supplier@example.com” mentioning “Invoice”',
     )
   })
+
+  it('configures invoice amount threshold, high-priority task, and otherwise branch', async () => {
+    const { wrapper } = mountBuilder()
+    await wrapper.find('.builder-node-conditions .builder-add-btn').trigger('click')
+    await wrapper.get('[aria-label="Condition type"]').setValue('amount_threshold')
+    await wrapper.get('[aria-label="Amount threshold"]').setValue('500')
+    await wrapper.get('[aria-label="Action 1 type"]').setValue('create_task')
+    await wrapper.get('[aria-label="Task title"]').setValue('Review invoice')
+    await wrapper.get('[aria-label="Task priority"]').setValue('high')
+    await wrapper.find('.builder-node-else .builder-add-btn').trigger('click')
+
+    const preview = wrapper.get('.builder-preview-text').text()
+    expect(preview).toContain('IF the invoice or total amount exceeds £500:')
+    expect(preview).toContain(
+      'Create a high-priority task (priority 2) titled “Review invoice” due today.',
+    )
+    expect(preview).toContain('OTHERWISE:')
+    expect(preview).toContain('Mark matching emails done.')
+  })
 })
