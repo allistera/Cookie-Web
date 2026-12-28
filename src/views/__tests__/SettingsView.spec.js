@@ -578,7 +578,27 @@ describe('SettingsView', () => {
 
     await openPane(wrapper, 'appearance')
 
-    const select = wrapper.find('.settings-select')
+    expect(wrapper.get('.settings-section-title').text()).toBe('Theme')
+    const rows = wrapper.findAll('.settings-row')
+    expect(rows).toHaveLength(2)
+
+    expect(rows[0].get('.settings-row-text span').text()).toBe('Theme')
+    const themeSelect = rows[0].find('.settings-select')
+    expect(themeSelect.findAll('option').map((o) => [o.element.value, o.text()])).toEqual([
+      ['cookie', 'Cookie'],
+      ['catppuccin', 'Catppuccin'],
+    ])
+
+    await themeSelect.setValue('catppuccin')
+    expect(localStorage.getItem('cookie-color-theme')).toBe('catppuccin')
+    expect(document.documentElement.getAttribute('data-color-theme')).toBe('catppuccin')
+
+    await themeSelect.setValue('cookie')
+    expect(localStorage.getItem('cookie-color-theme')).toBe('cookie')
+    expect(document.documentElement.getAttribute('data-color-theme')).toBeNull()
+
+    expect(rows[1].get('.settings-row-text span').text()).toBe('Mode')
+    const select = rows[1].find('.settings-select')
     expect(select.exists()).toBe(true)
     const values = select.findAll('option').map((o) => o.element.value)
     expect(values).toEqual(['light', 'dark', 'system'])
