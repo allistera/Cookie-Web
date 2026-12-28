@@ -1,0 +1,53 @@
+import { mount } from '@vue/test-utils'
+import { describe, expect, it } from 'vitest'
+import { ref } from 'vue'
+import AutomationBuilder from '../AutomationBuilder.vue'
+import { defaultWorkflow } from '../../features/automations/automationBuilder'
+
+function mountBuilder() {
+  const model = ref(defaultWorkflow())
+  const wrapper = mount({
+    components: { AutomationBuilder },
+    setup: () => ({ model }),
+    template: '<AutomationBuilder v-model="model" time-zone="Europe/London" />',
+  })
+  return { wrapper, model }
+}
+
+describe('AutomationBuilder', () => {
+  it('renders trigger, conditions, actions, and live preview', () => {
+    const { wrapper } = mountBuilder()
+    expect(wrapper.find('[aria-label="Trigger"]').exists()).toBe(true)
+    expect(wrapper.find('[aria-label="Conditions"]').exists()).toBe(true)
+    expect(wrapper.find('[aria-label="Actions"]').exists()).toBe(true)
+    expect(wrapper.get('.builder-preview-cron').text()).toBe('0 9 * * *')
+    expect(wrapper.get('.builder-preview-text').text()).toBe('Move every overdue task to today.')
+  })
+
+  it('adds conditions with match mode toggle and reorders actions', async () => {
+    const { wrapper, model } = mountBuilder()
+    await wrapper.get('[aria-label="Trigger type"]').setValue('weekdays')
+    expect(wrapper.get('.builder-preview-cron').text()).toBe('0 9 * * 1-5')
+
+    await wrapper.find('.builder-node-conditions .builder-add-btn').trigger('click')
+    expect(wrapper.find('.builder-match-toggle').exists()).toBe(false)
+    await wrapper.find('.builder-node-conditions .builder-add-btn').trigger('click')
+    expect(wrapper.find('.builder-match-toggle').exists()).toBe(true)
+    await wrapper
+      .findAll('.builder-match-btn')
+      .find((btn) => btn.text().includes('OR'))
+      .trigger('click')
+    expect(model.value.matchMode).toBe('any')
+    expect(wrapper.get('.builder-preview-text').text()).toContain('ANY of these conditions')
+
+    await wrapper.find('.builder-node-actions .builder-add-btn').trigger('click')
+    expect(model.value.actions).toHaveLength(2)
+    await wrapper.get('[aria-label="Move action 2 up"]').trigger('click')
+    expect(model.value.actions[0].type).toBe('create_task')
+    expect(model.value.actions[1].type).toBe('reschedule_overdue')
+
+    await wrapper.get('[aria-label="Remove action 1"]').trigger('click')
+    expect(model.value.actions).toHaveLength(1)
+    expect(wrapper.get('[aria-label="Remove action 1"]').attributes('disabled')).toBeDefined()
+  })
+})
