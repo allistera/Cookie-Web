@@ -653,8 +653,7 @@ onUnmounted(() => {
           v-if="isTask(event)"
           class="material-symbols-outlined cr-task-icon"
           aria-hidden="true"
-          >{{ taskIcon(event) }}</span
-        ><span class="cr-chip-title">{{ event.title }}</span>
+          >{{ taskIcon(event) }}</span><span class="cr-chip-title">{{ event.title }}</span>
         <span v-if="event.done" class="visually-hidden">(done)</span>
       </button>
     </div>
@@ -695,8 +694,7 @@ onUnmounted(() => {
               v-if="isTask(item.event)"
               class="material-symbols-outlined cr-task-icon"
               aria-hidden="true"
-              >{{ taskIcon(item.event) }}</span
-            >{{ item.event.title }}</strong
+              >{{ taskIcon(item.event) }}</span>{{ item.event.title }}</strong
           >
           <span v-if="item.event.done" class="visually-hidden">(done)</span>
           <small v-if="showsTime(item)"
