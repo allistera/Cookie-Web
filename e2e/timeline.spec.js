@@ -33,6 +33,35 @@ test('a sent email opens even though it is not in the inbox list', async ({ page
   await expect(page.getByText('I confirm the selection of the White Subway Tiles')).toBeVisible()
 })
 
+test('Timeline uses the same fields and filter buttons as People', async ({ page }) => {
+  await page.route('**/messages/people?*', (route) => route.fulfill({ json: { people: [] } }))
+  const appearance = (locator) =>
+    locator.evaluate((element) => {
+      const style = getComputedStyle(element)
+      return [
+        style.height,
+        style.backgroundColor,
+        style.border,
+        style.borderRadius,
+        style.padding,
+        style.boxShadow,
+      ]
+    })
+  await page.goto('/people')
+  const field = await appearance(page.getByLabel('Search people', { exact: true }).locator('..'))
+  const active = await appearance(
+    page.getByRole('group', { name: 'Filter people' }).getByRole('button', { pressed: true }),
+  )
+  await page.goto('/timeline')
+  for (const name of ['Person', 'Project', 'Go to date']) {
+    expect(await appearance(page.getByLabel(name, { exact: true }).locator('..'))).toEqual(field)
+  }
+  const mail = page
+    .getByRole('group', { name: 'Activity types' })
+    .getByRole('button', { name: 'Mail' })
+  expect(await appearance(mail)).toEqual(active)
+})
+
 test('activity types and a person narrow the timeline', async ({ page }) => {
   await page.goto('/timeline')
   const lines = page.locator('.timeline-line')

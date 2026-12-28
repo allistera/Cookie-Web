@@ -3,6 +3,7 @@
 // anywhere and nothing here blocks a send. A false alarm costs trust in the
 // real ones, so each check stays quiet when it cannot tell.
 import { oneSlipApart, PUBLIC_DOMAINS, TYPO_DOMAINS } from './addressSimilarity'
+import { ORGANISATION_WORDS } from './contactType'
 import { parseRecipients } from './recipients'
 
 // Reply Coverage asks Cookie AI, unlike everything below. It rides in this
@@ -76,11 +77,7 @@ const NOT_A_NAME = new Set(
     ' ',
   ),
 )
-const NOT_A_PERSON = new Set(
-  'team support info sales billing ltd limited inc llc plc gmbh group service services customer help helpdesk hr accounts admin office noreply no reply hello contact newsletter news notifications bank council school university company studio the and orders enquiries marketing mail email careers jobs press'.split(
-    ' ',
-  ),
-)
+const NOT_A_PERSON = new Set([...ORGANISATION_WORDS, 'no', 'the', 'and'])
 const NICKNAMES = [
   'robert rob bob bobby',
   'william will bill billy liam',

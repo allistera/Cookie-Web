@@ -167,6 +167,9 @@ Cookie-Worker lives in the separate [Cookie-Worker repository](https://github.co
   to open. Click a group header to expand or collapse it.
 - Press `?` (or pick Keyboard Shortcuts in the `/` command palette) for a list of
   every keyboard shortcut.
+- In the People directory, choose People for individuals or Companies for
+  organisations and shared mailboxes. Cookie infers the type from the sender's
+  name and address. Search narrows the selected list.
 - The bucket collects emails, documents, tasks and calendar events for a piece
   of work in hand. Press `b` on an open email, document, task or event (or pick
   Pin to Bucket in the `/` palette) to pin it; the first pin makes the bucket and

@@ -247,7 +247,29 @@ onUnmounted(() => {
         <p class="page-subtitle">Everything you did across Cookie, newest first.</p>
       </header>
 
-      <div class="timeline-filters">
+      <div class="filter-toolbar">
+        <label class="search-field">
+          <span class="material-symbols-outlined" aria-hidden="true">search</span>
+          <input
+            v-model="person"
+            type="search"
+            aria-label="Person"
+            placeholder="Person's email address"
+            @change="applyPerson"
+          />
+        </label>
+        <label class="search-field timeline-project-field">
+          <span class="material-symbols-outlined" aria-hidden="true">folder</span>
+          <select v-model="project" aria-label="Project" @change="applyProject">
+            <option value="">All projects</option>
+            <option v-for="item in projects.projects" :key="item.id" :value="item.id">
+              {{ item.name }}
+            </option>
+          </select>
+        </label>
+        <label class="search-field timeline-date-field">
+          <input v-model="jumpTo" type="date" aria-label="Go to date" @change="applyDate" />
+        </label>
         <div class="segmented" role="group" aria-label="Activity types">
           <button
             v-for="group in GROUPS"
@@ -261,27 +283,6 @@ onUnmounted(() => {
             {{ group.label }}
           </button>
         </div>
-        <input
-          v-model="jumpTo"
-          type="date"
-          class="input"
-          aria-label="Go to date"
-          @change="applyDate"
-        />
-        <select v-model="project" class="input" aria-label="Project" @change="applyProject">
-          <option value="">All projects</option>
-          <option v-for="item in projects.projects" :key="item.id" :value="item.id">
-            {{ item.name }}
-          </option>
-        </select>
-        <input
-          v-model="person"
-          type="search"
-          class="input"
-          aria-label="Person"
-          placeholder="Person's email address"
-          @change="applyPerson"
-        />
       </div>
 
       <p v-if="filterNote" class="timeline-note" role="status">{{ filterNote }}</p>
@@ -338,17 +339,12 @@ onUnmounted(() => {
   overflow-y: auto;
 }
 
-.timeline-filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-  margin-bottom: 16px;
+.filter-toolbar .timeline-project-field {
+  flex-basis: 180px;
 }
 
-.timeline-filters .input {
-  width: auto;
-  min-width: 160px;
+.filter-toolbar .timeline-date-field {
+  flex: 0 1 160px;
 }
 
 .timeline-note,
