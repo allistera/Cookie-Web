@@ -436,4 +436,19 @@ describe('automations store', () => {
     expect(await store.dryRunDraft(NEW)).toBeNull()
     expect(notify).toHaveBeenCalledWith('Preview failed', 'error')
   })
+
+  it('loads recent runs with details for a single automation', async () => {
+    const detailed = {
+      ...RUN,
+      model: 'gpt-6-luna',
+      details: { output: 'Moved 2 tasks.', logs: [], model: 'gpt-6-luna' },
+    }
+    stubApi({
+      [`GET /automation-runs?automationId=${AUTOMATION.id}`]: () => ok({ runs: [detailed] }),
+    })
+
+    const runs = await store.loadAutomationRuns(AUTOMATION.id)
+
+    expect(runs).toEqual([detailed])
+  })
 })

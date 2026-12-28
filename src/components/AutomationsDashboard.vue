@@ -224,7 +224,15 @@ function remove(automation) {
           >
             <span class="dashboard-run-dot" aria-hidden="true"></span>
             <span class="dashboard-run-text">
-              <span class="dashboard-run-name">{{ run.automationName }}</span>
+              <span class="dashboard-run-head">
+                <span class="dashboard-run-name">{{ run.automationName }}</span>
+                <code
+                  v-if="run.model"
+                  class="dashboard-run-model"
+                  data-testid="dashboard-run-model"
+                  >{{ run.model }}</code
+                >
+              </span>
               <span class="dashboard-run-summary">
                 <template v-if="run.status === 'running'">Running...</template>
                 <template v-else>
@@ -402,6 +410,22 @@ function remove(automation) {
 .dashboard-run-name {
   font-size: 14px;
   font-weight: 600;
+}
+
+.dashboard-run-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.dashboard-run-model {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background-color: var(--bg-input);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 11px;
 }
 
 .dashboard-automation-when,

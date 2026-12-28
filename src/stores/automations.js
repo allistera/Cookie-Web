@@ -84,6 +84,14 @@ export const useAutomationsStore = defineStore('automations', {
       return run
     },
 
+    async loadAutomationRuns(automationId) {
+      const { runs } = await this.request(
+        'GET',
+        `/automation-runs?${new URLSearchParams({ automationId })}`,
+      )
+      return runs ?? []
+    },
+
     // Resolves the new automation, or null when it could not be created.
     // `mcpServers` names the MCP connections it may use; left out, it has none.
     async create({ name, instruction, trigger, mcpServers = [], useCookieMcp }) {

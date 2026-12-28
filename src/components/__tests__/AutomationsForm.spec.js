@@ -15,6 +15,7 @@ let listConnections
 beforeEach(() => {
   setActivePinia(createPinia())
   store = useAutomationsStore()
+  vi.spyOn(store, 'loadAutomationRuns').mockResolvedValue([])
   listConnections = vi
     .fn()
     .mockResolvedValue([{ server: 'todoist', name: 'Todoist', connected: true }])
@@ -209,6 +210,7 @@ describe('AutomationsForm, creating', () => {
     expect(submit(wrapper).text()).toBe('Create automation')
     expect(submit(wrapper).element.disabled).toBe(true)
     expect(wrapper.text()).toContain('Give the automation a name and an AI Task.')
+    expect(wrapper.find('[data-testid="automation-settings-runs"]').exists()).toBe(false)
   })
 
   it('is filled in from the starting point a Templates card names', async () => {
@@ -485,5 +487,111 @@ describe('AutomationsForm, an automation’s settings', () => {
     expect(alert.text()).toContain('Could not load your automations.')
     await alert.get('button').trigger('click')
     expect(load).toHaveBeenCalledTimes(2)
+  })
+
+  it('shows recent runs with logs, inputs, and model inside automation settings', async () => {
+    loadsWith([SAVED])
+    const recent = [
+      {
+        id: 'run-latest',
+        automationId: 'automation-1',
+        automationName: 'Weekly review',
+        trigger: 'schedule',
+        status: 'succeeded',
+        summary: 'Added the weekly review task.',
+        startedAt: '2026-11-28T17:00:00.000Z',
+        finishedAt: '2026-11-28T17:00:08.000Z',
+        model: 'gpt-6-luna',
+        details: {
+          model: 'gpt-6-luna',
+          inputs: {
+            instruction: 'Add a task to review the week.',
+            trigger: 'schedule',
+            timeZone: ZONE,
+            connections: ['Cookie'],
+          },
+          output: 'Created 1 task.',
+          logs: [
+            {
+              tool: 'cookie_create_task',
+              failed: false,
+              input: { content: 'Review the week' },
+            },
+          ],
+        },
+      },
+      {
+        id: 'run-older',
+        automationId: 'automation-1',
+        automationName: 'Weekly review',
+        trigger: 'manual',
+        status: 'failed',
+        summary: 'The run failed.',
+        startedAt: '2026-11-21T17:00:00.000Z',
+        finishedAt: '2026-11-21T17:00:04.000Z',
+        model: 'gpt-6.1-terra',
+        details: {
+          model: 'gpt-6.1-terra',
+          inputs: {
+            instruction: 'Add a task to review the week.',
+            trigger: 'manual',
+            timeZone: ZONE,
+            connections: ['Cookie'],
+          },
+          output: '',
+          logs: [],
+        },
+      },
+    ]
+    const loadRuns = vi.spyOn(store, 'loadAutomationRuns').mockResolvedValue(recent)
+    const getRun = vi.spyOn(store, 'getRun')
+
+    const { wrapper } = await mountPage('/automations/job?id=automation-1')
+
+    expect(loadRuns).toHaveBeenCalledWith('automation-1')
+    // Details were preloaded with the automation's recent runs, so no extra getRun call is needed.
+    expect(getRun).not.toHaveBeenCalled()
+    const section = wrapper.get('[data-testid="automation-settings-runs"]')
+    const items = section.findAll('[data-testid="settings-run"]')
+    expect(items).toHaveLength(2)
+    // Latest run is auto-expanded so its logs, inputs, and model are visible right away.
+    expect(items[0].get('button').attributes('aria-expanded')).toBe('true')
+    expect(items[0].get('[data-testid="settings-run-model"]').text()).toBe('gpt-6-luna')
+    expect(items[0].get('[data-testid="run-model"]').text()).toContain('gpt-6-luna')
+    expect(items[0].get('[data-testid="run-input-instruction"]').text()).toBe(
+      'Add a task to review the week.',
+    )
+    expect(items[0].get('.run-logs code').text()).toBe('cookie_create_task')
+    expect(items[0].get('[data-testid="run-log-inputs"]').text()).toContain('Review the week')
+
+    // Expanding the earlier run switches to its details.
+    await items[1].get('button').trigger('click')
+    expect(items[1].get('button').attributes('aria-expanded')).toBe('true')
+    expect(items[1].get('[data-testid="run-model"]').text()).toContain('gpt-6.1-terra')
+    expect(items[1].text()).toContain('No tools were called.')
+
+    // Refresh reloads recent runs.
+    await section.get('.form-runs-header button').trigger('click')
+    await flushPromises()
+    expect(loadRuns).toHaveBeenCalledTimes(2)
+  })
+
+  it('shows an empty message when the automation has no runs yet, and lets a failed load retry', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    loadsWith([SAVED])
+    const loadRuns = vi
+      .spyOn(store, 'loadAutomationRuns')
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce([])
+
+    const { wrapper } = await mountPage('/automations/job?id=automation-1')
+
+    const section = wrapper.get('[data-testid="automation-settings-runs"]')
+    expect(section.get('[role="alert"]').text()).toContain('Could not load recent runs.')
+    await section.get('[role="alert"] button').trigger('click')
+    await flushPromises()
+
+    expect(loadRuns).toHaveBeenCalledTimes(2)
+    expect(section.get('[role="status"]').text()).toBe('No runs yet for this automation.')
   })
 })

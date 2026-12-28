@@ -428,21 +428,36 @@ describe('AutomationsDashboard automations', () => {
     expect(runs[2].get('time').attributes('datetime')).toBe('2026-11-28T12:00:00.000Z')
   })
 
-  it('loads the selected run’s output and tool outcomes on demand', async () => {
+  it('loads the selected run’s model, inputs, output and tool logs (with inputs) on demand', async () => {
     const request = vi.spyOn(store, 'request').mockResolvedValue({
       run: {
         ...RUN,
+        trigger: 'event',
+        model: 'gpt-6-luna',
         details: {
+          model: 'gpt-6-luna',
+          inputs: {
+            instruction: 'Extract the invoice and create a task.',
+            trigger: 'event',
+            timeZone: 'Europe/London',
+            connections: ['Cookie', 'Todoist'],
+            event: {
+              type: 'email_received',
+              subject: 'Invoice #99',
+              from: 'Acme <billing@acme.test>',
+            },
+          },
           output: 'Moved tasks:\n- Renew passport\n- Call the bank',
           logs: [
-            { tool: 'cookie_list_tasks', failed: false },
-            { tool: 'cookie_update_task', failed: true },
+            { tool: 'cookie_list_tasks', failed: false, input: { limit: 10 } },
+            { tool: 'cookie_update_task', failed: true, input: { id: 'task-1', priority: 2 } },
           ],
         },
       },
     })
-    const wrapper = await mountLoaded()
+    const wrapper = await mountLoaded([AUTOMATION], [{ ...RUN, model: 'gpt-6-luna' }])
     const row = wrapper.get('[data-testid="dashboard-run"]')
+    expect(row.get('[data-testid="dashboard-run-model"]').text()).toBe('gpt-6-luna')
     expect(request).not.toHaveBeenCalled()
 
     await row.get('button').trigger('click')
@@ -450,6 +465,13 @@ describe('AutomationsDashboard automations', () => {
 
     expect(request).toHaveBeenCalledWith('GET', '/automation-runs?id=run-1')
     expect(row.get('button').attributes('aria-expanded')).toBe('true')
+    expect(row.get('[data-testid="run-model"]').text()).toContain('gpt-6-luna')
+    expect(row.get('[data-testid="run-trigger"]').text()).toBe('Email received')
+    expect(row.get('[data-testid="run-inputs"]').text()).toContain('Invoice #99')
+    expect(row.get('[data-testid="run-inputs"]').text()).toContain('Cookie, Todoist')
+    expect(row.get('[data-testid="run-input-instruction"]').text()).toBe(
+      'Extract the invoice and create a task.',
+    )
     expect(row.get('.run-output').text()).toContain('Renew passport')
     const logs = row.findAll('.run-logs li')
     expect(logs.map((entry) => entry.get('code').text())).toEqual([
@@ -457,6 +479,9 @@ describe('AutomationsDashboard automations', () => {
       'cookie_update_task',
     ])
     expect(logs.map((entry) => entry.get('span').text())).toEqual(['Succeeded', 'Failed'])
+    expect(logs[0].get('[data-testid="run-log-inputs"]').text()).toContain('limit')
+    expect(logs[0].get('[data-testid="run-log-inputs"]').text()).toContain('10')
+    expect(logs[1].get('[data-testid="run-log-inputs"]').text()).toContain('task-1')
 
     await row.get('button').trigger('click')
     expect(row.find('.run-details').exists()).toBe(false)
