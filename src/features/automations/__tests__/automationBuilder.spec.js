@@ -72,6 +72,35 @@ describe('automationBuilder', () => {
     expect(compiled.tooLong).toBe(true)
   })
 
+  it('compiles an email_received event trigger cleanly', () => {
+    const compiled = compileWorkflow(
+      {
+        trigger: {
+          type: 'email_received',
+          from: ' billing@supplier.example ',
+          subject: 'Invoice',
+          label: ' ',
+        },
+        matchMode: 'all',
+        conditions: [],
+        actions: [{ ...newAction('create_document'), value: 'Invoice summary' }],
+      },
+      'Europe/London',
+    )
+    expect(compiled.isEvent).toBe(true)
+    expect(compiled.trigger).toEqual({
+      type: 'event',
+      event: 'email_received',
+      from: 'billing@supplier.example',
+      subject: 'Invoice',
+      timeZone: 'Europe/London',
+    })
+    expect(compiled.scheduleLabel).toBe(
+      'When an email arrives from “billing@supplier.example” mentioning “Invoice”',
+    )
+    expect(compiled.expression).toBe('')
+  })
+
   it('provides a sensible default workflow and suggested name', () => {
     const workflow = defaultWorkflow()
     expect(compileWorkflow(workflow).expression).toBe('0 9 * * *')

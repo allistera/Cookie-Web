@@ -142,6 +142,39 @@ export function cronTrigger(expression, timeZone = localTimeZone()) {
   return { type: 'cron', expression: normalizeExpression(expression), timeZone }
 }
 
+export function isEventTrigger(trigger) {
+  return trigger?.type === 'event'
+}
+
+export function eventTrigger({
+  event = 'email_received',
+  from = '',
+  subject = '',
+  label = '',
+  timeZone = localTimeZone(),
+} = {}) {
+  const clean = (value, max) =>
+    String(value ?? '')
+      .trim()
+      .slice(0, max)
+  const trigger = { type: 'event', event, timeZone }
+  const f = clean(from, 200)
+  const s = clean(subject, 200)
+  const l = clean(label, 100)
+  if (f) trigger.from = f
+  if (s) trigger.subject = s
+  if (l) trigger.label = l
+  return trigger
+}
+
+export function eventTriggerLabel(trigger) {
+  const parts = ['When an email arrives']
+  if (trigger?.from) parts.push(`from “${trigger.from}”`)
+  if (trigger?.subject) parts.push(`mentioning “${trigger.subject}”`)
+  if (trigger?.label) parts.push(`labeled “${trigger.label}”`)
+  return parts.join(' ')
+}
+
 // The two mistakes worth catching before a save, in the Worker's own words;
 // null when neither applies. Anything else is left to the Worker, which
 // reads the whole expression and says what is wrong with it.
@@ -311,6 +344,11 @@ export function scheduleText(trigger) {
 // somewhere else, where neither time is their local one.
 export function automationWhen(automation, zone = localTimeZone()) {
   const trigger = automation.trigger
+  if (isEventTrigger(trigger)) {
+    const parts = [eventTriggerLabel(trigger)]
+    if (!automation.enabled) parts.push('Switched off')
+    return parts.join(' · ')
+  }
   const parts = [scheduleText(trigger)]
   if (!automation.enabled) parts.push('Switched off')
   else {

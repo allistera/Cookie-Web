@@ -101,6 +101,7 @@ describe('AutomationsForm, creating', () => {
     ).toEqual([
       ['automation-name', 'Name'],
       ['automation-task', 'AI Task'],
+      ['automation-trigger-kind', 'Trigger'],
       ['automation-schedule', 'Schedule (cron)'],
       // The MCP Connections boxes are labelled by wrapping them.
       [undefined, 'Cookie'],
