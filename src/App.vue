@@ -216,6 +216,13 @@ const mailSections = computed(() => [
         active: route.name === 'timeline',
       },
       {
+        id: 'people',
+        label: 'People',
+        icon: 'person',
+        to: '/people',
+        active: route.name === 'people' || route.name === 'person-detail',
+      },
+      {
         id: 'paper',
         label: 'Paper Trail',
         icon: 'receipt_long',

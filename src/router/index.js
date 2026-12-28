@@ -28,6 +28,18 @@ const router = createRouter({
       meta: { requiresAuth: true },
     },
     {
+      path: '/people',
+      name: 'people',
+      component: () => import('../views/PeopleView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/people/:address',
+      name: 'person-detail',
+      component: () => import('../views/PeopleView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
       path: '/inbox',
       name: 'traditional-inbox',
       component: () => import('../views/TraditionalInboxView.vue'),

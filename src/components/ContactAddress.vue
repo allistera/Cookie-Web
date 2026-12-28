@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, ref } from 'vue'
 
+import router from '../router'
 import { useContactInsightsStore } from '../stores/contactInsights'
 
 const props = defineProps({
@@ -42,6 +43,15 @@ function viewInsights() {
   void store.openContact({ address: props.address, name: props.name })
 }
 
+function openFullProfile() {
+  showing.value = false
+  const normalized = String(props.address ?? '')
+    .trim()
+    .toLowerCase()
+  if (!normalized) return
+  void router.push({ name: 'person-detail', params: { address: normalized } })
+}
+
 onBeforeUnmount(() => window.clearTimeout(closeTimer))
 </script>
 
@@ -71,6 +81,15 @@ onBeforeUnmount(() => window.clearTimeout(closeTimer))
       <button type="button" @mousedown.stop @click.stop="viewInsights">
         View Insights
         <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
+      </button>
+      <button
+        type="button"
+        class="contact-address-profile"
+        @mousedown.stop
+        @click.stop="openFullProfile"
+      >
+        Open full profile
+        <span class="material-symbols-outlined" aria-hidden="true">person</span>
       </button>
     </span>
   </span>
@@ -173,6 +192,16 @@ onBeforeUnmount(() => window.clearTimeout(closeTimer))
 
 .contact-address-popover button:hover {
   background: var(--accent-soft);
+}
+
+.contact-address-popover .contact-address-profile {
+  border-color: var(--border-color);
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.contact-address-popover .contact-address-profile:hover {
+  background: var(--bg-hover);
 }
 
 .contact-address-popover .material-symbols-outlined {
