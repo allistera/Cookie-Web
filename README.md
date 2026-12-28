@@ -768,10 +768,10 @@ step. The `/generate` shortcut still opens the full composer.
 
 ### AI Task
 
-In Tasks, select **AI Task** below **Add Task**. Describe an idea such as
-“Plan day trip to London” and press Enter or the submit arrow. Cookie generates
-a title, description, and useful subtasks, saves them in Inbox, and opens the
-new task. The centered prompt blurs the background, supports Escape to close,
+In Tasks, select **Create Task**. Describe an idea such as “Plan day trip to
+London” and press Enter or the submit arrow. **Generate Sub-Tasks** is checked
+by default. Clear it inside the prompt to create just the main task. Cookie
+generates a title and description, saves the task in Inbox and opens it. The centered prompt blurs the background, supports Escape to close,
 and keeps your text if generation fails. The Tasks Worker must provide
 `POST /task-items/generate`; it uses the existing server-side AI credentials.
 
