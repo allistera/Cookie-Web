@@ -5,7 +5,11 @@ import AutomationDryRunPreview from './AutomationDryRunPreview.vue'
 import AutomationRunDetails from './AutomationRunDetails.vue'
 import { useAuth } from '../composables/useAuth'
 import { chatGptUrl } from '../lib/askChatGpt'
-import { automationWhen, formatMoment } from '../features/automations/automationJobs'
+import {
+  automationWhen,
+  formatMoment,
+  isChainTrigger,
+} from '../features/automations/automationJobs'
 import {
   NEW_AUTOMATION_SECTION,
   automationRoute,
@@ -57,11 +61,24 @@ async function dryRun(automation) {
   }
 }
 
+async function runNow(automation) {
+  const ran = await store.runNow(automation.id)
+  const hasChained = store.personalAutomations.some(
+    (row) =>
+      row.enabled &&
+      isChainTrigger(row.trigger) &&
+      row.trigger.sourceAutomationId === automation.id,
+  )
+  if (ran && hasChained) await store.load()
+}
+
 async function runFromPreview() {
   const automationId = dryRunResult.value?.automationId
   if (!automationId) return
   dryRunResult.value = null
-  await store.runNow(automationId)
+  const automation = store.personalAutomations.find((row) => row.id === automationId)
+  if (automation) await runNow(automation)
+  else await store.runNow(automationId)
 }
 
 // The checkbox flips as soon as it is clicked, before the Worker has agreed.
@@ -128,7 +145,9 @@ function remove(automation) {
         >
           <span class="dashboard-automation-text">
             <span class="dashboard-automation-name">{{ automation.name }}</span>
-            <span class="dashboard-automation-when">{{ automationWhen(automation) }}</span>
+            <span class="dashboard-automation-when">{{
+              automationWhen(automation, undefined, store.automations)
+            }}</span>
           </span>
           <label class="dashboard-switch">
             <input
@@ -162,7 +181,7 @@ function remove(automation) {
             class="btn btn-secondary"
             :disabled="store.busy.includes(automation.id)"
             :aria-label="`Run ${automation.name} now`"
-            @click="store.runNow(automation.id)"
+            @click="runNow(automation)"
           >
             Run now
           </button>

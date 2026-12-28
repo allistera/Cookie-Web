@@ -129,4 +129,27 @@ describe('automationBuilder', () => {
     expect(compileWorkflow(workflow).instruction).toBe('Move every overdue task to today.')
     expect(suggestWorkflowName(workflow)).toBe('Move overdue tasks to today')
   })
+
+  it('compiles a chained automation_succeeded trigger with source name', () => {
+    const compiled = compileWorkflow(
+      {
+        trigger: { type: 'automation_succeeded', sourceAutomationId: 'auto-1' },
+        matchMode: 'all',
+        conditions: [],
+        actions: [{ ...newAction('send_notification'), value: 'Ready!' }],
+      },
+      'Europe/London',
+      [{ id: 'auto-1', name: 'Extract invoice' }],
+    )
+    expect(compiled.isEvent).toBe(true)
+    expect(compiled.isChain).toBe(true)
+    expect(compiled.trigger).toEqual({
+      type: 'event',
+      event: 'automation_succeeded',
+      sourceAutomationId: 'auto-1',
+      timeZone: 'Europe/London',
+    })
+    expect(compiled.scheduleLabel).toBe('After “Extract invoice” succeeds')
+    expect(compiled.expression).toBe('')
+  })
 })

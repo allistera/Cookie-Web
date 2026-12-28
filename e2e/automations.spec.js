@@ -117,6 +117,44 @@ test('an automation is created from its template, run now, switched off and dele
   await expect(dashboard.getByRole('status')).toHaveText('No automation runs yet.')
 })
 
+test('an automation can be chained to run automatically when another finishes successfully', async ({
+  page,
+}) => {
+  await createAutomation(page, 'Europe/London', {
+    name: 'First automation',
+    instruction: 'Move every overdue task to today.',
+    expression: '0 9 * * *',
+  })
+
+  await page.goto('/automations/new')
+  const form = page.getByTestId('automations-form')
+  await form.getByLabel('Name', { exact: true }).fill('Second automation')
+  await form.getByLabel('AI Task', { exact: true }).fill('Rebuild AI Today.')
+  await form.getByLabel('Trigger', { exact: true }).selectOption('chain')
+  await form.getByLabel('Run after', { exact: true }).selectOption({ label: 'First automation' })
+  await form.getByRole('button', { name: 'Create automation' }).click()
+
+  await expect(page).toHaveURL(/\/automations$/)
+  const dashboard = page.getByTestId('automations-dashboard')
+  const secondRow = dashboard
+    .getByTestId('dashboard-automation')
+    .filter({ hasText: 'Second automation' })
+  await expect(secondRow).toContainText('After “First automation” succeeds')
+
+  const firstRow = dashboard
+    .getByTestId('dashboard-automation')
+    .filter({ hasText: 'First automation' })
+  await firstRow.getByRole('button', { name: 'Dry run First automation' }).click()
+  await expect(dashboard.getByTestId('dry-run-chained')).toContainText('“Second automation”')
+  await dashboard.getByRole('button', { name: 'Dismiss dry run preview' }).click()
+
+  await firstRow.getByRole('button', { name: 'Run First automation now' }).click()
+  const runs = dashboard.getByTestId('dashboard-run')
+  await expect(runs).toHaveCount(2)
+  await expect(runs.first()).toContainText('Second automation')
+  await expect(runs.first()).toContainText('I rebuilt AI Today.')
+})
+
 test('an automation’s Settings change its AI Task and schedule, and a refused schedule says why', async ({
   page,
 }) => {

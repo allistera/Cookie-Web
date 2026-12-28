@@ -81,4 +81,20 @@ describe('AutomationBuilder', () => {
     expect(preview).toContain('OTHERWISE:')
     expect(preview).toContain('Mark matching emails done.')
   })
+
+  it('configures a chained automation trigger selecting a previous automation', async () => {
+    const wrapper = mount(AutomationBuilder, {
+      props: {
+        modelValue: defaultWorkflow(),
+        timeZone: 'Europe/London',
+        automations: [{ id: 'auto-1', name: 'Extract supplier invoice' }],
+        'onUpdate:modelValue': (next) => wrapper.setProps({ modelValue: next }),
+      },
+    })
+    await wrapper.get('[aria-label="Trigger type"]').setValue('automation_succeeded')
+    await wrapper.get('[aria-label="Run after automation"]').setValue('auto-1')
+
+    expect(wrapper.get('.builder-preview-cron').text()).toBe('event: automation_succeeded')
+    expect(wrapper.text()).toContain('After “Extract supplier invoice” succeeds')
+  })
 })

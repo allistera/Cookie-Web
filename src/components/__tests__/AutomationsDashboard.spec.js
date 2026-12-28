@@ -250,6 +250,37 @@ describe('AutomationsDashboard automations', () => {
     expect(wrapper.find('[data-testid="dry-run-preview"]').exists()).toBe(false)
   })
 
+  it('shows the upstream automation name for chained automations and reloads after running a parent', async () => {
+    const child = {
+      ...AUTOMATION,
+      id: 'automation-2',
+      name: 'Follow-up summary',
+      nextRunAt: null,
+      trigger: {
+        type: 'event',
+        event: 'automation_succeeded',
+        sourceAutomationId: 'automation-1',
+        timeZone: localTimeZone(),
+      },
+    }
+    const runNow = vi.spyOn(store, 'runNow').mockResolvedValue(true)
+    const wrapper = await mountLoaded([AUTOMATION, child], [])
+    const rows = wrapper.findAll('[data-testid="dashboard-automation"]')
+
+    expect(rows[1].get('.dashboard-automation-when').text()).toBe(
+      'After “Reschedule Overdue Tasks to Today” succeeds',
+    )
+
+    await rows[0]
+      .get('button[aria-label="Run Reschedule Overdue Tasks to Today now"]')
+      .trigger('click')
+    await flushPromises()
+
+    expect(runNow).toHaveBeenCalledWith('automation-1')
+    // Initial mount load + post-run reload to pick up the chained automation's run.
+    expect(store.load).toHaveBeenCalledTimes(2)
+  })
+
   const SYNC = {
     id: 'system-1',
     name: 'Todoist Sync',
