@@ -69,6 +69,41 @@ describe('AutomationsForm, creating', () => {
     })
   })
 
+  it('offers connected custom MCP servers under MCP Connections', async () => {
+    listConnections.mockResolvedValue([
+      { server: 'todoist', name: 'Todoist', connected: false },
+      {
+        server: 'mcp_a1b2c3d4',
+        name: 'Linear',
+        url: 'https://mcp.linear.example/mcp',
+        custom: true,
+        auth: 'none',
+        connected: true,
+      },
+    ])
+    const create = vi.spyOn(store, 'create').mockResolvedValue({ id: 'automation-1' })
+    const { wrapper } = await mountPage()
+
+    const boxes = wrapper.findAll('input[aria-describedby="automation-connections-hint"]')
+    expect(boxes).toHaveLength(2)
+    expect(boxes[0].element.disabled).toBe(true)
+    expect(boxes[1].element.disabled).toBe(false)
+
+    await name(wrapper).setValue('Triage Linear')
+    await task(wrapper).setValue('Check open Linear issues.')
+    await boxes[1].setValue(true)
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(create).toHaveBeenCalledWith({
+      name: 'Triage Linear',
+      instruction: 'Check open Linear issues.',
+      trigger: { type: 'cron', expression: '0 9 * * *', timeZone: localTimeZone() },
+      mcpServers: ['mcp_a1b2c3d4'],
+      useCookieMcp: true,
+    })
+  })
+
   it('previews an unsaved automation with Dry run without saving it', async () => {
     const create = vi.spyOn(store, 'create').mockResolvedValue({ id: 'automation-1' })
     const dryRunDraft = vi.spyOn(store, 'dryRunDraft').mockResolvedValue({
