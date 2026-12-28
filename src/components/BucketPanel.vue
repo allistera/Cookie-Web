@@ -1,5 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { spaceBody, spaceRequest } from '../lib/spaces'
 import EmojiPicker from './EmojiPicker.vue'
 import {
   BUCKET_TTL_CHOICES,
@@ -19,6 +21,9 @@ import { useToastStore } from '../stores/toasts'
 // Done finishes with the bucket, removing it and everything in it.
 const store = useBucketsStore()
 const inbox = useInboxStore()
+const router = useRouter()
+const saveError = ref('')
+
 const toasts = useToastStore()
 
 const bucket = computed(() => store.bucket)
@@ -34,6 +39,40 @@ const expiryOpen = ref(false)
 const panelRef = ref(null)
 const titleInput = ref(null)
 
+async function convert() {
+  const original = bucket.value
+  if (!original || store.converting || store.expireIfDue()) return
+  if (!original.title.trim()) {
+    saveError.value = 'Name your Bucket to save it as a Space.'
+    titleInput.value?.focus()
+    return
+  }
+  const snapshot = JSON.stringify(original)
+  store.converting = true
+  saveError.value = ''
+  let space
+  try {
+    space = await spaceRequest('', { method: 'POST', body: spaceBody(original) })
+  } catch (error) {
+    if (store.ownerSub === original.owner) {
+      saveError.value = error.userMessage || 'Could not save this Space. Please try again.'
+      if (!store.isOpen) toasts.notify(saveError.value, 'error')
+    }
+    return
+  } finally {
+    if (store.ownerSub === original.owner) store.converting = false
+  }
+  if (store.ownerSub !== original.owner) return
+  // A pin or edit during the save belongs to the temporary Bucket.
+  const stillOpen = store.isOpen && store.bucket === original
+  if (store.bucket === original && JSON.stringify(store.bucket) === snapshot) store.clear()
+  if (stillOpen) {
+    store.close()
+    await router.push('/spaces/' + space.id)
+  }
+  toasts.notify('Space saved.', 'success')
+}
+
 function subtitle(item) {
   return bucketItemSubtitle(item, new Date(now.value))
 }
@@ -47,6 +86,7 @@ function remove(item) {
 }
 
 function rename(event) {
+  saveError.value = ''
   store.rename(event.target.value)
 }
 
@@ -210,9 +250,18 @@ onBeforeUnmount(() => {
       </p>
     </div>
 
+    <p v-if="saveError" role="alert" class="page-subtitle">{{ saveError }}</p>
     <footer class="bucket-footer">
       <span class="bucket-hint">Press <kbd>B</kbd> on any item to pin it</span>
-      <button type="button" class="bucket-done btn btn-primary" @click="done">
+      <button type="button" class="btn btn-secondary" :disabled="store.converting" @click="convert">
+        {{ store.converting ? 'Saving…' : 'Turn into Space' }}
+      </button>
+      <button
+        type="button"
+        class="bucket-done btn btn-primary"
+        :disabled="store.converting"
+        @click="done"
+      >
         <span class="material-symbols-outlined" aria-hidden="true">check</span>
         <span>Done</span>
       </button>
@@ -509,12 +558,14 @@ onBeforeUnmount(() => {
 .bucket-footer {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 12px;
   margin-top: 16px;
 }
 
 .bucket-hint {
+  margin-right: auto;
   font-size: 13px;
   color: var(--text-secondary);
 }

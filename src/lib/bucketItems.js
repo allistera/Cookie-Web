@@ -26,6 +26,8 @@ const KIND_ICONS = {
   document: 'description',
   task: 'task_alt',
   event: 'calendar_month',
+  file: 'description',
+  attachment: 'attach_file',
 }
 
 const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/
@@ -94,10 +96,24 @@ export function eventBucketItem(event) {
   }
 }
 
+export function fileBucketItem(file, messageId) {
+  if (!file?.id) return null
+  return {
+    kind: messageId ? 'attachment' : 'file',
+    id: String(file.id),
+    title: file.filename || file.name || file.title || 'Untitled file',
+    meta: messageId ? { messageId } : {},
+  }
+}
+
 // --- Opening an item again ---
 
 export function bucketItemRoute(item) {
   switch (item.kind) {
+    case 'attachment':
+      return { path: '/inbox', query: { open: item.meta.messageId, linked: '1' } }
+    case 'file':
+      return { path: `/documents/file/${encodeURIComponent(item.id)}` }
     case 'email': {
       const query = {}
       if (item.meta?.folder) query.filter = item.meta.folder
@@ -174,6 +190,10 @@ function endTime(start, duration) {
 export function bucketItemSubtitle(item, now = new Date()) {
   const meta = item.meta ?? {}
   switch (item.kind) {
+    case 'attachment':
+      return 'Email attachment'
+    case 'file':
+      return 'Uploaded file'
     case 'email':
       return [meta.sender, formatMoment(meta.sentAt, now)].filter(Boolean).join(' · ')
     case 'document': {
@@ -187,6 +207,7 @@ export function bucketItemSubtitle(item, now = new Date()) {
     case 'event': {
       const day = formatDay(meta.date, now)
       if (meta.allDay || !meta.start) return [day, 'all day'].filter(Boolean).join(' · ')
+      if (!meta.duration) return [day, meta.start].filter(Boolean).join(' ')
       const end = endTime(meta.start, meta.duration)
       return `${day} ${meta.start}${end ? `-${end}` : ''}`.trim()
     }

@@ -46,6 +46,7 @@ beforeEach(async () => {
     routes: [
       { path: '/', component: { template: '<div />' } },
       { path: '/inbox', component: { template: '<div />' } },
+      { path: '/spaces/:spaceId', component: { template: '<div />' } },
       { path: '/calendar', component: { template: '<div />' } },
     ],
   })
@@ -60,6 +61,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   wrapper?.unmount()
+  vi.unstubAllGlobals()
   vi.useRealTimers()
   localStorage.clear()
 })
@@ -185,6 +187,47 @@ describe('BucketPanel', () => {
 
     escape()
     expect(store.isOpen).toBe(false)
+  })
+
+  it('keeps the Bucket on failure and converts only the saved references on retry', async () => {
+    const request = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(Response.json({ id: 'trip' }))
+    vi.stubGlobal('fetch', request)
+    await render()
+    const convert = wrapper.get('button.btn-secondary')
+    await convert.trigger('click')
+    expect(request).not.toHaveBeenCalled()
+    store.rename('Trip')
+    await convert.trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toContain('Could not save')
+    expect(store.items).toEqual([email, event])
+    await convert.trigger('click')
+    await flushPromises()
+    expect(JSON.parse(request.mock.calls[1][1].body)).toEqual({
+      title: 'Trip',
+      icon: 'ms:work',
+      items: [
+        { kind: 'email', id: 'msg-1' },
+        { kind: 'event', id: 'ev-1' },
+      ],
+    })
+    expect(store.hasBucket).toBe(false)
+    expect(router.currentRoute.value.path).toBe('/spaces/trip')
+  })
+
+  it('keeps changes made while the Space is saving', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ id: 'trip' })))
+    store.rename('Trip')
+    await render()
+    const pending = wrapper.get('button.btn-secondary').trigger('click')
+    store.togglePin({ kind: 'task', id: 'pack', title: 'Pack' })
+    await pending
+    await flushPromises()
+    expect(store.items).toHaveLength(3)
+    expect(router.currentRoute.value.path).toBe('/spaces/trip')
   })
 
   it('shows an empty bucket how to fill it', async () => {

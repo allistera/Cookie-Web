@@ -1,5 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { useBucketCandidate } from '../composables/useBucketCandidate'
+import { fileBucketItem } from '../lib/bucketItems'
 import { useRouter } from 'vue-router'
 import { useDocumentFilesStore } from '../stores/documentFiles'
 import { useInboxStore } from '../stores/inbox'
@@ -17,6 +19,7 @@ const store = useDocumentFilesStore()
 const router = useRouter()
 
 const file = ref(null)
+useBucketCandidate(() => (file.value?.id === props.fileId ? fileBucketItem(file.value) : null))
 const objectUrl = ref('')
 const pdfUrl = computed(() => {
   const page = String(router.currentRoute.value.query.page ?? '')

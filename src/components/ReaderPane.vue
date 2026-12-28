@@ -836,7 +836,7 @@ onUnmounted(() => {
 
       <!-- The open email's files sit above the conversation, under the
            invitation box, so they are found without scrolling its body. -->
-      <MessageAttachments :attachments="openEmailAttachments" />
+      <MessageAttachments :attachments="openEmailAttachments" :message-id="openEmail?.id" />
 
       <DocumentMentions type="email" :id="openEmail.id" />
 

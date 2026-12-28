@@ -28,6 +28,12 @@ const router = createRouter({
       meta: { requiresAuth: true },
     },
     {
+      path: '/spaces/:spaceId?',
+      name: 'spaces',
+      component: () => import('../views/SpacesView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
       path: '/people',
       name: 'people',
       component: () => import('../views/PeopleView.vue'),

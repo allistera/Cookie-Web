@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import ThreadMessage from '../ThreadMessage.vue'
+import { useBucketsStore } from '../../stores/buckets'
 import { useInboxStore } from '../../stores/inbox'
 import { MESSAGES_API_URL } from '../../lib/apiWorkers'
 import { setAuth0Client } from '../../auth0-client'
@@ -118,6 +119,13 @@ describe('ThreadMessage', () => {
       'Save plan.pdf to Documents',
     )
     expect(groups[1].find('.save-documents-button').exists()).toBe(false)
+    const buckets = useBucketsStore()
+    buckets.setOwner('test-attachment')
+    await groups[0].get('button[aria-label="Toggle plan.pdf in Bucket"]').trigger('click')
+    expect(buckets.items).toEqual([
+      { kind: 'attachment', id: 'att-1', title: 'plan.pdf', meta: { messageId: 'msg-1' } },
+    ])
+    buckets.clear()
   })
 
   it('shows a failure line when the message cannot be loaded', async () => {

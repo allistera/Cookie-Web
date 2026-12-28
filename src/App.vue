@@ -223,6 +223,13 @@ const mailSections = computed(() => [
         active: route.name === 'people' || route.name === 'person-detail',
       },
       {
+        id: 'spaces',
+        label: 'Spaces',
+        icon: 'collections_bookmark',
+        to: '/spaces',
+        active: route.name === 'spaces',
+      },
+      {
         id: 'paper',
         label: 'Paper Trail',
         icon: 'receipt_long',

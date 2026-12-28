@@ -23,6 +23,7 @@ export const useBucketsStore = defineStore('buckets', {
     candidate: null,
     candidateToken: null,
     isOpen: false,
+    converting: false,
   }),
 
   getters: {
@@ -40,6 +41,7 @@ export const useBucketsStore = defineStore('buckets', {
       const owner = sub || null
       if (owner === this.ownerSub) return
       this.ownerSub = owner
+      this.converting = false
       this.candidate = null
       this.candidateToken = null
       this.isOpen = false
