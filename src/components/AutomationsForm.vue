@@ -616,9 +616,7 @@ async function save() {
           </button>
         </div>
 
-        <p v-if="runsLoading && !recentRuns.length" class="form-note" role="status">
-          Loading recent runs…
-        </p>
+        <p v-if="runsLoading && !recentRuns.length" class="form-note">Loading recent runs…</p>
         <p v-else-if="runsFailed && !recentRuns.length" class="form-note" role="alert">
           Could not load recent runs.
           <button type="button" class="form-link" @click="loadRecentRuns()">Try again</button>
@@ -662,7 +660,9 @@ async function save() {
             <AutomationRunDetails v-if="expandedRunId === run.id" :run="run" />
           </li>
         </ol>
-        <p v-else class="form-note" role="status">No runs yet for this automation.</p>
+        <p v-else class="form-note" data-testid="settings-runs-empty">
+          No runs yet for this automation.
+        </p>
       </section>
     </template>
 

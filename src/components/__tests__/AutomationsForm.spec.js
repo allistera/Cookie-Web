@@ -592,6 +592,8 @@ describe('AutomationsForm, an automation’s settings', () => {
     await flushPromises()
 
     expect(loadRuns).toHaveBeenCalledTimes(2)
-    expect(section.get('[role="status"]').text()).toBe('No runs yet for this automation.')
+    expect(section.get('[data-testid="settings-runs-empty"]').text()).toBe(
+      'No runs yet for this automation.',
+    )
   })
 })

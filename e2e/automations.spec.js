@@ -94,6 +94,11 @@ test('an automation is created from its template, run now, switched off and dele
   const toggle = run.getByRole('button')
   await toggle.press('Enter')
   await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  await expect(run.getByTestId('run-model')).toContainText('gpt-6-luna')
+  await expect(run.getByRole('heading', { name: 'Inputs' })).toBeVisible()
+  await expect(run.getByTestId('run-input-instruction')).toContainText(
+    'Move every overdue task to today.',
+  )
   await expect(run.getByRole('heading', { name: 'Output' })).toBeVisible()
   await expect(run.getByRole('heading', { name: 'Logs' })).toBeVisible()
   await expect(run.getByText('cookie_reschedule_overdue_tasks')).toBeVisible()
@@ -213,12 +218,16 @@ test('an automation’s Settings change its AI Task and schedule, and a refused 
   await row.getByRole('button', { name: /^Run .* now$/ }).click()
   await expect(dashboard.getByTestId('dashboard-run').first()).toContainText('Nothing was overdue.')
 
-  // Opened directly, the page reads the automation first.
+  // Opened directly, the page reads the automation first and shows recent run logs.
   await page.goto(settingsUrl)
   await expect(form.getByLabel('AI Task', { exact: true })).toHaveValue(
     'Add a task to review the week, and move anything overdue to today.',
   )
   await expect(schedule).toHaveValue('Every 2 hours from 09:00 to 17:00, weekdays')
+  const recentRuns = form.getByTestId('automation-settings-runs')
+  await expect(recentRuns.getByTestId('settings-run')).toHaveCount(1)
+  await expect(recentRuns.getByTestId('run-model')).toContainText('gpt-6-luna')
+  await expect(recentRuns.getByText('cookie_reschedule_overdue_tasks')).toBeVisible()
 
   await page.goto('/automations/job?id=not-an-automation')
   await expect(form.getByRole('heading', { level: 1 })).toHaveText('Automation not found')

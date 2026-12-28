@@ -5221,7 +5221,18 @@ export function localApiPlugin() {
           )
           .map((row) => ({ id: row.id, name: row.name }))
       : []
-    const details = { output: '', logs, plannedActions }
+    const details = {
+      output: '',
+      logs,
+      plannedActions,
+      model: 'gpt-6-luna',
+      inputs: {
+        instruction: automation.instruction,
+        trigger: 'dry_run',
+        timeZone: automation.trigger?.timeZone,
+        connections: automation.useCookieMcp === false ? [] : ['Cookie'],
+      },
+    }
     if (chainedAutomations.length) details.chainedAutomations = chainedAutomations
     return {
       dryRun: true,
@@ -5230,6 +5241,7 @@ export function localApiPlugin() {
       trigger: 'dry_run',
       status: 'succeeded',
       summary: said.join(' '),
+      model: 'gpt-6-luna',
       startedAt: nowIso,
       finishedAt: nowIso,
       details,
@@ -5270,10 +5282,24 @@ export function localApiPlugin() {
       trigger: 'manual',
       status: failed ? 'failed' : 'succeeded',
       summary: said.join(' '),
+      model: 'gpt-6-luna',
       startedAt: new Date().toISOString(),
       finishedAt: new Date().toISOString(),
     }
-    state.automationRuns.unshift({ ...run, details: { output: '', logs } })
+    state.automationRuns.unshift({
+      ...run,
+      details: {
+        output: '',
+        logs,
+        model: 'gpt-6-luna',
+        inputs: {
+          instruction: automation.instruction,
+          trigger: 'manual',
+          timeZone: automation.trigger?.timeZone,
+          connections: automation.useCookieMcp === false ? [] : ['Cookie'],
+        },
+      },
+    })
     if (!failed && depth < 5) {
       const followers = state.automations.filter(
         (row) =>
@@ -5397,6 +5423,14 @@ export function localApiPlugin() {
       if (id !== null) {
         const run = state.automationRuns.find((row) => row.id === id)
         return run ? json(res, { run }) : json(res, { error: 'Run not found' }, 404)
+      }
+      const automationId = url.searchParams.get('automationId')
+      if (automationId !== null) {
+        return json(res, {
+          runs: state.automationRuns
+            .filter((row) => row.automationId === automationId)
+            .slice(0, 10),
+        })
       }
       return json(res, { runs: listedRuns(state) })
     }
