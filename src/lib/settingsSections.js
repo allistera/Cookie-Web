@@ -19,7 +19,7 @@ export const settingsSectionGroups = [
       { id: 'out-of-office', label: 'Out of office', icon: 'schedule' },
       { id: 'senders', label: 'Senders and screening', icon: 'person' },
       { id: 'subscriptions', label: 'Subscriptions', icon: 'unsubscribe' },
-      { id: 'feeds', label: 'RSS feeds', icon: 'rss_feed' },
+      { id: 'feeds', label: 'RSS feeds', icon: 'auto_stories' },
       { id: 'labels', label: 'Labels', icon: 'label' },
       { id: 'categories', label: 'Categories', icon: 'folder' },
       { id: 'rules', label: 'Rules', icon: 'rule' },
