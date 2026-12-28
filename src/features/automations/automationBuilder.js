@@ -9,6 +9,7 @@ import {
   eventTriggerLabel,
   normalizeExpression,
 } from './automationJobs'
+import { parseSchedule } from './humanSchedule'
 
 export const MAX_INSTRUCTION_LENGTH = 2000
 
@@ -32,7 +33,7 @@ export const TRIGGER_TYPES = [
   { type: 'weekly', label: 'Specific days', icon: 'calendar_month' },
   { type: 'hourly', label: 'Every N hours', icon: 'schedule' },
   { type: 'monthly', label: 'Monthly', icon: 'calendar_month' },
-  { type: 'custom', label: 'Custom cron', icon: 'bolt' },
+  { type: 'custom', label: 'Custom schedule', icon: 'bolt' },
 ]
 
 export const AMOUNT_OPERATORS = [
@@ -219,8 +220,10 @@ export function triggerToCron(trigger) {
       const dom = Math.min(31, Math.max(1, Math.round(Number(trigger.dayOfMonth) || 1)))
       return `${minute} ${hour} ${dom} * *`
     }
-    case 'custom':
-      return normalizeExpression(trigger.expression) || '0 9 * * *'
+    case 'custom': {
+      const parsed = parseSchedule(trigger.expression)
+      return parsed.expression || normalizeExpression(trigger.expression) || '0 9 * * *'
+    }
     default:
       return `${minute} ${hour} * * *`
   }

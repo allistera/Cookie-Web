@@ -7,7 +7,6 @@ import {
   automationJob,
   chainTrigger,
   cronLabel,
-  cronProblem,
   cronTrigger,
   eventTrigger,
   eventTriggerLabel,
@@ -15,8 +14,12 @@ import {
   isChainTrigger,
   isEventTrigger,
   localTimeZone,
-  normalizeExpression,
 } from '../features/automations/automationJobs'
+import {
+  canonicalCron,
+  parseSchedule,
+  scheduleInputValue,
+} from '../features/automations/humanSchedule'
 import {
   EXTERNAL_AUTOMATION_CONNECTIONS,
   automationConnection,
@@ -51,7 +54,7 @@ const draft = reactive({
   name: job?.title ?? '',
   instruction: job?.instruction ?? '',
   triggerKind: 'cron',
-  expression: job?.expression ?? DEFAULT_EXPRESSION,
+  scheduleInput: scheduleInputValue(job?.expression ?? DEFAULT_EXPRESSION),
   eventFrom: '',
   eventSubject: '',
   eventLabel: '',
@@ -83,7 +86,7 @@ watch(
       draft.eventLabel = row.trigger.label ?? ''
     } else {
       draft.triggerKind = 'cron'
-      draft.expression = row.trigger?.expression ?? ''
+      draft.scheduleInput = scheduleInputValue(row.trigger?.expression ?? '')
     }
     draft.useCookieMcp = row.useCookieMcp ?? true
     draft.mcpServers = [...(row.mcpServers ?? [])]
@@ -138,11 +141,12 @@ watch(
   },
 )
 
-const expression = computed(() => normalizeExpression(draft.expression))
+const parsedSchedule = computed(() => parseSchedule(draft.scheduleInput))
+const expression = computed(() => parsedSchedule.value.expression)
 const scheduleProblem = computed(() =>
-  draft.triggerKind === 'cron' ? cronProblem(draft.expression) : null,
+  draft.triggerKind === 'cron' ? parsedSchedule.value.problem : null,
 )
-const scheduleWords = computed(() => cronLabel(draft.expression))
+const scheduleWords = computed(() => cronLabel(expression.value))
 const currentTrigger = computed(() => {
   if (draft.triggerKind === 'chain') {
     return chainTrigger({
@@ -178,7 +182,7 @@ const sameTrigger = (a, b) => {
       (a.label ?? '') === (b.label ?? '')
     )
   }
-  return a?.expression === b?.expression
+  return canonicalCron(a?.expression) === canonicalCron(b?.expression)
 }
 const mode = ref(route.query.mode === 'builder' && !isSettings ? 'builder' : 'ai')
 const workflow = ref(defaultWorkflow())
@@ -195,7 +199,7 @@ function applyCompiledWorkflow(compiled) {
     draft.eventLabel = compiled.trigger.label ?? ''
   } else {
     draft.triggerKind = 'cron'
-    draft.expression = compiled.expression
+    draft.scheduleInput = scheduleInputValue(compiled.expression)
   }
 }
 
@@ -397,7 +401,7 @@ async function save() {
           <div class="form-field">
             <label for="automation-trigger-kind">Trigger</label>
             <select id="automation-trigger-kind" v-model="draft.triggerKind" class="field">
-              <option value="cron">Schedule (cron)</option>
+              <option value="cron">Schedule</option>
               <option value="event">When an email arrives</option>
               <option value="chain">When another automation finishes</option>
             </select>
@@ -463,22 +467,21 @@ async function save() {
           </template>
 
           <div v-else class="form-field">
-            <label for="automation-schedule">Schedule (cron)</label>
+            <label for="automation-schedule">Schedule</label>
             <input
               id="automation-schedule"
-              v-model="draft.expression"
-              class="field form-cron"
+              v-model="draft.scheduleInput"
+              class="field"
               type="text"
-              maxlength="100"
+              maxlength="120"
               required
+              placeholder="every weekday at 8am"
               autocomplete="off"
-              autocapitalize="off"
-              spellcheck="false"
               aria-describedby="automation-schedule-hint automation-schedule-reading"
             />
             <p id="automation-schedule-hint" class="form-hint">
-              Five fields: minute, hour, day of month, month and day of week. The minute is a single
-              number, so an automation runs at most once an hour.
+              Type a schedule in plain English, such as “every weekday at 8am”, “every Friday at
+              5pm”, or “every 2 hours from 9am to 5pm”. Runs at most once an hour.
             </p>
             <p
               id="automation-schedule-reading"
@@ -487,9 +490,10 @@ async function save() {
               role="status"
             >
               <template v-if="scheduleProblem">{{ scheduleProblem }}.</template>
-              <template v-else-if="scheduleWords"
-                >{{ scheduleWords }}, {{ timeZone }} time.</template
-              >
+              <template v-else-if="scheduleWords">
+                {{ scheduleWords }}, {{ timeZone }} time ·
+                <code class="form-reading-cron">{{ expression }}</code>
+              </template>
               <template v-else>
                 Runs on the cron schedule “{{ expression }}”, {{ timeZone }} time.
               </template>
@@ -606,8 +610,10 @@ async function save() {
   min-height: 96px;
 }
 
-.form-field .form-cron {
+.form-reading-cron {
   font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-secondary);
 }
 
 .form-connections {

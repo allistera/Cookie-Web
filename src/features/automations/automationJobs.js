@@ -287,20 +287,41 @@ function listed(items) {
   return items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`
 }
 
+function ordinal(day) {
+  const mod100 = day % 100
+  if (mod100 >= 11 && mod100 <= 13) return `${day}th`
+  const suffix = day % 10 === 1 ? 'st' : day % 10 === 2 ? 'nd' : day % 10 === 3 ? 'rd' : 'th'
+  return `${day}${suffix}`
+}
+
+function monthDays(field) {
+  if (!/^[\d,]+$/.test(field)) return null
+  const days = field.split(',').map((text) => wholeNumber(text, 1, 31))
+  if (days.some((day) => day === null)) return null
+  return [...new Set(days)].sort((a, b) => a - b)
+}
+
 // A cron expression in plain words: "Every day at 06:30", "Every hour from
 // 07:00 to 20:00, every day", "Every 2 hours from 09:00 to 19:00, weekdays",
-// "Every hour". Null for any expression it does not fully follow, such as one
-// that names days of the month or months: a schedule is never described
-// wrongly, only not described.
+// "Monthly on the 1st at 09:00", "Every hour". Null for any expression it does
+// not fully follow, such as one that names months: a schedule is never
+// described wrongly, only not described.
 export function cronLabel(expression) {
   const fields = normalizeExpression(expression).split(' ')
   if (fields.length !== 5) return null
   const [minuteField, hourField, dayOfMonth, month, dayOfWeek] = fields
   const minute = wholeNumber(minuteField, 0, 59)
-  if (minute === null || dayOfMonth !== '*' || month !== '*') return null
+  if (minute === null || month !== '*') return null
   const hours = hoursOf(hourField)
+  if (!hours) return null
+  if (dayOfMonth !== '*') {
+    if (dayOfWeek !== '*' || !hours.at) return null
+    const doms = monthDays(dayOfMonth)
+    if (!doms) return null
+    return `Monthly on the ${listed(doms.map(ordinal))} at ${listed(hours.at.map((hour) => clock(hour, minute)))}`
+  }
   const days = weekDays(dayOfWeek)
-  if (!hours || !days) return null
+  if (!days) return null
   const { named, list } = daysOf(days)
   // A named set reads as words in the middle of the line; day names keep
   // their capitals.

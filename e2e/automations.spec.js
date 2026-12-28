@@ -60,11 +60,12 @@ test('an automation is created from its template, run now, switched off and dele
   await expect(form.getByLabel('AI Task', { exact: true })).toHaveValue(
     'Move every overdue task to today.',
   )
-  const schedule = form.getByLabel('Schedule (cron)', { exact: true })
-  await expect(schedule).toHaveValue('0 0 * * *')
+  const schedule = form.getByLabel('Schedule', { exact: true })
+  await expect(schedule).toHaveValue('Every day at 00:00')
   await expect(form.getByRole('status')).toContainText('Every day at 00:00')
-  await schedule.fill('30 6 * * 1-5')
+  await schedule.fill('every weekday at 6:30am')
   await expect(form.getByRole('status')).toContainText('Weekdays at 06:30')
+  await expect(form.getByRole('status')).toContainText('30 6 * * 1-5')
   await form.getByRole('button', { name: 'Create automation' }).click()
 
   await expect(page).toHaveURL(/\/automations$/)
@@ -181,7 +182,7 @@ test('an automation’s Settings change its AI Task and schedule, and a refused 
   await expect(save).toBeDisabled()
 
   // The form catches a minute that would run more than once an hour.
-  const schedule = form.getByLabel('Schedule (cron)', { exact: true })
+  const schedule = form.getByLabel('Schedule', { exact: true })
   const reading = form.getByRole('status')
   await schedule.fill('*/5 * * * *')
   await expect(reading).toHaveText(
@@ -201,8 +202,9 @@ test('an automation’s Settings change its AI Task and schedule, and a refused 
   await form
     .getByLabel('AI Task', { exact: true })
     .fill('Add a task to review the week, and move anything overdue to today.')
-  await schedule.fill('0 9-17/2 * * 1-5')
+  await schedule.fill('every 2 hours from 9am to 5pm on weekdays')
   await expect(reading).toContainText('Every 2 hours from 09:00 to 17:00, weekdays')
+  await expect(reading).toContainText('0 9-17/2 * * 1-5')
   await save.click()
 
   await expect(page).toHaveURL(/\/automations$/)
@@ -216,7 +218,7 @@ test('an automation’s Settings change its AI Task and schedule, and a refused 
   await expect(form.getByLabel('AI Task', { exact: true })).toHaveValue(
     'Add a task to review the week, and move anything overdue to today.',
   )
-  await expect(schedule).toHaveValue('0 9-17/2 * * 1-5')
+  await expect(schedule).toHaveValue('Every 2 hours from 09:00 to 17:00, weekdays')
 
   await page.goto('/automations/job?id=not-an-automation')
   await expect(form.getByRole('heading', { level: 1 })).toHaveText('Automation not found')
