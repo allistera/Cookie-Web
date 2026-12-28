@@ -61,7 +61,7 @@ watch(
         <header class="page-header">
           <div class="ni-title">
             <span class="material-symbols-outlined ni-title-icon" aria-hidden="true"
-              >collections_bookmark</span
+              >grid_view</span
             >
             <h1 class="page-title">Spaces</h1>
           </div>

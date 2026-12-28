@@ -4,6 +4,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 
+import { setAuth0Client } from '../../auth0-client'
 import BucketPanel from '../BucketPanel.vue'
 import { bucketStorageKey } from '../../lib/bucketStorage'
 import { useBucketsStore } from '../../stores/buckets'
@@ -52,6 +53,7 @@ beforeEach(async () => {
   })
   await router.push('/')
   setActivePinia(createPinia())
+  setAuth0Client(null)
   store = useBucketsStore()
   store.setOwner('auth0|me')
   store.togglePin(email)

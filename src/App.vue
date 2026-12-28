@@ -225,7 +225,7 @@ const mailSections = computed(() => [
       {
         id: 'spaces',
         label: 'Spaces',
-        icon: 'collections_bookmark',
+        icon: 'grid_view',
         to: '/spaces',
         active: route.name === 'spaces',
       },

@@ -212,7 +212,7 @@ export function useCommands() {
       {
         id: 'spaces-open',
         title: 'Open Spaces',
-        icon: 'collections_bookmark',
+        icon: 'grid_view',
         run: () => router.push('/spaces'),
       },
       {
