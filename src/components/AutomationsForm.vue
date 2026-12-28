@@ -8,7 +8,10 @@ import {
   cronLabel,
   cronProblem,
   cronTrigger,
+  eventTrigger,
+  eventTriggerLabel,
   formatMoment,
+  isEventTrigger,
   localTimeZone,
   normalizeExpression,
 } from '../features/automations/automationJobs'
@@ -44,7 +47,11 @@ const job = isSettings ? null : automationJob(route.query.job)
 const draft = reactive({
   name: job?.title ?? '',
   instruction: job?.instruction ?? '',
+  triggerKind: 'cron',
   expression: job?.expression ?? DEFAULT_EXPRESSION,
+  eventFrom: '',
+  eventSubject: '',
+  eventLabel: '',
   useCookieMcp: true,
   // The MCP connections it may use, by server id.
   mcpServers: [],
@@ -62,7 +69,15 @@ watch(
     if (!row || isFilled.value) return
     draft.name = row.name ?? ''
     draft.instruction = row.instruction ?? ''
-    draft.expression = row.trigger?.expression ?? ''
+    if (isEventTrigger(row.trigger)) {
+      draft.triggerKind = 'event'
+      draft.eventFrom = row.trigger.from ?? ''
+      draft.eventSubject = row.trigger.subject ?? ''
+      draft.eventLabel = row.trigger.label ?? ''
+    } else {
+      draft.triggerKind = 'cron'
+      draft.expression = row.trigger?.expression ?? ''
+    }
     draft.useCookieMcp = row.useCookieMcp ?? true
     draft.mcpServers = [...(row.mcpServers ?? [])]
     isFilled.value = true
@@ -99,18 +114,54 @@ onMounted(() => {
 })
 
 const expression = computed(() => normalizeExpression(draft.expression))
-const scheduleProblem = computed(() => cronProblem(draft.expression))
+const scheduleProblem = computed(() =>
+  draft.triggerKind === 'event' ? null : cronProblem(draft.expression),
+)
 const scheduleWords = computed(() => cronLabel(draft.expression))
+const currentTrigger = computed(() =>
+  draft.triggerKind === 'event'
+    ? eventTrigger({
+        event: 'email_received',
+        from: draft.eventFrom,
+        subject: draft.eventSubject,
+        label: draft.eventLabel,
+        timeZone: timeZone.value,
+      })
+    : cronTrigger(expression.value, timeZone.value),
+)
+const sameTrigger = (a, b) => {
+  if (isEventTrigger(a) !== isEventTrigger(b)) return false
+  if (isEventTrigger(a)) {
+    return (
+      a.event === b.event &&
+      (a.from ?? '') === (b.from ?? '') &&
+      (a.subject ?? '') === (b.subject ?? '') &&
+      (a.label ?? '') === (b.label ?? '')
+    )
+  }
+  return a?.expression === b?.expression
+}
 const mode = ref(route.query.mode === 'builder' && !isSettings ? 'builder' : 'ai')
 const workflow = ref(defaultWorkflow())
+
+function applyCompiledWorkflow(compiled) {
+  draft.instruction = compiled.instruction
+  if (compiled.isEvent) {
+    draft.triggerKind = 'event'
+    draft.eventFrom = compiled.trigger.from ?? ''
+    draft.eventSubject = compiled.trigger.subject ?? ''
+    draft.eventLabel = compiled.trigger.label ?? ''
+  } else {
+    draft.triggerKind = 'cron'
+    draft.expression = compiled.expression
+  }
+}
 
 function switchMode(next) {
   if (mode.value === next) return
   mode.value = next
   if (next === 'builder') {
-    const compiled = compileWorkflow(workflow.value)
-    draft.expression = compiled.expression
-    draft.instruction = compiled.instruction
+    applyCompiledWorkflow(compileWorkflow(workflow.value, timeZone.value))
     if (!draft.name.trim()) draft.name = suggestWorkflowName(workflow.value)
   }
 }
@@ -119,9 +170,7 @@ watch(
   workflow,
   (value) => {
     if (mode.value !== 'builder') return
-    const compiled = compileWorkflow(value)
-    draft.expression = compiled.expression
-    draft.instruction = compiled.instruction
+    applyCompiledWorkflow(compileWorkflow(value, timeZone.value))
   },
   { deep: true },
 )
@@ -137,8 +186,8 @@ const changes = computed(() => {
   if (draft.instruction.trim() !== (row.instruction ?? '')) {
     changed.instruction = draft.instruction.trim()
   }
-  if (expression.value !== row.trigger?.expression) {
-    changed.trigger = cronTrigger(expression.value, timeZone.value)
+  if (!sameTrigger(currentTrigger.value, row.trigger)) {
+    changed.trigger = currentTrigger.value
   }
   if (!sameServers(draft.mcpServers, row.mcpServers ?? [])) {
     changed.mcpServers = [...draft.mcpServers]
@@ -168,7 +217,7 @@ async function save() {
     : await store.create({
         name: draft.name.trim(),
         instruction: draft.instruction.trim(),
-        trigger: cronTrigger(expression.value, timeZone.value),
+        trigger: currentTrigger.value,
         mcpServers: [...draft.mcpServers],
         useCookieMcp: draft.useCookieMcp,
       })
@@ -199,7 +248,10 @@ async function save() {
       </p>
 
       <div v-if="isSettings" class="form-facts">
-        <p v-if="automation.enabled && automation.nextRunAt">
+        <p v-if="automation.enabled && isEventTrigger(automation.trigger)">
+          {{ eventTriggerLabel(automation.trigger) }}. Checked within 5 minutes.
+        </p>
+        <p v-else-if="automation.enabled && automation.nextRunAt">
           Next run {{ formatMoment(automation.nextRunAt, timeZone) }}, {{ timeZone }} time.
         </p>
         <p v-else-if="!automation.enabled">Switched off. Switch it on from the Dashboard.</p>
@@ -259,6 +311,54 @@ async function save() {
           </div>
 
           <div class="form-field">
+            <label for="automation-trigger-kind">Trigger</label>
+            <select id="automation-trigger-kind" v-model="draft.triggerKind" class="field">
+              <option value="cron">Schedule (cron)</option>
+              <option value="event">When an email arrives</option>
+            </select>
+          </div>
+
+          <template v-if="draft.triggerKind === 'event'">
+            <div class="form-field">
+              <label for="automation-event-from">From (optional)</label>
+              <input
+                id="automation-event-from"
+                v-model="draft.eventFrom"
+                class="field"
+                type="text"
+                maxlength="200"
+                placeholder="supplier@example.com or supplier name"
+              />
+            </div>
+            <div class="form-field">
+              <label for="automation-event-subject">Subject contains (optional)</label>
+              <input
+                id="automation-event-subject"
+                v-model="draft.eventSubject"
+                class="field"
+                type="text"
+                maxlength="200"
+                placeholder="Invoice"
+              />
+            </div>
+            <div class="form-field">
+              <label for="automation-event-label">Label (optional)</label>
+              <input
+                id="automation-event-label"
+                v-model="draft.eventLabel"
+                class="field"
+                type="text"
+                maxlength="100"
+                placeholder="Receipts"
+              />
+              <p class="form-hint">
+                Runs once for each new screened-in, non-spam email matching these filters (checked
+                within 5 minutes). Cookie includes the email’s details with the AI Task.
+              </p>
+            </div>
+          </template>
+
+          <div v-else class="form-field">
             <label for="automation-schedule">Schedule (cron)</label>
             <input
               id="automation-schedule"

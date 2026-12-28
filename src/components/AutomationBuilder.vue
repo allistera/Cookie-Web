@@ -17,7 +17,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['update:modelValue'])
 
-const compiled = computed(() => compileWorkflow(props.modelValue))
+const compiled = computed(() => compileWorkflow(props.modelValue, props.timeZone))
 
 function patchWorkflow(patch) {
   emit('update:modelValue', { ...props.modelValue, ...patch })
@@ -189,6 +189,33 @@ const actionMeta = (type) => ACTION_TYPES.find((item) => item.type === type)
           </label>
         </template>
 
+        <template v-if="modelValue.trigger.type === 'email_received'">
+          <input
+            type="text"
+            class="field builder-grow"
+            aria-label="Trigger sender filter"
+            placeholder="From sender or name (optional)"
+            :value="modelValue.trigger.from"
+            @input="patchTrigger({ from: $event.target.value })"
+          />
+          <input
+            type="text"
+            class="field builder-grow"
+            aria-label="Trigger subject filter"
+            placeholder="Subject contains (optional)"
+            :value="modelValue.trigger.subject"
+            @input="patchTrigger({ subject: $event.target.value })"
+          />
+          <input
+            type="text"
+            class="field builder-grow"
+            aria-label="Trigger label filter"
+            placeholder="Label (optional)"
+            :value="modelValue.trigger.label"
+            @input="patchTrigger({ label: $event.target.value })"
+          />
+        </template>
+
         <input
           v-if="modelValue.trigger.type === 'custom'"
           type="text"
@@ -219,7 +246,10 @@ const actionMeta = (type) => ACTION_TYPES.find((item) => item.type === type)
       </div>
 
       <p class="builder-node-summary">
-        <template v-if="compiled.scheduleLabel">
+        <template v-if="compiled.isEvent">
+          {{ compiled.scheduleLabel }} · Checked within 5 minutes.
+        </template>
+        <template v-else-if="compiled.scheduleLabel">
           {{ compiled.scheduleLabel }}, {{ timeZone }} time
         </template>
         <template v-else>Cron “{{ compiled.expression }}”, {{ timeZone }} time</template>
@@ -517,7 +547,9 @@ const actionMeta = (type) => ACTION_TYPES.find((item) => item.type === type)
     <div class="builder-preview" role="status">
       <div class="builder-preview-header">
         <strong>Workflow preview</strong>
-        <code class="builder-preview-cron">{{ compiled.expression }}</code>
+        <code class="builder-preview-cron">{{
+          compiled.isEvent ? 'event: email_received' : compiled.expression
+        }}</code>
       </div>
       <pre v-if="compiled.instruction" class="builder-preview-text">{{ compiled.instruction }}</pre>
       <p v-else class="builder-node-summary">Add at least one action to generate instructions.</p>

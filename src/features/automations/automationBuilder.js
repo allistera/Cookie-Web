@@ -2,7 +2,7 @@
 // Actions steps into the exact cron expression and plain-language AI Task
 // (`instruction`) that cookie-web-automations stores and executes durably.
 
-import { cronLabel, normalizeExpression } from './automationJobs'
+import { cronLabel, eventTrigger, eventTriggerLabel, normalizeExpression } from './automationJobs'
 
 export const MAX_INSTRUCTION_LENGTH = 2000
 
@@ -19,6 +19,7 @@ const WEEKDAYS = [
 export { WEEKDAYS }
 
 export const TRIGGER_TYPES = [
+  { type: 'email_received', label: 'When an email arrives', icon: 'mail' },
   { type: 'daily', label: 'Every day', icon: 'schedule' },
   { type: 'weekdays', label: 'Weekdays (Mon–Fri)', icon: 'calendar_month' },
   { type: 'weekly', label: 'Specific days', icon: 'calendar_month' },
@@ -100,6 +101,9 @@ function defaultTrigger() {
     minute: 0,
     weekdaysOnly: false,
     expression: '0 9 * * *',
+    from: '',
+    subject: '',
+    label: '',
   }
 }
 
@@ -252,8 +256,18 @@ function describeAction(action) {
 /**
  * Compiles the full visual workflow into `{ expression, instruction, scheduleLabel, tooLong }`.
  */
-export function compileWorkflow(workflow) {
-  const expression = triggerToCron(workflow?.trigger)
+export function compileWorkflow(workflow, timeZone) {
+  const trigger = workflow?.trigger
+  const isEvent = trigger?.type === 'email_received'
+  const eventInput = {
+    event: 'email_received',
+    from: trigger?.from,
+    subject: trigger?.subject,
+    label: trigger?.label,
+  }
+  if (timeZone) eventInput.timeZone = timeZone
+  const builtTrigger = isEvent ? eventTrigger(eventInput) : null
+  const expression = isEvent ? '' : triggerToCron(trigger)
   const conditionLines = (workflow?.conditions ?? []).map(describeCondition).filter(Boolean)
   const actionLines = (workflow?.actions ?? []).map(describeAction).filter(Boolean)
 
@@ -277,9 +291,11 @@ export function compileWorkflow(workflow) {
 
   const instruction = parts.join('\n').trim()
   return {
+    trigger: builtTrigger,
+    isEvent,
     expression,
     instruction,
-    scheduleLabel: cronLabel(expression),
+    scheduleLabel: isEvent ? eventTriggerLabel(builtTrigger) : cronLabel(expression),
     tooLong: instruction.length > MAX_INSTRUCTION_LENGTH,
     hasActions: actionLines.length > 0,
   }

@@ -50,4 +50,16 @@ describe('AutomationBuilder', () => {
     expect(model.value.actions).toHaveLength(1)
     expect(wrapper.get('[aria-label="Remove action 1"]').attributes('disabled')).toBeDefined()
   })
+
+  it('supports configuring an email_received event trigger', async () => {
+    const { wrapper, model } = mountBuilder()
+    await wrapper.get('[aria-label="Trigger type"]').setValue('email_received')
+    await wrapper.get('[aria-label="Trigger sender filter"]').setValue('supplier@example.com')
+    await wrapper.get('[aria-label="Trigger subject filter"]').setValue('Invoice')
+    expect(model.value.trigger.type).toBe('email_received')
+    expect(wrapper.get('.builder-preview-cron').text()).toBe('event: email_received')
+    expect(wrapper.text()).toContain(
+      'When an email arrives from “supplier@example.com” mentioning “Invoice”',
+    )
+  })
 })
