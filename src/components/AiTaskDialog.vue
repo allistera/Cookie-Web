@@ -2,7 +2,7 @@
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useTaskItemsStore } from '../stores/taskItems'
 
-const emit = defineEmits(['close', 'created'])
+const emit = defineEmits(['close', 'created', 'manual'])
 const items = useTaskItemsStore()
 const dialog = ref(null)
 const input = ref(null)
@@ -15,6 +15,10 @@ let previousFocus
 
 function close() {
   if (!saving.value) emit('close')
+}
+
+function openManual() {
+  if (!saving.value) emit('manual')
 }
 
 async function submit() {
@@ -90,6 +94,9 @@ onBeforeUnmount(() => {
           <template v-else>Describe a task. Press Enter to create it in Inbox.</template>
         </p>
         <p v-if="error" class="ai-task-error" role="alert">{{ error }}</p>
+        <button type="button" class="ai-task-manual" :disabled="saving" @click="openManual">
+          Manual
+        </button>
       </form>
     </dialog>
   </Teleport>
@@ -176,6 +183,31 @@ onBeforeUnmount(() => {
 }
 .ai-task-error {
   color: var(--danger);
+}
+.ai-task-manual {
+  display: block;
+  margin: 10px auto 0;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: var(--radius-card);
+  background: var(--bg-dialog);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.ai-task-manual:hover:not(:disabled) {
+  color: var(--text-primary);
+}
+.ai-task-manual:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.ai-task-manual:disabled {
+  opacity: 0.4;
+  cursor: wait;
 }
 .ai-task-dots span {
   animation: ai-task-dot 1.2s infinite both;

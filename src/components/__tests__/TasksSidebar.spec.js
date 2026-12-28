@@ -1,6 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
 import TasksSidebar from '../TasksSidebar.vue'
@@ -35,10 +35,12 @@ beforeEach(async () => {
 })
 
 describe('TasksSidebar', () => {
-  it('offers Add Task and an Inbox above the projects section', () => {
+  it('offers Create Task and an Inbox above the projects section', () => {
     const wrapper = mountSidebar()
 
-    expect(wrapper.get('.compose-btn').text()).toContain('Add Task')
+    expect(wrapper.findAll('.compose-btn')).toHaveLength(1)
+    expect(wrapper.get('.compose-btn').text()).toContain('Create Task')
+    expect(wrapper.text()).not.toContain('Add Task')
     const inbox = wrapper.get('.tasks-views-nav .nav-item')
     expect(inbox.text()).toContain('Inbox')
     expect(inbox.attributes('href')).toBe('/tasks?project=inbox')
@@ -634,30 +636,53 @@ describe('the Today view', () => {
   })
 })
 
-describe('the Add Task button', () => {
+describe('the Create Task button', () => {
+  beforeEach(() => {
+    Object.defineProperty(HTMLDialogElement.prototype, 'showModal', {
+      configurable: true,
+      value: vi.fn(),
+    })
+    Object.defineProperty(HTMLDialogElement.prototype, 'close', {
+      configurable: true,
+      value: vi.fn(),
+    })
+  })
+
+  afterEach(() => {
+    delete HTMLDialogElement.prototype.showModal
+    delete HTMLDialogElement.prototype.close
+  })
+
   it('shows no dialog until the button is pressed', async () => {
     const wrapper = mountSidebar()
     await flushPromises()
 
+    expect(wrapper.findComponent({ name: 'AiTaskDialog' }).exists()).toBe(false)
     expect(wrapper.findComponent({ name: 'AddTaskDialog' }).exists()).toBe(false)
   })
 
-  it('opens the Add Task dialog', async () => {
+  it('opens the AI task dialog and closes it when requested', async () => {
     const wrapper = mountSidebar()
     await flushPromises()
 
     await wrapper.get('.compose-btn').trigger('click')
+    expect(wrapper.findComponent({ name: 'AiTaskDialog' }).exists()).toBe(true)
 
-    expect(wrapper.findComponent({ name: 'AddTaskDialog' }).exists()).toBe(true)
+    await wrapper.findComponent({ name: 'AiTaskDialog' }).vm.$emit('close')
+    expect(wrapper.findComponent({ name: 'AiTaskDialog' }).exists()).toBe(false)
   })
 
-  it('closes the dialog when it asks to be closed', async () => {
+  it('switches to the manual AddTaskDialog when Manual is emitted', async () => {
     const wrapper = mountSidebar()
     await flushPromises()
     await wrapper.get('.compose-btn').trigger('click')
 
-    await wrapper.findComponent({ name: 'AddTaskDialog' }).vm.$emit('close')
+    await wrapper.findComponent({ name: 'AiTaskDialog' }).vm.$emit('manual')
 
+    expect(wrapper.findComponent({ name: 'AiTaskDialog' }).exists()).toBe(false)
+    expect(wrapper.findComponent({ name: 'AddTaskDialog' }).exists()).toBe(true)
+
+    await wrapper.findComponent({ name: 'AddTaskDialog' }).vm.$emit('close')
     expect(wrapper.findComponent({ name: 'AddTaskDialog' }).exists()).toBe(false)
   })
 })

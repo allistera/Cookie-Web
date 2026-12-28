@@ -40,10 +40,15 @@ const taskSections = [
 
 const EXPANDED_KEY = 'cookie-tasks-expanded-projects'
 
-// Add Task is reachable from any Tasks view, so its dialog lives here beside
+// Create Task is reachable from any Tasks view, so its dialogs live here beside
 // the button rather than in whichever view happens to be on screen.
 const addingTask = ref(false)
 const addingAiTask = ref(false)
+
+function openManualTask() {
+  addingAiTask.value = false
+  addingTask.value = true
+}
 
 async function showGeneratedTask(item) {
   addingAiTask.value = false
@@ -525,16 +530,16 @@ function onLabelDrop(label, event) {
   <aside class="left-sidebar tasks-sidebar" aria-label="Tasks sidebar">
     <!-- Reachable from every Tasks view, so the task it creates goes to the
        Inbox rather than to whichever project happens to be on screen. -->
-    <button class="compose-btn" type="button" @click="addingTask = true">
-      <span class="material-symbols-outlined" aria-hidden="true">add_task</span>
-      <span>Add Task</span>
-    </button>
-
     <button class="compose-btn ai-task-button" type="button" @click="addingAiTask = true">
       <span class="material-symbols-outlined" aria-hidden="true">auto_awesome</span>
-      <span>AI Task</span>
+      <span>Create Task</span>
     </button>
-    <AiTaskDialog v-if="addingAiTask" @close="addingAiTask = false" @created="showGeneratedTask" />
+    <AiTaskDialog
+      v-if="addingAiTask"
+      @close="addingAiTask = false"
+      @created="showGeneratedTask"
+      @manual="openManualTask"
+    />
 
     <AddTaskDialog v-if="addingTask" @close="addingTask = false" />
 
