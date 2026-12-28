@@ -63,7 +63,7 @@ export function contentGridToWorkbookData(content) {
   return {
     sheetOrder: [DEFAULT_SHEET_ID],
     name: '',
-    locale: 'enGB',
+    locale: 'en-GB',
     styles: {},
     sheets: {
       [DEFAULT_SHEET_ID]: {

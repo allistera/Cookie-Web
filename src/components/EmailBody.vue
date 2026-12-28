@@ -412,8 +412,7 @@ onBeforeUnmount(() => {
           v-if="segment.index !== null"
           class="ni-email-unanswered"
           :data-cookie-unanswered="segment.index"
-          >{{ segment.text }}</mark
-        ><template v-else>{{ segment.text }}</template>
+          >{{ segment.text }}</mark><template v-else>{{ segment.text }}</template>
       </template>
     </p>
     <p class="ni-email-signoff">Kind regards,<br />{{ sender }}</p>

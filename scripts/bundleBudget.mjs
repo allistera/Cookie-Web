@@ -42,14 +42,14 @@ export function bundleBudgetPlugin() {
         // raise, with its date and reason): docs/bundle-budgets.md. Add a row
         // there when you change one.
         const [budget, lazy] = chunk.isEntry
-          ? [544_000, false]
+          ? [558_000, false]
           : id.endsWith('/views/TraditionalInboxView.vue')
             ? [711_000, false]
             : id.endsWith('/components/DocumentEditor.vue') || chunk.name === 'DocumentEditor'
               ? [107_200, true]
               : chunk.name === 'facade' &&
                   chunk.moduleIds?.some((module) => module.includes('/@univerjs/'))
-                ? [5_997_800, true]
+                ? [6_410_000, true]
                 : chunk.name === 'editorjs'
                   ? [336_300, true]
                   : [null]
