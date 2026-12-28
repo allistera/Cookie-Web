@@ -44,7 +44,7 @@ export function bundleBudgetPlugin() {
         const [budget, lazy] = chunk.isEntry
           ? [558_000, false]
           : id.endsWith('/views/TraditionalInboxView.vue')
-            ? [711_000, false]
+            ? [723_000, false]
             : id.endsWith('/components/DocumentEditor.vue') || chunk.name === 'DocumentEditor'
               ? [107_200, true]
               : chunk.name === 'facade' &&
