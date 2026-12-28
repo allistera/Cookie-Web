@@ -114,6 +114,40 @@ describe('application shell', () => {
     await wrapper.get('a[href="#"]').trigger('click')
   })
 
+  it('opens mailto links clicked in the app in the composer', async () => {
+    await render()
+    const openMailto = vi.spyOn(store, 'openMailto').mockReturnValue(true)
+    const anchor = document.createElement('a')
+    anchor.href = 'mailto:ada@example.org?subject=Hello'
+    document.body.append(anchor)
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 })
+    anchor.dispatchEvent(click)
+    anchor.remove()
+    expect(click.defaultPrevented).toBe(true)
+    expect(openMailto).toHaveBeenCalledWith('mailto:ada@example.org?subject=Hello')
+  })
+
+  it('opens a mailto handed over by Cookie Desktop, waiting for sign-in', async () => {
+    let handler
+    vi.stubGlobal('__cookieDesktop', {
+      onOpenMailto: (callback) => {
+        handler = callback
+      },
+    })
+    try {
+      auth.isAuthenticated.value = false
+      await render()
+      const openMailto = vi.spyOn(store, 'openMailto').mockReturnValue(true)
+      handler('mailto:ada@example.org?subject=Hello')
+      expect(openMailto).not.toHaveBeenCalled()
+      auth.isAuthenticated.value = true
+      await flushPromises()
+      expect(openMailto).toHaveBeenCalledWith('mailto:ada@example.org?subject=Hello')
+    } finally {
+      delete globalThis.__cookieDesktop
+    }
+  })
+
   it.each([
     ['ms:star', 'star'],
     ['📁', '📁'],

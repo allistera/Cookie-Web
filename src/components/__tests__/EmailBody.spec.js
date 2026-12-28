@@ -249,6 +249,43 @@ describe('EmailBody', () => {
     expect(forwarded).toHaveLength(1)
   })
 
+  it('emits mailto links handed over by the bridge from the current frame', () => {
+    const wrapper = mount(EmailBody, {
+      props: { html: '<a href="mailto:ada@example.org?subject=Hi">Ada</a>', text: 'fallback' },
+    })
+    const frame = wrapper.find('iframe')
+    Object.defineProperty(frame.element, 'contentWindow', { value: window })
+    const token = frame.attributes('data-bridge-token')
+
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        source: window,
+        data: {
+          source: 'cookie-email-body',
+          token,
+          type: 'mailto',
+          href: 'mailto:ada@example.org?subject=Hi',
+        },
+      }),
+    )
+    expect(wrapper.emitted('mailto')).toEqual([['mailto:ada@example.org?subject=Hi']])
+
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        source: window,
+        data: {
+          source: 'cookie-email-body',
+          token: 'other-token',
+          type: 'mailto',
+          href: 'mailto:stale@example.org',
+        },
+      }),
+    )
+    expect(wrapper.emitted('mailto')).toHaveLength(1)
+
+    wrapper.unmount()
+  })
+
   it('emits authoritative unsubscribe-link snapshots from the current iframe generation', () => {
     const wrapper = mount(EmailBody, {
       props: {

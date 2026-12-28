@@ -279,6 +279,7 @@ onBeforeUnmount(() => observer?.disconnect())
             body-resolved
             :show-images="showsImages(entry.email)"
             @keydown="emit('keydown', $event)"
+            @mailto="store.openMailto($event)"
           />
         </article>
         <article
@@ -335,6 +336,7 @@ onBeforeUnmount(() => observer?.disconnect())
             body-resolved
             show-images
             @keydown="emit('keydown', $event)"
+            @mailto="store.openMailto($event)"
           />
           <p v-if="!entry.item.contentHtml && safeFeedLink(entry.item.url)" class="feed-rss-link">
             <a :href="safeFeedLink(entry.item.url)" target="_blank" rel="noopener noreferrer">

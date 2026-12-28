@@ -6335,6 +6335,20 @@ describe('Inbox Store', () => {
       )
     })
 
+    it('opens a manual mailto fallback in the composer', async () => {
+      stubUnsubscribeResponse({
+        status: 'manual',
+        method: 'mailto',
+        mailto: 'mailto:leave@example.com?subject=Remove%20me',
+      })
+      const store = useInboxStore()
+      const openMailto = vi.spyOn(store, 'openMailto')
+
+      await store.unsubscribeEmail(EMAIL)
+
+      expect(openMailto).toHaveBeenCalledWith('mailto:leave@example.com?subject=Remove%20me')
+    })
+
     it('ignores a manual fallback whose mailto is not actually a mailto URI', async () => {
       stubUnsubscribeResponse({ status: 'manual', method: 'mailto', mailto: 'javascript:alert(1)' })
       const store = useInboxStore()

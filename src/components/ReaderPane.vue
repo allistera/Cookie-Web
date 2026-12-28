@@ -957,6 +957,7 @@ onUnmounted(() => {
               :show-images="showsRemoteImages(openEmail)"
               @keydown="forwardEmailKeydown"
               @unsubscribe-link="setContentUnsubscribe"
+              @mailto="store.openMailto($event)"
             />
           </div>
           <ThreadMessage

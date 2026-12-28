@@ -41,7 +41,7 @@ const props = defineProps({
   highlights: { type: Array, default: () => [] },
 })
 
-const emit = defineEmits(['keydown', 'unsubscribe-link'])
+const emit = defineEmits(['keydown', 'unsubscribe-link', 'mailto'])
 const finishReaderTiming = startTiming('reader-ready')
 let paintFrame
 let paintDisposed = false
@@ -70,7 +70,7 @@ const SCRIPT_CLOSE = '</scr' + 'ipt>'
 // The bridge is cached for a day (vercel.json), so its URL carries the
 // revision: bump ?v= here and "Bridge revision" in public/email-body-bridge.js
 // together whenever that file changes, or a cached copy keeps running.
-const emailBodyBridgeUrl = '/email-body-bridge.js?v=6'
+const emailBodyBridgeUrl = '/email-body-bridge.js?v=7'
 
 function randomToken() {
   if (globalThis.crypto?.randomUUID) {
@@ -324,6 +324,11 @@ function onFrameMessage(event) {
     latestLinksRevision = data.revision
     linkSites.value = Array.isArray(data.sites) ? data.sites.slice(0, 200) : []
     emit('unsubscribe-link', selectUnsubscribeTarget(data.candidates))
+    return
+  }
+  if (data.type === 'mailto') {
+    const href = String(data.href ?? '')
+    if (href) emit('mailto', href)
     return
   }
   const key = String(data.key ?? '')
