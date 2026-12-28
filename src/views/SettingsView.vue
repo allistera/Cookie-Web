@@ -11,7 +11,7 @@ import {
   saveBrowserNotificationsEnabled,
 } from '../features/mail/browserNotifications'
 import { settingsSectionGroups, settingsSections } from '../lib/settingsSections'
-import { getStoredTheme, setTheme } from '../lib/theme'
+import { getStoredColorTheme, getStoredTheme, setColorTheme, setTheme } from '../lib/theme'
 import { plainTextToHtml } from '../features/mail/composeHtml'
 import { normalizeSnippetName, snippetNameIsReserved } from '../features/mail/snippets'
 import { getLegacySignature, clearLegacySignature } from '../features/mail/signature'
@@ -421,11 +421,17 @@ async function generateSnippet() {
 }
 
 // --- Appearance ---
-const theme = ref(getStoredTheme())
+const theme = ref(getStoredColorTheme())
+const mode = ref(getStoredTheme())
 
 function onThemeChange(event) {
   theme.value = event.target.value
-  setTheme(theme.value)
+  setColorTheme(theme.value)
+}
+
+function onModeChange(event) {
+  mode.value = event.target.value
+  setTheme(mode.value)
 }
 
 const notificationOwnerId = computed(() => store.userId)
@@ -924,9 +930,19 @@ function toggleRuleEnabled(rule) {
             <label class="settings-row">
               <div class="settings-row-text">
                 <span>Theme</span>
-                <small>Choose light, dark, or match your system</small>
+                <small>Choose the colour theme</small>
               </div>
               <select class="settings-select" :value="theme" @change="onThemeChange">
+                <option value="cookie">Cookie</option>
+                <option value="catppuccin">Catppuccin</option>
+              </select>
+            </label>
+            <label class="settings-row">
+              <div class="settings-row-text">
+                <span>Mode</span>
+                <small>Choose light, dark, or match your system</small>
+              </div>
+              <select class="settings-select" :value="mode" @change="onModeChange">
                 <option value="light">Light</option>
                 <option value="dark">Dark</option>
                 <option value="system">System</option>

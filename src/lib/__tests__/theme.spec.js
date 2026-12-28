@@ -1,10 +1,14 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 
 import {
+  applyColorTheme,
   applyResolvedTheme,
+  COLOR_THEME_OPTIONS,
+  getStoredColorTheme,
   getStoredTheme,
   initTheme,
   resolveTheme,
+  setColorTheme,
   setTheme,
   THEME_OPTIONS,
 } from '../theme.js'
@@ -26,6 +30,7 @@ describe('theme lib', () => {
   beforeEach(() => {
     localStorage.clear()
     document.documentElement.removeAttribute('data-theme')
+    document.documentElement.removeAttribute('data-color-theme')
   })
 
   afterEach(() => {
@@ -81,6 +86,41 @@ describe('theme lib', () => {
     stubPrefersDark(false)
     applyResolvedTheme('system')
     expect(document.documentElement.getAttribute('data-theme')).toBe('light')
+  })
+
+  it('exposes cookie and catppuccin colour themes', () => {
+    expect(COLOR_THEME_OPTIONS).toEqual(['cookie', 'catppuccin'])
+  })
+
+  it('defaults colour theme to cookie when nothing is stored or invalid', () => {
+    expect(getStoredColorTheme()).toBe('cookie')
+    localStorage.setItem('cookie-color-theme', 'solarized')
+    expect(getStoredColorTheme()).toBe('cookie')
+  })
+
+  it('setColorTheme persists the selection and toggles data-color-theme', () => {
+    setColorTheme('catppuccin')
+    expect(localStorage.getItem('cookie-color-theme')).toBe('catppuccin')
+    expect(document.documentElement.getAttribute('data-color-theme')).toBe('catppuccin')
+
+    setColorTheme('cookie')
+    expect(localStorage.getItem('cookie-color-theme')).toBe('cookie')
+    expect(document.documentElement.getAttribute('data-color-theme')).toBeNull()
+  })
+
+  it('setColorTheme falls back to cookie for an unknown value', () => {
+    setColorTheme('unknown')
+    expect(localStorage.getItem('cookie-color-theme')).toBe('cookie')
+    expect(document.documentElement.getAttribute('data-color-theme')).toBeNull()
+  })
+
+  it('initTheme applies the stored colour theme at startup', () => {
+    localStorage.setItem('cookie-color-theme', 'catppuccin')
+    stubPrefersDark(false)
+    initTheme()
+    expect(document.documentElement.getAttribute('data-color-theme')).toBe('catppuccin')
+    applyColorTheme('cookie')
+    expect(document.documentElement.getAttribute('data-color-theme')).toBeNull()
   })
 })
 
