@@ -256,9 +256,9 @@ const actionMeta = (type) => ACTION_TYPES.find((item) => item.type === type)
         <input
           v-if="modelValue.trigger.type === 'custom'"
           type="text"
-          class="field builder-cron"
-          aria-label="Custom cron expression"
-          placeholder="0 9 * * *"
+          class="field builder-grow"
+          aria-label="Custom schedule"
+          placeholder="every weekday at 8am"
           :value="modelValue.trigger.expression"
           @input="patchTrigger({ expression: $event.target.value })"
         />

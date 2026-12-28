@@ -185,16 +185,16 @@ describe('AutomationsForm, creating', () => {
     expect(wrapper.get('h1').text()).toBe('Create Automation')
     expect(name(wrapper).element.value).toBe('')
     expect(task(wrapper).element.value).toBe('')
-    expect(schedule(wrapper).element.value).toBe('0 9 * * *')
+    expect(schedule(wrapper).element.value).toBe('Every day at 09:00')
     expect(reading(wrapper).attributes('role')).toBe('status')
-    expect(reading(wrapper).text()).toBe(`Every day at 09:00, ${localTimeZone()} time.`)
+    expect(reading(wrapper).text()).toBe(`Every day at 09:00, ${localTimeZone()} time · 0 9 * * *`)
     expect(
       wrapper.findAll('label').map((label) => [label.attributes('for'), label.text()]),
     ).toEqual([
       ['automation-name', 'Name'],
       ['automation-task', 'AI Task'],
       ['automation-trigger-kind', 'Trigger'],
-      ['automation-schedule', 'Schedule (cron)'],
+      ['automation-schedule', 'Schedule'],
       // The MCP Connections boxes are labelled by wrapping them.
       [undefined, 'Cookie'],
       [undefined, 'Todoist'],
@@ -204,9 +204,7 @@ describe('AutomationsForm, creating', () => {
     expect(wrapper.get('#automation-task-hint').text()).toBe(
       'Cookie follows these instructions on each run. It can also sync Todoist and rebuild AI Today.',
     )
-    expect(wrapper.get('#automation-schedule-hint').text()).toContain(
-      'minute, hour, day of month, month and day of week',
-    )
+    expect(wrapper.get('#automation-schedule-hint').text()).toContain('every weekday at 8am')
     // Nothing to create yet.
     expect(submit(wrapper).text()).toBe('Create automation')
     expect(submit(wrapper).element.disabled).toBe(true)
@@ -218,8 +216,8 @@ describe('AutomationsForm, creating', () => {
 
     expect(name(wrapper).element.value).toBe('Reschedule Overdue Tasks to Today')
     expect(task(wrapper).element.value).toBe('Move every overdue task to today.')
-    expect(schedule(wrapper).element.value).toBe('0 0 * * *')
-    expect(reading(wrapper).text()).toBe(`Every day at 00:00, ${localTimeZone()} time.`)
+    expect(schedule(wrapper).element.value).toBe('Every day at 00:00')
+    expect(reading(wrapper).text()).toBe(`Every day at 00:00, ${localTimeZone()} time · 0 0 * * *`)
     expect(wrapper.get('.form-template').text()).toContain(
       'Filled in from the “Reschedule Overdue Tasks to Today” template.',
     )
@@ -233,14 +231,35 @@ describe('AutomationsForm, creating', () => {
     expect(wrapper.find('.form-template').exists()).toBe(false)
   })
 
-  it('creates the automation with its AI Task and cron schedule, then goes to the Dashboard', async () => {
+  it('creates the automation from a plain-English schedule and compiles cron behind the scenes', async () => {
+    const create = vi.spyOn(store, 'create').mockResolvedValue({ id: 'automation-1' })
+    const { wrapper, router } = await mountPage()
+
+    await name(wrapper).setValue('  Morning triage ')
+    await task(wrapper).setValue('Summarize urgent emails.')
+    await schedule(wrapper).setValue('every weekday at 8am')
+    expect(reading(wrapper).text()).toBe(`Weekdays at 08:00, ${localTimeZone()} time · 0 8 * * 1-5`)
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(create).toHaveBeenCalledWith({
+      name: 'Morning triage',
+      instruction: 'Summarize urgent emails.',
+      trigger: { type: 'cron', expression: '0 8 * * 1-5', timeZone: localTimeZone() },
+      mcpServers: [],
+      useCookieMcp: true,
+    })
+    expect(router.currentRoute.value.path).toBe('/automations')
+  })
+
+  it('still accepts a raw cron expression and normalizes it', async () => {
     const create = vi.spyOn(store, 'create').mockResolvedValue({ id: 'automation-1' })
     const { wrapper, router } = await mountPage()
 
     await name(wrapper).setValue('  Weekly review ')
     await task(wrapper).setValue('Add a task to review the week.')
     await schedule(wrapper).setValue(' 0  17 * * FRI ')
-    expect(reading(wrapper).text()).toBe(`Fri at 17:00, ${localTimeZone()} time.`)
+    expect(reading(wrapper).text()).toBe(`Fri at 17:00, ${localTimeZone()} time · 0 17 * * fri`)
     await wrapper.get('form').trigger('submit')
     await flushPromises()
 
@@ -290,10 +309,10 @@ describe('AutomationsForm, creating', () => {
   it('names a schedule it cannot read in words without guessing, and leaves it to the Worker', async () => {
     const { wrapper } = await mountPage('/automations/new?job=reschedule_overdue')
 
-    await schedule(wrapper).setValue('0 9 1 * *')
+    await schedule(wrapper).setValue('0 9 * 1 *')
 
     expect(reading(wrapper).text()).toBe(
-      `Runs on the cron schedule “0 9 1 * *”, ${localTimeZone()} time.`,
+      `Runs on the cron schedule “0 9 * 1 *”, ${localTimeZone()} time.`,
     )
     expect(submit(wrapper).element.disabled).toBe(false)
   })
@@ -333,8 +352,8 @@ describe('AutomationsForm, an automation’s settings', () => {
     )
     expect(name(wrapper).element.value).toBe('Weekly review')
     expect(task(wrapper).element.value).toBe('Add a task to review the week.')
-    expect(schedule(wrapper).element.value).toBe('0 17 * * fri')
-    expect(reading(wrapper).text()).toBe(`Fri at 17:00, ${ZONE} time.`)
+    expect(schedule(wrapper).element.value).toBe('Fri at 17:00')
+    expect(reading(wrapper).text()).toBe(`Fri at 17:00, ${ZONE} time · 0 17 * * 5`)
     expect(wrapper.get('.form-facts').text()).toMatch(
       new RegExp(`^Next run .*, ${ZONE.replace('+', '\\+')} time\\.$`),
     )
@@ -360,9 +379,9 @@ describe('AutomationsForm, an automation’s settings', () => {
     // Nothing has changed yet.
     expect(submit(wrapper).element.disabled).toBe(true)
     await task(wrapper).setValue('Add a task to review the week, and move anything overdue.')
-    await schedule(wrapper).setValue('0 9-17/2 * * 1-5')
+    await schedule(wrapper).setValue('every 2 hours from 9am to 5pm on weekdays')
     expect(reading(wrapper).text()).toBe(
-      `Every 2 hours from 09:00 to 17:00, weekdays, ${ZONE} time.`,
+      `Every 2 hours from 09:00 to 17:00, weekdays, ${ZONE} time · 0 9-17/2 * * 1-5`,
     )
     await wrapper.get('form').trigger('submit')
     await flushPromises()

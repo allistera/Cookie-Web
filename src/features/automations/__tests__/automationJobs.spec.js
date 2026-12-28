@@ -116,16 +116,16 @@ describe('cronLabel', () => {
     ['0 * * * *', 'Every hour'],
     ['30 * * * 1-5', 'Every hour at 30 minutes past, weekdays'],
     ['1 * * * *', 'Every hour at 1 minute past'],
+    ['0 9 1 * *', 'Monthly on the 1st at 09:00'],
+    ['0 9 1,15 * *', 'Monthly on the 1st and 15th at 09:00'],
     ['  0  9 *  * * ', 'Every day at 09:00'],
   ])('reads %j as %s', (expression, label) => {
     expect(cronLabel(expression)).toBe(label)
   })
 
   it.each([
-    // Days of the month and months are not read in words.
-    '0 9 1 * *',
+    // Months are not read in words.
     '0 9 * 1 *',
-    '0 9 1,15 * *',
     // Shapes it does not follow, or that are not cron at all.
     '0 9-17,20 * * *',
     '0 9 * * */2',
@@ -145,7 +145,10 @@ describe('cronLabel', () => {
 describe('scheduleText', () => {
   it('reads a schedule in words, or gives the expression it cannot read', () => {
     expect(scheduleText({ type: 'cron', expression: '0 9 * * *' })).toBe('Every day at 09:00')
-    expect(scheduleText({ type: 'cron', expression: '0 9 1 * *' })).toBe('0 9 1 * *')
+    expect(scheduleText({ type: 'cron', expression: '0 9 1 * *' })).toBe(
+      'Monthly on the 1st at 09:00',
+    )
+    expect(scheduleText({ type: 'cron', expression: '0 9 * 1 *' })).toBe('0 9 * 1 *')
     expect(scheduleText(undefined)).toBe('')
   })
 })
@@ -206,10 +209,10 @@ describe('automationWhen', () => {
   })
 
   it('gives the expression itself for a schedule it cannot put in words', () => {
-    const monthly = { ...automation, trigger: { ...automation.trigger, expression: '0 0 1 * *' } }
+    const january = { ...automation, trigger: { ...automation.trigger, expression: '0 0 * 1 *' } }
 
-    expect(automationWhen(monthly, 'Europe/London')).toMatch(
-      /^0 0 1 \* \* · Next run Sun,? 29 Nov,? 00:00$/,
+    expect(automationWhen(january, 'Europe/London')).toMatch(
+      /^0 0 \* 1 \* · Next run Sun,? 29 Nov,? 00:00$/,
     )
   })
 })

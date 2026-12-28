@@ -97,4 +97,13 @@ describe('AutomationBuilder', () => {
     expect(wrapper.get('.builder-preview-cron').text()).toBe('event: automation_succeeded')
     expect(wrapper.text()).toContain('After “Extract supplier invoice” succeeds')
   })
+
+  it('compiles a human-readable custom schedule in the visual builder', async () => {
+    const { wrapper } = mountBuilder()
+    await wrapper.get('[aria-label="Trigger type"]').setValue('custom')
+    await wrapper.get('[aria-label="Custom schedule"]').setValue('every weekday at 8am')
+
+    expect(wrapper.get('.builder-preview-cron').text()).toBe('0 8 * * 1-5')
+    expect(wrapper.text()).toContain('Weekdays at 08:00')
+  })
 })

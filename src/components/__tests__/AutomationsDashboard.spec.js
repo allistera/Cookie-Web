@@ -170,10 +170,10 @@ describe('AutomationsDashboard automations', () => {
   })
 
   it('writes a schedule it cannot put in words as the cron expression', async () => {
-    const monthly = { ...AUTOMATION, trigger: { ...AUTOMATION.trigger, expression: '0 9 1 * *' } }
-    const wrapper = await mountLoaded([monthly])
+    const january = { ...AUTOMATION, trigger: { ...AUTOMATION.trigger, expression: '0 9 * 1 *' } }
+    const wrapper = await mountLoaded([january])
 
-    expect(wrapper.get('.dashboard-automation-when').text()).toMatch(/^0 9 1 \* \* · Next run /)
+    expect(wrapper.get('.dashboard-automation-when').text()).toMatch(/^0 9 \* 1 \* · Next run /)
   })
 
   it('says an automation is switched off instead of naming a next run', async () => {
