@@ -1102,4 +1102,58 @@ describe('CalendarView events', () => {
     expect(wrapper.text()).toContain('Synced from an external calendar')
     wrapper.unmount()
   })
+
+  it('creates meeting notes linked both ways from an existing event', async () => {
+    const { useDocumentsStore } = await import('../../stores/documents')
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/calendar', component: CalendarView },
+        { path: '/documents/:id', component: { template: '<div />' } },
+        { path: '/settings/:section?', name: 'settings', component: { template: '<div />' } },
+      ],
+    })
+    await router.push('/calendar')
+    await router.isReady()
+    const createdDoc = { id: '11111111-1111-4111-8111-111111111111', title: 'Standup' }
+    const wrapper = await mountCalendar({
+      attachTo: document.body,
+      global: { plugins: [router] },
+    })
+    const documentsStore = useDocumentsStore()
+    const createSpy = vi.spyOn(documentsStore, 'createDocument').mockResolvedValue(createdDoc)
+    const patchSpy = vi.spyOn(documentsStore, 'request').mockResolvedValue({})
+    const pushSpy = vi.spyOn(router, 'push')
+
+    const eventEl = wrapper.findAll('.day-event').find((event) => event.text().includes('Standup'))
+    await eventEl.trigger('click')
+
+    const notesBtn = await waitForEl(wrapper, '.new-event-notes-btn')
+    await notesBtn.trigger('click')
+    await flushPromises()
+    await vi.dynamicImportSettled()
+    await flushPromises()
+
+    expect(createSpy).toHaveBeenCalledWith({
+      title: expect.stringContaining('Standup — '),
+    })
+    expect(patchSpy).toHaveBeenCalledWith(
+      'PATCH',
+      expect.objectContaining({
+        body: expect.objectContaining({
+          id: createdDoc.id,
+          blocks: expect.arrayContaining([
+            expect.objectContaining({
+              type: 'paragraph',
+              data: expect.objectContaining({
+                text: expect.stringContaining('/calendar?date='),
+              }),
+            }),
+          ]),
+        }),
+      }),
+    )
+    expect(pushSpy).toHaveBeenCalledWith(`/documents/${createdDoc.id}`)
+    wrapper.unmount()
+  })
 })

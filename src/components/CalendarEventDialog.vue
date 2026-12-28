@@ -1,5 +1,6 @@
 <script setup>
 import { computed, inject, nextTick, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 
 import { bufferFields, busyWindow, hasBuffers, validBuffers } from '../features/calendar/travelTime'
 import { daysBetween, DAY_MINUTES, SNAP_MINUTES, timeStringToMinutes } from '../utils/calendarTime'
@@ -38,6 +39,40 @@ const {
 } = inject(EVENT_EDITOR)
 
 const buckets = useBucketsStore()
+const router = useRouter()
+const creatingNotes = ref(false)
+
+async function startMeetingNotes() {
+  if (!editingEvent.value || creatingNotes.value) return
+  creatingNotes.value = true
+  try {
+    const [{ createMeetingNotesDocument }, { useDocumentsStore }] = await Promise.all([
+      import('../features/documents/meetingNotes'),
+      import('../stores/documents'),
+    ])
+    const form = eventForm.value
+    const base = editingEvent.value
+    const snapshot = {
+      id: base.id,
+      date: base.date,
+      allDay: Boolean(form?.allDay ?? base.allDay),
+      duration: base.duration,
+      title: form?.title ?? base.title,
+      start: form?.start ?? base.start,
+      end: form?.end ?? base.end,
+      endDate: form?.date === base.date ? form?.endDate : undefined,
+      location: form?.location ?? base.location,
+      description: form?.description ?? base.description,
+    }
+    const doc = await createMeetingNotesDocument(useDocumentsStore(), snapshot)
+    if (doc) {
+      dismissEventDialog()
+      await router?.push(`/documents/${doc.id}`)
+    }
+  } finally {
+    creatingNotes.value = false
+  }
+}
 
 const travelSummary = computed(() => {
   const form = eventForm.value
@@ -456,6 +491,18 @@ watch(
             :id="String(editingEvent.id)"
           />
 
+          <div v-if="editingEventId && editingEvent" class="new-event-notes-row">
+            <button
+              type="button"
+              class="btn btn-secondary new-event-notes-btn"
+              :disabled="creatingNotes || eventSaving"
+              @click="startMeetingNotes"
+            >
+              <span class="material-symbols-outlined" aria-hidden="true">note_add</span>
+              {{ creatingNotes ? 'Creating notes…' : 'Create meeting notes' }}
+            </button>
+          </div>
+
           <footer v-if="eventFormReadOnly" class="new-event-dialog-actions">
             <div class="new-event-dialog-actions-right">
               <button
@@ -508,6 +555,20 @@ watch(
 </template>
 
 <style scoped>
+.new-event-notes-row {
+  margin: 8px 0 4px;
+}
+
+.new-event-notes-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.new-event-notes-btn .material-symbols-outlined {
+  font-size: 18px;
+}
+
 .new-event-dialog-header,
 .new-event-dialog-actions {
   display: flex;
