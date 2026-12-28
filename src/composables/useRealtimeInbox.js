@@ -3,6 +3,7 @@ import {
   browserNotificationPermission,
   browserNotificationsEnabled,
   showNewEmailNotification,
+  showPushNotification,
   showReminderNotification,
 } from '../features/mail/browserNotifications'
 import { NOTIFICATIONS_API_URL } from '../lib/apiWorkers'
@@ -32,7 +33,7 @@ export const REALTIME_FALLBACK_INTERVAL_MS = 3 * 60 * 1000
 // inserts rarely burst past it.
 /** @internal */
 export const MAX_PENDING_NOTIFICATION_EVENTS = 10
-const PING_OPS = new Set(['INSERT', 'UPDATE', 'DELETE', 'REMINDER'])
+const PING_OPS = new Set(['INSERT', 'UPDATE', 'DELETE', 'REMINDER', 'PUSH'])
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 // The server only ever sends {op, event_id?}; anything else on the socket is
@@ -132,16 +133,22 @@ export function useRealtimeInbox(store, realtimeRef, isAuthenticated, router) {
     userId,
     version,
     retriesRemaining = NOTIFICATION_CLAIM_RETRIES,
-    reminder = false,
+    kind = 'email',
   ) {
-    if (!canShowBrowserNotification(userId, version, reminder)) return
+    const immediate = kind === 'reminder' || kind === 'push'
+    if (!canShowBrowserNotification(userId, version, immediate)) return
     try {
-      const endpoint = reminder ? 'reminder-event' : 'notification-event'
+      const endpoint =
+        kind === 'reminder'
+          ? 'reminder-event'
+          : kind === 'push'
+            ? 'push-event'
+            : 'notification-event'
       let claimed
       try {
         claimed = await postNotificationEvent(endpoint, { action: 'claim', eventId })
       } catch (error) {
-        if (!reminder && (error.status === 423 || error.status === 425) && retriesRemaining > 0) {
+        if (!immediate && (error.status === 423 || error.status === 425) && retriesRemaining > 0) {
           const parsedRetry = Number.parseInt(error.headers?.get?.('Retry-After') || '30', 10)
           const retryAfter = Number.isFinite(parsedRetry) ? Math.max(1, parsedRetry) : 30
           const timer = setTimeout(() => {
@@ -156,13 +163,17 @@ export function useRealtimeInbox(store, realtimeRef, isAuthenticated, router) {
       }
       // 204: nothing left to claim.
       if (claimed === null) return
-      if (!reminder && store.inboxPause && !(await isImportantArrival(claimed.message?.id))) return
-      if (!canShowBrowserNotification(userId, version, reminder)) return
-      const notification = reminder
-        ? showReminderNotification(claimed, (path) => {
-            if (!disposed && isAuthenticated.value && store.userId === userId) router?.push(path)
-          })
-        : showNewEmailNotification(claimed.message)
+      if (!immediate && store.inboxPause && !(await isImportantArrival(claimed.message?.id))) return
+      if (!canShowBrowserNotification(userId, version, immediate)) return
+      const openPath = (path) => {
+        if (!disposed && isAuthenticated.value && store.userId === userId) router?.push(path)
+      }
+      const notification =
+        kind === 'reminder'
+          ? showReminderNotification(claimed, openPath)
+          : kind === 'push'
+            ? showPushNotification(claimed, openPath)
+            : showNewEmailNotification(claimed.message)
       if (!notification) return
 
       // A refused ack is left alone; only a lost connection is reported.
@@ -374,11 +385,16 @@ export function useRealtimeInbox(store, realtimeRef, isAuthenticated, router) {
         onMessage(payload) {
           const ping = parsePing(payload)
           if (!ping || socket !== created) return
-          // Reminders are time-sensitive even in a focused tab and have
-          // no mail to refresh or classify.
+          // Reminders and automation pushes are time-sensitive even in a
+          // focused tab and have no mail to refresh or classify.
           if (ping.op === 'REMINDER') {
             if (ping.eventId)
-              void claimNotificationEvent(ping.eventId, userId, lifecycleVersion, 0, true)
+              void claimNotificationEvent(ping.eventId, userId, lifecycleVersion, 0, 'reminder')
+            return
+          }
+          if (ping.op === 'PUSH') {
+            if (ping.eventId)
+              void claimNotificationEvent(ping.eventId, userId, lifecycleVersion, 0, 'push')
             return
           }
           if (ping.op !== 'UPDATE') openThreadDirty = true
