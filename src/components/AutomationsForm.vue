@@ -18,6 +18,12 @@ import {
 } from '../features/automations/automationConnections'
 import { automationRoute, automationSection } from '../features/automations/automations'
 import { MCP_CONNECTIONS, mcpConnections } from '../features/automations/mcpConnections'
+import AutomationBuilder from './AutomationBuilder.vue'
+import {
+  compileWorkflow,
+  defaultWorkflow,
+  suggestWorkflowName,
+} from '../features/automations/automationBuilder'
 import { useAutomationsStore } from '../stores/automations'
 
 // One form for an automation, used twice: Create Automation (/automations/new,
@@ -95,6 +101,31 @@ onMounted(() => {
 const expression = computed(() => normalizeExpression(draft.expression))
 const scheduleProblem = computed(() => cronProblem(draft.expression))
 const scheduleWords = computed(() => cronLabel(draft.expression))
+const mode = ref(route.query.mode === 'builder' && !isSettings ? 'builder' : 'ai')
+const workflow = ref(defaultWorkflow())
+
+function switchMode(next) {
+  if (mode.value === next) return
+  mode.value = next
+  if (next === 'builder') {
+    const compiled = compileWorkflow(workflow.value)
+    draft.expression = compiled.expression
+    draft.instruction = compiled.instruction
+    if (!draft.name.trim()) draft.name = suggestWorkflowName(workflow.value)
+  }
+}
+
+watch(
+  workflow,
+  (value) => {
+    if (mode.value !== 'builder') return
+    const compiled = compileWorkflow(value)
+    draft.expression = compiled.expression
+    draft.instruction = compiled.instruction
+  },
+  { deep: true },
+)
+
 const isMissing = computed(() => !draft.name.trim() || !draft.instruction.trim())
 
 // Only what differs from the saved automation is sent.
@@ -188,54 +219,79 @@ async function save() {
           />
         </div>
 
-        <div class="form-field">
-          <label for="automation-task">AI Task</label>
-          <textarea
-            id="automation-task"
-            class="field"
-            v-model="draft.instruction"
-            rows="4"
-            maxlength="2000"
-            required
-            aria-describedby="automation-task-hint"
-          ></textarea>
-          <p id="automation-task-hint" class="form-hint">
-            Cookie follows these instructions on each run. It can also sync Todoist and rebuild AI
-            Today.
-          </p>
+        <div class="mode-toggle" role="group" aria-label="Editor mode">
+          <button
+            type="button"
+            class="mode-btn"
+            :aria-pressed="mode === 'ai'"
+            @click="switchMode('ai')"
+          >
+            AI Task
+          </button>
+          <button
+            type="button"
+            class="mode-btn"
+            :aria-pressed="mode === 'builder'"
+            @click="switchMode('builder')"
+          >
+            Visual Builder
+          </button>
         </div>
 
-        <div class="form-field">
-          <label for="automation-schedule">Schedule (cron)</label>
-          <input
-            id="automation-schedule"
-            v-model="draft.expression"
-            class="field form-cron"
-            type="text"
-            maxlength="100"
-            required
-            autocomplete="off"
-            autocapitalize="off"
-            spellcheck="false"
-            aria-describedby="automation-schedule-hint automation-schedule-reading"
-          />
-          <p id="automation-schedule-hint" class="form-hint">
-            Five fields: minute, hour, day of month, month and day of week. The minute is a single
-            number, so an automation runs at most once an hour.
-          </p>
-          <p
-            id="automation-schedule-reading"
-            class="form-reading"
-            :class="{ 'is-problem': scheduleProblem }"
-            role="status"
-          >
-            <template v-if="scheduleProblem">{{ scheduleProblem }}.</template>
-            <template v-else-if="scheduleWords">{{ scheduleWords }}, {{ timeZone }} time.</template>
-            <template v-else>
-              Runs on the cron schedule “{{ expression }}”, {{ timeZone }} time.
-            </template>
-          </p>
-        </div>
+        <AutomationBuilder v-if="mode === 'builder'" v-model="workflow" :time-zone="timeZone" />
+
+        <template v-else>
+          <div class="form-field">
+            <label for="automation-task">AI Task</label>
+            <textarea
+              id="automation-task"
+              class="field"
+              v-model="draft.instruction"
+              rows="4"
+              maxlength="2000"
+              required
+              aria-describedby="automation-task-hint"
+            ></textarea>
+            <p id="automation-task-hint" class="form-hint">
+              Cookie follows these instructions on each run. It can also sync Todoist and rebuild AI
+              Today.
+            </p>
+          </div>
+
+          <div class="form-field">
+            <label for="automation-schedule">Schedule (cron)</label>
+            <input
+              id="automation-schedule"
+              v-model="draft.expression"
+              class="field form-cron"
+              type="text"
+              maxlength="100"
+              required
+              autocomplete="off"
+              autocapitalize="off"
+              spellcheck="false"
+              aria-describedby="automation-schedule-hint automation-schedule-reading"
+            />
+            <p id="automation-schedule-hint" class="form-hint">
+              Five fields: minute, hour, day of month, month and day of week. The minute is a single
+              number, so an automation runs at most once an hour.
+            </p>
+            <p
+              id="automation-schedule-reading"
+              class="form-reading"
+              :class="{ 'is-problem': scheduleProblem }"
+              role="status"
+            >
+              <template v-if="scheduleProblem">{{ scheduleProblem }}.</template>
+              <template v-else-if="scheduleWords"
+                >{{ scheduleWords }}, {{ timeZone }} time.</template
+              >
+              <template v-else>
+                Runs on the cron schedule “{{ expression }}”, {{ timeZone }} time.
+              </template>
+            </p>
+          </div>
+        </template>
 
         <fieldset class="form-field form-connections">
           <legend>MCP Connections</legend>
@@ -421,6 +477,36 @@ async function save() {
   align-items: center;
   justify-content: flex-end;
   gap: 16px;
+}
+
+.mode-toggle {
+  display: inline-flex;
+  align-self: flex-start;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--bg-input);
+}
+
+.mode-btn {
+  padding: 5px 14px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.mode-btn:hover {
+  color: var(--text-primary);
+}
+
+.mode-btn[aria-pressed='true'] {
+  background: var(--bg-dialog);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-sm);
 }
 
 @media (max-width: 760px) {
