@@ -26,7 +26,6 @@ import { useBucketPin } from './composables/useBucketCandidate'
 import { setCalendarsOwner } from './composables/calendarOwner'
 import { useCalendarRail } from './composables/useCalendarRail'
 import { useTasksRail } from './composables/useTasksRail'
-import { useRealtimeInbox } from './composables/useRealtimeInbox'
 import { useTitleUnreadBadge } from './composables/useTitleUnreadBadge'
 import { useAppBadge } from './composables/useAppBadge'
 import { useVisibleInterval } from './composables/useVisibleInterval'
@@ -729,7 +728,9 @@ watch(
 
 // Live inbox: pings the store to refetch when the backend broadcasts a
 // content-free "inbox changed" notification (see notify_inbox_changed()).
+const appScope = getCurrentScope()
 const realtimeClient = shallowRef(null)
+let realtimeStarted = false
 watch(
   isAuthenticated,
   async (authenticated) => {
@@ -737,14 +738,23 @@ watch(
       realtimeClient.value = null
       return
     }
-    // Imported on first sign-in so the realtime client stays out of the entry chunk.
-    const { getRealtimeClient } = await import('./lib/realtimeClient.js')
+    // Keep the live inbox and its client together off the startup path.
+    const [{ getRealtimeClient }, { useRealtimeInbox }] = await Promise.all([
+      import('./lib/realtimeClient.js'),
+      import('./composables/useRealtimeInbox.js'),
+    ])
     const client = await getRealtimeClient()
-    if (isAuthenticated.value) realtimeClient.value = client
+    if (!appScope?.active || !isAuthenticated.value) return
+    realtimeClient.value = client
+    // These watchers already handle sign-out and reconnects. Install them
+    // once in the app scope so their timers and listeners stop on unmount.
+    if (!realtimeStarted) {
+      appScope.run(() => useRealtimeInbox(store, realtimeClient, isAuthenticated, router))
+      realtimeStarted = true
+    }
   },
   { immediate: true },
 )
-useRealtimeInbox(store, realtimeClient, isAuthenticated, router)
 
 // Other routes bootstrap only the mailbox total. A paused badge needs
 // actual inbox rows to determine which unread messages are Important.
@@ -835,7 +845,6 @@ async function refreshAfterReconnect() {
 // refresh (features/mail/dockTabStorage.js). It loads as its own chunk to stay off the
 // entry bundle, and runs in this component's scope so it stops with it;
 // without the chunk the tabs are simply not restored.
-const appScope = getCurrentScope()
 import('./features/mail/dockTabStorage.js')
   .then(({ keepDockTabs }) => {
     if (appScope?.active) appScope.run(() => keepDockTabs(store))
