@@ -420,7 +420,7 @@ describe('SettingsView', () => {
     const wrapper = await openView()
 
     const navItems = wrapper.findAll('.settings-nav-item').map((n) => n.text())
-    expect(navItems).toHaveLength(20)
+    expect(navItems).toHaveLength(21)
     for (const [i, name] of [
       'Account',
       'Appearance',
@@ -432,6 +432,7 @@ describe('SettingsView', () => {
       'Out of office',
       'Senders and screening',
       'Subscriptions',
+      'RSS feeds',
       'Labels',
       'Categories',
       'Rules',

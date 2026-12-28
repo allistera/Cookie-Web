@@ -4223,6 +4223,77 @@ export function localApiPlugin() {
       }))
       return json(res, { commitments })
     }
+    if (sub === 'feeds') {
+      const state = fixtureMailboxState(req, res)
+      const feeds = (state.rssFeeds ??= [])
+      const items = (state.rssFeedItems ??= [])
+      if (req.method === 'POST') {
+        const { url: rawUrl } = await readBody(req)
+        let parsed
+        try {
+          parsed = new URL(String(rawUrl ?? '').trim())
+        } catch {
+          return json(res, { error: 'Enter a valid public https:// RSS or Atom feed URL.' }, 400)
+        }
+        if (parsed.protocol !== 'https:' || parsed.username || parsed.password) {
+          return json(res, { error: 'Enter a valid public https:// RSS or Atom feed URL.' }, 400)
+        }
+        if (feeds.some((entry) => entry.url === parsed.href)) {
+          return json(res, { error: 'You are already following this feed.' }, 409)
+        }
+        const now = new Date().toISOString()
+        const feed = {
+          id: crypto.randomUUID(),
+          url: parsed.href,
+          title: parsed.hostname.replace(/^www\./i, ''),
+          siteUrl: parsed.origin,
+          lastFetchedAt: now,
+          lastError: null,
+          createdAt: now,
+        }
+        feeds.push(feed)
+        return json(res, { feed }, 201)
+      }
+      if (req.method === 'PATCH') {
+        const body = await readBody(req)
+        const feed = feeds.find((entry) => entry.id === body?.id)
+        if (!feed) return json(res, { error: 'Feed not found.' }, 404)
+        if (body?.action === 'refresh') {
+          feed.lastFetchedAt = new Date().toISOString()
+          feed.lastError = null
+        } else if (body?.title && String(body.title).trim()) {
+          feed.title = String(body.title).trim().slice(0, 200)
+        }
+        return json(res, { feed })
+      }
+      if (req.method === 'DELETE') {
+        const id = url.searchParams.get('id')
+        state.rssFeeds = feeds.filter((entry) => entry.id !== id)
+        state.rssFeedItems = items.filter((entry) => entry.feedId !== id)
+        res.statusCode = 204
+        return res.end()
+      }
+      return json(res, { feeds })
+    }
+    if (sub === 'feed-items') {
+      const state = fixtureMailboxState(req, res)
+      const items = (state.rssFeedItems ??= [])
+      if (req.method === 'PATCH') {
+        const body = await readBody(req)
+        const item = items.find((entry) => entry.id === body?.id)
+        if (!item) return json(res, { error: 'Feed item not found.' }, 404)
+        if (body?.isDone === true || body?.isDone === false) item.isDone = body.isDone
+        if (body?.isRead === true || body?.isRead === false) item.isRead = body.isRead
+        else if (body?.isDone === true) item.isRead = true
+        return json(res, { item })
+      }
+      const rawSince = url.searchParams.get('since')
+      const sinceMs = rawSince ? Date.parse(rawSince) : 0
+      const visible = items
+        .filter((entry) => !Number.isFinite(sinceMs) || Date.parse(entry.publishedAt) >= sinceMs)
+        .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt))
+      return json(res, { items: visible })
+    }
     if (sub === 'read-later') {
       const state = fixtureMailboxState(req, res)
       const { fixtureEmails } = await import('./fixtures/emails.js')
