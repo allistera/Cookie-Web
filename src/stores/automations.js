@@ -175,6 +175,42 @@ export const useAutomationsStore = defineStore('automations', {
       )
     },
 
+    // Previews what a saved automation would do without changing anything or
+    // writing a run row. Resolves the preview object, or null on failure.
+    async dryRun(id) {
+      if (this.busy.includes(id)) return null
+      this.busy = [...this.busy, id]
+      try {
+        const { run } = await this.request('POST', '/automations/dry-run', { id })
+        return run
+      } catch (error) {
+        console.error('Could not preview the automation:', error)
+        this.notify(error.userMessage || 'Could not preview the automation', 'error')
+        return null
+      } finally {
+        this.busy = this.busy.filter((busyId) => busyId !== id)
+      }
+    },
+
+    // Previews an unsaved draft from Create Automation or Settings without
+    // saving or mutating anything. Resolves the preview object, or null on failure.
+    async dryRunDraft({ name, instruction, trigger, mcpServers = [], useCookieMcp }) {
+      try {
+        const { run } = await this.request('POST', '/automations/dry-run', {
+          name,
+          instruction,
+          trigger,
+          mcpServers,
+          useCookieMcp,
+        })
+        return run
+      } catch (error) {
+        console.error('Could not preview the automation:', error)
+        this.notify(error.userMessage || 'Could not preview the automation', 'error')
+        return null
+      }
+    },
+
     // A run changes tasks on the server, behind the tasks stores: an overdue
     // run moves dates, a Todoist sync also brings projects and labels. What
     // those stores have loaded is read again, so going back to Tasks shows

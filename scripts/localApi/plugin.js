@@ -5101,6 +5101,66 @@ export function localApiPlugin() {
     const left = mirrored.length === 1 ? 'it is' : 'they are'
     return `${moved} I left ${counted(mirrored.length, 'Todoist task')} as ${left}.`
   }
+  const previewOverdue = (state, automation) => {
+    const today = new Intl.DateTimeFormat('en-CA', {
+      timeZone: automation.trigger.timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date())
+    const overdue = state.taskItems.filter(
+      (item) =>
+        item.kind !== 'divider' && !item.completedAt && item.dueDate && item.dueDate < today,
+    )
+    const syncsTasks = Boolean(state.todoist?.connected) && state.todoist.syncTasks !== false
+    const mirrored = overdue.filter((item) => item.todoistId && syncsTasks)
+    const own = overdue.filter((item) => !mirrored.includes(item))
+    const lead = own.length
+      ? `Would move ${counted(own.length, 'overdue task')} to today (${today}).`
+      : 'Nothing is overdue, so no tasks would be moved.'
+    if (!mirrored.length) return lead
+    const left = mirrored.length === 1 ? 'it is' : 'they are'
+    return `${lead} Would leave ${counted(mirrored.length, 'Todoist task')} as ${left}.`
+  }
+  const dryRunAutomationFixture = (state, automation, automationId) => {
+    const task = automation.instruction.toLowerCase()
+    const said = []
+    const logs = []
+    const plannedActions = []
+    if (task.includes('overdue')) {
+      const preview = previewOverdue(state, automation)
+      said.push(preview)
+      logs.push({ tool: 'cookie_reschedule_overdue_tasks', failed: false, simulated: true })
+      plannedActions.push({
+        tool: 'cookie_reschedule_overdue_tasks',
+        arguments: {},
+        preview,
+      })
+    }
+    if (task.includes('todoist')) {
+      said.push('Would sync your Todoist account with Cookie.')
+      logs.push({ tool: 'cookie_sync_todoist', failed: false, simulated: true })
+      plannedActions.push({ tool: 'cookie_sync_todoist', arguments: {} })
+    }
+    if (task.includes('ai today')) {
+      said.push('Would rebuild AI Today.')
+      logs.push({ tool: 'cookie_refresh_ai_today', failed: false, simulated: true })
+      plannedActions.push({ tool: 'cookie_refresh_ai_today', arguments: {} })
+    }
+    if (!said.length) said.push('Would make no changes.')
+    const nowIso = new Date().toISOString()
+    return {
+      dryRun: true,
+      automationId,
+      automationName: automation.name,
+      trigger: 'dry_run',
+      status: 'succeeded',
+      summary: said.join(' '),
+      startedAt: nowIso,
+      finishedAt: nowIso,
+      details: { output: '', logs, plannedActions },
+    }
+  }
   // What the model would do with the AI Task, worked out from its words.
   const runAutomation = async (req, state, automation) => {
     const task = automation.instruction.toLowerCase()
@@ -5261,6 +5321,29 @@ export function localApiPlugin() {
       const automation = [...state.automations, ...system].find((row) => row.id === id)
       if (!automation) return json(res, { error: 'Automation not found' }, 404)
       return json(res, { run: await runAutomation(req, state, automation) })
+    }
+    if (url.pathname === '/automations/dry-run') {
+      if (req.method !== 'POST') return json(res, { error: 'Method not allowed' }, 405)
+      const body = await readBody(req)
+      if (body.id) {
+        const automation = [...state.automations, ...system].find((row) => row.id === body.id)
+        if (!automation) return json(res, { error: 'Automation not found' }, 404)
+        return json(res, { run: dryRunAutomationFixture(state, automation, automation.id) })
+      }
+      const instruction = cleanInstruction(body.instruction)
+      if (!instruction) return json(res, { error: INSTRUCTION_RULE }, 400)
+      try {
+        const trigger = fixtureTrigger(body.trigger)
+        const draft = {
+          name: cleanName(body.name) || 'Draft automation',
+          instruction,
+          trigger,
+        }
+        return json(res, { run: dryRunAutomationFixture(state, draft, null) })
+      } catch (error) {
+        if (error instanceof FixtureTriggerError) return json(res, { error: error.message }, 400)
+        throw error
+      }
     }
     if (url.pathname !== '/automations') return json(res, { error: 'Not Found' }, 404)
     if (req.method === 'GET') {

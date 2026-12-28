@@ -68,6 +68,59 @@ describe('AutomationsForm, creating', () => {
     })
   })
 
+  it('previews an unsaved automation with Dry run without saving it', async () => {
+    const create = vi.spyOn(store, 'create').mockResolvedValue({ id: 'automation-1' })
+    const dryRunDraft = vi.spyOn(store, 'dryRunDraft').mockResolvedValue({
+      dryRun: true,
+      automationId: null,
+      automationName: 'Supplier invoices',
+      status: 'succeeded',
+      summary: 'Would create a high-priority task for Invoice #99.',
+      details: {
+        output: '',
+        sampleEvent: {
+          messageId: 'msg-1',
+          from: 'Acme <billing@acme.test>',
+          subject: 'Invoice #99 (£750)',
+          receivedAt: '2026-11-28T10:00:00.000Z',
+        },
+        logs: [{ tool: 'cookie_create_task', failed: false, simulated: true }],
+        plannedActions: [
+          { tool: 'cookie_create_task', arguments: { content: 'Pay Invoice #99', priority: 2 } },
+        ],
+      },
+    })
+    const { wrapper } = await mountPage()
+
+    await name(wrapper).setValue('Supplier invoices')
+    await task(wrapper).setValue('If the invoice exceeds £500, create a high-priority task.')
+    const dryRunButton = wrapper
+      .findAll('.form-actions button[type="button"]')
+      .find((button) => button.text() === 'Dry run')
+    expect(dryRunButton.element.disabled).toBe(false)
+
+    await dryRunButton.trigger('click')
+    await flushPromises()
+
+    expect(create).not.toHaveBeenCalled()
+    expect(dryRunDraft).toHaveBeenCalledWith({
+      name: 'Supplier invoices',
+      instruction: 'If the invoice exceeds £500, create a high-priority task.',
+      trigger: { type: 'cron', expression: '0 9 * * *', timeZone: localTimeZone() },
+      mcpServers: [],
+      useCookieMcp: true,
+    })
+    expect(wrapper.get('[data-testid="dry-run-sample-event"]').text()).toContain(
+      'Invoice #99 (£750)',
+    )
+    expect(wrapper.get('[data-testid="dry-run-summary"]').text()).toBe(
+      'Would create a high-priority task for Invoice #99.',
+    )
+
+    await wrapper.get('button[aria-label="Dismiss dry run preview"]').trigger('click')
+    expect(wrapper.find('[data-testid="dry-run-preview"]').exists()).toBe(false)
+  })
+
   it('does not offer a service that is not connected, and says where to connect it', async () => {
     listConnections.mockResolvedValue([{ server: 'todoist', name: 'Todoist', connected: false }])
     const { wrapper } = await mountPage()

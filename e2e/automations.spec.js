@@ -74,6 +74,17 @@ test('an automation is created from its template, run now, switched off and dele
   await expect(row).toContainText('Weekdays at 06:30 · Next run')
   await expect(dashboard.getByRole('status')).toHaveText('No automation runs yet.')
 
+  await row.getByRole('button', { name: /^Dry run / }).click()
+  const preview = dashboard.getByTestId('dry-run-preview')
+  await expect(preview).toBeVisible()
+  await expect(preview).toContainText('No changes were made')
+  await expect(preview.getByTestId('dry-run-summary')).toContainText('Would move 2 overdue tasks')
+  await expect(preview.getByTestId('dry-run-actions')).toContainText('Reschedule overdue tasks')
+  // A dry run writes nothing to recent activity and leaves tasks untouched.
+  await expect(dashboard.getByRole('status')).toHaveText('No automation runs yet.')
+  await preview.getByRole('button', { name: 'Dismiss dry run preview' }).click()
+  await expect(preview).toBeHidden()
+
   await row.getByRole('button', { name: /^Run .* now$/ }).click()
   const run = dashboard.getByTestId('dashboard-run')
   await expect(run).toHaveCount(1)

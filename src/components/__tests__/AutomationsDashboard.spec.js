@@ -200,6 +200,56 @@ describe('AutomationsDashboard automations', () => {
     expect(runNow).toHaveBeenCalledWith('automation-1')
   })
 
+  it('runs a dry run preview, displays planned actions without mutating, and lets the user run for real', async () => {
+    const preview = {
+      dryRun: true,
+      automationId: 'automation-1',
+      automationName: 'Reschedule Overdue Tasks to Today',
+      status: 'succeeded',
+      summary: 'Would move 3 overdue tasks to today.',
+      details: {
+        output: 'Overdue tasks:\n- Renew passport',
+        logs: [
+          { tool: 'cookie_list_tasks', failed: false },
+          { tool: 'cookie_create_task', failed: false, simulated: true },
+        ],
+        plannedActions: [
+          {
+            tool: 'cookie_create_task',
+            arguments: { content: 'Approve invoice', priority: 2 },
+          },
+        ],
+      },
+    }
+    const dryRun = vi.spyOn(store, 'dryRun').mockResolvedValue(preview)
+    const runNow = vi.spyOn(store, 'runNow').mockResolvedValue(true)
+    const wrapper = await mountLoaded()
+
+    await wrapper
+      .get('button[aria-label="Dry run Reschedule Overdue Tasks to Today"]')
+      .trigger('click')
+    await flushPromises()
+
+    expect(dryRun).toHaveBeenCalledWith('automation-1')
+    const panel = wrapper.get('[data-testid="dry-run-preview"]')
+    expect(panel.text()).toContain('No changes were made')
+    expect(panel.get('[data-testid="dry-run-summary"]').text()).toBe(
+      'Would move 3 overdue tasks to today.',
+    )
+    expect(panel.get('[data-testid="dry-run-actions"]').text()).toContain('Create task')
+    expect(panel.get('[data-testid="dry-run-actions"]').text()).toContain('Approve invoice')
+    expect(panel.findAll('.dry-run-logs li').map((li) => li.text())).toEqual([
+      'cookie_list_tasksRead',
+      'cookie_create_taskSimulated',
+    ])
+
+    await panel.get('button.btn-primary').trigger('click')
+    await flushPromises()
+
+    expect(runNow).toHaveBeenCalledWith('automation-1')
+    expect(wrapper.find('[data-testid="dry-run-preview"]').exists()).toBe(false)
+  })
+
   const SYNC = {
     id: 'system-1',
     name: 'Todoist Sync',

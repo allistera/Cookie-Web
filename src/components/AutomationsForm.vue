@@ -22,6 +22,7 @@ import {
 import { automationRoute, automationSection } from '../features/automations/automations'
 import { MCP_CONNECTIONS, mcpConnections } from '../features/automations/mcpConnections'
 import AutomationBuilder from './AutomationBuilder.vue'
+import AutomationDryRunPreview from './AutomationDryRunPreview.vue'
 import {
   compileWorkflow,
   defaultWorkflow,
@@ -198,6 +199,11 @@ const changes = computed(() => {
 const hasChanges = computed(() => Object.keys(changes.value).length > 0)
 
 const isSaving = ref(false)
+const isDryRunning = ref(false)
+const dryRunResult = ref(null)
+const canDryRun = computed(
+  () => !isMissing.value && !scheduleProblem.value && !isSaving.value && !isDryRunning.value,
+)
 const canSave = computed(
   () =>
     !isMissing.value &&
@@ -208,6 +214,23 @@ const canSave = computed(
 
 const dashboardRoute = automationRoute(automationSection('dashboard'))
 const cookieConnectionRoute = automationConnection('cookie').to
+
+async function dryRun() {
+  if (!canDryRun.value) return
+  isDryRunning.value = true
+  try {
+    const result = await store.dryRunDraft({
+      name: draft.name.trim(),
+      instruction: draft.instruction.trim(),
+      trigger: currentTrigger.value,
+      mcpServers: [...draft.mcpServers],
+      useCookieMcp: draft.useCookieMcp,
+    })
+    if (result) dryRunResult.value = result
+  } finally {
+    isDryRunning.value = false
+  }
+}
 
 async function save() {
   if (!canSave.value) return
@@ -433,11 +456,20 @@ async function save() {
 
         <div class="form-actions">
           <p v-if="isMissing" class="form-hint">Give the automation a name and an AI Task.</p>
+          <button type="button" class="btn btn-secondary" :disabled="!canDryRun" @click="dryRun">
+            {{ isDryRunning ? 'Dry running...' : 'Dry run' }}
+          </button>
           <button type="submit" class="btn btn-primary" :disabled="!canSave">
             <template v-if="isSettings">{{ isSaving ? 'Saving...' : 'Save' }}</template>
             <template v-else>{{ isSaving ? 'Creating...' : 'Create automation' }}</template>
           </button>
         </div>
+
+        <AutomationDryRunPreview
+          v-if="dryRunResult"
+          :run="dryRunResult"
+          @close="dryRunResult = null"
+        />
       </form>
     </template>
 

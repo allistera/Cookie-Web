@@ -371,4 +371,69 @@ describe('automations store', () => {
 
     expect(notify).toHaveBeenCalledWith('The run failed.', 'error')
   })
+
+  it('previews a saved automation with dryRun without mutating runs, writeSeq or tasks', async () => {
+    const preview = {
+      dryRun: true,
+      automationId: AUTOMATION.id,
+      automationName: AUTOMATION.name,
+      trigger: 'dry_run',
+      status: 'succeeded',
+      summary: 'Would move 2 overdue tasks to today.',
+      details: {
+        output: '',
+        logs: [{ tool: 'cookie_reschedule_overdue_tasks', failed: false, simulated: true }],
+        plannedActions: [{ tool: 'cookie_reschedule_overdue_tasks', arguments: {} }],
+      },
+    }
+    const sent = []
+    tasks.loadedProject = 'today'
+    store.runs = [RUN]
+    stubApi({
+      'POST /automations/dry-run': (body) => {
+        sent.push(body)
+        return ok({ run: preview })
+      },
+    })
+    const beforeWrites = store.writeSeq
+
+    const result = await store.dryRun(AUTOMATION.id)
+
+    expect(sent).toEqual([{ id: AUTOMATION.id }])
+    expect(result).toEqual(preview)
+    expect(store.runs).toEqual([RUN])
+    expect(store.writeSeq).toBe(beforeWrites)
+    expect(store.busy).toEqual([])
+    expect(tasks.loadItems).not.toHaveBeenCalled()
+    expect(tasks.invalidateHistory).not.toHaveBeenCalled()
+  })
+
+  it('previews an unsaved draft via dryRunDraft and reports errors cleanly', async () => {
+    const preview = {
+      dryRun: true,
+      automationId: null,
+      automationName: 'Draft',
+      status: 'succeeded',
+      summary: 'Would create 1 task.',
+      details: { output: '', logs: [], plannedActions: [] },
+    }
+    const sent = []
+    stubApi({
+      'POST /automations/dry-run': (body) => {
+        sent.push(body)
+        return ok({ run: preview })
+      },
+    })
+
+    const result = await store.dryRunDraft({ ...NEW, useCookieMcp: true })
+
+    expect(sent).toEqual([{ ...NEW, mcpServers: [], useCookieMcp: true }])
+    expect(result).toEqual(preview)
+
+    stubApi({
+      'POST /automations/dry-run': () => failure(500, { error: 'Preview failed' }),
+    })
+    expect(await store.dryRunDraft(NEW)).toBeNull()
+    expect(notify).toHaveBeenCalledWith('Preview failed', 'error')
+  })
 })
