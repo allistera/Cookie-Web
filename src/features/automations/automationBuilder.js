@@ -2,7 +2,13 @@
 // Actions steps into the exact cron expression and plain-language AI Task
 // (`instruction`) that cookie-web-automations stores and executes durably.
 
-import { cronLabel, eventTrigger, eventTriggerLabel, normalizeExpression } from './automationJobs'
+import {
+  chainTrigger,
+  cronLabel,
+  eventTrigger,
+  eventTriggerLabel,
+  normalizeExpression,
+} from './automationJobs'
 
 export const MAX_INSTRUCTION_LENGTH = 2000
 
@@ -20,6 +26,7 @@ export { WEEKDAYS }
 
 export const TRIGGER_TYPES = [
   { type: 'email_received', label: 'When an email arrives', icon: 'mail' },
+  { type: 'automation_succeeded', label: 'When another automation finishes', icon: 'bolt' },
   { type: 'daily', label: 'Every day', icon: 'schedule' },
   { type: 'weekdays', label: 'Weekdays (Mon–Fri)', icon: 'calendar_month' },
   { type: 'weekly', label: 'Specific days', icon: 'calendar_month' },
@@ -132,6 +139,7 @@ function defaultTrigger() {
     from: '',
     subject: '',
     label: '',
+    sourceAutomationId: '',
   }
 }
 
@@ -304,17 +312,26 @@ function describeAction(action) {
 /**
  * Compiles the full visual workflow into `{ expression, instruction, scheduleLabel, tooLong }`.
  */
-export function compileWorkflow(workflow, timeZone) {
+export function compileWorkflow(workflow, timeZone, automations = []) {
   const trigger = workflow?.trigger
-  const isEvent = trigger?.type === 'email_received'
-  const eventInput = {
-    event: 'email_received',
-    from: trigger?.from,
-    subject: trigger?.subject,
-    label: trigger?.label,
+  const isEmailEvent = trigger?.type === 'email_received'
+  const isChain = trigger?.type === 'automation_succeeded'
+  const isEvent = isEmailEvent || isChain
+  let builtTrigger = null
+  if (isChain) {
+    const chainInput = { sourceAutomationId: trigger?.sourceAutomationId ?? '' }
+    if (timeZone) chainInput.timeZone = timeZone
+    builtTrigger = chainTrigger(chainInput)
+  } else if (isEmailEvent) {
+    const eventInput = {
+      event: 'email_received',
+      from: trigger?.from,
+      subject: trigger?.subject,
+      label: trigger?.label,
+    }
+    if (timeZone) eventInput.timeZone = timeZone
+    builtTrigger = eventTrigger(eventInput)
   }
-  if (timeZone) eventInput.timeZone = timeZone
-  const builtTrigger = isEvent ? eventTrigger(eventInput) : null
   const expression = isEvent ? '' : triggerToCron(trigger)
   const conditionLines = (workflow?.conditions ?? []).map(describeCondition).filter(Boolean)
   const actionLines = (workflow?.actions ?? []).map(describeAction).filter(Boolean)
@@ -359,9 +376,10 @@ export function compileWorkflow(workflow, timeZone) {
   return {
     trigger: builtTrigger,
     isEvent,
+    isChain,
     expression,
     instruction,
-    scheduleLabel: isEvent ? eventTriggerLabel(builtTrigger) : cronLabel(expression),
+    scheduleLabel: isEvent ? eventTriggerLabel(builtTrigger, automations) : cronLabel(expression),
     tooLong: instruction.length > MAX_INSTRUCTION_LENGTH,
     hasActions: actionLines.length > 0,
   }

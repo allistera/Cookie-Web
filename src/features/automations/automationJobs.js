@@ -146,6 +146,19 @@ export function isEventTrigger(trigger) {
   return trigger?.type === 'event'
 }
 
+export function isChainTrigger(trigger) {
+  return isEventTrigger(trigger) && trigger?.event === 'automation_succeeded'
+}
+
+export function chainTrigger({ sourceAutomationId = '', timeZone = localTimeZone() } = {}) {
+  return {
+    type: 'event',
+    event: 'automation_succeeded',
+    sourceAutomationId: String(sourceAutomationId ?? '').trim(),
+    timeZone,
+  }
+}
+
 export function eventTrigger({
   event = 'email_received',
   from = '',
@@ -167,7 +180,13 @@ export function eventTrigger({
   return trigger
 }
 
-export function eventTriggerLabel(trigger) {
+export function eventTriggerLabel(trigger, automations = []) {
+  if (isChainTrigger(trigger)) {
+    const source = Array.isArray(automations)
+      ? automations.find((row) => row.id === trigger.sourceAutomationId)
+      : null
+    return source ? `After “${source.name}” succeeds` : 'After another automation succeeds'
+  }
   const parts = ['When an email arrives']
   if (trigger?.from) parts.push(`from “${trigger.from}”`)
   if (trigger?.subject) parts.push(`mentioning “${trigger.subject}”`)
@@ -342,10 +361,10 @@ export function scheduleText(trigger) {
 // time in the zone saved with it, so the next run is written in that zone
 // too and the two always agree; the zone is named whenever the person is
 // somewhere else, where neither time is their local one.
-export function automationWhen(automation, zone = localTimeZone()) {
+export function automationWhen(automation, zone = localTimeZone(), automations = []) {
   const trigger = automation.trigger
   if (isEventTrigger(trigger)) {
-    const parts = [eventTriggerLabel(trigger)]
+    const parts = [eventTriggerLabel(trigger, automations)]
     if (!automation.enabled) parts.push('Switched off')
     return parts.join(' · ')
   }

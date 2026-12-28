@@ -60,6 +60,10 @@ const plannedActions = computed(() =>
 )
 const logs = computed(() => (Array.isArray(details.value.logs) ? details.value.logs : []))
 const sampleEvent = computed(() => details.value.sampleEvent ?? null)
+const sampleChainRun = computed(() => details.value.sampleChainRun ?? null)
+const chainedAutomations = computed(() =>
+  Array.isArray(details.value.chainedAutomations) ? details.value.chainedAutomations : [],
+)
 </script>
 
 <template>
@@ -90,6 +94,15 @@ const sampleEvent = computed(() => details.value.sampleEvent ?? null)
       <span>
         Tested with matching email: <strong>“{{ sampleEvent.subject }}”</strong> from
         {{ sampleEvent.from }}
+      </span>
+    </p>
+
+    <p v-if="sampleChainRun" class="dry-run-sample" data-testid="dry-run-sample-chain">
+      <span class="material-symbols-outlined" aria-hidden="true">bolt</span>
+      <span>
+        Tested after <strong>“{{ sampleChainRun.automationName }}”</strong>
+        <template v-if="sampleChainRun.summary"> ({{ sampleChainRun.summary }}) </template>
+        <template v-else> (no previous successful run yet)</template>
       </span>
     </p>
 
@@ -127,6 +140,13 @@ const sampleEvent = computed(() => details.value.sampleEvent ?? null)
         </li>
       </ol>
       <p v-else class="dry-run-empty">No changes would be made.</p>
+    </div>
+
+    <div v-if="chainedAutomations.length" class="dry-run-section" data-testid="dry-run-chained">
+      <h3>Would trigger next</h3>
+      <p class="dry-run-empty">
+        {{ chainedAutomations.map((item) => `“${item.name}”`).join(', ') }}
+      </p>
     </div>
 
     <div v-if="logs.length" class="dry-run-section">

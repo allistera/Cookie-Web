@@ -5,12 +5,14 @@ import { useRoute, useRouter } from 'vue-router'
 import {
   DEFAULT_EXPRESSION,
   automationJob,
+  chainTrigger,
   cronLabel,
   cronProblem,
   cronTrigger,
   eventTrigger,
   eventTriggerLabel,
   formatMoment,
+  isChainTrigger,
   isEventTrigger,
   localTimeZone,
   normalizeExpression,
@@ -53,6 +55,7 @@ const draft = reactive({
   eventFrom: '',
   eventSubject: '',
   eventLabel: '',
+  chainSourceId: '',
   useCookieMcp: true,
   // The MCP connections it may use, by server id.
   mcpServers: [],
@@ -70,7 +73,10 @@ watch(
     if (!row || isFilled.value) return
     draft.name = row.name ?? ''
     draft.instruction = row.instruction ?? ''
-    if (isEventTrigger(row.trigger)) {
+    if (isChainTrigger(row.trigger)) {
+      draft.triggerKind = 'chain'
+      draft.chainSourceId = row.trigger.sourceAutomationId ?? ''
+    } else if (isEventTrigger(row.trigger)) {
       draft.triggerKind = 'event'
       draft.eventFrom = row.trigger.from ?? ''
       draft.eventSubject = row.trigger.subject ?? ''
@@ -114,24 +120,56 @@ onMounted(() => {
   loadConnections()
 })
 
+const chainableAutomations = computed(() =>
+  store.personalAutomations.filter((row) => row.id !== id),
+)
+const chainedFollowers = computed(() =>
+  isSettings
+    ? store.personalAutomations.filter(
+        (row) => isChainTrigger(row.trigger) && row.trigger.sourceAutomationId === id,
+      )
+    : [],
+)
+
+watch(
+  () => draft.triggerKind,
+  (kind) => {
+    if (kind === 'chain' && !store.isLoaded) store.load()
+  },
+)
+
 const expression = computed(() => normalizeExpression(draft.expression))
 const scheduleProblem = computed(() =>
-  draft.triggerKind === 'event' ? null : cronProblem(draft.expression),
+  draft.triggerKind === 'cron' ? cronProblem(draft.expression) : null,
 )
 const scheduleWords = computed(() => cronLabel(draft.expression))
-const currentTrigger = computed(() =>
-  draft.triggerKind === 'event'
-    ? eventTrigger({
-        event: 'email_received',
-        from: draft.eventFrom,
-        subject: draft.eventSubject,
-        label: draft.eventLabel,
-        timeZone: timeZone.value,
-      })
-    : cronTrigger(expression.value, timeZone.value),
-)
+const currentTrigger = computed(() => {
+  if (draft.triggerKind === 'chain') {
+    return chainTrigger({
+      sourceAutomationId: draft.chainSourceId,
+      timeZone: timeZone.value,
+    })
+  }
+  if (draft.triggerKind === 'event') {
+    return eventTrigger({
+      event: 'email_received',
+      from: draft.eventFrom,
+      subject: draft.eventSubject,
+      label: draft.eventLabel,
+      timeZone: timeZone.value,
+    })
+  }
+  return cronTrigger(expression.value, timeZone.value)
+})
 const sameTrigger = (a, b) => {
   if (isEventTrigger(a) !== isEventTrigger(b)) return false
+  if (isChainTrigger(a) || isChainTrigger(b)) {
+    return (
+      isChainTrigger(a) &&
+      isChainTrigger(b) &&
+      (a.sourceAutomationId ?? '') === (b.sourceAutomationId ?? '')
+    )
+  }
   if (isEventTrigger(a)) {
     return (
       a.event === b.event &&
@@ -147,7 +185,10 @@ const workflow = ref(defaultWorkflow())
 
 function applyCompiledWorkflow(compiled) {
   draft.instruction = compiled.instruction
-  if (compiled.isEvent) {
+  if (compiled.isChain) {
+    draft.triggerKind = 'chain'
+    draft.chainSourceId = compiled.trigger?.sourceAutomationId ?? ''
+  } else if (compiled.isEvent) {
     draft.triggerKind = 'event'
     draft.eventFrom = compiled.trigger.from ?? ''
     draft.eventSubject = compiled.trigger.subject ?? ''
@@ -162,7 +203,9 @@ function switchMode(next) {
   if (mode.value === next) return
   mode.value = next
   if (next === 'builder') {
-    applyCompiledWorkflow(compileWorkflow(workflow.value, timeZone.value))
+    applyCompiledWorkflow(
+      compileWorkflow(workflow.value, timeZone.value, chainableAutomations.value),
+    )
     if (!draft.name.trim()) draft.name = suggestWorkflowName(workflow.value)
   }
 }
@@ -171,12 +214,18 @@ watch(
   workflow,
   (value) => {
     if (mode.value !== 'builder') return
-    applyCompiledWorkflow(compileWorkflow(value, timeZone.value))
+    if (value?.trigger?.type === 'automation_succeeded' && !store.isLoaded) store.load()
+    applyCompiledWorkflow(compileWorkflow(value, timeZone.value, chainableAutomations.value))
   },
   { deep: true },
 )
 
-const isMissing = computed(() => !draft.name.trim() || !draft.instruction.trim())
+const isMissing = computed(
+  () =>
+    !draft.name.trim() ||
+    !draft.instruction.trim() ||
+    (draft.triggerKind === 'chain' && !draft.chainSourceId.trim()),
+)
 
 // Only what differs from the saved automation is sent.
 const changes = computed(() => {
@@ -271,13 +320,20 @@ async function save() {
       </p>
 
       <div v-if="isSettings" class="form-facts">
-        <p v-if="automation.enabled && isEventTrigger(automation.trigger)">
-          {{ eventTriggerLabel(automation.trigger) }}. Checked within 5 minutes.
+        <p v-if="automation.enabled && isChainTrigger(automation.trigger)">
+          {{ eventTriggerLabel(automation.trigger, store.automations) }}. Runs automatically right
+          after it succeeds.
+        </p>
+        <p v-else-if="automation.enabled && isEventTrigger(automation.trigger)">
+          {{ eventTriggerLabel(automation.trigger, store.automations) }}. Checked within 5 minutes.
         </p>
         <p v-else-if="automation.enabled && automation.nextRunAt">
           Next run {{ formatMoment(automation.nextRunAt, timeZone) }}, {{ timeZone }} time.
         </p>
         <p v-else-if="!automation.enabled">Switched off. Switch it on from the Dashboard.</p>
+        <p v-if="chainedFollowers.length">
+          Chains into: {{ chainedFollowers.map((row) => `“${row.name}”`).join(', ') }}.
+        </p>
       </div>
 
       <form v-if="isFilled" class="form-fields" @submit.prevent="save">
@@ -313,7 +369,12 @@ async function save() {
           </button>
         </div>
 
-        <AutomationBuilder v-if="mode === 'builder'" v-model="workflow" :time-zone="timeZone" />
+        <AutomationBuilder
+          v-if="mode === 'builder'"
+          v-model="workflow"
+          :time-zone="timeZone"
+          :automations="chainableAutomations"
+        />
 
         <template v-else>
           <div class="form-field">
@@ -338,10 +399,30 @@ async function save() {
             <select id="automation-trigger-kind" v-model="draft.triggerKind" class="field">
               <option value="cron">Schedule (cron)</option>
               <option value="event">When an email arrives</option>
+              <option value="chain">When another automation finishes</option>
             </select>
           </div>
 
-          <template v-if="draft.triggerKind === 'event'">
+          <div v-if="draft.triggerKind === 'chain'" class="form-field">
+            <label for="automation-chain-source">Run after</label>
+            <select
+              id="automation-chain-source"
+              v-model="draft.chainSourceId"
+              class="field"
+              required
+            >
+              <option value="">Choose an automation…</option>
+              <option v-for="item in chainableAutomations" :key="item.id" :value="item.id">
+                {{ item.name }}
+              </option>
+            </select>
+            <p class="form-hint">
+              Runs automatically whenever the selected automation finishes successfully, receiving
+              its summary and output as context.
+            </p>
+          </div>
+
+          <template v-else-if="draft.triggerKind === 'event'">
             <div class="form-field">
               <label for="automation-event-from">From (optional)</label>
               <input

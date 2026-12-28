@@ -121,6 +121,45 @@ describe('AutomationsForm, creating', () => {
     expect(wrapper.find('[data-testid="dry-run-preview"]').exists()).toBe(false)
   })
 
+  it('creates an automation chained after another automation succeeds', async () => {
+    store.isLoaded = true
+    store.automations = [
+      {
+        id: '11111111-1111-4111-8111-111111111111',
+        name: 'Extract invoice',
+        system: false,
+        enabled: true,
+        trigger: { type: 'cron', expression: '0 9 * * *', timeZone: localTimeZone() },
+      },
+    ]
+    const create = vi.spyOn(store, 'create').mockResolvedValue({ id: 'automation-2' })
+    const { wrapper } = await mountPage()
+
+    await name(wrapper).setValue('Notify finance')
+    await task(wrapper).setValue('Send a summary notification.')
+    await wrapper.get('#automation-trigger-kind').setValue('chain')
+    expect(submit(wrapper).element.disabled).toBe(true)
+
+    await wrapper.get('#automation-chain-source').setValue('11111111-1111-4111-8111-111111111111')
+    expect(submit(wrapper).element.disabled).toBe(false)
+
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(create).toHaveBeenCalledWith({
+      name: 'Notify finance',
+      instruction: 'Send a summary notification.',
+      trigger: {
+        type: 'event',
+        event: 'automation_succeeded',
+        sourceAutomationId: '11111111-1111-4111-8111-111111111111',
+        timeZone: localTimeZone(),
+      },
+      mcpServers: [],
+      useCookieMcp: true,
+    })
+  })
+
   it('does not offer a service that is not connected, and says where to connect it', async () => {
     listConnections.mockResolvedValue([{ server: 'todoist', name: 'Todoist', connected: false }])
     const { wrapper } = await mountPage()

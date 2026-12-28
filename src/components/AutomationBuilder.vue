@@ -17,10 +17,13 @@ import {
 const props = defineProps({
   modelValue: { type: Object, required: true },
   timeZone: { type: String, default: 'UTC' },
+  automations: { type: Array, default: () => [] },
 })
 const emit = defineEmits(['update:modelValue'])
 
-const compiled = computed(() => compileWorkflow(props.modelValue, props.timeZone))
+const compiled = computed(() =>
+  compileWorkflow(props.modelValue, props.timeZone, props.automations),
+)
 
 function patchWorkflow(patch) {
   emit('update:modelValue', { ...props.modelValue, ...patch })
@@ -234,6 +237,20 @@ const actionMeta = (type) => ACTION_TYPES.find((item) => item.type === type)
             :value="modelValue.trigger.label"
             @input="patchTrigger({ label: $event.target.value })"
           />
+        </template>
+
+        <template v-if="modelValue.trigger.type === 'automation_succeeded'">
+          <select
+            class="field builder-grow"
+            aria-label="Run after automation"
+            :value="modelValue.trigger.sourceAutomationId"
+            @change="patchTrigger({ sourceAutomationId: $event.target.value })"
+          >
+            <option value="">Choose an automation…</option>
+            <option v-for="item in automations" :key="item.id" :value="item.id">
+              {{ item.name }}
+            </option>
+          </select>
         </template>
 
         <input
@@ -721,7 +738,11 @@ const actionMeta = (type) => ACTION_TYPES.find((item) => item.type === type)
       <div class="builder-preview-header">
         <strong>Workflow preview</strong>
         <code class="builder-preview-cron">{{
-          compiled.isEvent ? 'event: email_received' : compiled.expression
+          compiled.isChain
+            ? 'event: automation_succeeded'
+            : compiled.isEvent
+              ? 'event: email_received'
+              : compiled.expression
         }}</code>
       </div>
       <pre v-if="compiled.instruction" class="builder-preview-text">{{ compiled.instruction }}</pre>

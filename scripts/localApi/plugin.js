@@ -4976,7 +4976,45 @@ export function localApiPlugin() {
     }
     throw new FixtureTriggerError('That schedule never falls on a real date')
   }
+  const isFixtureEventTrigger = (trigger) => trigger?.type === 'event'
+  const isFixtureChainTrigger = (trigger) =>
+    isFixtureEventTrigger(trigger) && trigger?.event === 'automation_succeeded'
   const fixtureTrigger = (input) => {
+    if (input?.type === 'event') {
+      const timeZone = String(input.timeZone ?? '').trim()
+      try {
+        new Intl.DateTimeFormat('en-CA', { timeZone: timeZone || 'invalid' })
+      } catch {
+        throw new FixtureTriggerError(
+          'trigger.timeZone must be an IANA time zone such as Europe/London',
+        )
+      }
+      if (input.event === 'automation_succeeded') {
+        const sourceAutomationId = String(input.sourceAutomationId ?? '').trim()
+        if (!sourceAutomationId) {
+          throw new FixtureTriggerError('Choose the automation that triggers this one')
+        }
+        return {
+          type: 'event',
+          event: 'automation_succeeded',
+          sourceAutomationId,
+          timeZone,
+        }
+      }
+      if (input.event !== 'email_received') {
+        throw new FixtureTriggerError(
+          'trigger.event must be email_received or automation_succeeded',
+        )
+      }
+      const trigger = { type: 'event', event: 'email_received', timeZone }
+      const from = String(input.from ?? '').trim()
+      const subject = String(input.subject ?? '').trim()
+      const label = String(input.label ?? '').trim()
+      if (from) trigger.from = from
+      if (subject) trigger.subject = subject
+      if (label) trigger.label = label
+      return trigger
+    }
     const expression = String(input?.expression ?? '')
       .trim()
       .toLowerCase()
@@ -4996,6 +5034,30 @@ export function localApiPlugin() {
     const trigger = { type: 'cron', expression, timeZone }
     fixtureNextRun(trigger)
     return trigger
+  }
+  const validateFixtureChain = (state, selfId, sourceAutomationId) => {
+    if (selfId && sourceAutomationId === selfId) {
+      throw new FixtureTriggerError('An automation cannot trigger itself')
+    }
+    const byId = new Map(state.automations.map((row) => [row.id, row.trigger]))
+    if (!byId.has(sourceAutomationId)) {
+      throw new FixtureTriggerError('The selected automation could not be found')
+    }
+    const visited = new Set(selfId ? [selfId] : [])
+    let current = sourceAutomationId
+    let depth = 0
+    while (current) {
+      if (visited.has(current)) {
+        throw new FixtureTriggerError('That would create a loop between automations')
+      }
+      visited.add(current)
+      depth += 1
+      if (depth > 5) {
+        throw new FixtureTriggerError('Automations can be chained at most 5 steps deep')
+      }
+      const trigger = byId.get(current)
+      current = isFixtureChainTrigger(trigger) ? trigger.sourceAutomationId : null
+    }
   }
   const cleanName = (value) =>
     String(value ?? '')
@@ -5149,6 +5211,18 @@ export function localApiPlugin() {
     }
     if (!said.length) said.push('Would make no changes.')
     const nowIso = new Date().toISOString()
+    const chainedAutomations = automationId
+      ? state.automations
+          .filter(
+            (row) =>
+              row.enabled &&
+              isFixtureChainTrigger(row.trigger) &&
+              row.trigger.sourceAutomationId === automationId,
+          )
+          .map((row) => ({ id: row.id, name: row.name }))
+      : []
+    const details = { output: '', logs, plannedActions }
+    if (chainedAutomations.length) details.chainedAutomations = chainedAutomations
     return {
       dryRun: true,
       automationId,
@@ -5158,11 +5232,11 @@ export function localApiPlugin() {
       summary: said.join(' '),
       startedAt: nowIso,
       finishedAt: nowIso,
-      details: { output: '', logs, plannedActions },
+      details,
     }
   }
   // What the model would do with the AI Task, worked out from its words.
-  const runAutomation = async (req, state, automation) => {
+  const runAutomation = async (req, state, automation, depth = 0) => {
     const task = automation.instruction.toLowerCase()
     const said = []
     const logs = []
@@ -5200,6 +5274,17 @@ export function localApiPlugin() {
       finishedAt: new Date().toISOString(),
     }
     state.automationRuns.unshift({ ...run, details: { output: '', logs } })
+    if (!failed && depth < 5) {
+      const followers = state.automations.filter(
+        (row) =>
+          row.enabled &&
+          isFixtureChainTrigger(row.trigger) &&
+          row.trigger.sourceAutomationId === automation.id,
+      )
+      for (const child of followers) {
+        await runAutomation(req, state, child, depth + 1)
+      }
+    }
     return run
   }
   // At most five runs per automation and thirty in all, newest first.
@@ -5369,6 +5454,9 @@ export function localApiPlugin() {
         const instruction = cleanInstruction(body.instruction)
         if (!instruction) return json(res, { error: INSTRUCTION_RULE }, 400)
         const trigger = fixtureTrigger(body.trigger)
+        if (isFixtureChainTrigger(trigger)) {
+          validateFixtureChain(state, null, trigger.sourceAutomationId)
+        }
         if (state.automations.length >= MAX_AUTOMATIONS) {
           return json(res, { error: `An account can have ${MAX_AUTOMATIONS} automations` }, 409)
         }
@@ -5379,7 +5467,7 @@ export function localApiPlugin() {
           instruction,
           trigger,
           enabled: true,
-          nextRunAt: fixtureNextRun(trigger),
+          nextRunAt: isFixtureEventTrigger(trigger) ? null : fixtureNextRun(trigger),
           createdAt: new Date().toISOString(),
           mcpServers: fixtureMcpServers(body.mcpServers ?? []),
           useCookieMcp: body.useCookieMcp ?? true,
@@ -5415,6 +5503,9 @@ export function localApiPlugin() {
         return json(res, { error: MCP_SERVERS_RULE }, 400)
       }
       const trigger = has('trigger') ? fixtureTrigger(body.trigger) : null
+      if (trigger && isFixtureChainTrigger(trigger)) {
+        validateFixtureChain(state, automation.id, trigger.sourceAutomationId)
+      }
       const wasEnabled = automation.enabled
       if (has('mcpServers')) automation.mcpServers = fixtureMcpServers(body.mcpServers)
       if (has('useCookieMcp')) automation.useCookieMcp = body.useCookieMcp
@@ -5422,8 +5513,11 @@ export function localApiPlugin() {
       if (has('instruction')) automation.instruction = cleanInstruction(body.instruction)
       if (has('enabled')) automation.enabled = Boolean(body.enabled)
       if (trigger) automation.trigger = trigger
-      if (!automation.enabled) automation.nextRunAt = null
-      else if (trigger || !wasEnabled) automation.nextRunAt = fixtureNextRun(automation.trigger)
+      if (!automation.enabled || isFixtureEventTrigger(automation.trigger)) {
+        automation.nextRunAt = null
+      } else if (trigger || !wasEnabled) {
+        automation.nextRunAt = fixtureNextRun(automation.trigger)
+      }
       return json(res, { automation: { ...automation, system: Boolean(automation.system) } })
     } catch (error) {
       if (error instanceof FixtureTriggerError) return json(res, { error: error.message }, 400)
