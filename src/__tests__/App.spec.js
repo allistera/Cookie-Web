@@ -11,6 +11,8 @@ import { pauseInbox, resumeInbox } from '../features/mail/inboxPause'
 import { useOutOfOfficeStore } from '../stores/outOfOffice'
 import { useContactInsightsStore } from '../stores/contactInsights'
 import { useSidebarWidth } from '../composables/useSidebarWidth'
+import * as realtime from '../composables/useRealtimeInbox'
+import * as client from '../lib/realtimeClient'
 import { useBucketsStore } from '../stores/buckets'
 import { useCalendarRail } from '../composables/useCalendarRail'
 import { useTasksRail } from '../composables/useTasksRail'
@@ -94,6 +96,31 @@ async function key(value, options = {}) {
 }
 
 describe('application shell', () => {
+  it('starts live inbox watchers once on first sign-in and disposes them with the app', async () => {
+    const start = vi.spyOn(realtime, 'useRealtimeInbox')
+    vi.spyOn(client, 'getRealtimeClient').mockResolvedValue(null)
+    auth.isAuthenticated.value = false
+    await render()
+    expect(start).not.toHaveBeenCalled()
+    const add = vi.spyOn(document, 'addEventListener')
+    auth.isAuthenticated.value = true
+    await nextTick()
+    await vi.dynamicImportSettled()
+    expect(start).toHaveBeenCalledOnce()
+    auth.isAuthenticated.value = false
+    await nextTick()
+    auth.isAuthenticated.value = true
+    await nextTick()
+    await vi.dynamicImportSettled()
+    expect(start).toHaveBeenCalledOnce()
+    const listeners = add.mock.calls.filter(([type]) => type === 'visibilitychange')
+    expect(listeners.length).toBeGreaterThan(0)
+    const remove = vi.spyOn(document, 'removeEventListener')
+    wrapper.unmount()
+    wrapper = null
+    for (const [type, listener] of listeners) expect(remove).toHaveBeenCalledWith(type, listener)
+  })
+
   it('opens the composer and expands the optional mail folders', async () => {
     await render()
     const compose = vi.spyOn(store, 'composeNew').mockImplementation(() => {})
