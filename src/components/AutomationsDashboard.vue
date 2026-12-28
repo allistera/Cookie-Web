@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 
+import AutomationDryRunPreview from './AutomationDryRunPreview.vue'
 import AutomationRunDetails from './AutomationRunDetails.vue'
 import { useAuth } from '../composables/useAuth'
 import { chatGptUrl } from '../lib/askChatGpt'
@@ -41,8 +42,27 @@ const chatGptLink = chatGptUrl(EXAMPLE)
 const createRoute = automationRoute(NEW_AUTOMATION_SECTION)
 const store = useAutomationsStore()
 const expandedRunId = ref(null)
+const dryRunResult = ref(null)
+const dryRunningId = ref(null)
 // Read again on every visit: the schedule runs automations behind the page.
 onMounted(() => store.load())
+
+async function dryRun(automation) {
+  dryRunningId.value = automation.id
+  try {
+    const result = await store.dryRun(automation.id)
+    if (result) dryRunResult.value = result
+  } finally {
+    if (dryRunningId.value === automation.id) dryRunningId.value = null
+  }
+}
+
+async function runFromPreview() {
+  const automationId = dryRunResult.value?.automationId
+  if (!automationId) return
+  dryRunResult.value = null
+  await store.runNow(automationId)
+}
 
 // The checkbox flips as soon as it is clicked, before the Worker has agreed.
 // When the change is refused it goes back to what the automation still is:
@@ -132,6 +152,15 @@ function remove(automation) {
             type="button"
             class="btn btn-secondary"
             :disabled="store.busy.includes(automation.id)"
+            :aria-label="`Dry run ${automation.name}`"
+            @click="dryRun(automation)"
+          >
+            {{ dryRunningId === automation.id ? 'Dry running...' : 'Dry run' }}
+          </button>
+          <button
+            type="button"
+            class="btn btn-secondary"
+            :disabled="store.busy.includes(automation.id)"
             :aria-label="`Run ${automation.name} now`"
             @click="store.runNow(automation.id)"
           >
@@ -148,6 +177,14 @@ function remove(automation) {
           </button>
         </li>
       </ul>
+      <AutomationDryRunPreview
+        v-if="dryRunResult"
+        :run="dryRunResult"
+        :can-run-now="Boolean(dryRunResult.automationId)"
+        :busy="Boolean(dryRunResult.automationId && store.busy.includes(dryRunResult.automationId))"
+        @close="dryRunResult = null"
+        @run-now="runFromPreview"
+      />
     </section>
 
     <section class="dashboard-activity" aria-labelledby="dashboard-activity-title">
