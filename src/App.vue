@@ -757,6 +757,24 @@ useTitleUnreadBadge(store)
 // Dock/taskbar icon badge with the unread inbox count, once installed as a PWA.
 useAppBadge(store)
 
+// A mailto: link clicked in the app or handed over by Cookie Desktop opens
+// the composer instead of another mail client. A link handed over before
+// sign-in waits for the mailbox to be available.
+let pendingMailto = null
+function openMailto(href) {
+  if (!isAuthenticated.value) {
+    pendingMailto = href
+    return
+  }
+  store.openMailto(href)
+}
+watch(isAuthenticated, (authenticated) => {
+  if (!authenticated || !pendingMailto) return
+  const href = pendingMailto
+  pendingMailto = null
+  store.openMailto(href)
+})
+
 // Document level click listener to close the profile menu
 function onDocumentClick(e) {
   // Close profile dropdown when clicking outside
@@ -764,6 +782,12 @@ function onDocumentClick(e) {
   if (profileContainer && !profileContainer.contains(e.target)) {
     showLogoutMenu.value = false
   }
+  if (e.defaultPrevented) return
+  const target = e.target instanceof Element ? e.target : null
+  const href = target?.closest('a[href]')?.getAttribute('href')?.trim() ?? ''
+  if (!/^mailto:/i.test(href)) return
+  e.preventDefault()
+  openMailto(href)
 }
 
 // Changes made offline go out again on reconnect and when the tab comes
@@ -819,6 +843,7 @@ onMounted(() => {
   })
   document.addEventListener('keydown', onGlobalKeydown)
   document.addEventListener('click', onDocumentClick)
+  globalThis.__cookieDesktop?.onOpenMailto?.(openMailto)
 })
 
 onUnmounted(() => {

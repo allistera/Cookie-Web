@@ -4,7 +4,7 @@
 // Configuration and per-message identifiers travel as data attributes on
 // <body>, allowing one cacheable bridge file to serve every open message.
 //
-// Bridge revision: 6
+// Bridge revision: 7
 // Browsers keep this file for a day (vercel.json). When it changes, bump the
 // revision above and the ?v= on emailBodyBridgeUrl in
 // src/components/EmailBody.vue together, so no reader runs a cached copy.
@@ -362,6 +362,23 @@ addEventListener('keydown', (event) => {
     shiftKey: event.shiftKey,
   })
 })
+
+// mailto links belong to Cookie's composer, not the sandbox's navigation or
+// a new tab. Hand them to the reader, which opens the message with them.
+addEventListener(
+  'click',
+  (event) => {
+    if (event.button !== 0) return
+    const target = event.target instanceof Element ? event.target : null
+    const href = target?.closest?.('a[href]')?.getAttribute('href')?.trim() ?? ''
+    if (!/^mailto:/i.test(href)) return
+    event.preventDefault()
+    send('mailto', { href: href.slice(0, 32768) })
+  },
+  true,
+)
+
+document.documentElement.dataset.cookieEmailBridge = 'ready'
 
 const scanBody = () => {
   fixTextContrast()

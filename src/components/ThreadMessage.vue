@@ -101,6 +101,7 @@ watch(
         :show-images="showImages"
         body-resolved
         @keydown="emit('keydown', $event)"
+        @mailto="store.openMailto($event)"
       />
     </template>
   </article>

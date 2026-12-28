@@ -448,7 +448,7 @@ export const mailReader = {
         // sender-controlled List-Unsubscribe headers.
         const mailto = result.status === 'manual' ? parseMailto(result.mailto) : null
         if (mailto) {
-          window.location.href = mailto.href
+          await this.openMailto(mailto.href)
         } else {
           this.notify('This sender offers no automated unsubscribe.', 'error')
         }

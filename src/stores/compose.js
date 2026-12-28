@@ -292,6 +292,14 @@ export const compose = {
     this.openComposer()
   },
 
+  // A mailto: link clicked in the app or handed over by the desktop wrapper
+  // opens a new message with its recipients and subject/body filled in. The
+  // parser and prefill stay off the entry bundle until a link is used.
+  async openMailto(href) {
+    const { openMailtoComposer } = await import('../features/mail/mailtoComposer')
+    return openMailtoComposer(this, href)
+  },
+
   openComposerTab(key) {
     const tab = this.dockTabs.find((entry) => entry.key === key)
     const snapshot = tab?.snapshot
