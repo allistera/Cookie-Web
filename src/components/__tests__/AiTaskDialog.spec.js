@@ -79,4 +79,34 @@ describe('AI task hint', () => {
     await flushPromises()
     expect(wrapper.get('input').attributes('disabled')).toBeUndefined()
   })
+
+  it('keeps the Manual link visible after the hint expires and emits manual on click', async () => {
+    openDialog()
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(wrapper.find('#ai-task-status').exists()).toBe(false)
+    const manual = wrapper.get('button.ai-task-manual')
+    expect(manual.text()).toBe('Manual')
+    await manual.trigger('click')
+    expect(wrapper.emitted('manual')).toHaveLength(1)
+  })
+
+  it('disables the Manual link while creating', async () => {
+    let resolveCreation
+    vi.spyOn(useTaskItemsStore(), 'generateItem').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveCreation = resolve
+        }),
+    )
+    openDialog()
+    await wrapper.get('input').setValue('Plan a trip')
+    await wrapper.get('form').trigger('submit')
+    const manual = wrapper.get('button.ai-task-manual')
+    expect(manual.attributes('disabled')).toBeDefined()
+    await manual.trigger('click')
+    expect(wrapper.emitted('manual')).toBeUndefined()
+    resolveCreation({ id: 1 })
+    await flushPromises()
+    expect(wrapper.get('button.ai-task-manual').attributes('disabled')).toBeUndefined()
+  })
 })
