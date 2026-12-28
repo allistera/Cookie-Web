@@ -61,6 +61,19 @@ export function showReminderNotification({ eventId, reminder }, open) {
   )
 }
 
+export function showPushNotification({ eventId, notification }, open) {
+  if (!notification || !browserNotificationsSupported()) return null
+  return showNotification(
+    notification.title || 'Cookie',
+    {
+      body: notification.body,
+      icon: '/icons/icon-192.png',
+      tag: `cookie-push-${eventId}`,
+    },
+    () => open(notification.path || '/automations'),
+  )
+}
+
 function showNotification(title, options, onClick) {
   try {
     const notification = new globalThis.Notification(title, options)

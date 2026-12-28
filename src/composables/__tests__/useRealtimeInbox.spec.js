@@ -218,6 +218,62 @@ describe('useRealtimeInbox', () => {
     expect(store.refreshInbox).not.toHaveBeenCalled()
   })
 
+  it('claims, displays, navigates, and acknowledges an automation PUSH ping in a focused tab', async () => {
+    const client = makeMockClient()
+    store.userId = 'user-1'
+    const eventId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+    const claimToken = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'
+    const notification = {
+      title: 'Eye break',
+      body: 'Look at something 20 feet away for 20 seconds.',
+      path: '/automations',
+    }
+    const NotificationMock = vi.fn(function Notification(title, options) {
+      this.title = title
+      this.options = options
+      this.close = vi.fn()
+    })
+    NotificationMock.permission = 'granted'
+    vi.stubGlobal('Notification', NotificationMock)
+    vi.spyOn(window, 'focus').mockImplementation(() => {})
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          json: async () => ({ eventId, claimToken, notification }),
+        })
+        .mockResolvedValueOnce({ ok: true, status: 204 }),
+    )
+    const router = { push: vi.fn() }
+    await mount(client, ref(true), router)
+    setHidden(false)
+    saveBrowserNotificationsEnabled(store.userId, true)
+
+    client.ping({ op: 'PUSH', event_id: eventId })
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2))
+    expect(NotificationMock).toHaveBeenCalledWith(
+      'Eye break',
+      expect.objectContaining({
+        body: 'Look at something 20 feet away for 20 seconds.',
+        tag: `cookie-push-${eventId}`,
+      }),
+    )
+    expect(fetch).toHaveBeenLastCalledWith(
+      `${NOTIFICATIONS_API_URL}/push-event`,
+      expect.objectContaining({
+        body: JSON.stringify({ action: 'ack', eventId, claimToken }),
+      }),
+    )
+    NotificationMock.mock.instances[0].onclick()
+    expect(router.push).toHaveBeenCalledWith('/automations')
+    vi.advanceTimersByTime(2000)
+    expect(store.refreshInbox).not.toHaveBeenCalled()
+  })
+
   it('claims an inbound insert event and acknowledges a browser notification while hidden', async () => {
     const client = makeMockClient()
     store.userId = '11111111-1111-1111-1111-111111111111'

@@ -25,6 +25,7 @@ const TOOL_LABELS = {
   cookie_update_event: 'Update calendar event',
   cookie_create_document: 'Create document',
   cookie_update_document: 'Update document',
+  cookie_send_push_notification: 'Send push notification',
 }
 
 function toolLabel(name) {
