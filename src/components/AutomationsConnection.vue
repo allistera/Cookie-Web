@@ -2,7 +2,11 @@
 import { computed, inject, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-import { automationConnection } from '../features/automations/automationConnections'
+import {
+  automationConnection,
+  customConnectionCard,
+  isCustomConnectionId,
+} from '../features/automations/automationConnections'
 import { formatMoment, localTimeZone } from '../features/automations/automationJobs'
 import {
   AUTOMATION_SECTIONS,
@@ -29,17 +33,29 @@ const connectionsRoute = automationRoute(
 )
 const query = (name) => String(route.query[name] ?? '')
 const isCallback = Boolean(query('state') && (query('code') || query('error')))
-const entry = computed(() => automationConnection(query('id')))
+const serverId = computed(() => query('id'))
+const builtInEntry = computed(() => automationConnection(serverId.value))
+const isCustomId = computed(() => !builtInEntry.value && isCustomConnectionId(serverId.value))
 
 // What the Worker says about the connection; null until it has answered.
 const connection = ref(null)
 const loadError = ref('')
-// The one request under way: 'load', 'finish', 'connect', 'token', 'disconnect'.
+const notFound = ref(false)
+// The one request under way: 'load', 'finish', 'connect', 'token', 'disconnect', 'remove'.
 const busy = ref('')
 const actionError = ref('')
 const token = ref('')
 // The tool list starts folded.
 const showTools = ref(false)
+
+const entry = computed(() => {
+  if (builtInEntry.value) return builtInEntry.value
+  if (connection.value?.custom) return customConnectionCard(connection.value)
+  return null
+})
+const hasValidTarget = computed(() =>
+  Boolean(builtInEntry.value || (isCustomId.value && !notFound.value)),
+)
 
 const signInLabel = computed(() => `Connect to ${entry.value?.title ?? ''}`)
 const connectedText = computed(() => {
@@ -48,7 +64,7 @@ const connectedText = computed(() => {
 })
 const methodText = computed(() => {
   if (!connection.value) return ''
-  if (connection.value.auth === 'oauth') return `Sign-in at ${entry.value.title} (OAuth)`
+  if (connection.value.auth === 'oauth') return `Sign-in at ${entry.value?.title ?? ''} (OAuth)`
   if (connection.value.auth === 'token') return 'Access token'
   return 'No sign-in needed'
 })
@@ -56,10 +72,15 @@ const methodText = computed(() => {
 async function load() {
   busy.value = 'load'
   loadError.value = ''
+  notFound.value = false
   try {
-    connection.value = await api.readConnection(entry.value.id)
+    connection.value = await api.readConnection(serverId.value)
   } catch (error) {
-    loadError.value = error.userMessage ?? 'The connection could not be read.'
+    if (error.status === 404) {
+      notFound.value = true
+    } else {
+      loadError.value = error.userMessage ?? 'The connection could not be read.'
+    }
   } finally {
     busy.value = ''
   }
@@ -119,9 +140,29 @@ async function disconnect() {
   }
 }
 
+async function removeCustom() {
+  if (!connection.value?.custom) return
+  if (
+    !window.confirm(
+      `Remove “${connection.value.name}”? Automations using it will no longer receive its tools.`,
+    )
+  ) {
+    return
+  }
+  busy.value = 'remove'
+  actionError.value = ''
+  try {
+    await api.removeCustomServer(connection.value.server)
+    await router.push(connectionsRoute)
+  } catch (error) {
+    actionError.value = error.userMessage ?? 'The server could not be removed. Try again.'
+    busy.value = ''
+  }
+}
+
 onMounted(() => {
   if (isCallback) finish()
-  else if (entry.value) load()
+  else if (builtInEntry.value || isCustomId.value) load()
 })
 </script>
 
@@ -138,13 +179,13 @@ onMounted(() => {
       <p v-else class="connection-note" role="status">One moment...</p>
     </template>
 
-    <template v-else-if="!entry">
+    <template v-else-if="!hasValidTarget">
       <h1 class="page-title">Connection not found</h1>
       <p class="connection-note">Choose one from Connections.</p>
     </template>
 
     <template v-else>
-      <header class="connection-header">
+      <header v-if="entry" class="connection-header">
         <span class="connection-icon">
           <span class="material-symbols-outlined" aria-hidden="true">{{
             entry.icons[0].icon
@@ -176,6 +217,15 @@ onMounted(() => {
               automation’s settings.
             </p>
           </template>
+          <template v-else-if="connection.auth === 'none'">
+            <p class="connection-state">
+              <span class="connection-dot is-on" aria-hidden="true"></span>
+              This server needs no sign-in.
+            </p>
+            <p v-if="connection.toolsError" class="connection-problem" role="alert">
+              {{ connection.toolsError }}
+            </p>
+          </template>
           <template v-else-if="connection.connected">
             <p class="connection-state">
               <span class="connection-dot is-on" aria-hidden="true"></span>
@@ -185,10 +235,6 @@ onMounted(() => {
               {{ connection.toolsError }}
             </p>
           </template>
-          <p v-else-if="connection.auth === 'none'" class="connection-state">
-            <span class="connection-dot is-on" aria-hidden="true"></span>
-            This server needs no sign-in.
-          </p>
           <p v-else class="connection-state">
             <span class="connection-dot" aria-hidden="true"></span>
             Not connected.
@@ -340,6 +386,17 @@ onMounted(() => {
               entry.elsewhere.label
             }}</router-link>
           </p>
+          <div v-if="connection.custom" class="connection-actions">
+            <button
+              type="button"
+              class="btn btn-secondary"
+              data-testid="remove-custom-mcp"
+              :disabled="Boolean(busy)"
+              @click="removeCustom"
+            >
+              Remove server
+            </button>
+          </div>
         </section>
       </template>
     </template>

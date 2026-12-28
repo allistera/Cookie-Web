@@ -15,8 +15,17 @@ const api = {
   readConnection: vi.fn(),
   saveConnectionToken: vi.fn(),
   startSignIn: vi.fn(),
+  addCustomServer: vi.fn(),
+  removeCustomServer: vi.fn(),
 }
-const { deleteConnection, finishSignIn, readConnection, saveConnectionToken, startSignIn } = api
+const {
+  deleteConnection,
+  finishSignIn,
+  readConnection,
+  removeCustomServer,
+  saveConnectionToken,
+  startSignIn,
+} = api
 
 const TOOLS = [
   { name: 'find-tasks', title: 'Find tasks', description: 'Finds tasks.', readOnly: true },
@@ -225,5 +234,38 @@ describe('AutomationsConnection', () => {
     const unknown = await mountAt('/automations/connection?id=nope')
     expect(unknown.wrapper.get('h1').text()).toBe('Connection not found')
     expect(readConnection).toHaveBeenCalledTimes(2)
+  })
+
+  it('loads a custom MCP server by id, shows its tools, and removes it after confirmation', async () => {
+    readConnection.mockResolvedValue({
+      server: 'mcp_12345678',
+      name: 'Docs MCP',
+      url: 'https://docs.example.com/mcp',
+      custom: true,
+      configured: true,
+      auth: 'none',
+      connected: true,
+      connectedAt: null,
+      tools: TOOLS,
+      toolsError: null,
+    })
+    removeCustomServer.mockResolvedValue({ ok: true })
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+
+    const { wrapper, router } = await mountAt('/automations/connection?id=mcp_12345678')
+
+    expect(readConnection).toHaveBeenCalledWith('mcp_12345678')
+    expect(wrapper.get('h1').text()).toBe('Docs MCP')
+    expect(card(wrapper, 'connection-status').text()).toContain('This server needs no sign-in.')
+    expect(card(wrapper, 'connection-tools').get('h2').text()).toBe('Tools (2)')
+    expect(card(wrapper, 'connection-server').text()).toContain('https://docs.example.com/mcp')
+
+    await wrapper.get('[data-testid="remove-custom-mcp"]').trigger('click')
+    await flushPromises()
+
+    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(removeCustomServer).toHaveBeenCalledWith('mcp_12345678')
+    expect(router.currentRoute.value.path).toBe('/automations/connections')
+    confirm.mockRestore()
   })
 })

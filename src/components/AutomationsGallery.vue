@@ -92,8 +92,16 @@ function toggleGroup(id) {
                 <span class="gallery-card-title">{{ card.title }}</span>
                 <span class="gallery-card-text">{{ card.description }}</span>
                 <span class="gallery-author">
-                  <img src="/icons/cookie-mark.svg" alt="" />
-                  By Cookie
+                  <template v-if="card.custom">
+                    <span class="material-symbols-outlined gallery-author-icon" aria-hidden="true"
+                      >link</span
+                    >
+                    Custom MCP
+                  </template>
+                  <template v-else>
+                    <img src="/icons/cookie-mark.svg" alt="" />
+                    By Cookie
+                  </template>
                 </span>
               </router-link>
             </li>
@@ -265,6 +273,10 @@ function toggleGroup(id) {
 .gallery-author img {
   width: 20px;
   height: 20px;
+}
+
+.gallery-author-icon {
+  font-size: 16px;
 }
 
 @media (max-width: 760px) {

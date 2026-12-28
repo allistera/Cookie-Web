@@ -5070,10 +5070,13 @@ export function localApiPlugin() {
   const INSTRUCTION_RULE = 'instruction must be 1 to 2000 characters'
   const MCP_SERVERS_RULE = 'mcpServers must be a list of servers from Connections'
   const COOKIE_MCP_RULE = 'useCookieMcp must be a boolean'
-  // The MCP connections a request gives an automation, each once; null when
-  // it names anything but the one server the fixture has.
-  const fixtureMcpServers = (value) =>
-    Array.isArray(value) && value.every((id) => id === 'todoist') ? [...new Set(value)] : null
+  // The MCP connections a request gives an automation, each once: Todoist
+  // plus any custom MCP servers the fixture session added.
+  const fixtureMcpServers = (value, state) => {
+    if (!Array.isArray(value)) return null
+    const customIds = new Set((state?.customMcpServers ?? []).map((row) => row.id))
+    return value.every((id) => id === 'todoist' || customIds.has(id)) ? [...new Set(value)] : null
+  }
   const SYSTEM_JOBS = {
     todoist_sync: {
       id: 'system-todoist-sync',
@@ -5339,7 +5342,16 @@ export function localApiPlugin() {
     { name: 'add-tasks', title: '', description: 'Adds tasks to a project.', readOnly: false },
     { name: 'complete-tasks', title: '', description: 'Completes tasks.', readOnly: false },
   ]
+  const FIXTURE_CUSTOM_MCP_TOOLS = [
+    {
+      name: 'search-docs',
+      title: 'Search docs',
+      description: 'Searches documentation.',
+      readOnly: true,
+    },
+  ]
   const handleWorkerMcpConnectionsApi = async (req, res, url, state) => {
+    state.customMcpServers ??= []
     const connection = (server) => {
       const saved = state.mcpConnections[server]
       return {
@@ -5354,6 +5366,68 @@ export function localApiPlugin() {
         toolsError: null,
       }
     }
+    const customConnection = (custom) => {
+      const saved = state.mcpConnections[custom.id]
+      const isConnected = custom.auth === 'none' || Boolean(saved?.connectedAt)
+      return {
+        server: custom.id,
+        name: custom.name,
+        url: custom.url,
+        custom: true,
+        configured: true,
+        auth: custom.auth,
+        connected: isConnected,
+        connectedAt: saved?.connectedAt ?? null,
+        tools: isConnected ? FIXTURE_CUSTOM_MCP_TOOLS : null,
+        toolsError: null,
+      }
+    }
+    if (url.pathname === '/mcp-connections/custom') {
+      const body = await readBody(req)
+      if (req.method === 'POST') {
+        const rawUrl = String(body.url ?? '').trim()
+        let parsed
+        try {
+          parsed = new URL(rawUrl)
+        } catch {
+          return json(res, { error: 'Enter a valid public https:// MCP server address.' }, 400)
+        }
+        if (
+          parsed.protocol !== 'https:' ||
+          parsed.username ||
+          parsed.password ||
+          !parsed.hostname.includes('.') ||
+          parsed.hostname.endsWith('.local') ||
+          parsed.hostname.endsWith('.localhost')
+        ) {
+          return json(res, { error: 'Enter a valid public https:// MCP server address.' }, 400)
+        }
+        parsed.hash = ''
+        const normalizedUrl = parsed.href
+        if (state.customMcpServers.some((row) => row.url === normalizedUrl)) {
+          return json(res, { error: 'This MCP server is already added.' }, 409)
+        }
+        const name =
+          String(body.name ?? '')
+            .trim()
+            .slice(0, 80) || parsed.hostname.replace(/^(?:www|mcp)\./i, '')
+        const id = `mcp_${randomUUID().replaceAll('-', '').slice(0, 8)}`
+        const auth = parsed.pathname.includes('token') ? 'token' : 'none'
+        const created = { id, name, url: normalizedUrl, auth }
+        state.customMcpServers.push(created)
+        return json(res, { connection: customConnection(created) }, 201)
+      }
+      if (req.method === 'DELETE') {
+        const before = state.customMcpServers.length
+        state.customMcpServers = state.customMcpServers.filter((row) => row.id !== body.server)
+        if (state.customMcpServers.length === before) {
+          return json(res, { error: 'Unknown server' }, 404)
+        }
+        delete state.mcpConnections[body.server]
+        return json(res, { ok: true })
+      }
+      return json(res, { error: 'Method not allowed' }, 405)
+    }
     if (url.pathname === '/mcp-connections' && req.method === 'GET') {
       const server = url.searchParams.get('server')
       if (server === null) {
@@ -5362,6 +5436,15 @@ export function localApiPlugin() {
           connections: [
             { server: 'cookie', name: 'Cookie', connected: true },
             { server: 'todoist', name: 'Todoist', connected },
+            ...state.customMcpServers.map((custom) => ({
+              server: custom.id,
+              name: custom.name,
+              url: custom.url,
+              custom: true,
+              auth: custom.auth,
+              connected:
+                custom.auth === 'none' || Boolean(state.mcpConnections[custom.id]?.connectedAt),
+            })),
           ],
         })
       }
@@ -5377,10 +5460,21 @@ export function localApiPlugin() {
           },
         })
       }
-      if (server !== 'todoist') return json(res, { error: 'Unknown server' }, 404)
-      return json(res, { connection: connection(server) })
+      if (server === 'todoist') return json(res, { connection: connection(server) })
+      const custom = state.customMcpServers.find((row) => row.id === server)
+      if (!custom) return json(res, { error: 'Unknown server' }, 404)
+      return json(res, { connection: customConnection(custom) })
     }
     const body = await readBody(req)
+    if (url.pathname === '/mcp-connections' && req.method === 'PUT') {
+      const custom = state.customMcpServers.find((row) => row.id === body.server)
+      if (!custom) return json(res, { error: 'Unknown server' }, 404)
+      const token = String(body.token ?? '').trim()
+      if (!token)
+        return json(res, { error: 'token must be 1 to 500 characters without spaces' }, 400)
+      state.mcpConnections[custom.id] = { connectedAt: new Date().toISOString() }
+      return json(res, { connection: customConnection(custom) })
+    }
     if (url.pathname === '/mcp-connections/oauth/start' && req.method === 'POST') {
       if (body.server !== 'todoist') return json(res, { error: 'Unknown server' }, 404)
       const pendingState = randomUUID()
@@ -5503,7 +5597,7 @@ export function localApiPlugin() {
           enabled: true,
           nextRunAt: isFixtureEventTrigger(trigger) ? null : fixtureNextRun(trigger),
           createdAt: new Date().toISOString(),
-          mcpServers: fixtureMcpServers(body.mcpServers ?? []),
+          mcpServers: fixtureMcpServers(body.mcpServers ?? [], state),
           useCookieMcp: body.useCookieMcp ?? true,
         }
         if (!automation.mcpServers) return json(res, { error: MCP_SERVERS_RULE }, 400)
@@ -5533,7 +5627,7 @@ export function localApiPlugin() {
       if (has('instruction') && !cleanInstruction(body.instruction)) {
         return json(res, { error: INSTRUCTION_RULE }, 400)
       }
-      if (has('mcpServers') && !fixtureMcpServers(body.mcpServers)) {
+      if (has('mcpServers') && !fixtureMcpServers(body.mcpServers, state)) {
         return json(res, { error: MCP_SERVERS_RULE }, 400)
       }
       const trigger = has('trigger') ? fixtureTrigger(body.trigger) : null
@@ -5541,7 +5635,7 @@ export function localApiPlugin() {
         validateFixtureChain(state, automation.id, trigger.sourceAutomationId)
       }
       const wasEnabled = automation.enabled
-      if (has('mcpServers')) automation.mcpServers = fixtureMcpServers(body.mcpServers)
+      if (has('mcpServers')) automation.mcpServers = fixtureMcpServers(body.mcpServers, state)
       if (has('useCookieMcp')) automation.useCookieMcp = body.useCookieMcp
       if (has('name')) automation.name = cleanName(body.name)
       if (has('instruction')) automation.instruction = cleanInstruction(body.instruction)

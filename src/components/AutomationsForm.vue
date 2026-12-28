@@ -23,6 +23,7 @@ import {
 import {
   EXTERNAL_AUTOMATION_CONNECTIONS,
   automationConnection,
+  customConnectionCard,
 } from '../features/automations/automationConnections'
 import { automationRoute, automationSection } from '../features/automations/automations'
 import { MCP_CONNECTIONS, mcpConnections } from '../features/automations/mcpConnections'
@@ -100,17 +101,25 @@ watch(
 // ticked, only unticked.
 const api = inject(MCP_CONNECTIONS, mcpConnections)
 const connected = ref(null)
+const customConnections = ref([])
 async function loadConnections() {
   try {
     const connections = await api.listConnections()
     connected.value = new Set(
       connections.filter((connection) => connection.connected).map(({ server }) => server),
     )
+    customConnections.value = connections
+      .filter((connection) => connection.custom)
+      .map(customConnectionCard)
   } catch (error) {
     // The boxes stay usable: a run says so if a connection is missing.
     console.error('Failed to read the MCP connections:', error)
   }
 }
+const externalConnections = computed(() => [
+  ...EXTERNAL_AUTOMATION_CONNECTIONS,
+  ...customConnections.value,
+])
 const isConnected = (serverId) => connected.value?.has(serverId) ?? null
 function toggleServer(serverId, on) {
   const others = draft.mcpServers.filter((server) => server !== serverId)
@@ -556,7 +565,7 @@ async function save() {
               </label>
               <router-link class="form-link" :to="cookieConnectionRoute">Cookie tools</router-link>
             </li>
-            <li v-for="connection in EXTERNAL_AUTOMATION_CONNECTIONS" :key="connection.id">
+            <li v-for="connection in externalConnections" :key="connection.id">
               <label>
                 <input
                   type="checkbox"

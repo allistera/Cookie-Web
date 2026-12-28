@@ -536,6 +536,57 @@ test('Connections lists Todoist, which is connected by signing in and lists its 
   )
 })
 
+test('Custom MCP servers can be added by address, used in automations, and removed', async ({
+  page,
+}) => {
+  await page.goto('/automations/connections')
+  const directory = page.getByTestId('automations-connections')
+  await directory.getByTestId('add-custom-mcp-toggle').click()
+  const addForm = directory.getByTestId('add-custom-mcp-form')
+  await addForm.getByLabel('Server address').fill('https://docs.example.com/mcp')
+  await addForm.getByLabel('Name (optional)').fill('Docs MCP')
+  await addForm.getByRole('button', { name: 'Add server' }).click()
+
+  await expect(page).toHaveURL(/\/automations\/connection\?id=mcp_[0-9a-f]{8}$/)
+  const details = page.getByTestId('automations-connection')
+  await expect(details.getByRole('heading', { level: 1 })).toHaveText('Docs MCP')
+  await expect(details.getByRole('region', { name: 'Connection' })).toContainText(
+    'This server needs no sign-in.',
+  )
+  await details.getByRole('button', { name: 'Show tools' }).click()
+  await expect(details.getByText('search-docs')).toBeVisible()
+
+  // The custom server appears in the directory and can be selected in Create Automation.
+  await page.goto('/automations/connections')
+  await expect(directory.getByRole('heading', { level: 2 })).toHaveText([
+    'Built in',
+    'Productivity',
+    'Custom',
+  ])
+  await expect(directory.getByRole('link', { name: /Docs MCP/ })).toBeVisible()
+
+  await page.goto('/automations/new')
+  const form = page.getByTestId('automations-form')
+  const connections = form.getByRole('group', { name: 'MCP Connections' })
+  await expect(connections.getByLabel('Docs MCP')).toBeEnabled()
+  await form.getByLabel('Name', { exact: true }).fill('Check docs')
+  await form.getByLabel('AI Task', { exact: true }).fill('Search docs for release notes.')
+  await connections.getByLabel('Docs MCP').check()
+  await form.getByRole('button', { name: 'Create automation' }).click()
+  await expect(page).toHaveURL(/\/automations$/)
+
+  // Removing the custom server returns to the Connections directory.
+  await page.goto('/automations/connections')
+  await directory.getByRole('link', { name: /Docs MCP/ }).click()
+  page.once('dialog', (dialog) => dialog.accept())
+  await details.getByTestId('remove-custom-mcp').click()
+  await expect(page).toHaveURL(/\/automations\/connections$/)
+  await expect(directory.getByRole('heading', { level: 2 })).toHaveText([
+    'Built in',
+    'Productivity',
+  ])
+})
+
 test('MCP Server gives the Claude and Codex commands for the MCP server', async ({ page }) => {
   await page.goto('/automations/mcp-server')
 

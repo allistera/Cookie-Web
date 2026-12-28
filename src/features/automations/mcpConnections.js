@@ -57,6 +57,15 @@ function deleteConnection(server) {
   return request('DELETE', '/mcp-connections', { server })
 }
 
+async function addCustomServer({ name, url }) {
+  const { connection } = await request('POST', '/mcp-connections/custom', { name, url })
+  return connection
+}
+
+function removeCustomServer(server) {
+  return request('DELETE', '/mcp-connections/custom', { server })
+}
+
 export const mcpConnections = {
   listConnections,
   readConnection,
@@ -64,4 +73,6 @@ export const mcpConnections = {
   finishSignIn,
   saveConnectionToken,
   deleteConnection,
+  addCustomServer,
+  removeCustomServer,
 }

@@ -52,3 +52,20 @@ export const EXTERNAL_AUTOMATION_CONNECTIONS = AUTOMATION_CONNECTIONS.filter(
 export function automationConnection(id) {
   return AUTOMATION_CONNECTIONS.find((connection) => connection.id === id) ?? null
 }
+
+const CUSTOM_CONNECTION_ID = /^mcp_[0-9a-f]{8}$/
+
+export function isCustomConnectionId(id) {
+  return CUSTOM_CONNECTION_ID.test(String(id ?? ''))
+}
+
+export function customConnectionCard(connection) {
+  return {
+    id: connection.server,
+    title: connection.name,
+    description: connection.url,
+    icons: [{ label: connection.name, icon: 'link' }],
+    custom: true,
+    to: automationConnectionRoute(connection.server),
+  }
+}
