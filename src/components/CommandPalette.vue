@@ -327,9 +327,7 @@ function onInputKeydown(e) {
         aria-label="Action preview"
       >
         <div v-if="planStatus === 'loading'" class="cp-preview-loading">
-          <span class="material-symbols-outlined cp-spin" aria-hidden="true"
-            >progress_activity</span
-          >
+          <span class="material-symbols-outlined cp-spin" aria-hidden="true">sync</span>
           <span>Planning action…</span>
         </div>
 
