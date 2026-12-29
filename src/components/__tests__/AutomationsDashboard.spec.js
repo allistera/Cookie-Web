@@ -168,13 +168,15 @@ describe('AutomationsDashboard', () => {
 
   it('shows empty recent activity on demand', async () => {
     const wrapper = await mountLoaded([], [])
-    const activity = wrapper.get('section.dashboard-activity')
-    expect(activity.isVisible()).toBe(false)
+    expect(wrapper.find('section.dashboard-activity').exists()).toBe(false)
     await wrapper.get('.options button').trigger('click')
+    const activity = wrapper.get('section.dashboard-activity')
     expect(activity.isVisible()).toBe(true)
 
     expect(activity.get('h2').text()).toBe('Recent activity')
     expect(activity.get('[role="status"]').text()).toBe('No automation runs yet.')
+    await activity.get('button').trigger('click')
+    expect(wrapper.find('section.dashboard-activity').exists()).toBe(false)
   })
 })
 
@@ -348,6 +350,7 @@ describe('AutomationsDashboard automations', () => {
     expect(wrapper.get('a.dashboard-settings').attributes('href')).toBe(
       '/automations/job?id=automation-1',
     )
+    await wrapper.get('.options button').trigger('click')
     expect(wrapper.findAll('[data-testid="dashboard-run"]')).toHaveLength(1)
     expect(wrapper.get('.dashboard-run-summary').text()).toBe(RUN.summary)
   })
@@ -356,6 +359,7 @@ describe('AutomationsDashboard automations', () => {
     const wrapper = await mountLoaded([SYNC], [systemRun])
 
     expect(wrapper.text()).toContain('You have no automations yet.')
+    await wrapper.get('.options button').trigger('click')
     expect(wrapper.text()).toContain('No automation runs yet.')
     expect(wrapper.text()).not.toContain(SYNC.name)
   })
@@ -447,6 +451,7 @@ describe('AutomationsDashboard automations', () => {
     const failed = { ...RUN, id: 'run-2', status: 'failed', summary: 'The run failed.' }
     const running = { ...RUN, id: 'run-3', status: 'running', summary: '' }
     const wrapper = await mountLoaded([AUTOMATION], [running, failed, RUN])
+    await wrapper.get('.options button').trigger('click')
     const runs = wrapper.findAll('[data-testid="dashboard-run"]')
 
     expect(wrapper.find('.dashboard-empty').exists()).toBe(false)
@@ -493,6 +498,7 @@ describe('AutomationsDashboard automations', () => {
       },
     })
     const wrapper = await mountLoaded([AUTOMATION], [{ ...RUN, model: 'gpt-6-luna' }])
+    await wrapper.get('.options button').trigger('click')
     const row = wrapper.get('[data-testid="dashboard-run"]')
     expect(row.get('[data-testid="dashboard-run-model"]').text()).toBe('gpt-6-luna')
     expect(request).not.toHaveBeenCalled()
@@ -532,6 +538,7 @@ describe('AutomationsDashboard automations', () => {
         details: null,
       })
     const wrapper = await mountLoaded()
+    await wrapper.get('.options button').trigger('click')
     const row = wrapper.get('[data-testid="dashboard-run"]')
     await row.get('button').trigger('click')
     await flushPromises()

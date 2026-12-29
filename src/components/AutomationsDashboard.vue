@@ -296,7 +296,7 @@ function remove(automation) {
       />
 
       <section
-        v-show="showActivity"
+        v-if="showActivity"
         class="dashboard-activity"
         aria-labelledby="dashboard-activity-title"
       >
@@ -305,6 +305,7 @@ function remove(automation) {
           <button
             type="button"
             @click="
+              expandedRunId = null;
               showActivity = false;
               escape()
             "
@@ -446,7 +447,7 @@ details[open] summary,
 }
 .options {
   position: absolute;
-  z-index: 2;
+  z-index: var(--z-popover);
   top: 100%;
   right: 0;
   display: grid;
@@ -621,6 +622,20 @@ li {
   }
   .dashboard-run-text {
     flex-basis: 70%;
+  }
+}
+@media (max-width: 460px) {
+  .dashboard-list > header {
+    display: block;
+    position: relative;
+  }
+  h1 span {
+    padding-right: var(--target-size);
+  }
+  details {
+    position: absolute;
+    bottom: -4px;
+    right: 0;
   }
 }
 @media (forced-colors: active) {

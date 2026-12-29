@@ -683,11 +683,17 @@ test('Cookie has its own connection and can be turned off per automation', async
   await form.getByLabel('AI Task', { exact: true }).fill('Write a daily report.')
   await cookie.uncheck()
   await form.getByRole('button', { name: 'Create automation' }).click()
+  const summary = page
+    .getByTestId('dashboard-automation')
+    .filter({ hasText: 'Daily report' })
+    .locator('.rule-summary')
   const settings = page.getByRole('link', { name: 'Settings for Daily report' })
+  await summary.click()
   await settings.click()
   await expect(cookie).not.toBeChecked()
   await cookie.check()
   await form.getByRole('button', { name: 'Save' }).click()
+  await summary.click()
   await settings.click()
   await page.reload()
   await expect(cookie).toBeChecked()
@@ -827,6 +833,10 @@ test('Automation switches, review and keyboard controls work across widths', asy
   await expect(dashboard.locator('aside')).toContainText('When the subject contains “question”')
   await expect(dashboard.locator('aside')).toContainText('Star the email')
   expect(saves).toHaveLength(0)
+  await testInfo.attach('automations-review', {
+    body: await page.screenshot({ animations: 'disabled' }),
+    contentType: 'image/png',
+  })
   await dashboard.getByRole('button', { name: 'Edit', exact: true }).click()
   await expect(field).toHaveValue('Star questions')
   await dashboard.getByRole('button', { name: 'Create automation' }).click()
