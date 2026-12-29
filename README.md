@@ -38,6 +38,8 @@ The four-square **Spaces** button lists your saved spaces. Choose **New space**,
 
 Click the search field or press **Cmd+K** on Mac or **Ctrl+K** on Windows to open **Find or create anything**. Choose a shortcut under **Create**, **Go to** or **Do**. **Pause inbox** keeps important mail and notifications visible on this device. Open search again to resume.
 
+Choose **Create → Documents** to open the new document picker or **Go to → Documents** to browse your library. Typing **Documents** and pressing Enter opens the library.
+
 Type to filter actions. From two characters, Cookie also looks up mail, documents, open tasks, calendar events and files. Use Tab or the up and down arrows to move, Enter to open the selection and Escape to return. An exact shortcut name in the field opens that shortcut, except pause and resume which need explicit selection. Choose **View all results** for the full search page with filters, saved searches and a shareable URL. The **/** command palette still supports action previews.
 Choose **Files** to search the text of PDF and Word uploads and email attachments.
 A result opens the original message or uploaded file. The assistant can also

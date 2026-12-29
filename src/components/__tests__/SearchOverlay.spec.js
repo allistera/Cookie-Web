@@ -4,6 +4,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest'
 import { nextTick } from 'vue'
 import SearchOverlay from '../SearchOverlay.vue'
+import { useDocumentTemplatesStore } from '../../stores/documentTemplates'
 import { useOverlaySearchStore } from '../../stores/search'
 import { useInboxStore } from '../../stores/inbox'
 
@@ -125,7 +126,26 @@ describe('Find or create anything', () => {
     expect(push).toHaveBeenCalledWith({ name: 'search', query: { q: 'Pause inbox' } })
   })
 
-  it('returns focus on dismissal and exposes all eight destinations in order', async () => {
+  it.each([
+    ['Documents', false],
+    ['Go to Documents', false],
+    ['Create Documents', true],
+    ['Create document', true],
+    ['New document', true],
+  ])('opens the correct document action on Enter for "%s"', async (query, create) => {
+    const field = await open()
+    const push = vi.spyOn(router, 'push').mockResolvedValue()
+    const start = vi
+      .spyOn(useDocumentTemplatesStore(), 'openNewDocumentDialog')
+      .mockImplementation(() => {})
+    await field.setValue(query)
+    await field.trigger('keydown', { key: 'Enter' })
+    expect(push).toHaveBeenCalledExactlyOnceWith({ name: 'documents' })
+    expect(start).toHaveBeenCalledTimes(create ? 1 : 0)
+    expect(wrapper.emitted('close')).toHaveLength(1)
+  })
+
+  it('returns focus on dismissal and exposes all destinations in order', async () => {
     const opener = document.createElement('button')
     document.body.append(opener)
     opener.focus()
@@ -144,6 +164,7 @@ describe('Find or create anything', () => {
       'Labels',
       'Sent',
       'All mail',
+      'Documents',
     ])
     await field.trigger('keydown', { key: 'ArrowDown' })
     expect(document.activeElement.textContent).toBe('Email')
