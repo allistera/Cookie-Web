@@ -50,6 +50,8 @@ const SavedViewEditor = lazyComponent(() => import('./components/SavedViewEditor
 const BucketPanel = lazyComponent(() => import('./components/BucketPanel.vue'))
 const CalendarRail = lazyComponent(() => import('./components/CalendarRail.vue'))
 const TasksRail = lazyComponent(() => import('./components/TasksRail.vue'))
+const DesktopMenuBarBridge = lazyComponent(() => import('./components/DesktopMenuBarBridge.vue'))
+const isDesktop = Boolean(globalThis.__cookieDesktop)
 
 const store = useInboxStore()
 const toastStore = useToastStore()
@@ -924,6 +926,7 @@ onUnmounted(() => {
   <!-- Data-sync feedback: thin indeterminate bar across the very top while
        any email list fetch is in flight -->
   <LoadingBar />
+  <DesktopMenuBarBridge v-if="isDesktop" />
 
   <!-- Loading State -->
   <div v-if="isLoading" class="auth-loading-container">
