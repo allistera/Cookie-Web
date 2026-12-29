@@ -6643,6 +6643,306 @@ body:has(.window-dock) .ni-reader {
   text-align: center;
   color: rgba(255, 255, 255, 0.4);
   font-size: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.cp-header-badge {
+  margin-left: auto;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(92, 124, 250, 0.22);
+  color: #a5b8ff;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.cp-input::placeholder {
+  color: rgba(255, 255, 255, 0.28);
+}
+
+.cp-item-nl .cp-item-icon {
+  border-color: rgba(130, 160, 255, 0.45);
+  color: #a5b8ff;
+}
+
+.cp-nl-fallback-btn {
+  padding: 6px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.85);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.cp-nl-fallback-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.cp-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+  max-height: 420px;
+}
+
+.cp-preview-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 26px 0;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 14px;
+}
+
+.cp-spin {
+  animation: cp-spin 0.9s linear infinite;
+}
+
+@keyframes cp-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.cp-preview-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.cp-preview-icon {
+  border-color: rgba(130, 160, 255, 0.45);
+  color: #a5b8ff;
+}
+
+.cp-preview-titles {
+  min-width: 0;
+  flex: 1;
+}
+
+.cp-preview-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: #ffffff;
+  line-height: 1.3;
+}
+
+.cp-preview-summary {
+  margin-top: 2px;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.65);
+  line-height: 1.4;
+}
+
+.cp-preview-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.cp-preview-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.cp-preview-row {
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.cp-preview-check,
+.cp-preview-link-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cp-preview-link-row:hover {
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 8px;
+}
+
+.cp-preview-row-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.cp-preview-row-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: #f3f4f6;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cp-preview-row-meta {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.55);
+  margin-top: 2px;
+}
+
+.cp-preview-row-desc {
+  margin-top: 6px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.72);
+  white-space: pre-wrap;
+}
+
+.cp-preview-amount {
+  flex-shrink: 0;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(81, 207, 102, 0.16);
+  color: #69db7c;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.cp-preview-meta-strip {
+  display: flex;
+  gap: 12px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.cp-preview-doc {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+  font-size: 13px;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.85);
+  white-space: pre-wrap;
+  max-height: 190px;
+  overflow-y: auto;
+}
+
+.cp-preview-event-card {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.cp-preview-slots {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cp-preview-slots-label {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.cp-slot-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cp-slot-chip {
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(255, 255, 255, 0.8);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.cp-slot-chip.active {
+  border-color: #5c7cfa;
+  background: rgba(92, 124, 250, 0.25);
+  color: #ffffff;
+}
+
+.cp-preview-empty {
+  padding: 12px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  color: rgba(255, 255, 255, 0.65);
+  font-size: 13px;
+}
+
+.cp-preview-error-text,
+.cp-preview-inline-error {
+  margin: 0;
+  color: #ff8787;
+  font-size: 13px;
+}
+
+.cp-preview-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.cp-btn {
+  padding: 7px 14px;
+  border-radius: 7px;
+  border: 0;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.cp-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.cp-btn-secondary {
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.cp-btn-secondary:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.cp-btn-primary {
+  background: #4c6ef5;
+  color: #ffffff;
+}
+
+.cp-btn-primary:hover:not(:disabled) {
+  background: #5c7cfa;
 }
 
 /* Keyboard shortcuts help ('?') — dark like the command palette, whose

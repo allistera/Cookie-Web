@@ -152,4 +152,105 @@ describe('CommandPalette', () => {
     expect(first.text()).toContain('Mark Done')
     expect(first.find('.cp-keycap').text()).toBe('D')
   })
+
+  it('plans a plain-English command and shows a preview before performing changes', async () => {
+    const fetchMock = vi.fn(async (url) => {
+      if (String(url).endsWith('/command-plan')) {
+        return new Response(
+          JSON.stringify({
+            plan: {
+              kind: 'move_tasks',
+              requiresConfirmation: true,
+              title: 'Move 1 task to 2027-01-01',
+              summary: "Move tomorrow's unfinished tasks to Friday.",
+              toDate: '2027-01-01',
+              tasks: [
+                {
+                  id: 't-1',
+                  content: 'Send Q4 report',
+                  dueDate: '2026-12-30',
+                  projectName: 'Work',
+                },
+              ],
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }
+      return new Response(JSON.stringify({ item: { id: 't-1' } }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    openPalette()
+    await wrapper.vm.$nextTick()
+
+    const input = wrapper.find('.cp-input')
+    await input.setValue("Move tomorrow's unfinished tasks to Friday")
+    const items = wrapper.findAll('.cp-item')
+    expect(items).toHaveLength(1)
+    expect(items[0].text()).toContain('Plan with Cookie')
+
+    await input.trigger('keydown', { key: 'Enter' })
+    await vi.waitFor(() => {
+      expect(wrapper.find('.cp-preview-title').text()).toContain('Move 1 task')
+    })
+    // Preview is shown without mutating anything yet.
+    const planCalls = () =>
+      fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/command-plan'))
+    const taskPatchCalls = () =>
+      fetchMock.mock.calls.filter(
+        ([url, init]) => String(url).endsWith('/task-items') && init?.method === 'PATCH',
+      )
+    expect(planCalls()).toHaveLength(1)
+    expect(taskPatchCalls()).toHaveLength(0)
+    expect(wrapper.text()).toContain('Send Q4 report')
+    expect(store.isCommandPaletteOpen).toBe(true)
+
+    // Confirming executes the planned PATCH and closes the palette.
+    await wrapper.find('.cp-btn-primary').trigger('click')
+    await vi.waitFor(() => {
+      expect(store.isCommandPaletteOpen).toBe(false)
+    })
+    expect(taskPatchCalls()).toHaveLength(1)
+  })
+
+  it('backs out of a preview on Escape before closing the palette', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            plan: {
+              kind: 'search',
+              title: 'Search for "car insurance"',
+              summary: 'Show everything related to car insurance.',
+              query: 'car insurance',
+              scope: 'all',
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      ),
+    )
+
+    openPalette()
+    await wrapper.vm.$nextTick()
+
+    const input = wrapper.find('.cp-input')
+    await input.setValue('Show me everything related to my car insurance')
+    await input.trigger('keydown', { key: 'Enter' })
+    await vi.waitFor(() => {
+      expect(wrapper.find('.cp-preview').exists()).toBe(true)
+    })
+
+    await input.trigger('keydown', { key: 'Escape' })
+    expect(wrapper.find('.cp-preview').exists()).toBe(false)
+    expect(store.isCommandPaletteOpen).toBe(true)
+
+    await input.trigger('keydown', { key: 'Escape' })
+    expect(store.isCommandPaletteOpen).toBe(false)
+  })
 })
