@@ -28,7 +28,7 @@ const title = computed(() => {
   if (monday.value === currentWeek.value) return 'This week'
   if (monday.value === addDays(currentWeek.value, 7)) return 'Next week'
   if (monday.value === addDays(currentWeek.value, -7)) return 'Last week'
-  return 'Week of ' + week.value.range.split(' to ')[0]
+  return 'Week of ' + week.value.start
 })
 const empty = computed(() =>
   week.value.days.every((day) => !day.allDay.length && !day.timed.length),
@@ -44,8 +44,9 @@ async function add(asTitle = false) {
 async function find(id, index) {
   await schedule(id)
   await nextTick()
-  const buttons = tasks.value?.querySelectorAll('button')
-  const next = buttons?.[index] || buttons?.[index - 1] || input.value
+  const rows = tasks.value?.querySelectorAll('li')
+  const row = rows?.[index] || rows?.[index - 1]
+  const next = row?.querySelector('button:enabled') || row?.querySelector('a') || input.value
   next?.focus({ preventScroll: true })
 }
 </script>
@@ -54,41 +55,6 @@ async function find(id, index) {
   <div class="plan-view">
     <div class="plan-grid">
       <h1>{{ title }}</h1>
-      <nav aria-label="Choose a week">
-        <span aria-live="polite">{{ week.range }}</span>
-        <button
-          v-if="monday !== currentWeek"
-          type="button"
-          class="reset"
-          :disabled="!!saving"
-          @click="moveWeek(0)"
-        >
-          This week
-        </button>
-        <button
-          v-for="step in [-1, 1]"
-          :key="step"
-          type="button"
-          :aria-label="step === -1 ? 'Previous week' : 'Next week'"
-          :disabled="!!saving"
-          @click="moveWeek(step)"
-        >
-          <svg
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path :d="step === -1 ? 'M15 6l-6 6 6 6' : 'M9 6l6 6-6 6'" />
-          </svg>
-        </button>
-      </nav>
-
       <section class="tasks" aria-labelledby="plan-tasks">
         <h2 id="plan-tasks">Tasks without a time</h2>
         <p v-if="tasksFailed" role="alert">
@@ -132,7 +98,7 @@ async function find(id, index) {
         </p>
         <form @submit.prevent="add()">
           <label for="plan-task">Add a task</label>
-          <div class="field">
+          <div class="plan-input">
             <input
               id="plan-task"
               ref="input"
@@ -172,6 +138,41 @@ async function find(id, index) {
         </div>
       </section>
 
+      <nav aria-label="Choose a week">
+        <span aria-live="polite">{{ week.range }}</span>
+        <button
+          v-if="monday !== currentWeek"
+          type="button"
+          class="reset"
+          :disabled="!!saving"
+          @click="moveWeek(0)"
+        >
+          This week
+        </button>
+        <button
+          v-for="step in [-1, 1]"
+          :key="step"
+          type="button"
+          :aria-label="step === -1 ? 'Previous week' : 'Next week'"
+          :disabled="!!saving"
+          @click="moveWeek(step)"
+        >
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path :d="step === -1 ? 'M15 6l-6 6 6 6' : 'M9 6l6 6-6 6'" />
+          </svg>
+        </button>
+      </nav>
+
       <section class="schedule" aria-label="Week">
         <p v-if="incomplete" role="alert">
           Some events may be missing. <button type="button" @click="reload">Try again</button>
@@ -210,12 +211,14 @@ h1 {
 nav,
 button,
 a,
-.field {
+.plan-input {
   display: flex;
   align-items: center;
   min-height: var(--target-size);
 }
 nav {
+  grid-column: 2;
+  grid-row: 1;
   color: var(--text-secondary);
   padding-left: 72px;
   gap: 4px;
@@ -242,7 +245,7 @@ button:disabled {
   color: var(--text-secondary);
 }
 nav button:enabled:hover,
-.field button:enabled:hover {
+.plan-input button:enabled:hover {
   background: var(--light-sage);
   color: var(--text-primary);
 }
@@ -272,12 +275,19 @@ h2 {
 }
 ul {
   list-style: none;
+  max-height: clamp(180px, calc(100dvh - 400px), 560px);
+  overflow-y: auto;
+}
+.task-name:focus-visible,
+.find:focus-visible {
+  outline-offset: -2px;
 }
 li {
-  padding: var(--space-1) 0 12px;
+  padding-bottom: 12px;
   border-bottom: 1px solid var(--border-color);
 }
 .task-name {
+  padding-top: var(--space-1);
   font-size: 17px;
   font-weight: 600;
 }
@@ -317,7 +327,7 @@ label {
   font-size: 15px;
   margin-bottom: var(--space-1);
 }
-.field {
+.plan-input {
   position: relative;
 }
 input {
@@ -337,7 +347,7 @@ input::placeholder {
   color: var(--text-secondary);
   opacity: 1;
 }
-.field button {
+.plan-input button {
   position: absolute;
   right: 0;
 }
@@ -365,20 +375,13 @@ input::placeholder {
     align-self: flex-start;
   }
   nav {
-    order: 1;
     padding-left: 0;
-    flex-wrap: wrap;
   }
-  .schedule {
-    order: 2;
+  nav button {
+    flex-shrink: 0;
   }
   ul {
     max-height: 34vh;
-    overflow-y: auto;
-  }
-  .task-name:focus-visible,
-  .find:focus-visible {
-    outline-offset: -2px;
   }
   .more {
     margin-top: var(--space-1);

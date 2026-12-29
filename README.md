@@ -18,7 +18,7 @@ Cookie opens on **Today** (`/today`). Old `/ai-today` links go there too. The li
 
 **Plan** (`/plan`) shows tasks without a time alongside the week. The weekend appears when it contains today, a task or an event. Type a task with an optional date in **Add a task** and press Enter. **All tasks** and **Full calendar** open the detailed views. Existing links to `/tasks`, `/tasks/habits` and `/calendar` keep their destination under `/plan`.
 
-**Find a time** checks the displayed week and the next one, on weekdays from 09:00 to 17:00 local time. It uses the task estimate, or 30 minutes, and leaves room for timed tasks, events, preparation and travel. It adds an event with a link to the task on the usual calendar for new events. The task keeps its deadline. **Undo** removes the new event for up to ten seconds.
+**Find a time** checks the displayed week and the next one, on weekdays from 09:00 to 17:00 local time. It uses the task estimate, or 30 minutes, and leaves room for timed tasks, events, preparation and travel. Days with all-day appointments are skipped. It adds an event with a link to the task on the usual calendar for new events. The task keeps its deadline. Choose **Undo** within ten seconds to remove the new event.
 
 The four-square **Spaces** button lists your saved spaces. Choose **New space**, enter a name and select **Create space** to start empty. You can also turn a Bucket into a space. Escape, clicking outside or choosing a link closes the menu.
 

@@ -98,6 +98,18 @@ test('Plan shows deadlines alongside calendar events, changes week and stacks at
         .locator('.plan-view :is(a,button,input)')
         .evaluateAll((els) => els.every((el) => el.offsetHeight >= 44 && el.offsetWidth >= 44)),
     ).toBe(true)
+    expect(
+      await page.locator('.day').evaluateAll((days) =>
+        days.every((day) => {
+          const heading = day.querySelector('header').getBoundingClientRect()
+          const timeline = day.querySelector('.timeline').getBoundingClientRect()
+          return (
+            heading.bottom <= day.getBoundingClientRect().bottom &&
+            (!timeline.height || timeline.top >= heading.bottom)
+          )
+        }),
+      ),
+    ).toBe(true)
     await testInfo.attach('plan-' + width, {
       body: await page.screenshot({ animations: 'disabled' }),
       contentType: 'image/png',
@@ -162,7 +174,10 @@ test('Find a time checks live availability, creates one separate block and undoe
   await expect(choose).toBeEnabled()
   await expect(page.getByText('Due 24 July')).toBeVisible()
   expect(deleted).toEqual([{ id: 'booked' }])
-  await expect(page.getByRole('link', { name: /New meeting/ })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'New meeting 10:25', exact: true })).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: 'Travel back · New meeting 11:25', exact: true }),
+  ).toBeVisible()
 })
 
 test('Add a task keeps a plain-language date and handles an incomplete calendar safely', async ({
@@ -195,4 +210,32 @@ test('Add a task keeps a plain-language date and handles an incomplete calendar 
   truncated = false
   await page.getByRole('button', { name: 'Try again' }).click()
   await expect(find).toBeEnabled()
+})
+
+test('Plan retries a failed list and leaves a newly blocked task unscheduled', async ({ page }) => {
+  let available = false
+  let blocked = false
+  const writes = []
+  await page.route(TASKS_API_URL + '/task-items?*', (route) => {
+    if (!available) return route.fulfill({ status: 503, json: { error: 'Unavailable' } })
+    const blockedBy = blocked ? [{ id: 'proof', content: 'Check proof' }] : []
+    return route.fulfill({ json: { items: [{ ...task, blockedBy }] } })
+  })
+  await page.route(eventsUrl + '?*', (route) => route.fulfill({ json: { events: [] } }))
+  await page.route(eventsUrl, (route) => {
+    writes.push(route.request().method())
+    return route.fulfill({ status: 400, json: { error: 'Unexpected edit' } })
+  })
+  await openWeek(page)
+  const error = page.locator('.tasks [role=alert]')
+  await expect(error).toContainText('Couldn’t load all tasks.')
+  available = true
+  await error.getByRole('button', { name: 'Try again' }).click()
+  const button = page.getByRole('button', { name: 'Find a time for Renew railcard' })
+  await expect(button).toBeEnabled()
+  blocked = true
+  await button.click()
+  await expect(page.getByText('Blocked by “Check proof”')).toBeVisible()
+  await expect(button).toHaveCount(0)
+  expect(writes).toHaveLength(0)
 })

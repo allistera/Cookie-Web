@@ -56,6 +56,17 @@ describe('Plan', () => {
       duration: 30,
     })
   })
+  it('skips all-day bookings but leaves time for the task on its deadline', () => {
+    const { pieces } = planItems(
+      [{ ...task, dueDate: '2026-07-15' }],
+      [{ ...meeting, allDay: true, start: '00:00', duration: 1440 }],
+      today,
+    )
+    expect(findTaskSlot(task, pieces, monday, now)).toMatchObject({
+      date: '2026-07-15',
+      start: '09:00',
+    })
+  })
   it('avoids overnight bookings and prep that starts on the previous day', () => {
     const events = [
       { ...meeting, date: monday, start: '23:30', duration: 720 },

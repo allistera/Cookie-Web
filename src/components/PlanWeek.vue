@@ -130,6 +130,9 @@ h3 {
 .today h3 {
   font-weight: 700;
 }
+.banner {
+  align-items: flex-start;
+}
 .deadline {
   color: color-mix(in srgb, var(--urgent) 88%, var(--text-primary));
   font-weight: 600;
@@ -197,9 +200,15 @@ a:focus-visible {
   .clock {
     display: none;
   }
+  .day {
+    display: block;
+  }
   header {
     min-height: 0;
     padding: 0 var(--space-1);
+  }
+  .banner {
+    align-items: center;
   }
   .timeline {
     display: flex;

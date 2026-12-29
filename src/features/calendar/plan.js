@@ -64,6 +64,8 @@ export function findTaskSlot(task, pieces, monday, now) {
     const date = addDays(monday, day)
     if (day % 7 >= 5 || date < today) continue
     if (task.dueDate >= today && date > task.dueDate) break
+    // An all-day appointment occupies the day. A task's deadline does not.
+    if (pieces.some((piece) => piece.date === date && piece.allDay && !piece.taskId)) continue
     for (const gap of availableSlots(pieces, date, date === today ? earliest : 0)) {
       const start = Math.ceil(gap.start / SNAP_MINUTES) * SNAP_MINUTES
       if (start + duration <= gap.end) return { date, start: minutesToTimeString(start), duration }
@@ -90,7 +92,7 @@ export function planWeek(monday, pieces, today) {
     days.length = 5
   const range =
     dayMonth.format(dateFromIso(monday)) + ' to ' + dayMonth.format(dateFromIso(days.at(-1).date))
-  return { days, range }
+  return { days, range, start: dayMonth.format(dateFromIso(monday)) }
 }
 
 // A shared time scale. Leave room across the whole week for back-to-back
@@ -132,6 +134,6 @@ export function weekAxis(days, today, minute) {
     positions,
     ticks,
     nowTop,
-    height: Math.max(((last - first) * hour) / 60 + extra + 40, ...bottom.values()) + 8,
+    height: Math.max(((last - first) * hour) / 60 + extra + 40, ...bottom.values()),
   }
 }
