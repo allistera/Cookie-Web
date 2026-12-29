@@ -1010,7 +1010,7 @@ describe('TraditionalInboxView inbox tabs', () => {
     expect(rowSubjects(wrapper)).toEqual(['Subject due-1', 'Subject follow-1', 'Subject urgent-1'])
     expect(wrapper.find('.ni-group-header').text()).toContain('Due today')
 
-    expect(wrapper.findAll('.ni-group-header')[1].text()).toContain('Due Wednesday, 15 July')
+    expect(wrapper.findAll('.ni-group-header')[1].text()).toContain('Due Wednesday 15 July')
     await wrapper.find('.ni-group-header').trigger('click')
     expect(rowSubjects(wrapper)).toEqual(['Subject follow-1', 'Subject urgent-1'])
 

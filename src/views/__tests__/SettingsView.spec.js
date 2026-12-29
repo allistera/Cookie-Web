@@ -86,6 +86,7 @@ describe('SettingsView', () => {
       history: createMemoryHistory(),
       routes: [
         { path: '/', component: { template: '<div />' } },
+        { path: '/inbox', component: { template: '<div />' } },
         {
           path: '/settings/:section?',
           name: 'settings',
@@ -1731,10 +1732,10 @@ describe('SettingsView', () => {
     })
   })
 
-  it('links back to the app', async () => {
+  it('keeps the link back to Mail when Today is the default', async () => {
     const wrapper = await openView()
 
-    expect(wrapper.get('.settings-back-link').attributes('href')).toBe('/')
+    expect(wrapper.get('.settings-back-link').attributes('href')).toBe('/inbox')
   })
 
   describe('Personalisation pane', () => {

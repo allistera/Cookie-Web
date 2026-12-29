@@ -1,5 +1,11 @@
 import { expect, test } from './workerFixtures.js'
-import { CALENDAR_API_URL, MESSAGES_API_URL, TASKS_API_URL } from '../src/lib/apiWorkers.js'
+import {
+  CALENDAR_API_URL,
+  DRAFTS_API_URL,
+  MESSAGES_API_URL,
+  SEND_API_URL,
+  TASKS_API_URL,
+} from '../src/lib/apiWorkers.js'
 
 const tasksUrl = `${TASKS_API_URL}/tasks?*`
 const promisesUrl = `${MESSAGES_API_URL}/messages/commitments`
@@ -11,6 +17,34 @@ test('Today opens by default, combines real response shapes and lets one row exp
   await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'light' })
   await page.clock.setFixedTime(new Date(2026, 6, 14, 9, 20))
   await page.setViewportSize({ width: 1280, height: 800 })
+  const sends = []
+  await page.route(`${SEND_API_URL}/send`, (route) => {
+    sends.push(route.request().method())
+    return route.fulfill({ json: { ok: true } })
+  })
+  await page.route(`${DRAFTS_API_URL}/drafts?view=summary`, (route) =>
+    route.fulfill({
+      json: {
+        drafts: [
+          { id: 'draft1', replyToMessageId: 'm1', isSummary: true, subject: 'Re: Studio booking' },
+        ],
+      },
+    }),
+  )
+  await page.route(`${DRAFTS_API_URL}/drafts/draft1`, (route) =>
+    route.fulfill({
+      json: {
+        draft: {
+          id: 'draft1',
+          replyToMessageId: 'm1',
+          subject: 'Re: Studio booking',
+          to: 'studio@example.org',
+          text: 'Please hold the afternoon.',
+          html: '<p>Please hold the afternoon.</p>',
+        },
+      },
+    }),
+  )
   await page.route(tasksUrl, (route) =>
     route.fulfill({
       json: {
@@ -76,6 +110,8 @@ test('Today opens by default, combines real response shapes and lets one row exp
   await expect(rows.first()).toContainText('Due Thursday')
   await expect(rows.last()).toContainText('Due 24 July')
   await expect(rows.first().getByText(/The studio has held/)).toBeVisible()
+  const review = page.getByRole('button', { name: 'Review reply' })
+  await expect(review).toBeVisible()
   await expect(page.getByText('4 hr 25 min free')).toBeVisible()
   await expect(page.getByText('Breakfast')).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Design review' })).toHaveAttribute(
@@ -107,6 +143,15 @@ test('Today opens by default, combines real response shapes and lets one row exp
   await page.getByRole('button', { name: 'Undo', exact: true }).click()
   await expect(title).toContainText('Two things need you.')
   await expect(rows).toHaveCount(2)
+  await rows
+    .first()
+    .getByRole('button', { name: /^Confirm the studio booking/ })
+    .click()
+  await review.click()
+  await expect(page.locator('#composerToast .composer-editor')).toContainText(
+    'Please hold the afternoon.',
+  )
+  expect(sends).toHaveLength(0)
 })
 
 test('an old Today link preserves its query and handles empty, slow and failed sources independently', async ({

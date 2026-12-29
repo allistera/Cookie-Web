@@ -74,6 +74,10 @@ watch([day, inEvening], () => {
 })
 
 const expanded = ref(null)
+const reply = computed(() => {
+  const messageId = rows.value.find((row) => row.key === expanded.value)?.messageId
+  return messageId && inbox.drafts.find((draft) => draft.replyToMessageId === messageId)
+})
 const list = ref(null)
 const title = ref(null)
 const busy = ref('')
@@ -131,7 +135,8 @@ async function draft(row) {
   if (busy.value) return
   busy.value = row.key
   try {
-    if (row.commitment) await draftCommitmentReply(inbox, row.commitment, controller.signal)
+    if (reply.value) await inbox.openDraft(reply.value)
+    else if (row.commitment) await draftCommitmentReply(inbox, row.commitment, controller.signal)
     else await inbox.draftFollowUp(row.task)
   } catch {
     if (!controller.signal.aborted)
@@ -172,7 +177,7 @@ async function draft(row) {
                 type="button"
                 class="row-toggle"
                 :aria-expanded="expanded === row.key"
-                :aria-controls="`today-detail-${index}`"
+                :aria-controls="expanded === row.key ? `today-detail-${index}` : undefined"
                 @click="expanded = expanded === row.key ? '' : row.key"
               >
                 <span>{{ row.title }}</span>
@@ -186,7 +191,7 @@ async function draft(row) {
                 <span v-else class="undated">No due date</span>
               </button>
             </div>
-            <div v-show="expanded === row.key" :id="`today-detail-${index}`" class="detail">
+            <div v-if="expanded === row.key" :id="`today-detail-${index}`" class="detail">
               <p>
                 {{
                   row.summary ||
@@ -197,13 +202,13 @@ async function draft(row) {
               </p>
               <div class="actions">
                 <button
-                  v-if="row.commitment || (row.task && row.messageId)"
+                  v-if="reply || row.commitment || (row.task && row.messageId)"
                   type="button"
                   class="primary"
                   :disabled="Boolean(busy || inbox.followUpDraftTaskId)"
                   @click="draft(row)"
                 >
-                  {{ busy === row.key ? 'Preparing…' : 'Draft a reply' }}
+                  {{ reply ? 'Review reply' : 'Draft a reply' }}
                 </button>
                 <RouterLink
                   v-if="row.task?.source === 'task'"
@@ -213,7 +218,7 @@ async function draft(row) {
                 >
                 <RouterLink
                   v-if="row.messageId"
-                  :class="{ primary: row.item }"
+                  :class="{ primary: row.item && !reply }"
                   :to="{ path: '/inbox', query: { open: row.messageId, linked: '1' } }"
                   >Open email</RouterLink
                 >
@@ -223,7 +228,7 @@ async function draft(row) {
                   :disabled="Boolean(busy)"
                   @click="remind(row)"
                 >
-                  Remind me tomorrow
+                  {{ row.task && row.due ? 'Move to tomorrow' : 'Remind me tomorrow' }}
                 </button>
                 <RouterLink v-else to="/commitments">View commitments</RouterLink>
               </div>
@@ -232,12 +237,12 @@ async function draft(row) {
         </ul>
 
         <p v-if="inbox.digest?.noise?.count" class="filing">
+          Cookie filtered out
           {{
             inbox.digest.noise.count === 1
-              ? 'One other email was'
-              : `${inbox.digest.noise.count} other emails were`
-          }}
-          left out of this list.
+              ? 'one other email'
+              : `${inbox.digest.noise.count} other emails`
+          }}.
         </p>
         <div class="more">
           <RouterLink to="/today/briefing">Daily briefing</RouterLink>
@@ -371,6 +376,11 @@ button:disabled {
 .detail p {
   max-width: 510px;
   overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+  overflow: hidden;
 }
 .actions,
 .more,
