@@ -1,5 +1,5 @@
 import { sanitizeMetric } from './sentryMetrics'
-import { isChunkLoadError, isReloadingForStaleChunk } from './staleChunkReload'
+import { APP_UPDATED, isChunkLoadError, isReloadingForStaleChunk } from './staleChunkReload'
 
 /** @internal */
 export const SENTRY_TUNNEL_PATH = '/monitoring'
@@ -39,12 +39,14 @@ function sanitizeFrame(frame) {
 // tags, fingerprints and nested exception/frame fields can all contain mail.
 /** @internal */
 export function sanitizeEvent(event, hint) {
-  // A deploy left this tab with stale chunk URLs and a reload is already on
-  // its way (staleChunkReload, router/chunkReload). The failed import, and
-  // the unresolved route component vue-router raises from it, are not
-  // defects (COOKIE-WEB-1K). A chunk missing for any other reason, with no
-  // reload pending, still reports.
+  // A deploy left this tab with stale chunk URLs. Either a reload is already
+  // on its way (staleChunkReload, router/chunkReload; COOKIE-WEB-1K) or
+  // loadCriticalChunk turned the stale import into APP_UPDATED so a write or
+  // in-place component can ask the user to reload without losing work
+  // (COOKIE-WEB-2B). Neither is a defect; a chunk missing for any other
+  // reason, with no reload pending, still reports.
   const error = hint?.originalException ?? event.exception?.values?.[0]?.value
+  if (error?.code === APP_UPDATED) return null
   if (isChunkLoadError(error) && isReloadingForStaleChunk()) return null
   return {
     event_id: event.event_id,

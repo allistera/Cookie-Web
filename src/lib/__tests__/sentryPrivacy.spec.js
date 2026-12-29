@@ -6,7 +6,7 @@ import {
   sanitizeSpan,
   sanitizeSpanStart,
 } from '../sentryPrivacy'
-import { RELOAD_KEY } from '../staleChunkReload'
+import { APP_UPDATED, RELOAD_KEY } from '../staleChunkReload'
 
 describe('Sentry payload privacy', () => {
   it('drops profiler and thread attributes now that browser profiling is off', () => {
@@ -118,6 +118,15 @@ describe('Sentry payload privacy', () => {
       expect(sanitizeEvent(event(new Error('private mail')))).not.toBeNull()
       sessionStorage.removeItem(RELOAD_KEY)
       expect(sanitizeEvent(event(unresolved()), { originalException: unresolved() })).not.toBeNull()
+    })
+
+    // COOKIE-WEB-2B: loadCriticalChunk suppresses the reload on purpose and
+    // marks the stale import APP_UPDATED so the caller tells the user instead.
+    it('drops APP_UPDATED stale-chunk notices even when no reload is pending', () => {
+      sessionStorage.removeItem(RELOAD_KEY)
+      const updated = new Error('Cookie was updated. Reload to continue.')
+      updated.code = APP_UPDATED
+      expect(sanitizeEvent(event(updated), { originalException: updated })).toBeNull()
     })
   })
 
