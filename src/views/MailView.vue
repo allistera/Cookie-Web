@@ -16,6 +16,8 @@ import MailReply from '../components/MailReply.vue'
 
 const route = useRoute()
 const store = useInboxStore()
+// Assistant results temporarily replace Inbox rows in the categorised view.
+if (store.activeSearchQuery) void store.clearSearch()
 const tab = computed(() => mailTabs.find((item) => item.id === route.params.tab) ?? mailTabs[0])
 const {
   filteredEmails,
@@ -105,19 +107,18 @@ store.closeReader()
 const { isReplyOpen, loadingReply, failedReply, isCheckingReply, isSendingReply, openReply } =
   useReplyDraft({}, { includeSaved: true })
 
-watch(tab, () => {
-  selectedKey.value = ''
-  if (list.value) list.value.scrollTop = 0
-  closeMenu()
-})
-
 // Keep a deliberate selection across live updates. On removal, take the
 // next row in the same position. Never mark a new arrival read on its own.
 watch(
-  entries,
-  (rows, previous) => {
-    if (rows.some((row) => row.key === selectedKey.value)) return
-    const index = previous?.findIndex((row) => row.key === selectedKey.value) ?? -1
+  [tab, entries],
+  ([folder, rows], [previousFolder, previous]) => {
+    const changed = folder !== previousFolder
+    if (changed) {
+      if (list.value) list.value.scrollTop = 0
+      full.value = false
+      closeMenu()
+    } else if (rows.some((row) => row.key === selectedKey.value)) return
+    const index = changed ? 0 : previous.findIndex((row) => row.key === selectedKey.value)
     const requested = route.query.open && rows.find((row) => row.email?.id === route.query.open)
     const next = requested || rows[Math.max(0, index)] || rows.at(-1)
     selectedKey.value = next?.key ?? ''
@@ -141,12 +142,22 @@ watch(
   { immediate: true },
 )
 
-function choose(item) {
+function choose(item, event) {
   selectedKey.value = item.key
   if (item.email) store.openReader(item.email)
-  if (window.matchMedia('(max-width: 760px)').matches) {
+  if (event.detail === 0 || window.matchMedia('(max-width: 760px)').matches) {
     nextTick(() => pane.value?.focus())
   }
+}
+
+function focusSelected(event) {
+  if (
+    event.defaultPrevented ||
+    event.target.isContentEditable ||
+    event.target.closest('input, textarea')
+  )
+    return
+  list.value?.querySelector('[aria-current]')?.focus()
 }
 
 function readFull() {
@@ -160,6 +171,7 @@ function archive() {
   store.archiveEmail(current)
   // Feed keeps its archived newsletters in place.
   if (isFeed.value) store.openEmailId = current.id
+  nextTick(() => (pane.value || menuButton.value)?.focus())
 }
 
 function closeMenu() {
@@ -180,8 +192,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   document.removeEventListener('click', dismiss)
   document.removeEventListener('focusin', dismiss)
-  if (route.name !== 'traditional-inbox' && store.openEmailId === email.value?.id)
-    store.closeReader()
+  if (store.openEmailId === email.value?.id) store.closeReader()
 })
 </script>
 
@@ -244,7 +255,7 @@ onBeforeUnmount(() => {
               class="mail-row"
               type="button"
               :aria-current="item.key === selectedKey ? 'true' : undefined"
-              @click="choose(item)"
+              @click="choose(item, $event)"
             >
               <span>{{ item.sender }}</span>
               <time :datetime="item.date">{{ mailDate(item.date) }}</time>
@@ -258,7 +269,13 @@ onBeforeUnmount(() => {
       </div>
     </section>
 
-    <article v-if="selected" ref="pane" tabindex="-1" aria-labelledby="mail-heading">
+    <article
+      v-if="selected"
+      ref="pane"
+      tabindex="-1"
+      aria-labelledby="mail-heading"
+      @keydown.esc="focusSelected"
+    >
       <div class="mail-content">
         <p class="byline">
           {{ selected.sender }},

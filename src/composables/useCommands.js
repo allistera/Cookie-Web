@@ -119,6 +119,11 @@ export function useCommands() {
     // The reading panel is on the inbox, and on the search results once one
     // of them is opened: its commands run there without leaving the page.
     const readerHere = ['traditional-inbox', 'search'].includes(route.name)
+    // A preview may belong to a newsletter or receipt outside the loaded Inbox.
+    const readerTarget =
+      route.name === 'mail' && email
+        ? { path: '/mail/inbox', query: { open: email.id, linked: '1' } }
+        : '/inbox'
     const isDark = resolvedTheme.value === 'dark'
     const onCalendar = route.name === 'calendar'
     const onTasks = route.name === 'tasks'
@@ -140,21 +145,21 @@ export function useCommands() {
         title: 'Reply',
         icon: 'reply',
         visible: !!email,
-        run: () => goThen('/inbox', readerHere, () => appBus.requestReaderAction('reply')),
+        run: () => goThen(readerTarget, readerHere, () => appBus.requestReaderAction('reply')),
       },
       {
         id: 'reply-all',
         title: 'Reply All',
         icon: 'reply_all',
         visible: !!email,
-        run: () => goThen('/inbox', readerHere, () => appBus.requestReaderAction('reply-all')),
+        run: () => goThen(readerTarget, readerHere, () => appBus.requestReaderAction('reply-all')),
       },
       {
         id: 'forward',
         title: 'Forward',
         icon: 'forward',
         visible: !!email,
-        run: () => goThen('/inbox', readerHere, () => appBus.requestReaderAction('forward')),
+        run: () => goThen(readerTarget, readerHere, () => appBus.requestReaderAction('forward')),
       },
       ...snoozes.map((choice) => ({
         id: `snooze-${choice.id}`,
@@ -166,7 +171,7 @@ export function useCommands() {
         // the list can be built long before the command is picked.
         run: () => {
           const fresh = scheduleChoices().find((item) => item.id === choice.id) ?? choice
-          return goThen('/inbox', readerHere, () => appBus.requestReaderAction('snooze', fresh))
+          return goThen(readerTarget, readerHere, () => appBus.requestReaderAction('snooze', fresh))
         },
       })),
       {
@@ -375,7 +380,7 @@ export function useCommands() {
       {
         id: 'go-all-mail',
         title: 'All mail',
-        icon: 'all_inbox',
+        icon: 'mail',
         run: () => router.push(allMail),
       },
       {

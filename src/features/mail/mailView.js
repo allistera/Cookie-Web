@@ -40,7 +40,8 @@ export function mailPoints(summary, preview, text) {
   const source = [summary, preview, text].find((value) => value?.trim())
   if (!source) return []
   const points = []
-  for (const line of source.split(/\n+|\s*•\s*/)) {
+  const excerpt = source.length > 700 ? source.slice(0, 700).trimEnd() + '…' : source
+  for (const line of excerpt.split(/[\n•]+/)) {
     const plain = line.trim().replace(/^[-*]\s+/, '')
     if (!plain) continue
     for (const { segment } of sentences.segment(plain)) {

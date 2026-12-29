@@ -21,6 +21,7 @@ describe('Mail reading pane', () => {
       'Fourth',
     ])
     expect(mailPoints(null, '', null)).toEqual([])
+    expect(mailPoints(null, '', 'a'.repeat(2000))[0]).toBe('a'.repeat(700) + '…')
   })
 
   it('uses local dates and includes the year for older messages', () => {

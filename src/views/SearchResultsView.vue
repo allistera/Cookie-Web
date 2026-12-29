@@ -54,6 +54,9 @@ const currentScope = computed(() =>
   SCOPES.some((s) => s.key === route.query.scope) ? route.query.scope : 'all',
 )
 const currentMode = computed(() => (route.query.mode === 'keyword' ? 'keyword' : undefined))
+const showingAllMail = computed(
+  () => currentScope.value === 'mail' && currentQuery.value === allMail.query.q,
+)
 const activeSavedView = computed(() =>
   savedViews.views.find((view) => savedViewMatchesRoute(view, route)),
 )
@@ -324,18 +327,10 @@ const errorMessage = computed(() => {
     <header class="search-results-header">
       <div class="search-results-title-row">
         <h1 class="page-title">
-          {{
-            activeSavedView?.name ||
-            (currentScope === 'mail' && currentQuery === allMail.query.q
-              ? 'All mail'
-              : 'Search results')
-          }}
+          {{ activeSavedView?.name || (showingAllMail ? 'All mail' : 'Search results') }}
         </h1>
         <div class="search-results-actions">
-          <RouterLink
-            v-if="currentScope !== 'mail' || currentQuery !== allMail.query.q"
-            :to="allMail"
-            class="all-mail-link"
+          <RouterLink v-if="!showingAllMail" :to="allMail" class="all-mail-link"
             >All mail</RouterLink
           >
           <template v-if="currentQuery">
@@ -385,7 +380,7 @@ const errorMessage = computed(() => {
       <p v-else-if="activeSavedView" class="page-subtitle search-results-subtitle">
         Pinned search · {{ activeScopeLabel }}
       </p>
-      <p v-if="currentQuery" class="page-subtitle search-results-subtitle">
+      <p v-if="currentQuery && !showingAllMail" class="page-subtitle search-results-subtitle">
         Showing results for <strong>&ldquo;{{ currentQuery }}&rdquo;</strong>
       </p>
       <p

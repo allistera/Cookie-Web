@@ -48,7 +48,13 @@ beforeEach(() => {
     routes: [
       { path: '/', redirect: '/inbox' },
       { path: '/today', name: 'ai-inbox', component: { template: '<div />' } },
-      { path: '/inbox', name: 'traditional-inbox', component: { template: '<div />' } },
+      { path: '/mail', name: 'mail', meta: { layout: 'mail' }, component: { template: '<div />' } },
+      {
+        path: '/inbox',
+        alias: '/mail/inbox',
+        name: 'traditional-inbox',
+        component: { template: '<div />' },
+      },
       { path: '/spaces/:spaceId?', name: 'spaces', component: { template: '<div />' } },
       { path: '/search', name: 'search', component: { template: '<div />' } },
       { path: '/calendar', name: 'calendar', component: { template: '<div />' } },
@@ -281,6 +287,7 @@ describe('application shell', () => {
 
   it.each([
     ['/today', 'Today'],
+    ['/mail', 'Mail'],
     ['/inbox?filter=starred', 'Mail'],
     ['/tasks?project=work', 'Plan'],
     ['/calendar', 'Plan'],
@@ -632,7 +639,7 @@ describe('application shell', () => {
     expect(item('The Feed').classes()).not.toContain('active')
     await item('The Feed').trigger('click')
     await flushPromises()
-    expect(router.currentRoute.value.path).toBe('/inbox')
+    expect(router.currentRoute.value.path).toBe('/mail/inbox')
     expect(router.currentRoute.value.query).toEqual({
       filter: 'label',
       label: 'Newsletters',
@@ -654,7 +661,7 @@ describe('application shell', () => {
     expect(item().classes()).not.toContain('active')
     await item().trigger('click')
     await flushPromises()
-    expect(router.currentRoute.value.path).toBe('/inbox')
+    expect(router.currentRoute.value.path).toBe('/mail/inbox')
     expect(router.currentRoute.value.query).toEqual({ filter: 'label', label: 'Paper Trail' })
     expect(item().classes()).toContain('active')
     // The plain Inbox item is not also marked: the route carries a filter.
