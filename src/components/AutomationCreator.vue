@@ -1,5 +1,6 @@
 <script setup>
-import { computed, ref, nextTick } from 'vue'
+import { computed, ref, nextTick, watch } from 'vue'
+import { useAppBusStore } from '../stores/appBus'
 import { eventTrigger, isEventTrigger } from '../features/automations/automationJobs'
 import {
   jobDraft,
@@ -22,6 +23,19 @@ const draft = ref(null)
 const error = ref('')
 const busy = ref(false)
 const offerEmailTrigger = ref(false)
+const appBus = useAppBusStore()
+// A search shortcut may arrive before this view mounts or during a review.
+watch(
+  () => appBus.automationCreatePending,
+  async (pending) => {
+    if (!pending) return
+    appBus.automationCreatePending = false
+    await nextTick()
+    const target = draft.value ? heading.value : field.value
+    target?.focus()
+  },
+  { immediate: true },
+)
 const labels = computed(() => inbox.labels.filter((label) => label.kind === 'user'))
 const missingChoice = computed(() =>
   draft.value?.actions?.some(

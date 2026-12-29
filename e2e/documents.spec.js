@@ -1,6 +1,6 @@
 import { Buffer } from 'node:buffer'
 import { readFile } from 'node:fs/promises'
-import { expect, test } from './workerFixtures.js'
+import { expect, submitSearch, test } from './workerFixtures.js'
 import {
   FIXTURE_FLOOR_PLAN_DOCUMENT_ID as FLOOR_PLAN,
   FIXTURE_PROJECTS_FOLDER_ID,
@@ -1081,18 +1081,17 @@ test('The header search from Documents finds documents by content on the /search
   // Type-ahead matches a word from the body, not just the title, and lands
   // on the dedicated /search results page rather than filtering the
   // dashboard in place.
-  const searchInput = page.locator('.search-input')
-  await searchInput.fill('bay window')
+  await submitSearch(page, 'bay window')
   await expect(page).toHaveURL(/\/search\?/)
   await expect(page.locator('.search-result-doc', { hasText: 'Floor plan notes' })).toBeVisible()
   await expect(page.locator('.search-result-doc', { hasText: 'Scratchpad' })).toHaveCount(0)
 
   // A query matching nothing shows the empty state, not a stale list.
-  await searchInput.fill('xyznotfound')
+  await submitSearch(page, 'xyznotfound')
   await expect(page.locator('.search-results-empty')).toContainText('No results')
 
   // Clicking a result opens that document directly.
-  await searchInput.fill('floor')
+  await submitSearch(page, 'floor')
   await page.locator('.search-result-doc', { hasText: 'Floor plan notes' }).click()
   await expect(page).toHaveURL(new RegExp(`/documents/${FLOOR_PLAN}$`))
 })

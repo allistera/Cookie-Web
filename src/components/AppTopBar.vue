@@ -3,9 +3,8 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { spaceRequest } from '../lib/spaces'
 
-const props = defineProps({ user: Object })
-const search = defineModel({ type: String, required: true })
-defineEmits(['search', 'clear', 'logout'])
+const props = defineProps({ user: Object, search: String })
+const emit = defineEmits(['search', 'clear', 'logout'])
 const route = useRoute()
 
 // These links move with their respective screens during the redesign.
@@ -23,7 +22,6 @@ const initial = computed(() =>
   (props.user?.name?.trim() || props.user?.email || 'Account').charAt(0).toUpperCase(),
 )
 const shortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl+K'
-const searchInput = ref(null)
 const spacesButton = ref(null)
 const accountButton = ref(null)
 const menu = ref('')
@@ -75,8 +73,8 @@ function keydown(event) {
   ) {
     event.preventDefault()
     close()
-    searchInput.value.focus()
-    searchInput.value.select()
+    event.stopPropagation()
+    emit('search')
   }
 }
 
@@ -184,29 +182,32 @@ onUnmounted(() => {
         >
       </div>
     </div>
-    <div class="search-bar-container" @click="searchInput.focus()">
-      <svg
-        viewBox="0 0 24 24"
-        width="18"
-        height="18"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        aria-hidden="true"
-      >
-        <circle cx="10.5" cy="10.5" r="7" />
-        <path d="m16 16 5 5" stroke-linecap="round" />
-      </svg>
-      <input
-        ref="searchInput"
-        v-model="search"
-        type="text"
-        class="search-input"
+    <div class="search-bar-container">
+      <button
+        type="button"
+        class="search-trigger"
         aria-label="Search"
+        aria-haspopup="dialog"
         aria-keyshortcuts="Meta+K Control+K"
-        placeholder="Find or create anything"
-        @keydown.enter.prevent="$emit('search')"
-      />
+        @click="$emit('search')"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          width="18"
+          height="18"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          aria-hidden="true"
+        >
+          <circle cx="10.5" cy="10.5" r="7" />
+          <path d="m16 16 5 5" stroke-linecap="round" />
+        </svg>
+        <span class="search-text" :class="{ 'has-query': search }">{{
+          search || 'Find or create anything'
+        }}</span>
+        <kbd v-if="!search" aria-hidden="true">{{ shortcut }}</kbd>
+      </button>
       <button
         v-if="search"
         type="button"
@@ -225,7 +226,6 @@ onUnmounted(() => {
           <path d="m5 5 10 10M15 5 5 15" />
         </svg>
       </button>
-      <kbd v-else aria-hidden="true">{{ shortcut }}</kbd>
     </div>
     <div class="profile-container">
       <button
@@ -303,8 +303,7 @@ button {
   background: var(--light-sage);
 }
 
-:is(a, button):focus-visible,
-.search-bar-container:focus-within {
+:is(a, button):focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
@@ -346,39 +345,40 @@ button {
 
 .search-bar-container {
   display: flex;
+  height: var(--target-size);
   align-items: center;
-  gap: 10px;
   background: var(--bg-card);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-pill);
-  padding: 0 var(--space-2);
-  height: var(--target-size);
-  cursor: text;
 }
-
-.search-input {
-  background: none;
-  color: var(--text-primary);
-  border: 0;
-  outline: none;
+.search-trigger {
   flex: 1;
   min-width: 0;
-  height: var(--target-size);
+  padding-inline: var(--space-2);
+  gap: 10px;
+}
+.search-trigger svg {
+  flex: none;
+}
+.search-text {
   font-size: 14px;
+  font-weight: 400;
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: left;
 }
-
-.search-input::placeholder {
-  color: var(--text-secondary);
-  opacity: 1;
+.has-query {
+  color: var(--text-primary);
 }
-
 kbd {
   font-family: inherit;
   font-size: var(--font-small);
 }
 
 .search-clear-icon {
-  margin-right: calc(-1 * var(--space-2));
+  justify-content: center;
 }
 
 .dropdown {
@@ -458,13 +458,9 @@ kbd {
     left: 0;
     max-width: calc(100vw - 88px);
   }
-  .search-bar-container {
-    max-width: 100%;
+  .search-trigger {
     gap: var(--space-1);
     padding-inline: var(--space-1);
-  }
-  .search-clear-icon {
-    margin-right: calc(-1 * var(--space-1));
   }
 }
 
@@ -479,10 +475,7 @@ kbd {
   .app-header {
     padding-inline: var(--space-1);
   }
-  .search-input {
-    font-size: var(--font-body);
-  }
-  .search-input::placeholder {
+  .search-text {
     font-size: var(--font-small);
   }
 }

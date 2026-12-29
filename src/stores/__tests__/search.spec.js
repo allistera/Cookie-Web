@@ -1,7 +1,7 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { useSearchStore } from '../search'
+import { useSearchStore, useOverlaySearchStore } from '../search'
 import { SEARCH_API_URL } from '../../lib/apiWorkers'
 import { setOfflineOwner } from '../../lib/offlineCache'
 import { useToastStore } from '../toasts'
@@ -35,6 +35,31 @@ afterEach(() => {
 })
 
 describe('search store', () => {
+  it('keeps a pending full search alive when typing and dismissing a new overlay search', async () => {
+    const overlay = useOverlaySearchStore()
+    vi.spyOn(overlay, 'authHeaders').mockResolvedValue({})
+    let complete
+    const fetchMock = stubFetch({
+      GET: (url) =>
+        new URL(url).searchParams.get('q') === 'underneath'
+          ? new Promise((resolve) => {
+              complete = resolve
+            })
+          : ok({ results: [{ type: 'task', id: 'preview' }] }),
+    })
+    const pending = store.search('underneath', { scope: 'mail', offset: 20 })
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+    await overlay.search('new words')
+    expect(overlay.results[0].id).toBe('preview')
+    overlay.clear()
+    expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(false)
+    complete(ok({ results: [{ type: 'email', id: 'original' }] }))
+    await pending
+    expect(store.results[0].id).toBe('original')
+    expect(store.offset).toBe(20)
+    expect(overlay.results).toEqual([])
+  })
+
   it('fetches combined results and stores paging metadata', async () => {
     const results = [
       { type: 'email', id: 'e-1', subject: 'Hello', from_address: 'a@b.com', sent_at: 't0' },

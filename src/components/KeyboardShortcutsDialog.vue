@@ -12,6 +12,11 @@ const SECTIONS = [
   {
     title: 'General',
     shortcuts: [
+      {
+        keys: [/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl', 'K'],
+        label: 'Find or create anything',
+        combo: true,
+      },
       { keys: ['/'], label: 'Open the command palette' },
       { keys: ['?'], label: 'Show keyboard shortcuts' },
       { keys: ['U'], label: 'Undo the last action' },

@@ -93,7 +93,12 @@ async function render(path = '/') {
     global: {
       plugins: [router],
       provide: { [AUTH0_INJECTION_KEY]: auth },
-      stubs: { RouterLink: false, SidebarLayout: false, AppTopBar },
+      stubs: {
+        RouterLink: false,
+        SidebarLayout: false,
+        AppTopBar,
+        SearchOverlay: { name: 'SearchOverlay', props: ['initialQuery'], template: '<div />' },
+      },
     },
   })
   await flushPromises()
@@ -451,40 +456,45 @@ describe('application shell', () => {
     })
   })
 
-  it('debounces header search, preserves scope, and clears when leaving search', async () => {
+  it('shows the submitted query and preserves it when dismissing the overlay', async () => {
     await render('/search?q=old&scope=mail')
-    vi.useFakeTimers()
-    const input = wrapper.get('[aria-label=Search]')
-    expect(input.element.value).toBe('old')
-    await input.setValue('new query')
-    await vi.advanceTimersByTimeAsync(599)
-    expect(router.currentRoute.value.query.q).toBe('old')
-    await vi.advanceTimersByTimeAsync(1)
-    expect(router.currentRoute.value.query).toEqual({ q: 'new query', scope: 'mail' })
-    await wrapper.get('[aria-label="Clear search"]').trigger('click')
-    expect(input.element.value).toBe('')
-    await router.push('/inbox')
+    const button = wrapper.get('[aria-label=Search]')
+    expect(button.text()).toContain('old')
+    await button.trigger('click')
+    await vi.dynamicImportSettled()
+    const overlay = wrapper.getComponent({ name: 'SearchOverlay' })
+    expect(overlay.props('initialQuery')).toBe('old')
+    overlay.vm.$emit('close')
     await nextTick()
-    expect(input.element.value).toBe('')
+    expect(router.currentRoute.value.query).toEqual({ q: 'old', scope: 'mail' })
+    expect(button.text()).toContain('old')
+    await wrapper.get('[aria-label="Clear search"]').trigger('click')
+    expect(button.text()).toContain('Find or create anything')
+    await router.push('/search?q=another')
+    expect(button.text()).toContain('another')
+    await router.push('/inbox')
+    expect(button.text()).toContain('Find or create anything')
   })
 
-  it('searches immediately on Enter but ignores single-character input', async () => {
-    await render()
-    const input = wrapper.get('[aria-label=Search]')
-    await input.setValue('x')
-    await input.trigger('keydown', { key: 'Enter' })
-    expect(router.currentRoute.value.path).toBe('/inbox')
-    await input.setValue('invoice')
-    await input.trigger('keydown', { key: 'Enter' })
-    await flushPromises()
-    expect(router.currentRoute.value.query.q).toBe('invoice')
-  })
+  it.each([{ ctrlKey: true }, { metaKey: true }])(
+    'opens Search with %j and dismisses it on a route change',
+    async (modifiers) => {
+      await render()
+      await key('k', modifiers)
+      await vi.dynamicImportSettled()
+      expect(wrapper.findComponent({ name: 'SearchOverlay' }).exists()).toBe(true)
+      await router.push('/search?q=work')
+      expect(wrapper.findComponent({ name: 'SearchOverlay' }).exists()).toBe(false)
+    },
+  )
 
   it('opens shortcuts while leaving typing and modified keys alone', async () => {
     await render()
     await key('/', { ctrlKey: true })
     expect(store.isCommandPaletteOpen).toBe(false)
-    await wrapper.get('[aria-label=Search]').trigger('keydown', { key: '/' })
+    const field = document.createElement('input')
+    document.body.append(field)
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: '/', bubbles: true }))
     expect(store.isCommandPaletteOpen).toBe(false)
     await key('/')
     expect(store.isCommandPaletteOpen).toBe(true)

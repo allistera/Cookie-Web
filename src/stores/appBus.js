@@ -16,6 +16,7 @@ export const useAppBusStore = defineStore('appBus', () => {
   // Calendar view action ('today', 'previous', 'next' or 'view:<mode>');
   // CalendarView consumes it.
   const calendarActionRequest = ref(null)
+  const automationCreatePending = ref(false)
   // Reading-panel action ('reply', 'reply-all', 'forward' or 'snooze' with a
   // schedule choice). The inbox view's reader owns the reply box, the forward
   // draft and the auto-advance after a snooze, so it consumes the request
@@ -41,11 +42,13 @@ export const useAppBusStore = defineStore('appBus', () => {
 
   // A request made for one account must not be acted on for the next.
   const resetForAccount = () => {
+    automationCreatePending.value = false
     calendarNewEventPending.value = false
     calendarNewEventDraft.value = calendarActionRequest.value = readerActionRequest.value = null
   }
 
   return {
+    automationCreatePending,
     calendarNewEventRequestId,
     calendarNewEventPending,
     calendarNewEventDraft,

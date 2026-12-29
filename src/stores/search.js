@@ -9,17 +9,10 @@ import { onOfflineOwnerChange } from '../lib/offlineCache'
 
 export const DEFAULT_SEARCH_LIMIT = 20
 
-// Out-of-order guard for search(), mirroring inbox.js's listSeq: an
-// AbortController isn't reactive state, so it lives at module scope rather
-// than on the store.
-let searchAbortController = null
-
-// Backs the combined /search results page (views/SearchResultsView.vue).
-// Unlike inbox.js's searchEmails (overwrites traditionalEmails in place),
-// this store's state IS the page: the view derives everything it renders
-// from here, driven entirely by the /search route's query params (q, scope,
-// mode, page) rather than any app-specific list.
-export const useSearchStore = defineStore('search', {
+// Each surface owns its own request. Dismissing an overlay must not abort
+// the results page underneath or change its query, page or saved-view cursor.
+const requests = new WeakMap()
+const searchOptions = {
   state: () => ({
     query: '',
     scope: 'all',
@@ -75,9 +68,9 @@ export const useSearchStore = defineStore('search', {
         return
       }
 
-      searchAbortController?.abort()
+      requests.get(this)?.abort()
       const controller = new AbortController()
-      searchAbortController = controller
+      requests.set(this, controller)
       const seq = ++this.seq
       this.loading = true
       this.error = null
@@ -153,7 +146,7 @@ export const useSearchStore = defineStore('search', {
         this.estimatedTotalHits = 0
       } finally {
         completeTiming()
-        if (searchAbortController === controller) searchAbortController = null
+        if (requests.get(this) === controller) requests.delete(this)
         if (seq === this.seq) this.loading = false
       }
     },
@@ -161,8 +154,8 @@ export const useSearchStore = defineStore('search', {
     // Invalidates any in-flight request and resets to empty state — called
     // for a blank query and when the /search view unmounts.
     clear() {
-      searchAbortController?.abort()
-      searchAbortController = null
+      requests.get(this)?.abort()
+      requests.delete(this)
       this.seq++
       this.query = ''
       this.results = []
@@ -174,7 +167,10 @@ export const useSearchStore = defineStore('search', {
       this.loading = false
     },
   },
-})
+}
+
+export const useSearchStore = defineStore('search', searchOptions)
+export const useOverlaySearchStore = defineStore('overlaySearch', searchOptions)
 
 // Signing out, or another account signing in: the results on screen belong
 // to the account that searched. Registered here rather than cleared by the
@@ -182,4 +178,5 @@ export const useSearchStore = defineStore('search', {
 onOfflineOwnerChange(() => {
   const pinia = getActivePinia()
   if (pinia?.state.value.search) useSearchStore(pinia).clear()
+  if (pinia?.state.value.overlaySearch) useOverlaySearchStore(pinia).clear()
 })

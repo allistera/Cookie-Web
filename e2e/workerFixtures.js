@@ -103,3 +103,11 @@ export const test = base.extend({
 })
 
 export { expect } from '@playwright/test'
+
+// Reach the shareable results page through the same overlay as the top bar.
+export async function submitSearch(page, query) {
+  await page.locator('.app-header').getByRole('button', { name: 'Search', exact: true }).click()
+  const input = page.getByRole('searchbox', { name: 'Search', exact: true })
+  await input.fill(query)
+  await input.press('Enter')
+}

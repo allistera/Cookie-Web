@@ -1,4 +1,4 @@
-import { expect, test } from './workerFixtures.js'
+import { expect, submitSearch, test } from './workerFixtures.js'
 import { FIXTURE_FLOOR_PLAN_DOCUMENT_ID } from '../scripts/localApi/fixtures/documents.js'
 import { fixtureMessageId, fixtureThreadId } from '../scripts/localApi/fixtures/ids.js'
 
@@ -436,9 +436,7 @@ test('Day view runs down to the foot of the page however tall the window is', as
 
 test('Header search finds text inside an attachment and opens the email', async ({ page }) => {
   await page.goto('/inbox')
-  const search = page.locator('.search-input')
-  await search.fill('skylight')
-  await search.press('Enter')
+  await submitSearch(page, 'skylight')
   const file = page.locator('.search-result-file')
   await expect(file).toContainText('Revised-Floor-Plan.pdf')
   await expect(file).toContainText('Email attachment · Page 2')
@@ -452,9 +450,7 @@ test('Header search finds text inside an attachment and opens the email', async 
 
 test('Header search finds an event and opens its original calendar date', async ({ page }) => {
   await page.goto('/inbox')
-  const search = page.locator('.search-input')
-  await search.fill('Coffee with Sam')
-  await search.press('Enter')
+  await submitSearch(page, 'Coffee with Sam')
   const event = page
     .getByRole('button', { name: /Coffee with Sam/ })
     .and(page.locator('.search-result-event'))
@@ -2278,8 +2274,12 @@ test('Forward opens a quoted draft with the original attachment', async ({ page 
 test('Header search uses hybrid mode for both debounced typing and Enter', async ({ page }) => {
   await page.goto('/')
 
-  const searchInput = page.locator('.search-input')
+  await page.locator('.search-trigger').click()
+  const searchInput = page.getByRole('searchbox', { name: 'Search' })
   await searchInput.fill('zoom')
+  await expect(page.locator('.search-overlay .result').first()).toContainText('Zoom Video')
+  await expect(page).not.toHaveURL(/\/search\?/)
+  await page.getByRole('link', { name: 'View all results' }).click()
   await expect(page).toHaveURL(/\/search\?/)
   await expect(page.locator('.search-results-item')).toHaveCount(1)
   await expect(page.locator('.ni-row').first()).toContainText('Zoom Video')
@@ -2288,8 +2288,7 @@ test('Header search uses hybrid mode for both debounced typing and Enter', async
   expect(params.get('mode')).toBeNull()
 
   // Enter re-navigates immediately using the same ranking mode.
-  await searchInput.fill('city')
-  await searchInput.press('Enter')
+  await submitSearch(page, 'city')
   await expect(page.locator('.ni-row').first()).toContainText('City Construction')
   params = new URL(page.url()).searchParams
   expect(params.get('q')).toBe('city')
@@ -2566,7 +2565,7 @@ test('Clicking a mail result in search results opens it in the reader over the r
     'Revised Floor Plan - Natural Light adjustments',
   )
   await expect(page).toHaveURL(/\/search\?q=floor\+plan$/)
-  await expect(page.locator('.search-input')).toHaveValue('floor plan')
+  await expect(page.locator('.search-text')).toHaveText('floor plan')
   await expect(document).toBeVisible()
   await expect(page.locator('#traditionalInboxView')).toHaveCount(0)
   await expect(row).toHaveClass(/selected/)
@@ -2624,8 +2623,7 @@ test('Search: task names, descriptions and sub-task titles match, and open the p
   // Search task names from the main header, then narrow to the Tasks tab.
   await page.goto('/tasks?project=inbox')
   await expect(page.getByRole('searchbox', { name: 'Search tasks' })).toHaveCount(0)
-  await page.locator('.search-input').fill('hallway')
-  await page.locator('.search-input').press('Enter')
+  await submitSearch(page, 'hallway')
   await expect(
     page.locator('.search-result-task', { hasText: 'Repaint the hallway' }),
   ).toBeVisible()
@@ -2688,14 +2686,13 @@ test('in:done reaches archived mail the default search hides, without pulling in
   // Search skips Done mail unless in: asks for it — the operator the search
   // placeholder advertises. The document with the same words in its title is
   // unaffected by mail's archived state either way.
-  const searchInput = page.locator('.search-input')
-  await searchInput.fill('floor plan')
+  await submitSearch(page, 'floor plan')
   await expect(page).toHaveURL(/\/search\?/)
   await expect(page.locator('.ni-row')).toHaveCount(0)
   await expect(page.locator('.search-result-doc', { hasText: 'Floor plan notes' })).toBeVisible()
 
   // in: is mail-only, so it also excludes the document from this result set.
-  await searchInput.fill('in:done floor plan')
+  await submitSearch(page, 'in:done floor plan')
   await expect(page.locator('.ni-row')).toHaveCount(1)
   await expect(page.locator('.ni-row').first()).toContainText('City Construction')
   await expect(page.locator('.search-result-doc')).toHaveCount(0)
@@ -2710,7 +2707,7 @@ test('tag: filters mail and documents independently, by their own tag/label fiel
   await expect(page.locator('.ni-row', { hasText: 'Zoom Video' })).toBeVisible()
   await expect(page.locator('.search-result-doc')).toHaveCount(0)
 
-  await page.locator('.search-input').fill('tag:notes')
+  await submitSearch(page, 'tag:notes')
   await expect(page.locator('.ni-row')).toHaveCount(0)
   await expect(page.locator('.search-result-doc')).toHaveCount(1)
   await expect(page.locator('.search-result-doc')).toContainText('Scratchpad')
@@ -2721,18 +2718,18 @@ test('The clear icon empties the header search box, and leaving /search clears i
 }) => {
   await page.goto('/search?q=zoom')
 
-  const searchInput = page.locator('.search-input')
-  await expect(searchInput).toHaveValue('zoom')
+  const headerText = page.locator('.search-text')
+  await expect(headerText).toHaveText('zoom')
 
   await page.locator('.search-clear-icon').click()
-  await expect(searchInput).toHaveValue('')
+  await expect(headerText).toHaveText('Find or create anything')
 
-  await searchInput.fill('zoom')
-  await expect(page).toHaveURL(/\/search\?/)
+  await submitSearch(page, 'city')
+  await expect(headerText).toHaveText('city')
   await page.locator('.nav-item', { hasText: 'Inbox' }).click()
 
   await expect(page).toHaveURL(/\/inbox$/)
-  await expect(searchInput).toHaveValue('')
+  await expect(headerText).toHaveText('Find or create anything')
 })
 
 test('Ask the assistant about a search query answers with formatted text and email sources', async ({

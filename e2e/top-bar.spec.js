@@ -34,8 +34,9 @@ test('the four places stay reachable from Settings and wrap on small screens', a
   await expect(places.getByRole('link', { name: 'Plan' })).toHaveAttribute('aria-current', 'page')
   for (const key of ['Control+k', 'Meta+k']) {
     await page.keyboard.press(key)
-    await expect(header.getByRole('textbox', { name: 'Search' })).toBeFocused()
-    await page.keyboard.press('Tab')
+    await expect(page.getByRole('searchbox', { name: 'Search' })).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog', { name: 'Find or create anything' })).toBeHidden()
   }
   await page.setViewportSize({ width: 1280, height: 800 })
   await places.getByRole('link', { name: 'Today' }).click()
@@ -92,8 +93,10 @@ test('Spaces lists saved spaces, closes on dismissal or selection and creates a 
   await expect(menu).toBeHidden()
   await expect(button).toBeFocused()
   await button.click()
-  await page.getByRole('textbox', { name: 'Search', exact: true }).click()
+  await page.getByRole('button', { name: 'Search', exact: true }).click()
   await expect(menu).toBeHidden()
+  await expect(page.getByRole('searchbox', { name: 'Search' })).toBeFocused()
+  await page.keyboard.press('Escape')
   await button.click()
   await menu.getByRole('link', { name: 'Travel notes' }).click()
   await expect(page).toHaveURL(/\/spaces\/notes$/)

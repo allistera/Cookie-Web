@@ -17,6 +17,7 @@ import { useTaskItemsStore } from '../stores/taskItems'
 import { useDocumentsStore } from '../stores/documents'
 import { useDocumentTemplatesStore } from '../stores/documentTemplates'
 import { allMail } from '../features/mail/mailView'
+import { pauseInbox, resumeInbox } from '../features/mail/inboxPause'
 import { useSavedViewsStore } from '../stores/savedViews'
 import { useBucketsStore } from '../stores/buckets'
 import { useBucketPin } from './useBucketCandidate'
@@ -225,6 +226,31 @@ export function useCommands() {
         title: 'Open Spaces',
         icon: 'grid_view',
         run: () => router.push('/spaces'),
+      },
+      {
+        id: 'create-automation',
+        title: 'Create automation',
+        icon: 'bolt',
+        run: () =>
+          goThen('/automations', route.path === '/automations', () => {
+            appBus.automationCreatePending = true
+          }),
+      },
+      {
+        id: 'pause-inbox',
+        title: store.inboxPause ? 'Resume inbox' : 'Pause inbox',
+        icon: store.inboxPause ? 'play_arrow' : 'pause',
+        run: () => {
+          if (!store.userId) {
+            toasts.notify('Your inbox is unavailable. Please try again.', 'error')
+          } else if (store.inboxPause) {
+            resumeInbox(store.userId)
+            toasts.notify('Inbox resumed.')
+          } else {
+            pauseInbox(store.userId)
+            toasts.notify('Inbox paused. Only important mail and notifications will appear.')
+          }
+        },
       },
       {
         id: 'calendar-create-event',

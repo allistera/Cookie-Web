@@ -37,6 +37,7 @@ const OutOfOfficeBanner = lazyComponent(() => import('./components/OutOfOfficeBa
 const SidebarResizer = lazyComponent(() => import('./components/SidebarResizer.vue'))
 const ChatDrawer = lazyComponent(() => import('./components/ChatDrawer.vue'))
 const ContactInsightsDrawer = lazyComponent(() => import('./components/ContactInsightsDrawer.vue'))
+const SearchOverlay = lazyComponent(() => import('./components/SearchOverlay.vue'))
 const CommandPalette = lazyComponent(() => import('./components/CommandPalette.vue'))
 const KeyboardShortcutsDialog = lazyComponent(
   () => import('./components/KeyboardShortcutsDialog.vue'),
@@ -552,83 +553,19 @@ function warnAboutUnstoredDrafts(event) {
 onMounted(() => window.addEventListener('beforeunload', warnAboutUnstoredDrafts))
 onUnmounted(() => window.removeEventListener('beforeunload', warnAboutUnstoredDrafts))
 
-// Header Search: one combined box (mail, documents, tasks and events) leading to the
-// dedicated /search results page, which keeps q/scope/page in the URL so
-// results stay shareable and back-button friendly (see
-// views/SearchResultsView.vue). Behavior mirrors the two per-app boxes this
-// replaces: minimum 2 characters, type-ahead is debounced and Enter searches
-// immediately. Both use the same semantic/hybrid index so submitting a query
-// does not silently change its ranking. The old dropdown's "ask the assistant" affordance
-// now lives on the results page itself (its "Ask the assistant about" action
-// calls store.askAssistant, same as before).
+// Keep the last submitted query in the bar. Typing in Search never changes
+// the page or the query underneath it.
+const searchOpen = ref(false)
 const searchInputVal = ref('')
-const AUTO_SEARCH_DELAY_MS = 600
-const SEARCH_MIN_CHARS = 2
-let autoSearchTimer
-
-function cancelScheduledSearch() {
-  window.clearTimeout(autoSearchTimer)
-  autoSearchTimer = undefined
-}
-
-// Reuses the current /search scope tab (if any) so typing more into an
-// already-scoped search doesn't silently reset it back to "All".
-function navigateToSearch(q, mode) {
-  const query = { q }
-  if (mode) query.mode = mode
-  if (route.name === 'search' && route.query.scope) query.scope = route.query.scope
-  return route.name === 'search'
-    ? router.replace({ name: 'search', query })
-    : router.push({ name: 'search', query })
-}
-
-// Enter searches immediately; typing uses the same mode after a short pause.
-function handleSearchEnter() {
-  cancelScheduledSearch()
-  const q = searchInputVal.value.trim()
-  if (q.length < SEARCH_MIN_CHARS) return
-  navigateToSearch(q)
-}
-
-// Only clears the box itself — there is no per-app search state to tear
-// down anymore, and leaving /search already happens through normal
-// navigation (handled by the sync watcher below).
-function clearSearch() {
-  cancelScheduledSearch()
-  searchInputVal.value = ''
-}
-
-// Keeps the box in sync with the URL: opening a /search link directly, using
-// Back/Forward, or navigating away from /search altogether all update the
-// box without it triggering a search of its own (the debounce watcher below
-// no-ops whenever the value already matches the route).
 watch(
-  () => [route.name, route.query.q],
-  ([name, q], previous) => {
-    if (name !== 'search') {
-      // Initial route resolution must not erase text already being typed.
-      if (previous?.[0] === 'search') searchInputVal.value = ''
-      return
-    }
-    const value = Array.isArray(q) ? q[0] : q
-    searchInputVal.value = String(value ?? '')
+  [() => route.fullPath, () => user.value?.sub],
+  () => {
+    searchOpen.value = false
+    const q = route.name === 'search' ? route.query.q : ''
+    searchInputVal.value = String((Array.isArray(q) ? q[0] : q) ?? '')
   },
   { immediate: true },
 )
-
-watch(searchInputVal, (value) => {
-  cancelScheduledSearch()
-  const query = value.trim()
-  if (query.length < SEARCH_MIN_CHARS) return
-  // Nothing to do if the URL already reflects this exact text — this fires
-  // as a side effect of the sync watcher above restoring the box from the
-  // route, not from typing.
-  if (route.name === 'search' && route.query.q === query) return
-
-  autoSearchTimer = window.setTimeout(() => {
-    navigateToSearch(query)
-  }, AUTO_SEARCH_DELAY_MS)
-})
 
 // Mirrors TraditionalInboxView's own load: these folders fetch their own list
 // instead of the inbox page, so they still need the state call.
@@ -910,7 +847,6 @@ onMounted(() => {
 
 onUnmounted(() => {
   stopOutboxSync()
-  cancelScheduledSearch()
   document.removeEventListener('keydown', onGlobalKeydown)
   document.removeEventListener('click', onDocumentClick)
   globalThis.navigator?.serviceWorker?.removeEventListener?.('message', onServiceWorkerMessage)
@@ -946,11 +882,16 @@ onUnmounted(() => {
     <div class="app-shell">
       <AppTopBar
         :key="user?.sub"
-        v-model="searchInputVal"
+        :search="searchInputVal"
         :user="user"
-        @search="handleSearchEnter"
-        @clear="clearSearch"
+        @search="searchOpen = !store.isCommandPaletteOpen"
+        @clear="searchInputVal = ''"
         @logout="handleLogout"
+      />
+      <SearchOverlay
+        v-if="searchOpen"
+        :initial-query="searchInputVal"
+        @close="searchOpen = false"
       />
       <router-view v-if="route.meta.layout === 'settings'" :key="store.composeOwnerSub" />
       <div v-else class="app-container">
