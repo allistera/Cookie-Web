@@ -4,7 +4,7 @@
 const FEED_LABEL = 'Newsletters'
 
 export const FEED_ROUTE = {
-  path: '/inbox',
+  path: '/mail/inbox',
   query: { filter: 'label', label: FEED_LABEL, received: 'today' },
 }
 

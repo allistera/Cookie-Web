@@ -5,6 +5,6 @@
 export const PAPER_TRAIL_LABEL = 'Paper Trail'
 
 export const PAPER_TRAIL_ROUTE = {
-  path: '/inbox',
+  path: '/mail/inbox',
   query: { filter: 'label', label: PAPER_TRAIL_LABEL },
 }

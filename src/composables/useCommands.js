@@ -16,6 +16,7 @@ import { useToastStore } from '../stores/toasts'
 import { useTaskItemsStore } from '../stores/taskItems'
 import { useDocumentsStore } from '../stores/documents'
 import { useDocumentTemplatesStore } from '../stores/documentTemplates'
+import { allMail } from '../features/mail/mailView'
 import { useSavedViewsStore } from '../stores/savedViews'
 import { useBucketsStore } from '../stores/buckets'
 import { useBucketPin } from './useBucketCandidate'
@@ -370,6 +371,12 @@ export function useCommands() {
         title: 'Go to People',
         icon: 'person',
         run: () => router.push({ name: 'people' }),
+      },
+      {
+        id: 'go-all-mail',
+        title: 'All mail',
+        icon: 'all_inbox',
+        run: () => router.push(allMail),
       },
       {
         id: 'go-inbox',

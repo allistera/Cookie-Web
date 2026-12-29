@@ -28,6 +28,9 @@ describe('router', () => {
     ['/today/briefing', 'daily-briefing'],
     ['/ai-today', 'ai-inbox'],
     ['/inbox', 'traditional-inbox'],
+    ['/mail', 'mail'],
+    ['/mail/feed', 'mail'],
+    ['/mail/paper-trail', 'mail'],
     ['/calendar', 'calendar'],
     ['/drafts', 'drafts'],
     ['/scheduled', 'scheduled-sends'],
@@ -48,6 +51,20 @@ describe('router', () => {
     expect(router.currentRoute.value.name).toBe(name)
     expect(router.currentRoute.value.meta.requiresAuth).toBe(true)
     expect(router.currentRoute.value.matched[0].components.default).toBeTruthy()
+  })
+
+  it.each([
+    ['/inbox', '/mail/inbox'],
+    ['/inbox?filter=label&label=Newsletters&received=today', '/mail/feed'],
+    ['/inbox?filter=label&label=Paper+Trail', '/mail/paper-trail'],
+    ['/inbox?filter=label&label=Newsletters&received=today&readLater=1', '/mail/inbox'],
+    ['/inbox?open=m1&linked=1&action=reply#message', '/mail/inbox'],
+  ])('preserves the intent of old mail link %s', async (from, path) => {
+    const original = router.resolve(from)
+    await router.push(from)
+    expect(router.currentRoute.value.path).toBe(path)
+    expect(router.currentRoute.value.query).toEqual(original.query)
+    expect(router.currentRoute.value.hash).toBe(original.hash)
   })
 
   it('still resolves known routes', () => {

@@ -11,7 +11,11 @@ const route = useRoute()
 // These links move with their respective screens during the redesign.
 const places = [
   { label: 'Today', to: '/today', routes: ['ai-inbox', 'daily-briefing', 'commitments'] },
-  { label: 'Mail', to: '/inbox', routes: ['traditional-inbox', 'drafts', 'scheduled-sends'] },
+  {
+    label: 'Mail',
+    to: '/mail',
+    routes: ['mail', 'traditional-inbox', 'drafts', 'scheduled-sends'],
+  },
   { label: 'Plan', to: '/calendar', routes: ['calendar', 'tasks', 'task-habits'] },
   { label: 'Automations', to: '/automations', routes: ['automations'] },
 ]

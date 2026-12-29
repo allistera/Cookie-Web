@@ -48,21 +48,22 @@ const FILTER_META = {
  * `readerOnly` returns whether the view is only a reading panel, in which
  * case nothing is loaded and the list is empty.
  */
-export function useInboxTabs({ readerOnly }) {
+export function useInboxTabs({ readerOnly, folderQuery }) {
   const store = useInboxStore()
   const route = useRoute()
+  const query = computed(() => (folderQuery ? folderQuery() : route.query))
 
-  const activeFilter = computed(() => (FILTER_META[route.query.filter] ? route.query.filter : null))
+  const activeFilter = computed(() => (FILTER_META[query.value.filter] ? query.value.filter : null))
 
   // The Feed is the Newsletters label folder narrowed to today's mail, shown as
   // a blog of open posts instead of rows (components/TheFeed.vue). The folder
   // spans Done, and Done leaves its posts in place while The Feed is open.
-  const isFeed = computed(() => isFeedQuery(route.query))
+  const isFeed = computed(() => isFeedQuery(query.value))
 
   // The sent list refreshes on every visit — cheap, and it picks up mail sent
   // from other devices since the last look.
   watch(
-    [activeFilter, () => route.query.label, isFeed],
+    [activeFilter, () => query.value.label, isFeed],
     ([filter, label, feed]) => {
       if (readerOnly()) return
       if (filter === 'sent') store.loadSentEmails()
@@ -198,13 +199,13 @@ export function useInboxTabs({ readerOnly }) {
 
   const headerTitle = computed(() => {
     if (isFeed.value) return 'The Feed'
-    if (activeFilter.value === 'label') return route.query.label
+    if (activeFilter.value === 'label') return query.value.label
     return FILTER_META[activeFilter.value]?.title
   })
 
   // Paper Trail is a label folder with its own icon and empty state.
   const isPaperTrail = computed(
-    () => activeFilter.value === 'label' && route.query.label === PAPER_TRAIL_LABEL,
+    () => activeFilter.value === 'label' && query.value.label === PAPER_TRAIL_LABEL,
   )
 
   const headerIcon = computed(() => {
@@ -214,7 +215,7 @@ export function useInboxTabs({ readerOnly }) {
 
   const headerIconStyle = computed(() => {
     if (activeFilter.value !== 'label' || isFeed.value) return undefined
-    const label = store.allLabels.find((l) => l.name === route.query.label)
+    const label = store.allLabels.find((l) => l.name === query.value.label)
     return label ? { color: label.color } : undefined
   })
 

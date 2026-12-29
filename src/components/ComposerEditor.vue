@@ -10,6 +10,7 @@ import { renderSnippetPreview, snippetFields } from '../features/mail/snippetVar
 
 const props = defineProps({
   modelValue: { type: String, default: '' },
+  ariaLabel: { type: String, default: undefined },
   placeholder: { type: String, default: 'Write your message, or type “/” for commands…' },
   // Hides the AI "Generate Message" slash command (e.g. in the signature editor).
   hideGenerate: { type: Boolean, default: false },
@@ -601,6 +602,7 @@ defineExpose({
       class="composer-editor"
       contenteditable="true"
       role="textbox"
+      :aria-label="ariaLabel"
       aria-multiline="true"
       :data-placeholder="placeholder"
       @input="onInput"

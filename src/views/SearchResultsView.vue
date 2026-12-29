@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 
 import { useSearchStore, DEFAULT_SEARCH_LIMIT } from '../stores/search'
 import { useInboxStore, mapEmailRow } from '../stores/inbox'
+import { allMail } from '../features/mail/mailView'
 import { useSavedViewsStore } from '../stores/savedViews'
 import { useToastStore } from '../stores/toasts'
 import { fileRoute, fileOrigin } from '../features/documents/fileSearch'
@@ -322,42 +323,57 @@ const errorMessage = computed(() => {
   <div class="search-results-view page">
     <header class="search-results-header">
       <div class="search-results-title-row">
-        <h1 class="page-title">{{ activeSavedView?.name || 'Search results' }}</h1>
-        <div v-if="currentQuery" class="search-results-actions">
-          <button
-            type="button"
-            class="btn btn-secondary search-pin-btn"
-            :class="{ pinned: Boolean(matchingPinnedView) }"
-            :aria-pressed="Boolean(matchingPinnedView)"
-            :disabled="savedViews.saving"
-            :title="matchingPinnedView ? 'Unpin from sidebar' : 'Pin search to sidebar'"
-            @click="togglePinSearch"
+        <h1 class="page-title">
+          {{
+            activeSavedView?.name ||
+            (currentScope === 'mail' && currentQuery === allMail.query.q
+              ? 'All mail'
+              : 'Search results')
+          }}
+        </h1>
+        <div class="search-results-actions">
+          <RouterLink
+            v-if="currentScope !== 'mail' || currentQuery !== allMail.query.q"
+            :to="allMail"
+            class="all-mail-link"
+            >All mail</RouterLink
           >
-            <span
-              class="material-symbols-outlined"
-              :class="{ 'fill-icon': Boolean(matchingPinnedView) }"
-              aria-hidden="true"
+          <template v-if="currentQuery">
+            <button
+              type="button"
+              class="btn btn-secondary search-pin-btn"
+              :class="{ pinned: Boolean(matchingPinnedView) }"
+              :aria-pressed="Boolean(matchingPinnedView)"
+              :disabled="savedViews.saving"
+              :title="matchingPinnedView ? 'Unpin from sidebar' : 'Pin search to sidebar'"
+              @click="togglePinSearch"
             >
-              push_pin
-            </span>
-            <span>{{ matchingPinnedView ? 'Pinned' : 'Pin search' }}</span>
-          </button>
-          <button
-            v-if="currentScope === 'mail' && !activeSavedView"
-            type="button"
-            class="btn btn-secondary search-save-view"
-            @click="openSaveDialog"
-          >
-            Save as view
-          </button>
-          <button
-            v-if="activeSavedView"
-            type="button"
-            class="btn btn-secondary search-save-view"
-            @click="editActiveView"
-          >
-            Edit view
-          </button>
+              <span
+                class="material-symbols-outlined"
+                :class="{ 'fill-icon': Boolean(matchingPinnedView) }"
+                aria-hidden="true"
+              >
+                push_pin
+              </span>
+              <span>{{ matchingPinnedView ? 'Pinned' : 'Pin search' }}</span>
+            </button>
+            <button
+              v-if="currentScope === 'mail' && !activeSavedView"
+              type="button"
+              class="btn btn-secondary search-save-view"
+              @click="openSaveDialog"
+            >
+              Save as view
+            </button>
+            <button
+              v-if="activeSavedView"
+              type="button"
+              class="btn btn-secondary search-save-view"
+              @click="editActiveView"
+            >
+              Edit view
+            </button>
+          </template>
         </div>
       </div>
       <p
@@ -562,6 +578,20 @@ const errorMessage = computed(() => {
 </template>
 
 <style scoped>
+.all-mail-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target-size);
+  color: var(--text-primary);
+  font-size: var(--font-body);
+  font-weight: 600;
+  text-underline-offset: 4px;
+}
+.all-mail-link:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
 .search-results-view {
   height: 100%;
   overflow-y: auto;

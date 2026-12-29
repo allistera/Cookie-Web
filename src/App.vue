@@ -92,6 +92,7 @@ const APPS = {
   documents: { label: 'Documents', icon: 'description', to: '/documents' },
   automations: { label: 'Automations', icon: 'bolt', to: '/automations' },
 }
+const usesTopBarOnly = computed(() => ['today', 'mail'].includes(route.meta.layout))
 const activeApp = computed(() => {
   if (route.name === 'calendar') return 'calendar'
   if (route.name === 'documents' || route.name === 'document-file') return 'documents'
@@ -639,7 +640,8 @@ const LIST_ONLY_FOLDERS = [
 ]
 function landsOnInboxList() {
   return (
-    route.name === 'traditional-inbox' && !LIST_ONLY_FOLDERS.includes(String(route.query.filter))
+    (route.name === 'mail' && !route.params.tab) ||
+    (route.name === 'traditional-inbox' && !LIST_ONLY_FOLDERS.includes(String(route.query.filter)))
   )
 }
 
@@ -954,7 +956,7 @@ onUnmounted(() => {
           class="app-body"
           :class="{
             'navigation-open': navigationOpen,
-            'today-layout': route.meta.layout === 'today',
+            'top-bar-only': usesTopBarOnly,
           }"
           :style="sidebarWidthStyle"
         >
@@ -1092,7 +1094,7 @@ onUnmounted(() => {
           </div>
           <!-- LEFT SIDEBAR -->
           <aside
-            v-if="activeApp === 'email' && route.meta.layout !== 'today'"
+            v-if="activeApp === 'email' && !usesTopBarOnly"
             id="app-navigation"
             class="left-sidebar"
           >
@@ -1228,7 +1230,7 @@ onUnmounted(() => {
           <!-- Automations: its pages are listed in its own sidebar -->
           <AutomationsSidebar v-else-if="activeApp === 'automations'" id="app-navigation" />
 
-          <SidebarResizer v-if="activeApp !== 'calendar' && route.meta.layout !== 'today'" />
+          <SidebarResizer v-if="activeApp !== 'calendar' && !usesTopBarOnly" />
 
           <!-- MAIN CONTENT PANEL -->
           <main class="main-content">
@@ -1318,14 +1320,14 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.today-layout {
+.top-bar-only {
   padding: 0;
 }
 /* Desktop's existing app shortcuts still activate these links. */
-.today-layout .sidebar-tools {
+.top-bar-only .sidebar-tools {
   display: none;
 }
-.today-layout > .main-content {
+.top-bar-only > .main-content {
   background: var(--bg-app);
   border: 0;
   border-radius: 0;

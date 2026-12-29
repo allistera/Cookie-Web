@@ -57,13 +57,15 @@ const REPLY_DRAFT = Symbol('replyDraft')
  * `readerActions` are the reader's other command-palette actions, forward
  * and snooze (with its schedule choice).
  */
-export function useReplyDraft(readerActions) {
+export function useReplyDraft(readerActions, { includeSaved = false } = {}) {
   const store = useInboxStore()
   const appBus = useAppBusStore()
   const { user } = useAuth()
   const openEmail = computed(() => store.openEmail)
 
   const isReplyOpen = ref(false)
+  const loadingReply = ref(false)
+  const failedReply = ref(false)
   // Reply all addresses the sender plus everyone else on the To and Cc lines;
   // the flag decides which recipient set the open reply box sends to.
   const isReplyAll = ref(false)
@@ -487,6 +489,8 @@ export function useReplyDraft(readerActions) {
     () => [store.openEmailId, store.drafts, store.isComposerActive, store.composerDraftId],
     async () => {
       const id = store.openEmailId
+      loadingReply.value = false
+      failedReply.value = false
       if (!id || isReplyOpen.value || isSendingReply.value) return
       // A reply kept across a Reload (keepReplyForReload) reopens like an AI draft.
       const resume = readResume('reply', store.composeOwnerSub)
@@ -494,7 +498,8 @@ export function useReplyDraft(readerActions) {
       let draft = store.drafts.find(
         (entry) =>
           entry.replyToMessageId === id &&
-          (entry.isAiGenerated || (resumeId && entry.id === resumeId)) &&
+          (entry.isAiGenerated || (resumeId && entry.id === resumeId) || includeSaved) &&
+          !(includeSaved && store.dockTabs.some((tab) => tab.snapshot?.draftId === entry.id)) &&
           !handledReplyDrafts.has(entry.id) &&
           !(store.isComposerActive && store.composerDraftId === entry.id),
       )
@@ -506,7 +511,11 @@ export function useReplyDraft(readerActions) {
           cancelled = true
         })
         const session = store.replySessionId
+        loadingReply.value = true
         draft = await store.loadDraftContent(draft)
+        if (cancelled) return
+        loadingReply.value = false
+        failedReply.value = !draft
         // The local recovery copy is the truth when it is newer than the row.
         if (draft && resuming) {
           await store.loadDraftRecoveries().catch(() => {})
@@ -791,6 +800,8 @@ export function useReplyDraft(readerActions) {
 
   const reply = {
     isReplyOpen,
+    loadingReply,
+    failedReply,
     isReplyAll,
     isAiReply,
     replyHeading,

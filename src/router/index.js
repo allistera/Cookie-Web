@@ -3,6 +3,8 @@ import { startTiming } from '../lib/performance'
 import { createRouter, createWebHistory } from 'vue-router'
 
 import { getAuth0 } from '../auth0-client'
+import { PAPER_TRAIL_LABEL } from '../features/mail/paperTrail'
+import { isFeedQuery } from '../features/mail/theFeed'
 import { installRouterChunkReload } from './chunkReload'
 
 const router = createRouter({
@@ -53,7 +55,25 @@ const router = createRouter({
       meta: { requiresAuth: true },
     },
     {
+      path: '/mail/:tab(feed|paper-trail)?',
+      name: 'mail',
+      component: () => import('../views/MailView.vue'),
+      meta: { requiresAuth: true, layout: 'mail' },
+    },
+    {
       path: '/inbox',
+      redirect: ({ query }) => {
+        // Keep explicit reader, action and reading-list links in the full inbox.
+        if (!query.open && !query.readLater && !query.action) {
+          if (isFeedQuery(query)) return '/mail/feed'
+          if (query.filter === 'label' && query.label === PAPER_TRAIL_LABEL)
+            return '/mail/paper-trail'
+        }
+        return '/mail/inbox'
+      },
+    },
+    {
+      path: '/mail/inbox',
       name: 'traditional-inbox',
       component: () => import('../views/TraditionalInboxView.vue'),
       meta: { requiresAuth: true },
