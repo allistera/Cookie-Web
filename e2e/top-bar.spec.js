@@ -48,6 +48,17 @@ test('the four places stay reachable from Settings and wrap on small screens', a
   })
 })
 
+test('returning from Settings leaves Compose accessible under the pointer', async ({ page }) => {
+  await page.goto('/settings/account')
+  await page.getByRole('link', { name: 'Back to app' }).click()
+  await expect(page).toHaveURL(/\/inbox$/)
+  await expect(page.getByRole('button', { name: 'Switch Cookie app' })).toBeVisible()
+  await page.getByRole('link', { name: 'Cookie Email home' }).hover()
+  await expect(page.getByRole('menuitem', { name: 'Tasks' })).toBeHidden()
+  await page.locator('.compose-btn').click()
+  await expect(page.locator('#composerToast')).toBeVisible()
+})
+
 test('Spaces lists saved spaces, closes on dismissal or selection and creates a named space', async ({
   page,
 }, testInfo) => {

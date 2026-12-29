@@ -403,8 +403,10 @@ body {
 
 .app-switcher {
   display: flex;
+  flex: 1;
   min-width: 0;
   align-items: center;
+  justify-content: space-between;
   position: relative;
 }
 
@@ -500,7 +502,7 @@ body {
 .app-switcher-menu {
   position: absolute;
   top: 100%;
-  left: 0;
+  left: max(0px, 100% - 164px);
   min-width: 164px;
   width: max-content;
   padding-top: 8px;
@@ -515,8 +517,7 @@ body {
     visibility var(--transition-fast);
 }
 
-.app-switcher:hover .app-switcher-menu,
-.app-switcher-trigger:focus + .app-switcher-menu,
+.app-switcher-trigger:is(:hover, :focus) + .app-switcher-menu,
 .app-switcher-menu:hover,
 .app-switcher-menu:focus-within {
   opacity: 1;
