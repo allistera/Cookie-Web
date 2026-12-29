@@ -180,6 +180,59 @@ test('Find a time checks live availability, creates one separate block and undoe
   ).toBeVisible()
 })
 
+test('dragging a task to a time rechecks availability and keeps its deadline through Undo', async ({
+  page,
+}) => {
+  const events = []
+  const booked = []
+  await page.route(TASKS_API_URL + '/task-items?*', (route) =>
+    route.fulfill({ json: { items: [task] } }),
+  )
+  await page.route(eventsUrl + '?*', (route) => route.fulfill({ json: { events } }))
+  await page.route(eventsUrl, (route) => {
+    if (route.request().method() === 'POST') {
+      const event = { ...route.request().postDataJSON(), id: 'booking' }
+      events.push(event)
+      booked.push(event)
+      return route.fulfill({ json: { event } })
+    }
+    events.pop()
+    return route.fulfill({ json: { ok: true } })
+  })
+  await openWeek(page)
+  const source = page.locator('.tasks .task-name', { hasText: task.content })
+  const find = page.getByRole('button', { name: 'Find a time for Renew railcard' })
+  await expect(find).toBeEnabled()
+  const day = page.getByRole('region', { name: 'Wed 15' }).locator('.timeline')
+  // This meeting was added elsewhere after the week first loaded.
+  events.push({ ...workshop, date: '2026-07-15', start: '12:00' })
+  await source.dragTo(day, { targetPosition: { x: 35, y: 112 } })
+  await expect(page.getByText(/That time is unavailable/)).toBeVisible()
+  expect(booked).toHaveLength(0)
+  await source.dragTo(day, { targetPosition: { x: 35, y: 182 } })
+  await expect(page.getByRole('link', { name: 'Renew railcard 13:15' })).toBeVisible()
+  expect(booked).toEqual([
+    expect.objectContaining({
+      date: '2026-07-15',
+      start: '13:15',
+      duration: 45,
+      calendar: 'personal',
+      description: new URL('/tasks?task=ticket', page.url()).href,
+    }),
+  ])
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  await expect(find).toBeEnabled()
+  await expect(page.getByText('Due 24 July')).toBeVisible()
+
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.getByRole('button', { name: 'Choose a time for Renew railcard' }).press('Enter')
+  await page.getByLabel('Day', { exact: true }).selectOption('2026-07-16')
+  await page.getByLabel('Start time', { exact: true }).fill('14:30')
+  await page.getByRole('button', { name: 'Schedule', exact: true }).press('Enter')
+  await expect(page.getByRole('link', { name: 'Renew railcard 14:30' })).toBeVisible()
+  expect(booked[1]).toMatchObject({ date: '2026-07-16', start: '14:30' })
+})
+
 test('Add a task keeps a plain-language date and handles an incomplete calendar safely', async ({
   page,
 }) => {

@@ -5,7 +5,14 @@ import { useProjectsStore } from '../stores/projects'
 import { overlayQueuedTaskChanges, TASK_PATCH, useTaskItemsStore } from '../stores/taskItems'
 import { useToastStore } from '../stores/toasts'
 import { pendingOutboxEntries } from '../lib/outbox'
-import { findTaskSlot, mondayOf, planItems, planWeek, taskLink } from '../features/calendar/plan'
+import {
+  findTaskSlot,
+  mondayOf,
+  planItems,
+  planWeek,
+  taskLink,
+  taskSlotOnDay,
+} from '../features/calendar/plan'
 import { addDays, dateFromIso, formatDay, toIso } from '../features/tasks/taskSchedule'
 import { SOMEDAY } from '../features/tasks/taskSomeday'
 import { isBlocked } from '../features/tasks/taskDependencies'
@@ -171,7 +178,7 @@ export function usePlan() {
     }
   }
 
-  async function schedule(id) {
+  async function schedule(id, target = null) {
     if (saving.value || loading.value) return
     saving.value = id
     try {
@@ -183,9 +190,15 @@ export function usePlan() {
         return
       }
       now.value = new Date()
-      const slot = findTaskSlot(task, plan.value.pieces, monday.value, now.value)
+      const slot = target
+        ? taskSlotOnDay(task, plan.value.pieces, target.date, now.value, target.minute)
+        : findTaskSlot(task, plan.value.pieces, monday.value, now.value)
       if (!slot) {
-        toasts.notify('No free time fits this task. Try another week or change the estimate.')
+        toasts.notify(
+          target
+            ? 'That time is unavailable. Choose a free slot before the deadline.'
+            : 'No free time fits this task. Try another week or change the estimate.',
+        )
         return
       }
       const fields = {
@@ -233,6 +246,7 @@ export function usePlan() {
     currentWeek,
     monday,
     week,
+    tasks,
     plan,
     destination,
     moveWeek,

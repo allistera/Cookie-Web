@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { dueText, findTaskSlot, mondayOf, planItems, planWeek, taskLink, weekAxis } from '../plan'
+import {
+  dueText,
+  findTaskSlot,
+  mondayOf,
+  planItems,
+  planWeek,
+  taskLink,
+  taskSlotOnDay,
+  weekAxis,
+} from '../plan'
 import { SOMEDAY } from '../../tasks/taskSomeday'
 
 const now = new Date(2026, 6, 14, 10, 12)
@@ -95,6 +104,18 @@ describe('Plan', () => {
     expect(planWeek(start, [], '2027-01-03').days.at(-1).label).toBe('Today 3')
     expect(planWeek(start, [{ ...meeting, date: '2027-01-02' }], today).days).toHaveLength(7)
   })
+  it('only books the exact drop when it still fits and respects actual deadlines', () => {
+    const pieces = planItems([task], [{ ...meeting, travelAfterMinutes: 20 }], today).pieces
+    const at = (date, minute) => taskSlotOnDay(task, pieces, date, now, minute)
+    expect(at(today, 600)).toBeNull()
+    expect(at(today, 615)).toBeNull()
+    expect(at(today, 675)).toBeNull()
+    expect(at(today, 690)).toEqual({ date: today, start: '11:30', duration: 30 })
+    expect(at('2026-07-16', 900)).toMatchObject({ start: '15:00' })
+    expect(at('2026-07-17', 900)).toBeNull()
+    expect(at('2026-07-15', 1005)).toBeNull()
+    expect(taskSlotOnDay(task, [{ date: today, allDay: true }], today, now)).toBeNull()
+  })
   it('aligns identical start times across days while keeping crowded targets separate', () => {
     const { days } = planWeek(
       monday,
@@ -106,11 +127,12 @@ describe('Plan', () => {
       ],
       today,
     )
-    const { positions, nowTop } = weekAxis(days, today, 612)
+    const { positions, nowTop, targets } = weekAxis(days, today, 612)
     const [first, second, third] = days[1].timed.map((item) => positions.get(item))
     expect(second - first).toBeGreaterThanOrEqual(44)
     expect(third - second).toBeGreaterThanOrEqual(44)
     expect(positions.get(days[0].timed[0])).toBe(third)
     expect(nowTop).toBeLessThan(first)
+    expect(targets.find((point) => point.minute === 630).top).toBe(third)
   })
 })

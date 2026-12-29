@@ -16,6 +16,10 @@ The full inbox and search results have **Folders and labels** for folders, saved
 
 Cookie opens on **Today** (`/today`). Old `/ai-today` links go there too. The list combines gathered tasks, actionable mail and open commitments. Select a title for details and actions. The circle marks the item done. You have six seconds to choose **Undo** before Cookie saves the change. The timeline shows today's remaining events and the gaps between them.
 
+**Catch up on time away** opens a personal briefing at `/today/away`. Choose **Since yesterday**, **Since Friday**, **While I was away** or **Choose dates**. Ranges include both dates in your local time. Cookie looks for recent all-day leave entries in the Plan calendar and checks out-of-office dates. If no absence is available, choose your dates.
+
+The briefing combines Timeline activity, outstanding tasks, commitments, saved summaries and email previews. It identifies decisions, meeting notices and deadlines from explicit wording. Follow the links to check the originals. Conversations appear under **Resolved without you** only when the latest message signals a resolution and the available thread shows no reply from you during the absence. Missing or ambiguous evidence can leave items out. No new AI request is made to prepare the briefing.
+
 When you return to the tab, Today keeps the previous list and calendar visible while it checks for changes. If the list was empty, “You're all caught up.” stays visible until something needs your attention.
 
 **Daily briefing** opens grouped mail, full scheduling options, the day's events and news. **Commitments** opens the full list, including completed and dismissed promises.
@@ -25,6 +29,8 @@ When you return to the tab, Today keeps the previous list and calendar visible w
 **More mail options** opens the full Inbox by category, Drafts, Feed as posts and Read later. The old `/inbox` address opens the full Inbox at `/mail/inbox` and keeps message links and folder filters. Choose **All mail** here or in search results to run the existing `in:all` mail search, including archived messages.
 
 **Plan** (`/plan`) shows tasks without a time alongside the week. The weekend appears when it contains today, a task or an event. Type a task with an optional date in **Add a task** and press Enter. **All tasks** and **Full calendar** open the detailed views. Existing links to `/tasks`, `/tasks/habits` and `/calendar` keep their destination under `/plan`.
+
+Drag a task onto a free time in the week to schedule it in 15-minute steps. Drop on a day heading or a stacked day to use its first free slot. Select the grip beside a task to choose a day and time with the keyboard or on a touch screen. Cookie checks availability again before booking and keeps the original deadline. **Undo** removes the booking.
 
 **Find a time** checks the displayed week and the next one, on weekdays from 09:00 to 17:00 local time. It uses the task estimate, or 30 minutes, and leaves room for timed tasks, events, preparation and travel. Days with all-day appointments are skipped. It adds an event with a link to the task on the usual calendar for new events. The task keeps its deadline. Choose **Undo** within ten seconds to remove the new event.
 
