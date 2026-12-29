@@ -29,6 +29,48 @@ beforeEach(() => {
 })
 
 describe('PeopleView', () => {
+  it('separates people from companies and keeps search within the selected filter', async () => {
+    const router = makeRouter()
+    await router.isReady()
+    const store = usePeopleStore()
+    vi.spyOn(store, 'loadDirectory').mockImplementation(async () => {
+      store.listLoaded = true
+      store.people = [
+        {
+          address: 'alex@northwind.test',
+          name: 'Alex Morgan',
+          company: 'Northwind',
+          role: 'Designer',
+        },
+        { address: 'support+uk@northwind.test', name: 'Northwind Help', waitingOnReplyCount: 1 },
+        { address: 'noreply@example.test' },
+      ]
+    })
+    const wrapper = mount(PeopleView, { global: { plugins: [router] } })
+    await flushPromises()
+    const filter = (text) =>
+      wrapper
+        .findAll('[aria-label="Filter people"] button')
+        .find((button) => button.text() === text)
+    const results = () => wrapper.findAll('.directory-email').map((row) => row.text())
+    const search = wrapper.get('[aria-label="Search people"]')
+    await filter('People · 1').trigger('click')
+    expect(results()).toEqual(['alex@northwind.test'])
+    await search.setValue('NORTHWIND')
+    expect(results()).toEqual(['alex@northwind.test'])
+    await filter('Companies · 2').trigger('click')
+    expect(filter('Companies · 2').attributes('aria-pressed')).toBe('true')
+    expect(results()).toEqual(['support+uk@northwind.test'])
+    await search.setValue('designer')
+    expect(wrapper.text()).toContain('No companies match your search.')
+    await search.setValue('')
+    expect(results()).toEqual(['support+uk@northwind.test', 'noreply@example.test'])
+    await filter('Waiting · 1').trigger('click')
+    expect(results()).toEqual(['support+uk@northwind.test'])
+    await filter('All · 3').trigger('click')
+    expect(results()).toHaveLength(3)
+  })
+
   it('renders directory with keep-in-touch suggestions, due reminders, and upcoming dates', async () => {
     const router = makeRouter('/people')
     await router.isReady()

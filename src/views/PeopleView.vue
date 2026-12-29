@@ -6,6 +6,7 @@ import CommitmentTaskAction from '../components/CommitmentTaskAction.vue'
 import PersonDatesSection from '../components/PersonDatesSection.vue'
 import PersonKeepInTouchCard from '../components/PersonKeepInTouchCard.vue'
 import { fileIcon, formatBytes } from '../features/documents/documentFiles'
+import { isCompanyContact } from '../features/mail/contactType'
 import { attachmentEmailRow } from '../features/mail/emailAttachments'
 import { formatEmailDate, mapEmailRow, useInboxStore } from '../stores/inbox'
 import { usePeopleStore } from '../stores/people'
@@ -121,38 +122,50 @@ function upcomingDateIcon(kind) {
 }
 
 // --- Directory filtering ---
-const filteredPeople = computed(() => {
-  const q = searchQuery.value.trim().toLowerCase()
-  return peopleStore.people.filter((person) => {
-    if (activeFilter.value === 'waiting' && !person.waitingOnReplyCount) return false
-    if (activeFilter.value === 'keep_in_touch' && !person.keepInTouch?.days) return false
-    if (
-      activeFilter.value === 'upcoming_dates' &&
-      !(person.nextDate && person.nextDate.daysUntil >= 0 && person.nextDate.daysUntil <= 30)
-    ) {
-      return false
+const filterLabels = {
+  all: 'All',
+  people: 'People',
+  companies: 'Companies',
+  waiting: 'Waiting',
+  keep_in_touch: 'Keep in touch',
+  upcoming_dates: 'Upcoming dates',
+}
+const directoryGroups = computed(() => {
+  const groups = {
+    all: peopleStore.people,
+    people: [],
+    companies: [],
+    waiting: [],
+    keep_in_touch: [],
+    upcoming_dates: [],
+  }
+  for (const person of peopleStore.people) {
+    groups[isCompanyContact(person) ? 'companies' : 'people'].push(person)
+    if (person.waitingOnReplyCount) groups.waiting.push(person)
+    if (person.keepInTouch?.days) groups.keep_in_touch.push(person)
+    if (person.nextDate && person.nextDate.daysUntil >= 0 && person.nextDate.daysUntil <= 30) {
+      groups.upcoming_dates.push(person)
     }
-    if (!q) return true
-    const haystack = [person.name, person.address, person.company, person.role]
+  }
+  return groups
+})
+
+const filteredPeople = computed(() => {
+  const contacts = directoryGroups.value[activeFilter.value]
+  const q = searchQuery.value.trim().toLowerCase()
+  if (!q) return contacts
+  return contacts.filter((person) =>
+    [person.name, person.address, person.company, person.role]
       .filter(Boolean)
       .join(' ')
       .toLowerCase()
-    return haystack.includes(q)
-  })
+      .includes(q),
+  )
 })
 
-const filterCounts = computed(() => {
-  let waiting = 0
-  let keepInTouch = 0
-  let upcomingDates = 0
-  for (const person of peopleStore.people) {
-    if (person.waitingOnReplyCount) waiting += 1
-    if (person.keepInTouch?.days) keepInTouch += 1
-    if (person.nextDate && person.nextDate.daysUntil >= 0 && person.nextDate.daysUntil <= 30) {
-      upcomingDates += 1
-    }
-  }
-  return { all: peopleStore.people.length, waiting, keepInTouch, upcomingDates }
+const emptyDirectoryMessage = computed(() => {
+  const noun = activeFilter.value === 'companies' ? 'companies' : 'people'
+  return searchQuery.value.trim() ? `No ${noun} match your search.` : `No ${noun} in this view yet.`
 })
 
 // --- Detail computed properties ---
@@ -936,8 +949,8 @@ async function clearKeepInTouch(address) {
         <p v-if="addPersonError" class="add-person-error" role="alert">{{ addPersonError }}</p>
       </form>
 
-      <div class="directory-toolbar">
-        <label class="search-wrap">
+      <div class="filter-toolbar">
+        <label class="search-field">
           <span class="material-symbols-outlined" aria-hidden="true">search</span>
           <input
             v-model="searchQuery"
@@ -948,32 +961,14 @@ async function clearKeepInTouch(address) {
         </label>
         <div class="segmented" role="group" aria-label="Filter people">
           <button
+            v-for="(label, key) in filterLabels"
+            :key="key"
             type="button"
-            :class="{ active: activeFilter === 'all' }"
-            @click="activeFilter = 'all'"
+            :class="{ active: activeFilter === key }"
+            :aria-pressed="activeFilter === key"
+            @click="activeFilter = key"
           >
-            All · {{ filterCounts.all }}
-          </button>
-          <button
-            type="button"
-            :class="{ active: activeFilter === 'waiting' }"
-            @click="activeFilter = 'waiting'"
-          >
-            Waiting · {{ filterCounts.waiting }}
-          </button>
-          <button
-            type="button"
-            :class="{ active: activeFilter === 'keep_in_touch' }"
-            @click="activeFilter = 'keep_in_touch'"
-          >
-            Keep in touch · {{ filterCounts.keepInTouch }}
-          </button>
-          <button
-            type="button"
-            :class="{ active: activeFilter === 'upcoming_dates' }"
-            @click="activeFilter = 'upcoming_dates'"
-          >
-            Upcoming dates · {{ filterCounts.upcomingDates }}
+            {{ label }} · {{ directoryGroups[key].length }}
           </button>
         </div>
       </div>
@@ -1203,9 +1198,7 @@ async function clearKeepInTouch(address) {
             </li>
           </ul>
           <p v-else class="empty-card">
-            {{
-              searchQuery.trim() ? 'No people match your search.' : 'No people in this view yet.'
-            }}
+            {{ emptyDirectoryMessage }}
           </p>
         </section>
       </template>
@@ -1256,38 +1249,6 @@ async function clearKeepInTouch(address) {
   margin: 0;
   color: var(--danger);
   font-size: 12px;
-}
-
-.directory-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-bottom: 18px;
-}
-
-.search-wrap {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: 1 1 260px;
-  padding: 7px 12px;
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-control);
-  background: var(--bg-card);
-  color: var(--text-secondary);
-}
-
-.search-wrap input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  background: transparent;
-  color: var(--text-primary);
-  font: inherit;
-  font-size: 13px;
-  outline: none;
 }
 
 .highlight-section {
