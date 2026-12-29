@@ -659,6 +659,12 @@ function onDocumentClick(e) {
   if (
     !openEmail.value ||
     store.isCommandPaletteOpen ||
+    // Opening or dismissing top-bar controls keeps the current email and reply.
+    within('profile-container') ||
+    within('spaces') ||
+    within('search-bar-container') ||
+    within('search-overlay') ||
+    within('tools-toggle') ||
     within('ks-overlay') ||
     within('bucket-panel') ||
     within('bucket-trigger') ||

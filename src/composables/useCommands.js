@@ -16,6 +16,8 @@ import { useToastStore } from '../stores/toasts'
 import { useTaskItemsStore } from '../stores/taskItems'
 import { useDocumentsStore } from '../stores/documents'
 import { useDocumentTemplatesStore } from '../stores/documentTemplates'
+import { allMail } from '../features/mail/mailView'
+import { pauseInbox, resumeInbox } from '../features/mail/inboxPause'
 import { useSavedViewsStore } from '../stores/savedViews'
 import { useBucketsStore } from '../stores/buckets'
 import { useBucketPin } from './useBucketCandidate'
@@ -118,6 +120,11 @@ export function useCommands() {
     // The reading panel is on the inbox, and on the search results once one
     // of them is opened: its commands run there without leaving the page.
     const readerHere = ['traditional-inbox', 'search'].includes(route.name)
+    // A preview may belong to a newsletter or receipt outside the loaded Inbox.
+    const readerTarget =
+      route.name === 'mail' && email
+        ? { path: '/mail/inbox', query: { open: email.id, linked: '1' } }
+        : '/inbox'
     const isDark = resolvedTheme.value === 'dark'
     const onCalendar = route.name === 'calendar'
     const onTasks = route.name === 'tasks'
@@ -139,21 +146,21 @@ export function useCommands() {
         title: 'Reply',
         icon: 'reply',
         visible: !!email,
-        run: () => goThen('/inbox', readerHere, () => appBus.requestReaderAction('reply')),
+        run: () => goThen(readerTarget, readerHere, () => appBus.requestReaderAction('reply')),
       },
       {
         id: 'reply-all',
         title: 'Reply All',
         icon: 'reply_all',
         visible: !!email,
-        run: () => goThen('/inbox', readerHere, () => appBus.requestReaderAction('reply-all')),
+        run: () => goThen(readerTarget, readerHere, () => appBus.requestReaderAction('reply-all')),
       },
       {
         id: 'forward',
         title: 'Forward',
         icon: 'forward',
         visible: !!email,
-        run: () => goThen('/inbox', readerHere, () => appBus.requestReaderAction('forward')),
+        run: () => goThen(readerTarget, readerHere, () => appBus.requestReaderAction('forward')),
       },
       ...snoozes.map((choice) => ({
         id: `snooze-${choice.id}`,
@@ -165,7 +172,7 @@ export function useCommands() {
         // the list can be built long before the command is picked.
         run: () => {
           const fresh = scheduleChoices().find((item) => item.id === choice.id) ?? choice
-          return goThen('/inbox', readerHere, () => appBus.requestReaderAction('snooze', fresh))
+          return goThen(readerTarget, readerHere, () => appBus.requestReaderAction('snooze', fresh))
         },
       })),
       {
@@ -219,6 +226,31 @@ export function useCommands() {
         title: 'Open Spaces',
         icon: 'grid_view',
         run: () => router.push('/spaces'),
+      },
+      {
+        id: 'create-automation',
+        title: 'Create automation',
+        icon: 'bolt',
+        run: () =>
+          goThen('/automations', route.path === '/automations', () => {
+            appBus.automationCreatePending = true
+          }),
+      },
+      {
+        id: 'pause-inbox',
+        title: store.inboxPause ? 'Resume inbox' : 'Pause inbox',
+        icon: store.inboxPause ? 'play_arrow' : 'pause',
+        run: () => {
+          if (!store.userId) {
+            toasts.notify('Your inbox is unavailable. Please try again.', 'error')
+          } else if (store.inboxPause) {
+            resumeInbox(store.userId)
+            toasts.notify('Inbox resumed.')
+          } else {
+            pauseInbox(store.userId)
+            toasts.notify('Inbox paused. Only important mail and notifications will appear.')
+          }
+        },
       },
       {
         id: 'calendar-create-event',
@@ -372,6 +404,12 @@ export function useCommands() {
         run: () => router.push({ name: 'people' }),
       },
       {
+        id: 'go-all-mail',
+        title: 'All mail',
+        icon: 'mail',
+        run: () => router.push(allMail),
+      },
+      {
         id: 'go-inbox',
         title: 'Go to Inbox',
         icon: 'inbox',
@@ -476,6 +514,30 @@ export function useCommands() {
         title: 'Go to Spam',
         icon: 'report',
         run: () => router.push({ path: '/inbox', query: { filter: 'spam' } }),
+      },
+      ...[
+        ['blocked', 'Blocked', '/mail/inbox?filter=blocked'],
+        ['screening', 'New senders', '/mail/inbox?filter=screening'],
+        ['feed', 'Feed', '/mail/feed'],
+        ['paper-trail', 'Paper trail', '/mail/paper-trail'],
+        ['briefing', 'Daily briefing', '/today/briefing'],
+        ['habits', 'Habits', '/plan/tasks/habits'],
+        ['plan', 'Plan', '/plan'],
+        ['mail', 'Mail', '/mail'],
+      ].map(([id, label, path]) => ({
+        id: 'go-' + id,
+        title: 'Go to ' + label,
+        icon: 'arrow_forward',
+        run: () => router.push(path),
+      })),
+      {
+        id: 'open-ai-chat',
+        title: 'Open AI chat',
+        icon: 'auto_awesome',
+        run: () =>
+          goThen('/today', route.name !== 'settings', () => {
+            store.isChatDrawerActive = true
+          }),
       },
       ...store.allLabels.map((label) => ({
         id: `go-label-${label.name}`,

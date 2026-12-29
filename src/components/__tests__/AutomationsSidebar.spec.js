@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 
 import AutomationsSidebar from '../AutomationsSidebar.vue'
+import { useInboxStore } from '../../stores/inbox'
 import { useAutomationsStore } from '../../stores/automations'
 import AutomationsView from '../../views/AutomationsView.vue'
 
@@ -30,6 +31,10 @@ async function mountAt(path, automations = []) {
   await router.push(path)
   const pinia = createPinia()
   // Dashboard reads the automations when it opens; there is no Worker here.
+  const inbox = useInboxStore(pinia)
+  vi.spyOn(inbox, 'loadRules').mockResolvedValue(true)
+  vi.spyOn(inbox, 'loadLabels').mockResolvedValue()
+  vi.spyOn(inbox, 'loadCategories').mockResolvedValue()
   const store = useAutomationsStore(pinia)
   vi.spyOn(store, 'load').mockImplementation(async () => {
     store.automations = automations
@@ -63,7 +68,7 @@ describe('Automations', () => {
       'Chat',
     ])
     expect(onDashboard(wrapper)).toBe(true)
-    expect(heading(wrapper)).toMatch(/^Good (morning|afternoon|evening), Allister\.$/)
+    expect(heading(wrapper)).toContain('What Cookie handles.')
     expect(activeItems(wrapper)).toEqual([expect.stringContaining('Dashboard')])
   })
 
@@ -154,6 +159,7 @@ describe('Automations', () => {
     }
     const wrapper = await mountAt('/automations', [automation])
 
+    await wrapper.get('.rule-summary').trigger('click')
     await wrapper.get('a[aria-label="Settings for Weekly review"]').trigger('click')
     await settle()
 

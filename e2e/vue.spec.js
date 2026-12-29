@@ -1,4 +1,4 @@
-import { expect, test } from './workerFixtures.js'
+import { openTools, goToView, expect, submitSearch, test } from './workerFixtures.js'
 import { FIXTURE_FLOOR_PLAN_DOCUMENT_ID } from '../scripts/localApi/fixtures/documents.js'
 import { fixtureMessageId, fixtureThreadId } from '../scripts/localApi/fixtures/ids.js'
 
@@ -107,33 +107,16 @@ test('moving a fortnightly occurrence leaves the following meeting in place', as
   await expect(edit.getByLabel('Repeat interval')).toHaveValue('2')
 })
 
-test('The header app switcher opens the interactive Calendar views and returns to Email', async ({
-  page,
-}) => {
+test('Search opens the full calendar and returns to the inbox', async ({ page }) => {
   await freezeCalendarClock(page)
-  await page.goto('/')
+  await page.goto('/inbox')
   await expect(page.locator('#traditionalInboxView')).toBeVisible()
 
-  const trigger = page.getByRole('button', { name: 'Switch Cookie app' })
-  const suffix = page.locator('.logo-suffix')
-  await expect(suffix).toHaveText('Email')
-
-  const calendarLink = page.getByRole('menuitem', { name: 'Calendar' })
-  await expect(calendarLink).toBeHidden()
-  await trigger.hover()
-  await expect(calendarLink).toBeVisible()
-  await calendarLink.click()
-
-  await expect(page).toHaveURL(/\/calendar$/)
-  // The switcher menu is hover-driven and the pointer is still parked on it;
-  // park the mouse elsewhere so the open menu can't intercept later clicks on
-  // content beneath it (the Tasks item reaches the calendar sidebar).
-  await page.mouse.move(0, 400)
-  await expect(suffix).toHaveText('Calendar')
-  // The link just used stays in the menu, and must not hold it open.
-  await expect(calendarLink).toBeHidden()
+  await goToView(page, 'Calendar')
+  await expect(page).toHaveURL(/\/plan\/calendar$/)
   await expect(page.locator('.calendar-view')).toBeVisible()
-  const calendarSidebar = page.getByRole('complementary', { name: 'Calendar sidebar' })
+  await openTools(page)
+  const calendarSidebar = page.getByRole('region', { name: 'Calendar tools' })
   await expect(calendarSidebar).toBeVisible()
   await expect(calendarSidebar.getByRole('navigation', { name: 'Calendars' })).toBeVisible()
   await expect(calendarSidebar.getByRole('link', { name: 'Manage calendars' })).toBeVisible()
@@ -181,15 +164,10 @@ test('The header app switcher opens the interactive Calendar views and returns t
   await expect(dialog).toHaveCount(0)
   await expect(page.locator('.month-event', { hasText: 'Lunch with Mia' })).toBeVisible()
 
-  const emailLink = page.getByRole('menuitem', { name: 'Email' })
-  await trigger.hover()
-  await expect(emailLink).toBeVisible()
-  await emailLink.click()
-
-  await expect(page).toHaveURL(/\/inbox$/)
+  await goToView(page, 'Inbox')
+  await expect(page).toHaveURL(/\/mail\/inbox$/)
   await expect(page.locator('#traditionalInboxView')).toBeVisible()
-  await expect(suffix).toHaveText('Email')
-  await expect(page.locator('.left-sidebar')).toBeVisible()
+  await expect(page.locator('.tools-grid')).toBeHidden()
 })
 
 test('The header notification alerts on unread emails and new senders', async ({ page }) => {
@@ -212,6 +190,7 @@ test('The header notification alerts on unread emails and new senders', async ({
   )
   // Only new senders awaiting review: bell shows 2 and opens screening.
   await page.goto('/documents')
+  await page.getByRole('button', { name: 'Account', exact: true }).click()
   const sendersButton = page.getByRole('button', {
     name: 'Review 2 new senders',
   })
@@ -223,6 +202,7 @@ test('The header notification alerts on unread emails and new senders', async ({
   // Three unread emails and two new senders: bell shows 5 and opens Inbox.
   unreadCount = 3
   await page.goto('/documents')
+  await page.getByRole('button', { name: 'Account', exact: true }).click()
   const notificationButton = page.getByRole('button', {
     name: 'Open 3 unread emails and 2 new senders',
   })
@@ -250,6 +230,7 @@ test('Calendar shows a task on its due date and opens it in a panel there', asyn
   const task = page.locator('.task-event', { hasText: 'Renew car insurance' })
   await expect(task).toBeVisible()
 
+  await openTools(page)
   const tasksToggle = page
     .getByRole('navigation', { name: 'Tasks', exact: true })
     .getByRole('button', { name: 'Tasks', exact: true })
@@ -381,6 +362,7 @@ test('Calendar settings manages subscriptions that appear in the Calendar view',
   await expect(syncNow).toBeEnabled()
 
   await page.goto('/calendar')
+  await openTools(page)
   const calendars = page.getByRole('navigation', { name: 'Calendars', exact: true })
   const subscribed = page.getByRole('navigation', { name: 'Subscribed calendars' })
   await expect(calendars.getByRole('button', { name: 'Work', exact: true })).toBeVisible()
@@ -436,9 +418,7 @@ test('Day view runs down to the foot of the page however tall the window is', as
 
 test('Header search finds text inside an attachment and opens the email', async ({ page }) => {
   await page.goto('/inbox')
-  const search = page.locator('.search-input')
-  await search.fill('skylight')
-  await search.press('Enter')
+  await submitSearch(page, 'skylight')
   const file = page.locator('.search-result-file')
   await expect(file).toContainText('Revised-Floor-Plan.pdf')
   await expect(file).toContainText('Email attachment · Page 2')
@@ -452,9 +432,7 @@ test('Header search finds text inside an attachment and opens the email', async 
 
 test('Header search finds an event and opens its original calendar date', async ({ page }) => {
   await page.goto('/inbox')
-  const search = page.locator('.search-input')
-  await search.fill('Coffee with Sam')
-  await search.press('Enter')
+  await submitSearch(page, 'Coffee with Sam')
   const event = page
     .getByRole('button', { name: /Coffee with Sam/ })
     .and(page.locator('.search-result-event'))
@@ -600,7 +578,7 @@ test('Calendar uses the saved dark theme across the canvas, sidebar, and dialog'
   })
   expect(palette).toEqual({ background: 'rgb(16, 17, 19)', color: 'rgb(247, 248, 248)' })
 
-  const sidebar = page.getByRole('complementary', { name: 'Calendar sidebar' })
+  const sidebar = page.getByRole('region', { name: 'Calendar tools' })
   // Like the other sidebars, it sits straight on the app's canvas.
   await expect(sidebar).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(8, 9, 10)')
@@ -611,16 +589,19 @@ test('Calendar uses the saved dark theme across the canvas, sidebar, and dialog'
   )
 })
 
-test('The AI Today sidebar link opens to-dos, email triage, and news', async ({ page }) => {
-  await page.goto('/')
-  await page.getByRole('link', { name: /AI Today/ }).click()
-  await expect(page).toHaveURL(/\/ai-today$/)
+test('Today in the top bar opens to-dos, email triage, and news', async ({ page }) => {
+  await page.goto('/inbox')
+  await page
+    .getByRole('navigation', { name: 'Primary' })
+    .getByRole('link', { name: 'Today' })
+    .click()
+  await expect(page).toHaveURL(/\/today$/)
+  await page.getByRole('link', { name: 'Daily briefing' }).click()
+  await expect(page).toHaveURL(/\/today\/briefing$/)
   // Two built-in tasks and one email follow-up, all really gathered.
   await expect(page.getByRole('heading', { name: /Hi Allister/ })).toContainText('3 to-dos')
 
-  // Sidebar labels this view "AI Today".
-  await expect(page.locator('.nav-item', { hasText: 'AI Today' })).toBeVisible()
-
+  await expect(page.locator('.app-header nav [aria-current="page"]')).toHaveText('Today')
   // The dashboard does not display an update timestamp.
   await expect(page.locator('.status-time')).toHaveCount(0)
   await expect(page.locator('.ai-update-status')).toHaveCount(0)
@@ -773,7 +754,7 @@ test('Settings Spam pane changes how long spam and blocked mail are kept, and th
 })
 
 test('AI Inbox: a triage row links through to its own email', async ({ page }) => {
-  await page.goto('/ai-today')
+  await page.goto('/today/briefing')
 
   const firstRow = page.getByTestId('topic-sections').locator('.topic-email-row').first()
   await firstRow.locator('.email-link').click()
@@ -797,7 +778,7 @@ test('Marking a triage group Done archives its emails and removes the group', as
     await route.fallback()
   })
 
-  await page.goto('/ai-today')
+  await page.goto('/today/briefing')
   const replyNeeded = page.getByTestId('topic-sections').locator('.topic-section').first()
   await expect(replyNeeded.locator('.unread-dot')).toHaveCount(2)
 
@@ -876,7 +857,7 @@ test('Evening Edition opens on demand and keeps counts when the calendar is inco
     route.fulfill({ json: { events: [], truncated: true } }),
   )
   await page.goto('/ai-today')
-  const toggle = page.getByRole('button', { name: 'Evening Edition' })
+  const toggle = page.getByRole('button', { name: 'Evening edition' })
   await expect(toggle).toHaveAttribute('aria-expanded', 'false')
   await toggle.click()
   const card = page.getByRole('region', { name: 'Your day in review' })
@@ -901,7 +882,7 @@ test('Marking a built-in task done removes it from AI Today and confirms with a 
     await route.fallback()
   })
 
-  await page.goto('/ai-today')
+  await page.goto('/today/briefing')
   const todos = page.getByTestId('task-rows')
   const firstTask = todos.locator('.todo-row').first()
   await expect(firstTask.locator('strong')).toHaveText('Renew car insurance')
@@ -933,7 +914,7 @@ test('AI Today reschedules a to-do through its day menu', async ({ page }) => {
     await route.fallback()
   })
 
-  await page.goto('/ai-today')
+  await page.goto('/today/briefing')
   const todos = page.getByTestId('task-rows')
   // Wait for the evening review to take up its space before opening the
   // lowest menu. Tomorrow must be clickable without scrolling.
@@ -976,28 +957,10 @@ test('Profile dropdown contains Settings and Log out, and opens the settings pag
   const pageErrors = []
   page.on('pageerror', (err) => pageErrors.push(err.message))
 
-  await page.goto('/')
+  await page.goto('/inbox')
 
-  const sidebarTextStyle = async (locator) =>
-    locator.evaluate((element) => {
-      const style = getComputedStyle(element)
-      return {
-        borderRadius: style.borderRadius,
-        fontFamily: style.fontFamily,
-        fontSize: style.fontSize,
-        fontWeight: style.fontWeight,
-        gap: style.gap,
-        height: style.height,
-        padding: style.padding,
-      }
-    })
-  // Compare items that are not active on either side: the active item's
-  // weight is heavier, and the mail sidebar's active class lands after the
-  // first paint, so comparing first items raced it.
-  const mailNavStyle = await sidebarTextStyle(
-    page.locator('.sidebar-nav .nav-item:not(.active)').first(),
-  )
-  const mailLabelStyle = await sidebarTextStyle(page.locator('.sb-section-label').first())
+  await openTools(page)
+  await expect(page.locator('.mail-tools .nav-item').first()).toHaveCSS('min-height', '44px')
 
   // Settings cog is no longer in the header
   await expect(page.locator('.header-right .icon-btn[title="Settings"]')).toHaveCount(0)
@@ -1022,12 +985,9 @@ test('Profile dropdown contains Settings and Log out, and opens the settings pag
     'Tasks',
     'Documents',
   ])
-  expect(await sidebarTextStyle(page.locator('.settings-nav-item:not(.active)').first())).toEqual(
-    mailNavStyle,
-  )
-  expect(await sidebarTextStyle(page.locator('.settings-nav-label').first())).toEqual(
-    mailLabelStyle,
-  )
+  const sections = page.getByRole('navigation', { name: 'Settings' })
+  await expect(sections).toHaveCSS('flex-direction', 'row')
+  await expect(sections.getByRole('link').first()).toHaveCSS('min-height', '44px')
 
   // Log out must not throw (regression: window is not accessible in template scope)
   await page.locator('.settings-back-link').click()
@@ -1086,7 +1046,7 @@ test('Browser notifications can be enabled from Notifications settings', async (
       value: TestNotification,
     })
   })
-  await page.goto('/')
+  await page.goto('/inbox')
   await expect(page.locator('#traditionalInboxView')).toBeVisible()
   await page.locator('.profile-container').click()
   await page.locator('.dropdown-menu-btn', { hasText: 'Settings' }).click()
@@ -1143,7 +1103,7 @@ test('Composer disables Send while an email is being sent', async ({ page }) => 
     })
   })
 
-  await page.goto('/')
+  await page.goto('/inbox')
   await page.locator('.compose-btn').click()
 
   const composer = page.locator('#composerToast')
@@ -1172,7 +1132,7 @@ test('Composer offers Cc and Bcc from its header and sends both lines', async ({
     })
   })
 
-  await page.goto('/')
+  await page.goto('/inbox')
   await page.locator('.compose-btn').click()
 
   const composer = page.locator('#composerToast')
@@ -1257,7 +1217,7 @@ test('Composer "Send Later" queues a scheduled send instead of sending immediate
     })
   })
 
-  await page.goto('/')
+  await page.goto('/inbox')
   await page.locator('.compose-btn').click()
 
   const composer = page.locator('#composerToast')
@@ -1762,6 +1722,7 @@ test('Reader scheduling offers Tomorrow and Next Week, then removes the email un
   await expect(reader).toHaveCount(0)
   await expect(tourRow).toHaveCount(0)
 
+  await openTools(page)
   await page.locator('.nav-item', { hasText: 'Starred' }).click()
   await expect(page).toHaveURL(/filter=starred/)
   await expect(page.locator('.ni-row', { hasText: 'guided tour' })).toBeVisible()
@@ -1799,14 +1760,15 @@ test('Paper Trail sits under Spaces and lists mail the classifier flagged', asyn
       }),
   )
   await page.goto('/inbox')
+  await openTools(page)
   const labels = await page.locator('.sidebar-nav .nav-item .nav-text').allTextContents()
-  expect(labels.indexOf('Commitments')).toBe(labels.indexOf('AI Today') + 1)
+  expect(labels.indexOf('Commitments')).toBe(labels.indexOf('Today') + 1)
   expect(labels.indexOf('Timeline')).toBe(labels.indexOf('Commitments') + 1)
   expect(labels.indexOf('People')).toBe(labels.indexOf('Timeline') + 1)
   expect(labels.indexOf('Spaces')).toBe(labels.indexOf('People') + 1)
-  expect(labels.indexOf('Paper Trail')).toBe(labels.indexOf('Spaces') + 1)
+  expect(labels.indexOf('Paper trail')).toBe(labels.indexOf('Spaces') + 1)
   // A system label: the sidebar's Labels section does not list it as well.
-  expect(labels.filter((label) => label === 'Paper Trail')).toHaveLength(1)
+  expect(labels.filter((label) => label === 'Paper trail')).toHaveLength(1)
 
   const item = page.locator('.nav-item', { hasText: 'Paper Trail' })
   await item.click()
@@ -1875,10 +1837,11 @@ test("The Feed sits under Paper Trail and shows today's newsletters as open post
     },
   )
   await page.goto('/inbox')
+  await openTools(page)
   const labels = await page.locator('.sidebar-nav .nav-item .nav-text').allTextContents()
-  expect(labels.indexOf('The Feed')).toBe(labels.indexOf('Paper Trail') + 1)
+  expect(labels.indexOf('Feed')).toBe(labels.indexOf('Paper trail') + 1)
 
-  const item = page.locator('.nav-item', { hasText: 'The Feed' })
+  const item = page.locator('.nav-item', { hasText: 'Feed' })
   await item.click()
   await expect(page).toHaveURL(/received=today/)
   await expect(item).toHaveClass(/active/)
@@ -1916,7 +1879,7 @@ test("The Feed sits under Paper Trail and shows today's newsletters as open post
   ).toBeVisible()
 })
 
-test('A due scheduled email appears at the top in the conditional Due Today group', async ({
+test('A due scheduled email appears at the top in the conditional Due today group', async ({
   page,
 }) => {
   await page.route(`${EMAILS_API_URL}/emails?limit=50`, async (route) => {
@@ -1950,7 +1913,7 @@ test('A due scheduled email appears at the top in the conditional Due Today grou
 
   const headers = page.locator('.ni-group-header')
   await expect(headers).toHaveCount(1)
-  await expect(headers.first()).toContainText('Due Today')
+  await expect(headers.first()).toContainText('Due today')
   await expect(page.locator('.ni-row', { hasText: 'Scheduled follow-up' })).toBeVisible()
 })
 
@@ -1992,7 +1955,7 @@ test('Smart Snooze links an open task and returns the mail on completion', async
   await expect(page.locator('.ni-group-header')).toContainText('Check measurements')
   await page.request.patch(api, { data: { id: item.id, completed: true } })
   await page.goto('/inbox')
-  await expect(page.locator('.ni-group-header').first()).toContainText('Due Today')
+  await expect(page.locator('.ni-group-header').first()).toContainText('Due today')
   await expect(page.locator('.ni-row', { hasText: 'City Construction' })).toBeVisible()
 })
 
@@ -2276,8 +2239,12 @@ test('Forward opens a quoted draft with the original attachment', async ({ page 
 test('Header search uses hybrid mode for both debounced typing and Enter', async ({ page }) => {
   await page.goto('/')
 
-  const searchInput = page.locator('.search-input')
+  await page.locator('.search-trigger').click()
+  const searchInput = page.getByRole('searchbox', { name: 'Search' })
   await searchInput.fill('zoom')
+  await expect(page.locator('.search-overlay .result').first()).toContainText('Zoom Video')
+  await expect(page).not.toHaveURL(/\/search\?/)
+  await page.getByRole('link', { name: 'View all results' }).click()
   await expect(page).toHaveURL(/\/search\?/)
   await expect(page.locator('.search-results-item')).toHaveCount(1)
   await expect(page.locator('.ni-row').first()).toContainText('Zoom Video')
@@ -2286,8 +2253,7 @@ test('Header search uses hybrid mode for both debounced typing and Enter', async
   expect(params.get('mode')).toBeNull()
 
   // Enter re-navigates immediately using the same ranking mode.
-  await searchInput.fill('city')
-  await searchInput.press('Enter')
+  await submitSearch(page, 'city')
   await expect(page.locator('.ni-row').first()).toContainText('City Construction')
   params = new URL(page.url()).searchParams
   expect(params.get('q')).toBe('city')
@@ -2309,7 +2275,8 @@ test('saved mail views persist, overlap, reorder, rename, delete, and open from 
 }) => {
   await page.goto('/search?q=floor+plan&scope=mail')
 
-  // The sidebar section only appears once a view exists.
+  // The tools only show a saved views section once a view exists.
+  await openTools(page)
   const savedSection = page.getByRole('region', { name: 'Saved views' })
   await expect(page.getByRole('button', { name: 'Save as view' })).toBeVisible()
   await expect(savedSection).toHaveCount(0)
@@ -2327,6 +2294,7 @@ test('saved mail views persist, overlap, reorder, rename, delete, and open from 
   await expect(page).toHaveURL(/scope=mail.*mode=keyword.*view=/)
 
   await page.reload()
+  await openTools(page)
   await expect(page.getByRole('heading', { name: 'Plans' })).toBeVisible()
   await expect(
     page.getByRole('navigation', { name: 'Saved views' }).getByText('Plans'),
@@ -2335,6 +2303,7 @@ test('saved mail views persist, overlap, reorder, rename, delete, and open from 
   // The sidebar manager must not dismiss an open reader or pass modal keys
   // through to the inbox's document-level archive shortcut.
   await page.goto('/inbox')
+  await openTools(page)
   await page.locator('.ni-row').first().click()
   const reader = page.locator('.ni-reader')
   await expect(reader).toBeVisible()
@@ -2367,6 +2336,7 @@ test('saved mail views persist, overlap, reorder, rename, delete, and open from 
   await expect(page.getByRole('heading', { name: 'Plans' })).toBeVisible()
   await expect(page.locator('.ni-row', { hasText: 'Revised Floor Plan' })).toBeVisible()
 
+  await openTools(page)
   await page.getByRole('button', { name: 'Manage' }).click()
   manager = page.getByRole('dialog', { name: 'Manage saved views' })
   const rows = manager.locator('.saved-views-editor li')
@@ -2391,6 +2361,7 @@ test('saved mail views persist, overlap, reorder, rename, delete, and open from 
   await nav.getByRole('menuitem', { name: 'Delete' }).click()
   await expect(nav.getByText('Client plans')).toHaveCount(0)
   await page.reload()
+  await openTools(page)
   await expect(nav.locator('.nav-text')).toHaveText(['Renamed plans'])
   await expect(page.locator('.ni-row', { hasText: 'Revised Floor Plan' })).toBeVisible()
 })
@@ -2415,6 +2386,7 @@ test('a saved view can be created from the command palette and edited, with a pr
   await expect(page.getByRole('heading', { name: 'Floor plans', exact: true })).toBeVisible()
 
   // Edit from the sidebar menu: the open view updates to the new definition.
+  await openTools(page)
   const nav = page.getByRole('navigation', { name: 'Saved views' })
   await nav.getByRole('button', { name: 'Actions for Floor plans' }).click()
   await nav.getByRole('menuitem', { name: 'Edit' }).click()
@@ -2447,7 +2419,7 @@ test('a saved view can be created from the command palette and edited, with a pr
   await expect(editor).toBeHidden()
 })
 
-test('a favourite search can be pinned to the sidebar from any scope and unpinned with Undo', async ({
+test('a favourite search can be pinned to saved views from any scope and unpinned with Undo', async ({
   page,
 }) => {
   await page.goto('/search?q=floor+plan')
@@ -2456,6 +2428,7 @@ test('a favourite search can be pinned to the sidebar from any scope and unpinne
   await expect(page.getByRole('region', { name: 'Saved views' })).toHaveCount(0)
 
   await pinButton.click()
+  await openTools(page)
   const nav = page.getByRole('navigation', { name: 'Saved views' })
   await expect(nav.getByText('floor plan')).toBeVisible()
   await expect(pinButton).toContainText('Pinned')
@@ -2463,6 +2436,7 @@ test('a favourite search can be pinned to the sidebar from any scope and unpinne
   await expect(page.getByText('Pinned search · All')).toBeVisible()
 
   await page.reload()
+  await openTools(page)
   await expect(nav.getByText('floor plan')).toBeVisible()
   await expect(pinButton).toContainText('Pinned')
 
@@ -2470,7 +2444,7 @@ test('a favourite search can be pinned to the sidebar from any scope and unpinne
   await pinButton.click()
   await expect(page.getByRole('region', { name: 'Saved views' })).toHaveCount(0)
   await expect(pinButton).toContainText('Pin search')
-  const toast = page.locator('.toast', { hasText: 'Unpinned "floor plan" from the sidebar.' })
+  const toast = page.locator('.toast', { hasText: 'Unpinned "floor plan" from saved views.' })
   await toast.getByRole('button', { name: 'Undo' }).click()
   await expect(nav.getByText('floor plan')).toBeVisible()
   await expect(pinButton).toContainText('Pinned')
@@ -2564,7 +2538,7 @@ test('Clicking a mail result in search results opens it in the reader over the r
     'Revised Floor Plan - Natural Light adjustments',
   )
   await expect(page).toHaveURL(/\/search\?q=floor\+plan$/)
-  await expect(page.locator('.search-input')).toHaveValue('floor plan')
+  await expect(page.locator('.search-text')).toHaveText('floor plan')
   await expect(document).toBeVisible()
   await expect(page.locator('#traditionalInboxView')).toHaveCount(0)
   await expect(row).toHaveClass(/selected/)
@@ -2622,8 +2596,7 @@ test('Search: task names, descriptions and sub-task titles match, and open the p
   // Search task names from the main header, then narrow to the Tasks tab.
   await page.goto('/tasks?project=inbox')
   await expect(page.getByRole('searchbox', { name: 'Search tasks' })).toHaveCount(0)
-  await page.locator('.search-input').fill('hallway')
-  await page.locator('.search-input').press('Enter')
+  await submitSearch(page, 'hallway')
   await expect(
     page.locator('.search-result-task', { hasText: 'Repaint the hallway' }),
   ).toBeVisible()
@@ -2686,14 +2659,13 @@ test('in:done reaches archived mail the default search hides, without pulling in
   // Search skips Done mail unless in: asks for it — the operator the search
   // placeholder advertises. The document with the same words in its title is
   // unaffected by mail's archived state either way.
-  const searchInput = page.locator('.search-input')
-  await searchInput.fill('floor plan')
+  await submitSearch(page, 'floor plan')
   await expect(page).toHaveURL(/\/search\?/)
   await expect(page.locator('.ni-row')).toHaveCount(0)
   await expect(page.locator('.search-result-doc', { hasText: 'Floor plan notes' })).toBeVisible()
 
   // in: is mail-only, so it also excludes the document from this result set.
-  await searchInput.fill('in:done floor plan')
+  await submitSearch(page, 'in:done floor plan')
   await expect(page.locator('.ni-row')).toHaveCount(1)
   await expect(page.locator('.ni-row').first()).toContainText('City Construction')
   await expect(page.locator('.search-result-doc')).toHaveCount(0)
@@ -2708,7 +2680,7 @@ test('tag: filters mail and documents independently, by their own tag/label fiel
   await expect(page.locator('.ni-row', { hasText: 'Zoom Video' })).toBeVisible()
   await expect(page.locator('.search-result-doc')).toHaveCount(0)
 
-  await page.locator('.search-input').fill('tag:notes')
+  await submitSearch(page, 'tag:notes')
   await expect(page.locator('.ni-row')).toHaveCount(0)
   await expect(page.locator('.search-result-doc')).toHaveCount(1)
   await expect(page.locator('.search-result-doc')).toContainText('Scratchpad')
@@ -2719,18 +2691,19 @@ test('The clear icon empties the header search box, and leaving /search clears i
 }) => {
   await page.goto('/search?q=zoom')
 
-  const searchInput = page.locator('.search-input')
-  await expect(searchInput).toHaveValue('zoom')
+  const headerText = page.locator('.search-text')
+  await expect(headerText).toHaveText('zoom')
 
   await page.locator('.search-clear-icon').click()
-  await expect(searchInput).toHaveValue('')
+  await expect(headerText).toHaveText('Find or create anything')
 
-  await searchInput.fill('zoom')
-  await expect(page).toHaveURL(/\/search\?/)
+  await submitSearch(page, 'city')
+  await expect(headerText).toHaveText('city')
+  await openTools(page)
   await page.locator('.nav-item', { hasText: 'Inbox' }).click()
 
   await expect(page).toHaveURL(/\/inbox$/)
-  await expect(searchInput).toHaveValue('')
+  await expect(headerText).toHaveText('Find or create anything')
 })
 
 test('Ask the assistant about a search query answers with formatted text and email sources', async ({
@@ -2892,6 +2865,7 @@ test('Command palette Mark Done archives the open email', async ({ page }) => {
   await page.keyboard.press('/')
   const firstItem = page.locator('.cp-item').first()
   await expect(firstItem).toContainText('Mark Done')
+  await expect(firstItem).toHaveClass(/selected/)
   await expect(firstItem.locator('.cp-keycap')).toHaveText('D')
   await page.keyboard.press('Enter')
 
@@ -2911,7 +2885,7 @@ test("Pressing 'u' cancels a queued send and restores its draft", async ({ page 
     sendRequests += 1
     await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ id: 'sent' }) })
   })
-  await page.goto('/')
+  await page.goto('/inbox')
   await page.locator('.compose-btn').click()
 
   const composer = page.locator('#composerToast')
@@ -2932,7 +2906,8 @@ test("Pressing 'u' cancels a queued send and restores its draft", async ({ page 
 })
 
 test('Drafts folder sits under Sent only while a draft exists', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/inbox')
+  await openTools(page)
   const navItems = page.locator('.sidebar-nav .nav-item')
   await navItems.filter({ hasText: 'More' }).click()
   await expect(navItems.filter({ hasText: 'Sent' })).toBeVisible()
@@ -2956,6 +2931,7 @@ test('Drafts folder sits under Sent only while a draft exists', async ({ page })
 
   // Reloading proves the draft (and so the folder) came back from the server.
   await page.reload()
+  await openTools(page)
   await navItems.filter({ hasText: 'More' }).click()
   await expect(draftsItem).toBeVisible()
 
@@ -2992,7 +2968,7 @@ test('A local recovery survives a failed draft save and reload until explicitly 
     if (route.request().method() !== 'POST') return route.fallback()
     await route.fulfill({ status: 503, json: { error: 'Draft storage unavailable' } })
   })
-  await page.goto('/')
+  await page.goto('/inbox')
   await page.locator('.compose-btn').click()
   const composer = page.locator('#composerToast')
   const failedSave = page.waitForResponse(
@@ -3264,6 +3240,7 @@ test('Newsletters offer one-click Unsubscribe in the reader', async ({ page }) =
 test('Sent view lists the outbox with recipients and opens the reader', async ({ page }) => {
   await page.goto('/inbox')
 
+  await openTools(page)
   await page.locator('.nav-item', { hasText: 'More' }).click()
   await page.locator('.nav-item', { hasText: 'Sent' }).click()
 
@@ -3378,9 +3355,10 @@ test('Marking the last email Done shows the Inbox Zero success state', async ({ 
   await expect(inboxZero.locator('img')).toHaveCount(0)
 })
 
-test('Sidebar links open the filtered views', async ({ page }) => {
+test('Folder links open the filtered views', async ({ page }) => {
   await page.goto('/inbox')
 
+  await openTools(page)
   await page.locator('.nav-item', { hasText: 'Starred' }).click()
   await expect(page).toHaveURL(/filter=starred/)
   await expect(page.locator('.ni-row')).toHaveCount(2)
@@ -3477,6 +3455,7 @@ test('A reader email can have one Category which can be replaced or cleared', as
 test('Tasks projects nest, collapse, and survive a reload', async ({ page }) => {
   await page.goto('/tasks')
 
+  await openTools(page)
   const sidebar = page.locator('.tasks-sidebar')
   await expect(sidebar.locator('.nav-item', { hasText: 'Inbox' })).toBeVisible()
   await expect(sidebar.locator('.tasks-projects-empty')).toHaveText('No projects yet')
@@ -3498,6 +3477,7 @@ test('Tasks projects nest, collapse, and survive a reload', async ({ page }) => 
   await expect(sidebar.locator('.project-item')).toHaveCount(1)
 
   await page.reload()
+  await openTools(page)
   await expect(sidebar.locator('.project-item')).toHaveCount(1)
   await expect(sidebar.locator('.project-item')).toContainText('Work')
 })
@@ -3505,6 +3485,7 @@ test('Tasks projects nest, collapse, and survive a reload', async ({ page }) => 
 test('Tasks: a task can be added to a project and completed', async ({ page }) => {
   await page.goto('/tasks')
 
+  await openTools(page)
   const sidebar = page.locator('.tasks-sidebar')
   await sidebar.locator('.new-project-btn').click()
   await sidebar.locator('.new-project-row input').fill('Githup')
@@ -3551,6 +3532,7 @@ test('Tasks: rows drag to re-arrange, and onto Today or a project', async ({ pag
   await expect(page.locator('.task-content')).toHaveText(['Third', 'First', 'Second'])
 
   // Onto Today: the task stays in the Inbox and is now due today.
+  await openTools(page)
   const sidebar = page.locator('.tasks-sidebar')
   await page
     .locator('.task-row', { hasText: 'Second' })
@@ -3584,6 +3566,7 @@ test('Tasks: Shift-click selects several tasks, which drag onto a project togeth
     await page.locator('.add-task-row input').press('Enter')
   }
   await expect(page.locator('.task-content')).toHaveText(['Alpha', 'Beta', 'Gamma'])
+  await openTools(page)
   const sidebar = page.locator('.tasks-sidebar')
   await sidebar.locator('.new-project-btn').click()
   await sidebar.locator('.new-project-row input').fill('Errands')
@@ -3723,6 +3706,7 @@ test('Tasks: Today lists what is due today from across the projects', async ({ p
     day: '2-digit',
   }).format(new Date())
 
+  await openTools(page)
   const sidebar = page.locator('.tasks-sidebar')
   await sidebar.locator('.new-project-btn').click()
   await sidebar.locator('.new-project-row input').fill('Roof')
@@ -3761,6 +3745,7 @@ test('Tasks: Today lists what is due today from across the projects', async ({ p
 test('Tasks: Add Task creates in the Inbox from wherever you are', async ({ page }) => {
   await page.goto('/tasks')
 
+  await openTools(page)
   const sidebar = page.locator('.tasks-sidebar')
   await sidebar.locator('.new-project-btn').click()
   await sidebar.locator('.new-project-row input').fill('Roof')
@@ -3768,7 +3753,7 @@ test('Tasks: Add Task creates in the Inbox from wherever you are', async ({ page
   await sidebar.locator('.project-item', { hasText: 'Roof' }).click()
   await expect(page.locator('.tasks-title')).toHaveText('Roof')
 
-  await sidebar.getByRole('button', { name: 'Create Task', exact: true }).click()
+  await sidebar.getByRole('button', { name: 'Create task', exact: true }).click()
   await page
     .getByRole('dialog', { name: 'AI Task', exact: true })
     .getByRole('button', { name: 'Manual', exact: true })
@@ -3797,12 +3782,13 @@ test('Tasks: natural-language quick add parses into Advanced and saves every fie
 }) => {
   await page.goto('/tasks?project=inbox')
 
+  await openTools(page)
   const sidebar = page.locator('.tasks-sidebar')
   await sidebar.locator('.new-project-btn').click()
   await sidebar.locator('.new-project-row input').fill('Work')
   await sidebar.locator('.new-project-row input').press('Enter')
 
-  await sidebar.getByRole('button', { name: 'Create Task', exact: true }).click()
+  await sidebar.getByRole('button', { name: 'Create task', exact: true }).click()
   await page
     .getByRole('dialog', { name: 'AI Task', exact: true })
     .getByRole('button', { name: 'Manual', exact: true })
@@ -3832,7 +3818,7 @@ test('Tasks: natural-language quick add parses into Advanced and saves every fie
 test('Tasks: the Add Task dialog closes on Escape without creating anything', async ({ page }) => {
   await page.goto('/tasks')
 
-  await page.getByRole('button', { name: 'Create Task', exact: true }).click()
+  await page.getByRole('button', { name: 'Create task', exact: true }).click()
   await page
     .getByRole('dialog', { name: 'AI Task', exact: true })
     .getByRole('button', { name: 'Manual', exact: true })
@@ -3847,6 +3833,7 @@ test('Tasks: the Add Task dialog closes on Escape without creating anything', as
 test('Tasks: an overdue task is carried into Today and can be deleted', async ({ page }) => {
   await page.goto('/tasks')
 
+  await openTools(page)
   const sidebar = page.locator('.tasks-sidebar')
   await sidebar.locator('.new-project-btn').click()
   await sidebar.locator('.new-project-row input').fill('Roof')
@@ -3908,6 +3895,7 @@ test('Tasks: a task can be deleted from the list without opening it', async ({ p
 test('Tasks: a nested project name is not clipped by the row controls', async ({ page }) => {
   await page.goto('/tasks')
 
+  await openTools(page)
   const sidebar = page.locator('.tasks-sidebar')
   await sidebar.locator('.new-project-btn').click()
   await sidebar.locator('.new-project-row input').fill('Personal')
@@ -3986,6 +3974,7 @@ test('Inbox tabs hide empty categories and preserve the selected populated tab',
   await expect(page.locator('.ni-row .ni-category-pill')).toHaveCount(0)
 
   // The choice survives leaving the inbox and coming back.
+  await openTools(page)
   await page.locator('.nav-item', { hasText: 'Starred' }).click()
   await expect(page.locator('.ni-tabs')).toHaveCount(0)
   await page.locator('.nav-item', { hasText: 'Inbox' }).first().click()
@@ -4095,20 +4084,21 @@ test('two-finger swipes over the inbox list move between category tabs, and only
 
   // Outside the list the browser keeps the gesture (back/forward).
   const prevented = await page.evaluate(() => {
-    const sidebar = document.querySelector('.left-sidebar')
+    const sidebar = document.querySelector('.mail-tools')
     const event = new WheelEvent('wheel', { deltaX: 60, bubbles: true, cancelable: true })
     sidebar.dispatchEvent(event)
     return event.defaultPrevented
   })
   expect(prevented).toBe(false)
   await expect(list).toHaveCSS('overscroll-behavior-x', 'contain')
-  await expect(page.locator('.left-sidebar')).toHaveCSS('overscroll-behavior-x', 'auto')
+  await expect(page.locator('.mail-tools')).toHaveCSS('overscroll-behavior-x', 'auto')
 })
 
 test('Tasks: project favorites persist and can be removed from their shortcut', async ({
   page,
 }) => {
   await page.goto('/tasks')
+  await openTools(page)
   const sidebar = page.locator('.tasks-sidebar')
   await sidebar.getByRole('button', { name: 'New project', exact: true }).click()
   await sidebar.getByRole('textbox', { name: 'New project name' }).fill('Favorite project')
@@ -4118,20 +4108,22 @@ test('Tasks: project favorites persist and can be removed from their shortcut', 
   })
   await project.hover()
   await project.getByRole('button', { name: 'More actions for Favorite project' }).click()
-  await sidebar.getByRole('menuitem', { name: 'Add to favorites' }).click()
+  await sidebar.getByRole('menuitem', { name: 'Add to favourites' }).click()
   const favorite = sidebar.locator('.tasks-favorites-nav .project-item', {
     hasText: 'Favorite project',
   })
   await expect(favorite).toBeVisible()
   await page.reload()
+  await openTools(page)
   await expect(favorite).toBeVisible()
   await favorite.click()
   await expect(favorite).toHaveClass(/active/)
   await favorite.getByRole('button', { name: 'More actions for Favorite project' }).click()
-  await sidebar.getByRole('menuitem', { name: 'Remove from favorites' }).click()
+  await sidebar.getByRole('menuitem', { name: 'Remove from favourites' }).click()
   await expect(favorite).toHaveCount(0)
   await expect(project).toBeVisible()
   await page.reload()
+  await openTools(page)
   await expect(favorite).toHaveCount(0)
 })
 
@@ -4142,6 +4134,7 @@ test('Processing stays hidden with 0 pending messages', async ({ page }) => {
   await page.goto('/inbox?filter=processing')
   const processing = page.locator('.nav-item', { hasText: 'Processing' })
   await expect(processing).toHaveCount(0)
+  await openTools(page)
   await page.locator('.nav-item', { hasText: 'More' }).click()
   await expect(processing).toHaveCount(0)
 })
@@ -4153,6 +4146,7 @@ test('Processing stays hidden with 2 pending messages', async ({ page }) => {
   await page.goto('/inbox?filter=processing')
   const processing = page.locator('.nav-item', { hasText: 'Processing' })
   await expect(processing).toHaveCount(0)
+  await openTools(page)
   await page.locator('.nav-item', { hasText: 'More' }).click()
   await expect(processing).toHaveCount(0)
   await expect(page.locator('.ni-processing-notice')).toHaveCount(0)

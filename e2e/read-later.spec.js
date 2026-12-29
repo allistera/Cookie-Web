@@ -4,7 +4,7 @@ import { MESSAGES_API_URL } from '../src/lib/apiWorkers.js'
 
 const issue = fixtureEmails().find((email) => email.from_name === 'Netflix')
 const subject = issue.subject
-const feed = '/inbox?filter=label&label=Newsletters&received=today'
+const feed = '/mail/inbox?filter=label&label=Newsletters&received=today'
 const first = 'Behind the scenes of a nature documentary'
 const url = 'https://journal.example/nature?part=1&season=summer'
 const article = 'How the soundtrack came together'

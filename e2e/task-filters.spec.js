@@ -1,4 +1,4 @@
-import { expect, test } from './workerFixtures.js'
+import { openTools, expect, test } from './workerFixtures.js'
 
 // The tasks Worker fixture (scripts/localApi/plugin.js) keeps projects,
 // tasks and the saved-filter document per session, so the filter made here
@@ -20,7 +20,8 @@ test('Saved filters gather matching tasks across projects and can be edited, ren
   }
 
   await page.goto('/tasks?project=inbox')
-  await expect(page.locator('.tasks-favorites-nav')).toContainText('No favorites yet')
+  await openTools(page)
+  await expect(page.locator('.tasks-favorites-nav')).toContainText('No favourites yet')
 
   await page.getByRole('button', { name: 'New filter', exact: true }).click()
   const editor = page.getByRole('dialog', { name: 'New filter' })
@@ -65,6 +66,7 @@ test('Saved filters gather matching tasks across projects and can be edited, ren
   await page.keyboard.press('Enter')
   await expect(page.getByRole('heading', { level: 1, name: 'Urgent inbox' })).toBeVisible()
   await page.reload()
+  await openTools(page)
   await expect(page.getByRole('heading', { level: 1, name: 'Urgent inbox' })).toBeVisible()
   await expect(page.locator('.task-content')).toHaveText(['Urgent in Inbox'])
 
@@ -72,7 +74,7 @@ test('Saved filters gather matching tasks across projects and can be edited, ren
   await row.hover()
   await row.getByRole('button', { name: 'Delete filter Urgent inbox' }).click()
   await expect(page).toHaveURL(/project=inbox/)
-  await expect(page.locator('.tasks-favorites-nav')).toContainText('No favorites yet')
+  await expect(page.locator('.tasks-favorites-nav')).toContainText('No favourites yet')
   await page.getByRole('button', { name: 'Undo' }).click()
   await expect(page.locator('.tasks-favorites-nav .filter-item .nav-text')).toHaveText([
     'Urgent inbox',
@@ -99,6 +101,7 @@ test('A filter written as a query lists what it fits, sub-tasks included, and sa
   }
 
   await page.goto('/tasks?project=inbox')
+  await openTools(page)
   await page.getByRole('button', { name: 'New filter', exact: true }).click()
   const editor = page.getByRole('dialog', { name: 'New filter' })
   await expect(editor.getByRole('radio', { name: 'Query' })).toBeChecked()

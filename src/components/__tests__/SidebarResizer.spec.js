@@ -12,6 +12,8 @@ import {
 function mountAfterSidebar(renderedWidth = 240) {
   const host = document.createElement('div')
   const sidebar = document.createElement('aside')
+  sidebar.className = 'tools-group'
+  sidebar.textContent = 'Folders'
   Object.defineProperty(sidebar, 'offsetWidth', { value: renderedWidth })
   host.append(sidebar)
   document.body.append(host)
@@ -38,7 +40,7 @@ describe('SidebarResizer', () => {
     const handle = wrapper.get('[role="separator"]')
     expect(handle.attributes()).toMatchObject({
       'aria-orientation': 'vertical',
-      'aria-label': 'Resize sidebar',
+      'aria-label': 'Resize columns',
       'aria-valuemin': String(SIDEBAR_MIN_WIDTH),
       'aria-valuemax': String(SIDEBAR_MAX_WIDTH),
       tabindex: '0',

@@ -1,4 +1,4 @@
-import { expect, test as base } from './workerFixtures.js'
+import { openTools, goToView, expect, test as base } from './workerFixtures.js'
 
 // Keep this guard on successful smoke flows: other E2E specs deliberately
 // exercise failing requests. Attach before navigation and assert at teardown
@@ -18,18 +18,20 @@ const test = base.extend({
 })
 
 const routes = [
-  ['Today', '/ai-today', '.ai-today-view', '[data-testid="todo-card"]'],
+  ['Today', '/', '.today-view', '.action-list li'],
+  ['Daily briefing', '/today/briefing', '.ai-today-view', '[data-testid="todo-card"]'],
   ['Inbox', '/inbox', '#traditionalInboxView', '.ni-row'],
-  ['Calendar', '/calendar', '.calendar-view', '.calendar-list-item'],
+  ['Calendar', '/calendar', '.calendar-view', '.calendar-list-item', openTools],
   ['Documents', '/documents', '.documents-view', '.browser-item'],
   ['Tasks', '/tasks?project=inbox', '.tasks-view', '.add-task-btn'],
   ['Settings', '/settings/calendar', '.settings-page', '.calendar-settings-row'],
 ]
 
-for (const [name, path, view, ready] of routes) {
+for (const [name, path, view, ready, prepare] of routes) {
   test(`${name} loads without console errors`, async ({ page }) => {
     await page.goto(path)
     await expect(page.locator(view)).toBeVisible()
+    await prepare?.(page)
     await expect(page.locator(ready).first()).toBeVisible()
     await expect(page.locator('.tasks-loading')).toBeHidden()
     await expect(page.locator('meta[name="mobile-web-app-capable"]')).toHaveAttribute(
@@ -47,12 +49,10 @@ test('switching apps produces no console errors', async ({ page }) => {
     ['Calendar', '.calendar-view'],
     ['Documents', '.documents-view'],
     ['Tasks', '.tasks-view'],
-    ['Email', '#traditionalInboxView'],
+    ['Inbox', '#traditionalInboxView'],
   ]) {
-    await page.getByRole('button', { name: 'Switch Cookie app' }).hover()
-    await page.getByRole('menuitem', { name: app, exact: true }).click()
-    await page.mouse.move(0, 400)
-    await expect(page.locator('.logo-suffix')).toHaveText(app)
+    await goToView(page, app)
+    await expect(page.locator('.app-switcher, .left-sidebar')).toHaveCount(0)
     await expect(page.locator(view)).toBeVisible()
   }
 })

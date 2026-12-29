@@ -1,36 +1,44 @@
-import { expect, test } from './workerFixtures.js'
+import { openTools, expect, test } from './workerFixtures.js'
 import { SEARCH_API_URL } from '../src/lib/apiWorkers.js'
 
-test('Automations opens from the app switcher on the dashboard and reaches each page', async ({
+async function showHistory(dashboard) {
+  await dashboard.locator('summary[aria-label="More automation options"]').click()
+  await dashboard.getByRole('button', { name: 'Recent activity' }).click()
+}
+
+test('Automations opens from the top bar on the dashboard and reaches each page', async ({
   page,
 }) => {
-  await page.goto('/')
-  await page.getByRole('button', { name: 'Switch Cookie app' }).hover()
-  await page.getByRole('menuitem', { name: 'Automations' }).click()
-
+  await page.goto('/inbox')
+  await page
+    .getByRole('navigation', { name: 'Primary' })
+    .getByRole('link', { name: 'Automations' })
+    .click()
   await expect(page).toHaveURL(/\/automations$/)
-  // The switcher menu is hover-driven and the pointer is still parked on it,
-  // over the sidebar; park the mouse elsewhere so it cannot take the clicks.
-  await page.mouse.move(0, 400)
-  await expect(page.locator('.logo-suffix')).toHaveText('Automations')
-  const sidebar = page.getByRole('complementary', { name: 'Automations sidebar' })
+  await expect(page.locator('#app-navigation')).toHaveCount(0)
+  const sidebar = page.getByRole('region', { name: 'Automation tools' })
   const title = page.getByTestId('automations-view').getByRole('heading', { level: 1 })
   const dashboard = page.getByTestId('automations-dashboard')
-  await expect(title).toHaveText(/^Good (morning|afternoon|evening), Allister\.$/)
+  await expect(title).toContainText('What Cookie handles.')
+  await expect(title).toContainText('0 running.')
+  await showHistory(dashboard)
   await expect(dashboard.getByRole('status')).toHaveText('No automation runs yet.')
+  await dashboard.locator('summary').click()
   await expect(dashboard.getByRole('link', { name: /Open ChatGPT/ })).toHaveAttribute(
     'href',
     /^https:\/\/chatgpt\.com\/\?prompt=Every\+Friday/,
   )
 
-  await sidebar.getByRole('link', { name: 'Connections', exact: true }).click()
+  await dashboard.getByRole('link', { name: 'Connections', exact: true }).click()
   await expect(title).toHaveText('Connections')
+  await openTools(page)
   await sidebar.getByRole('link', { name: 'MCP Server', exact: true }).click()
   await expect(title).toHaveText('MCP Server')
   await sidebar.getByRole('link', { name: 'Dashboard', exact: true }).click()
   await expect(dashboard).toBeVisible()
 
-  await sidebar.getByRole('link', { name: 'Create Automation' }).click()
+  await dashboard.locator('summary').click()
+  await dashboard.getByRole('link', { name: 'Advanced setup' }).click()
   await expect(page).toHaveURL(/\/automations\/new$/)
   await expect(title).toHaveText('Create Automation')
 })
@@ -71,8 +79,10 @@ test('an automation is created from its template, run now, switched off and dele
   await expect(page).toHaveURL(/\/automations$/)
   const dashboard = page.getByTestId('automations-dashboard')
   const row = ownAutomations(dashboard)
+  await row.locator('.rule-summary').click()
   await expect(row).toContainText('Reschedule Overdue Tasks to Today')
   await expect(row).toContainText('Weekdays at 06:30 · Next run')
+  await showHistory(dashboard)
   await expect(dashboard.getByRole('status')).toHaveText('No automation runs yet.')
 
   await row.getByRole('button', { name: /^Dry run / }).click()
@@ -109,10 +119,12 @@ test('an automation is created from its template, run now, switched off and dele
   await expect(run).toHaveCount(2)
   await expect(run.first()).toContainText('Nothing was overdue.')
 
-  await row.getByRole('checkbox').uncheck()
+  await row.getByRole('switch').uncheck()
   await expect(row).toContainText('Switched off')
   // The automation and its activity are still there after a reload.
   await page.reload()
+  await row.locator('.rule-summary').click()
+  await showHistory(dashboard)
   await expect(row).toContainText('Switched off')
   await expect(run).toHaveCount(2)
 
@@ -149,7 +161,8 @@ test('an automation can be chained to run automatically when another finishes su
 
   const firstRow = dashboard
     .getByTestId('dashboard-automation')
-    .filter({ hasText: 'First automation' })
+    .filter({ has: page.getByRole('switch', { name: 'First automation' }) })
+  await firstRow.locator('.rule-summary').click()
   await firstRow.getByRole('button', { name: 'Dry run First automation' }).click()
   await expect(dashboard.getByTestId('dry-run-chained')).toContainText('“Second automation”')
   await dashboard.getByRole('button', { name: 'Dismiss dry run preview' }).click()
@@ -173,6 +186,7 @@ test('an automation’s Settings change its AI Task and schedule, and a refused 
   await page.goto('/automations')
   const dashboard = page.getByTestId('automations-dashboard')
   const row = dashboard.getByTestId('dashboard-automation').filter({ hasText: 'Weekly review' })
+  await row.locator('.rule-summary').click()
   await expect(row).toContainText('Fri at 17:00 · Next run')
   await row.getByRole('link', { name: 'Settings for Weekly review' }).click()
   await expect(page).toHaveURL(/\/automations\/job\?id=[\w-]+$/)
@@ -213,6 +227,7 @@ test('an automation’s Settings change its AI Task and schedule, and a refused 
   await save.click()
 
   await expect(page).toHaveURL(/\/automations$/)
+  await row.locator('.rule-summary').click()
   await expect(row).toContainText('Every 2 hours from 09:00 to 17:00, weekdays · Next run')
   // The run follows the new AI Task.
   await row.getByRole('button', { name: /^Run .* now$/ }).click()
@@ -279,6 +294,7 @@ test('a run decides what is overdue by the date in the automation’s own time z
   const dashboard = page.getByTestId('automations-dashboard')
   const rows = ownAutomations(dashboard)
   // A schedule kept in another zone names it beside its times.
+  await rows.locator('.rule-summary').click()
   await expect(rows).toContainText('Every day at 00:00 · Next run')
   await expect(rows).toContainText(`${WEST} time`)
 
@@ -289,6 +305,7 @@ test('a run decides what is overdue by the date in the automation’s own time z
   await createAutomation(page, EAST)
   await page.reload()
   await expect(rows).toHaveCount(2)
+  await rows.nth(1).locator('.rule-summary').click()
   await rows
     .nth(1)
     .getByRole('button', { name: /^Run .* now$/ })
@@ -327,14 +344,13 @@ test('a run leaves Todoist tasks alone only while Todoist syncs tasks, and Tasks
   await expect(task.locator('.task-due.overdue')).toHaveCount(1)
 
   // Moving between the apps inside the page keeps what Tasks has loaded.
-  const openApp = async (name) => {
-    await page.getByRole('button', { name: 'Switch Cookie app' }).hover()
-    await page.getByRole('menuitem', { name }).click()
-    await page.mouse.move(0, 400)
-  }
-  await openApp('Automations')
+  await page
+    .getByRole('navigation', { name: 'Primary' })
+    .getByRole('link', { name: 'Automations' })
+    .click()
   const dashboard = page.getByTestId('automations-dashboard')
   const runs = dashboard.getByTestId('dashboard-run')
+  await ownAutomations(dashboard).locator('.rule-summary').click()
   const runNow = ownAutomations(dashboard).getByRole('button', { name: /^Run .* now$/ })
   await runNow.click()
   await expect(runs.first()).toContainText('Nothing was overdue. I left 1 Todoist task as it is.')
@@ -347,7 +363,16 @@ test('a run leaves Todoist tasks alone only while Todoist syncs tasks, and Tasks
 
   // Back in Tasks, the same list shows the new date rather than the rows it
   // had loaded before the run.
-  await openApp('Tasks')
+  await page
+    .getByRole('navigation', { name: 'Primary' })
+    .getByRole('link', { name: 'Plan' })
+    .click()
+  await page.getByRole('link', { name: 'All tasks' }).click()
+  await openTools(page)
+  await page
+    .getByRole('navigation', { name: 'Task views' })
+    .getByRole('link', { name: 'Inbox', exact: true })
+    .click()
   await expect(task).toBeVisible()
   await expect(task.locator('.task-due.overdue')).toHaveCount(0)
 })
@@ -368,6 +393,7 @@ test('system automations run in the background and stay hidden on the dashboard'
   await page.goto('/automations')
   const dashboard = page.getByTestId('automations-dashboard')
   await expect(dashboard.getByText('You have no automations yet.')).toBeVisible()
+  await showHistory(dashboard)
   await expect(dashboard.getByText('No automation runs yet.')).toBeVisible()
   await expect(dashboard.getByTestId('dashboard-automation')).toHaveCount(0)
   await expect(dashboard.getByTestId('dashboard-run')).toHaveCount(0)
@@ -431,10 +457,12 @@ test('Chat is Cookie Assistant on a page: ask, follow up, start again', async ({
   expect(requests[1].messages).toHaveLength(3)
 
   // The header's drawer shows the same conversation.
+  await page.getByRole('button', { name: 'Account', exact: true }).click()
   await page.getByRole('button', { name: 'Show AI chat' }).click()
   await expect(
     page.getByRole('dialog', { name: 'Cookie Assistant' }).locator('.chat-msg'),
   ).toHaveCount(4)
+  await page.getByRole('button', { name: 'Account', exact: true }).click()
   await page.getByRole('button', { name: 'Hide AI chat' }).click()
 
   await chat.getByRole('button', { name: 'New chat' }).click()
@@ -474,9 +502,10 @@ test('Connections lists Todoist, which is connected by signing in and lists its 
     'https://ai.todoist.net/mcp',
   )
   // Its row in the sidebar stays lit on the details page.
+  await openTools(page)
   await expect(
     page
-      .getByRole('complementary', { name: 'Automations sidebar' })
+      .getByRole('region', { name: 'Automation tools' })
       .getByRole('link', { name: 'Connections', exact: true }),
   ).toHaveClass(/active/)
 
@@ -510,12 +539,22 @@ test('Connections lists Todoist, which is connected by signing in and lists its 
   await connections.getByLabel('Todoist').check()
   await form.getByRole('button', { name: 'Create automation' }).click()
   await page
+    .getByTestId('dashboard-automation')
+    .filter({ hasText: 'Plan the day' })
+    .locator('.rule-summary')
+    .click()
+  await page
     .getByTestId('automations-dashboard')
     .getByRole('link', { name: 'Settings for Plan the day' })
     .click()
   await expect(connections.getByLabel('Todoist')).toBeChecked()
   await connections.getByLabel('Todoist').uncheck()
   await form.getByRole('button', { name: 'Save' }).click()
+  await page
+    .getByTestId('dashboard-automation')
+    .filter({ hasText: 'Plan the day' })
+    .locator('.rule-summary')
+    .click()
   await page
     .getByTestId('automations-dashboard')
     .getByRole('link', { name: 'Settings for Plan the day' })
@@ -645,11 +684,17 @@ test('Cookie has its own connection and can be turned off per automation', async
   await form.getByLabel('AI Task', { exact: true }).fill('Write a daily report.')
   await cookie.uncheck()
   await form.getByRole('button', { name: 'Create automation' }).click()
+  const summary = page
+    .getByTestId('dashboard-automation')
+    .filter({ hasText: 'Daily report' })
+    .locator('.rule-summary')
   const settings = page.getByRole('link', { name: 'Settings for Daily report' })
+  await summary.click()
   await settings.click()
   await expect(cookie).not.toBeChecked()
   await cookie.check()
   await form.getByRole('button', { name: 'Save' }).click()
+  await summary.click()
   await settings.click()
   await page.reload()
   await expect(cookie).toBeChecked()
@@ -694,4 +739,111 @@ test('Templates is a gallery of ideas that can be searched and expanded', async 
   await gallery.getByLabel('Describe an automation').fill('Archive old newsletters')
   await send.click()
   await expect(page).toHaveURL(/\/automations\/new$/)
+})
+
+test('Automation switches, review and keyboard controls work across widths', async ({
+  page,
+}, testInfo) => {
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
+  const zone = await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone)
+  await createAutomation(page, zone, {
+    name: 'Weekly review',
+    instruction: 'Review my open tasks',
+    expression: '0 9 * * 1-5',
+  })
+  await createAutomation(page, zone, {
+    name: 'Weekly summary',
+    instruction: 'Summarise my notes',
+    expression: '0 16 * * 5',
+  })
+  const rules = [
+    ['expense', 'create_task'],
+    ['travel', 'star'],
+    ['offers', 'mark_done'],
+  ]
+  for (const [value, type] of rules) {
+    const res = await page.request.post('/__e2e__/labels-api/labels/rules', {
+      data: {
+        name: value,
+        kind: 'conditions',
+        match_type: 'all',
+        enabled: value !== 'offers',
+        conditions: [{ field: 'subject', operator: 'contains', value }],
+        actions: [type === 'create_task' ? { type, task_due: 'today' } : { type }],
+      },
+    })
+    expect(res.ok()).toBe(true)
+  }
+  await page.goto('/automations/dashboard')
+  await expect(page).toHaveURL(/\/automations$/)
+  const dashboard = page.getByTestId('automations-dashboard')
+  const heading = dashboard.getByRole('heading', { level: 1 })
+  await expect(heading).toContainText('4 running.')
+  await expect(dashboard.getByRole('switch')).toHaveCount(5)
+  await page.mouse.move(0, 0)
+  for (const width of [1280, 375, 1600]) {
+    await page.setViewportSize({ width, height: width === 375 ? 812 : 800 })
+    expect(await dashboard.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    expect(
+      await dashboard
+        .locator('.rule-summary, [role=switch], summary, .primary')
+        .evaluateAll((els) => els.every((el) => el.offsetHeight >= 44 && el.offsetWidth >= 44)),
+    ).toBe(true)
+    const list = await dashboard.locator('.dashboard-list').boundingBox()
+    const panel = await dashboard.locator('aside').boundingBox()
+    expect(panel.y >= list.y + list.height).toBe(width === 375)
+    await testInfo.attach('automations-' + width, {
+      body: await page.screenshot({ animations: 'disabled' }),
+      contentType: 'image/png',
+    })
+  }
+  const offer = dashboard.getByRole('switch', { name: 'offers' })
+  await offer.press('Space')
+  await expect(heading).toContainText('5 running.')
+  await expect(offer).toBeEnabled()
+  await page.reload()
+  await expect(offer).toBeChecked()
+  const menu = dashboard.locator('summary')
+  await menu.press('Enter')
+  const advanced = dashboard.getByRole('link', { name: 'Advanced setup' })
+  await advanced.press('Escape')
+  await expect(advanced).toBeHidden()
+  await expect(menu).toBeFocused()
+
+  await page.route('**/rule-draft', (route) =>
+    route.fulfill({
+      json: {
+        draft: {
+          name: 'Questions',
+          kind: 'conditions',
+          conditions: [{ field: 'subject', operator: 'contains', value: 'question' }],
+          match_type: 'all',
+          actions: [{ type: 'star' }],
+        },
+      },
+    }),
+  )
+  const saves = []
+  page.on('request', (req) => {
+    if (req.url().endsWith('/labels/rules') && req.method() === 'POST')
+      saves.push(req.postDataJSON())
+  })
+  const field = dashboard.getByRole('textbox')
+  await field.fill('Star questions')
+  await dashboard.getByRole('button', { name: 'Create automation' }).click()
+  await expect(dashboard.locator('aside')).toContainText('When the subject contains “question”')
+  await expect(dashboard.locator('aside')).toContainText('Star the email')
+  expect(saves).toHaveLength(0)
+  await testInfo.attach('automations-review', {
+    body: await page.screenshot({ animations: 'disabled' }),
+    contentType: 'image/png',
+  })
+  await dashboard.getByRole('button', { name: 'Edit', exact: true }).click()
+  await expect(field).toHaveValue('Star questions')
+  await dashboard.getByRole('button', { name: 'Create automation' }).click()
+  await dashboard.getByRole('button', { name: 'Confirm and turn on' }).click()
+  await expect(heading).toContainText('6 running.')
+  expect(saves).toHaveLength(1)
+  await page.reload()
+  await expect(dashboard.getByRole('switch', { name: 'Questions' })).toBeChecked()
 })

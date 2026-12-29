@@ -12,6 +12,7 @@ test('pressing B on an open email makes the bucket, which keeps the email across
   await expect(page.locator('.ni-reader-topbar')).toBeVisible()
   await page.keyboard.press('b')
   await expect(page.getByText('Pinned to the bucket.')).toBeVisible()
+  await page.getByRole('button', { name: 'Account', exact: true }).click()
   await expect(bucketButton).toBeVisible()
 
   await bucketButton.click()
@@ -31,6 +32,7 @@ test('pressing B on an open email makes the bucket, which keeps the email across
   // A reload keeps the bucket but closes the reader; the bucket's row opens
   // the email again.
   await page.reload()
+  await page.getByRole('button', { name: 'Account', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Open bucket: Floor plan review' })).toBeVisible()
   await page.getByRole('button', { name: 'Open bucket: Floor plan review' }).click()
   await panel.getByRole('link', { name: /Revised Floor Plan/ }).click()
@@ -41,6 +43,7 @@ test('pressing B on an open email makes the bucket, which keeps the email across
   // The same key on the same email takes it out again.
   await page.keyboard.press('b')
   await expect(page.getByText('Removed from the bucket.')).toBeVisible()
+  await page.getByRole('button', { name: 'Account', exact: true }).click()
   await page.getByRole('button', { name: 'Open bucket: Floor plan review' }).click()
   await expect(panel).toContainText('0 items')
 
@@ -82,6 +85,7 @@ test('the event dialog has a pin button, and the bucket opens the event again', 
   await expect(page.getByRole('button', { name: 'Unpin from bucket' })).toBeVisible()
   await page.getByRole('button', { name: 'Close', exact: true }).click()
 
+  await page.getByRole('button', { name: 'Account', exact: true }).click()
   await page.getByRole('button', { name: /^Open bucket/ }).click()
   const panel = page.getByRole('dialog', { name: 'Bucket' })
   const item = panel.getByRole('link', { name: /Acme legal sync/ })

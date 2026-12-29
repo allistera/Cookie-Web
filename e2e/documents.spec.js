@@ -1,6 +1,6 @@
 import { Buffer } from 'node:buffer'
 import { readFile } from 'node:fs/promises'
-import { expect, test } from './workerFixtures.js'
+import { openTools, goToView, expect, submitSearch, test } from './workerFixtures.js'
 import {
   FIXTURE_FLOOR_PLAN_DOCUMENT_ID as FLOOR_PLAN,
   FIXTURE_PROJECTS_FOLDER_ID,
@@ -61,24 +61,19 @@ function blockBuilders(page) {
   return { insert, heading, paragraph }
 }
 
-test('The app switcher opens Documents: tree, editor with autosave, and starring all work', async ({
+test('Search opens Documents: tree, editor with autosave, and starring all work', async ({
   page,
 }) => {
-  await page.goto('/')
+  await page.goto('/inbox')
 
-  // Documents joins Email and Calendar in the header app switcher.
-  const trigger = page.getByRole('button', { name: 'Switch Cookie app' })
-  await trigger.hover()
-  const documentsLink = page.getByRole('menuitem', { name: 'Documents' })
-  await expect(documentsLink).toBeVisible()
-  await documentsLink.click()
-
+  await goToView(page, 'Documents')
   await expect(page).toHaveURL(/\/documents$/)
-  await expect(page.locator('.logo-suffix')).toHaveText('Documents')
+  await expect(page.locator('.tools-grid')).toBeHidden()
   // The combined header search bar (mail + documents) also shows here.
   await expect(page.locator('.search-bar-container')).toHaveCount(1)
 
-  // The left sidebar shows the fixture folder tree; folders start closed.
+  // Folders and tags shows the fixture folder tree; folders start closed.
+  await openTools(page)
   const sidebar = page.locator('.documents-sidebar')
   await expect(sidebar.getByText('Projects')).toBeVisible()
   await expect(sidebar.getByText('Kitchen Renovation')).toBeHidden()
@@ -182,6 +177,7 @@ test('The app switcher opens Documents: tree, editor with autosave, and starring
   // fixture backend persists per browser session).
   await expect(sidebar.locator('.doc-item', { hasText: 'Meeting notes' })).toBeVisible()
   await page.reload()
+  await openTools(page)
   await expect(page.locator('.document-title')).toHaveText('Meeting notes')
   await expect(page.getByText('Agenda for Thursday.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Remove #meeting' })).toBeVisible()
@@ -395,6 +391,7 @@ test('A settings template can create a pre-filled independent document', async (
   await expect(page.locator('.document-template-row', { hasText: 'Weekly meeting' })).toBeVisible()
 
   await page.goto('/documents')
+  await openTools(page)
   await expect(page.getByRole('link', { name: '#home, 1 document' })).toBeVisible()
   await page.locator('.new-doc-button').click()
   await page.getByRole('button', { name: /Weekly meeting/ }).click()
@@ -1023,6 +1020,7 @@ test('A Kanban task card can be dragged into another swimlane and persists', asy
 test('Folders can be created inline and documents dragged between them', async ({ page }) => {
   await page.goto('/documents')
 
+  await openTools(page)
   const sidebar = page.locator('.documents-sidebar')
   await sidebar.getByRole('button', { name: 'New folder', exact: true }).click()
   await sidebar.getByLabel('New folder name').fill('Reading list')
@@ -1081,18 +1079,17 @@ test('The header search from Documents finds documents by content on the /search
   // Type-ahead matches a word from the body, not just the title, and lands
   // on the dedicated /search results page rather than filtering the
   // dashboard in place.
-  const searchInput = page.locator('.search-input')
-  await searchInput.fill('bay window')
+  await submitSearch(page, 'bay window')
   await expect(page).toHaveURL(/\/search\?/)
   await expect(page.locator('.search-result-doc', { hasText: 'Floor plan notes' })).toBeVisible()
   await expect(page.locator('.search-result-doc', { hasText: 'Scratchpad' })).toHaveCount(0)
 
   // A query matching nothing shows the empty state, not a stale list.
-  await searchInput.fill('xyznotfound')
+  await submitSearch(page, 'xyznotfound')
   await expect(page.locator('.search-results-empty')).toContainText('No results')
 
   // Clicking a result opens that document directly.
-  await searchInput.fill('floor')
+  await submitSearch(page, 'floor')
   await page.locator('.search-result-doc', { hasText: 'Floor plan notes' }).click()
   await expect(page).toHaveURL(new RegExp(`/documents/${FLOOR_PLAN}$`))
 })
@@ -1119,6 +1116,7 @@ test('The default content for new daily notes can be customized in Settings > Do
 
   // The Documents sidebar's "Today" shortcut seeds a fresh note with it.
   await page.goto('/documents')
+  await openTools(page)
   await page.locator('.time-management-nav').getByRole('button', { name: 'Today' }).click()
   await expect(page).toHaveURL(A_DOCUMENT)
   await expect(page.getByText('Standup notes')).toBeVisible()
@@ -1154,6 +1152,7 @@ test('A failed autosave keeps the draft open through navigation and can be retri
   })
   await page.locator('.document-title').fill('Draft that must survive')
   await expect(page.getByRole('button', { name: 'Retry save' })).toBeVisible()
+  await openTools(page)
   await page.locator('.documents-sidebar .doc-item', { hasText: 'Scratchpad' }).first().click()
   await expect(page).toHaveURL(new RegExp(`${FLOOR_PLAN}$`))
   await expect(page.locator('.document-title')).toHaveText('Draft that must survive')
@@ -1274,6 +1273,7 @@ test('Multiple spreadsheet blocks load independently and retain their own values
 
 test('Document icons autosave alongside title edits and survive reload', async ({ page }) => {
   await page.goto('/documents')
+  await openTools(page)
   await page.locator('.documents-sidebar .doc-item', { hasText: 'Scratchpad' }).click()
   const icon = page.getByRole('button', { name: 'Change document icon' })
   await expect(icon).toBeVisible()
@@ -1312,6 +1312,7 @@ test('Document icons autosave alongside title edits and survive reload', async (
 
 test('A document icon can be chosen from the built-in icon set and persists', async ({ page }) => {
   await page.goto('/documents')
+  await openTools(page)
   await page.locator('.documents-sidebar .doc-item', { hasText: 'Scratchpad' }).click()
   const icon = page.getByRole('button', { name: 'Change document icon' })
   await icon.click()
@@ -1339,6 +1340,7 @@ test('A document icon can be chosen from the built-in icon set and persists', as
 
 test('A failed document icon save keeps the selection available for retry', async ({ page }) => {
   await page.goto('/documents')
+  await openTools(page)
   await page.locator('.documents-sidebar .doc-item', { hasText: 'Scratchpad' }).click()
   await page.route('**/documents', async (route) => {
     if (route.request().method() === 'PATCH') return route.fulfill({ status: 500, body: '{}' })
@@ -1361,6 +1363,7 @@ test('A failed document icon save keeps the selection available for retry', asyn
 
 test('Document AI slides out on the right and closes with keyboard or button', async ({ page }) => {
   await page.goto('/documents')
+  await openTools(page)
   await page.locator('.documents-sidebar .doc-item', { hasText: 'Scratchpad' }).click()
   const toggle = page.getByRole('button', { name: 'Open document AI' })
   const panel = page.getByRole('complementary', { name: 'Document AI' })
@@ -1411,6 +1414,7 @@ test('Document AI sends the latest draft, previews edits and applies them throug
     })
   })
   await page.goto('/documents')
+  await openTools(page)
   await page.locator('.documents-sidebar .doc-item', { hasText: 'Scratchpad' }).click()
   await waitForEditorReady(page)
   await page.locator('.document-title').fill('Latest title')
@@ -1452,6 +1456,7 @@ test('Document AI refuses to overwrite edits made after requesting a suggestion'
     }),
   )
   await page.goto('/documents')
+  await openTools(page)
   await page.locator('.documents-sidebar .doc-item', { hasText: 'Scratchpad' }).click()
   await page.getByRole('button', { name: 'Open document AI' }).click()
   const panel = page.getByRole('complementary', { name: 'Document AI' })
@@ -1549,6 +1554,7 @@ test('Navigating away cancels Document AI without adding its reply to another do
     })
   })
   await page.goto('/documents')
+  await openTools(page)
   await page.locator('.documents-sidebar .doc-item', { hasText: 'Scratchpad' }).click()
   await page.getByRole('button', { name: 'Open document AI' }).click()
   await page.getByRole('textbox', { name: 'Message document AI' }).fill('Review this')
@@ -1599,6 +1605,7 @@ test('AI document creation finishes saving without overriding later navigation',
   await page.getByRole('button', { name: 'Send message' }).click()
   await page.getByRole('button', { name: 'Create document', exact: true }).click()
   await requested
+  await openTools(page)
   await page.locator('.documents-sidebar .doc-item', { hasText: 'Scratchpad' }).click()
   await expect(page.locator('.document-title')).toHaveText('Scratchpad')
   const saved = page.waitForResponse(
@@ -1695,6 +1702,7 @@ test('Files dropped on the Documents view upload into the folder they land on', 
   await expect(fileCard('on-card.txt')).toHaveCount(0)
 
   // So does a folder in the sidebar tree, whatever the pane is showing.
+  await openTools(page)
   const sidebar = page.locator('.documents-sidebar')
   await dropFile(page, sidebar.locator('.folder-item', { hasText: 'Kitchen' }), 'on-sidebar.txt')
   await expect(
@@ -1727,6 +1735,7 @@ test('Document AI reuses an opaque conversation ID across turns and resets on na
   }
   expect(ids[0]).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i)
   expect(ids[1]).toBe(ids[0])
+  await openTools(page)
   await page.locator('.documents-sidebar .doc-item', { hasText: 'Scratchpad' }).click()
   await waitForEditorReady(page)
   await page.getByRole('button', { name: 'Open document AI' }).click()

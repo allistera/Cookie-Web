@@ -170,7 +170,7 @@ async function save({ asNew = false } = {}) {
         {{
           isMail
             ? 'Saved mail views use keyword search. Choose the folder explicitly.'
-            : 'Pinned searches stay in the sidebar and open straight to matching results.'
+            : 'Pinned searches appear in Saved views and open straight to matching results.'
         }}
       </p>
       <label>

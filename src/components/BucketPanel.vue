@@ -272,11 +272,11 @@ onBeforeUnmount(() => {
 <style scoped>
 .bucket-panel {
   position: fixed;
-  top: 58px;
+  top: calc(var(--top-bar-height) + var(--space-1));
   right: 16px;
   z-index: var(--z-dropdown);
   width: min(560px, calc(100vw - 32px));
-  max-height: calc(100vh - 74px);
+  max-height: calc(100dvh - var(--top-bar-height) - var(--space-3));
   display: flex;
   flex-direction: column;
   padding: 20px;

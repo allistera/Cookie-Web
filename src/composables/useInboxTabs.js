@@ -48,21 +48,22 @@ const FILTER_META = {
  * `readerOnly` returns whether the view is only a reading panel, in which
  * case nothing is loaded and the list is empty.
  */
-export function useInboxTabs({ readerOnly }) {
+export function useInboxTabs({ readerOnly, folderQuery }) {
   const store = useInboxStore()
   const route = useRoute()
+  const query = computed(() => (folderQuery ? folderQuery() : route.query))
 
-  const activeFilter = computed(() => (FILTER_META[route.query.filter] ? route.query.filter : null))
+  const activeFilter = computed(() => (FILTER_META[query.value.filter] ? query.value.filter : null))
 
   // The Feed is the Newsletters label folder narrowed to today's mail, shown as
   // a blog of open posts instead of rows (components/TheFeed.vue). The folder
   // spans Done, and Done leaves its posts in place while The Feed is open.
-  const isFeed = computed(() => isFeedQuery(route.query))
+  const isFeed = computed(() => isFeedQuery(query.value))
 
   // The sent list refreshes on every visit — cheap, and it picks up mail sent
   // from other devices since the last look.
   watch(
-    [activeFilter, () => route.query.label, isFeed],
+    [activeFilter, () => query.value.label, isFeed],
     ([filter, label, feed]) => {
       if (readerOnly()) return
       if (filter === 'sent') store.loadSentEmails()
@@ -198,13 +199,13 @@ export function useInboxTabs({ readerOnly }) {
 
   const headerTitle = computed(() => {
     if (isFeed.value) return 'The Feed'
-    if (activeFilter.value === 'label') return route.query.label
+    if (activeFilter.value === 'label') return query.value.label
     return FILTER_META[activeFilter.value]?.title
   })
 
   // Paper Trail is a label folder with its own icon and empty state.
   const isPaperTrail = computed(
-    () => activeFilter.value === 'label' && route.query.label === PAPER_TRAIL_LABEL,
+    () => activeFilter.value === 'label' && query.value.label === PAPER_TRAIL_LABEL,
   )
 
   const headerIcon = computed(() => {
@@ -214,7 +215,7 @@ export function useInboxTabs({ readerOnly }) {
 
   const headerIconStyle = computed(() => {
     if (activeFilter.value !== 'label' || isFeed.value) return undefined
-    const label = store.allLabels.find((l) => l.name === route.query.label)
+    const label = store.allLabels.find((l) => l.name === query.value.label)
     return label ? { color: label.color } : undefined
   })
 
@@ -335,14 +336,22 @@ export function useInboxTabs({ readerOnly }) {
     }
 
     const today = []
-    const dueToday = []
+    const reminders = new Map()
     const yesterday = []
     const lastSevenDays = []
     const earlier = []
     for (const email of filteredEmails.value) {
       if (!activeFilter.value && !store.activeSearchQuery && isDueNow(email, now)) {
-        dueToday.push(email)
-        continue
+        // Important also includes future follow-ups. Group by the local
+        // reminder day, never the original sent date or the tab it landed in.
+        const scheduled = new Date(email.scheduledFor ?? NaN)
+        const due = scheduled <= now ? scheduled : new Date(email.followUpAt ?? NaN)
+        if (Number.isFinite(due.getTime())) {
+          const day = due.setHours(0, 0, 0, 0)
+          if (!reminders.has(day)) reminders.set(day, [])
+          reminders.get(day).push(email)
+          continue
+        }
       }
       const sentAt = new Date(email.sentAt).getTime()
       if (sentAt >= startOfToday) today.push(email)
@@ -351,7 +360,12 @@ export function useInboxTabs({ readerOnly }) {
       else earlier.push(email)
     }
     const groups = []
-    if (dueToday.length) groups.push(group('Due Today', dueToday))
+    for (const [stamp, emails] of [...reminders].sort(([a], [b]) => a - b)) {
+      const due = new Date(stamp)
+      const format =
+        due.getFullYear() === now.getFullYear() ? DAY_MONTH_FORMATTER : DAY_MONTH_YEAR_FORMATTER
+      groups.push(group(stamp === startOfToday ? 'Due today' : `Due ${format.format(due)}`, emails))
+    }
     if (today.length) groups.push(group('Today', today))
     if (yesterday.length) groups.push(group('Yesterday', yesterday))
     if (lastSevenDays.length) groups.push(group('Last seven days', lastSevenDays))
@@ -379,7 +393,7 @@ export function useInboxTabs({ readerOnly }) {
     if (store.activeSearchQuery || activeFilter.value) return true
     return (
       groupOpenOverrides.value.get(label) ??
-      (label === emailGroups.value[0]?.label || label === 'Due Today' || label === 'Today')
+      (label === emailGroups.value[0]?.label || label.startsWith('Due ') || label === 'Today')
     )
   }
 

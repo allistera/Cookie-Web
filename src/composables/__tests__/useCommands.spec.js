@@ -26,6 +26,7 @@ async function setupCommands(routeName = 'ai-inbox') {
     history: createMemoryHistory(),
     routes: [
       { path: '/', name: 'ai-inbox', component: { template: '<div />' } },
+      { path: '/mail', name: 'mail', component: { template: '<div />' } },
       { path: '/inbox', name: 'traditional-inbox', component: { template: '<div />' } },
       { path: '/calendar', name: 'calendar', component: { template: '<div />' } },
       { path: '/documents/:id?', name: 'documents', component: { template: '<div />' } },
@@ -86,6 +87,24 @@ describe('useCommands', () => {
     expect(ids).not.toContain('star')
     expect(ids).toContain('go-inbox')
     expect(ids).toContain('open-settings')
+  })
+
+  it('keeps the selected message when a Mail command needs the full reader', async () => {
+    const email = makeEmail()
+    store.labelEmails = [email]
+    store.openEmailId = email.id
+    const { commands, push } = await setupCommands('mail')
+    await commands.value.find((command) => command.id === 'forward').run()
+    expect(push).toHaveBeenCalledWith({
+      path: '/mail/inbox',
+      query: { open: email.id, linked: '1' },
+    })
+    expect(useAppBusStore().readerActionRequest.action).toBe('forward')
+    await commands.value.find((command) => command.id === 'go-all-mail').run()
+    expect(push).toHaveBeenCalledWith({
+      name: 'search',
+      query: { q: 'in:all', scope: 'mail', mode: 'keyword' },
+    })
   })
 
   it('navigates to each saved view and pinned search through the command palette', async () => {
@@ -522,6 +541,14 @@ describe('useCommands', () => {
     const { commands, push } = await setupCommands()
     const byId = Object.fromEntries(commands.value.map((c) => [c.id, c]))
 
+    byId['go-blocked'].run()
+    expect(push).toHaveBeenCalledWith('/mail/inbox?filter=blocked')
+    byId['go-screening'].run()
+    expect(push).toHaveBeenCalledWith('/mail/inbox?filter=screening')
+    byId['go-habits'].run()
+    expect(push).toHaveBeenCalledWith('/plan/tasks/habits')
+    byId['go-briefing'].run()
+    expect(push).toHaveBeenCalledWith('/today/briefing')
     byId['go-starred'].run()
     expect(push).toHaveBeenCalledWith({ path: '/inbox', query: { filter: 'starred' } })
 

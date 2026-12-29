@@ -1,4 +1,4 @@
-import { expect, test } from './workerFixtures.js'
+import { openTools, expect, test } from './workerFixtures.js'
 
 // The tasks Worker fixture (scripts/localApi/plugin.js) stands in for
 // Todoist: a saved token "connects" the fixture account, and each sync
@@ -30,6 +30,7 @@ test('Todoist connects from Settings, syncs on demand and shows the mirrored wor
   await expect(page.locator('.todoist-status')).toContainText('Last synced')
 
   await page.goto('/tasks?project=inbox')
+  await openTools(page)
   const projects = page.getByRole('navigation', { name: 'My projects' })
   await expect(projects.getByText('Todoist Work')).toBeVisible()
   await expect(page.locator('.task-content')).toContainText(['Reply to the landlord'])

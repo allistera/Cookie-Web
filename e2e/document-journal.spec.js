@@ -1,4 +1,4 @@
-import { expect, test } from './workerFixtures.js'
+import { openTools, expect, test } from './workerFixtures.js'
 import { FIXTURE_SCRATCHPAD_DOCUMENT_ID as DOC } from '../scripts/localApi/fixtures/documents.js'
 import { CALENDAR_API_URL, EMAILS_API_URL, TASKS_API_URL } from '../src/lib/apiWorkers.js'
 
@@ -67,6 +67,7 @@ test('A daily note brings the local day together and saves only the reflection',
       saves.push(req.postData())
   })
   await page.goto('/documents')
+  await openTools(page)
   await page.locator('.time-management-nav').getByRole('button', { name: 'Today' }).click()
   const journal = page.getByRole('region', { name: 'Daily journal' })
   await expect(journal).toContainText('Sunday 8 March')

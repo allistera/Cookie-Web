@@ -5,7 +5,11 @@ test('mail separates promises and suggests a reviewable reply to an overdue refu
   page,
 }) => {
   await page.goto('/inbox')
-  await page.getByRole('link', { name: 'Commitments' }).click()
+  await page.locator('.search-trigger').click()
+  await page
+    .getByRole('dialog', { name: 'Find or create anything' })
+    .getByRole('button', { name: 'Commitments' })
+    .click()
   await expect(page).toHaveURL(/\/commitments$/)
   const overdue = page.getByRole('region', { name: 'Potentially overdue' })
   await expect(overdue).toContainText('Amelia Chen')

@@ -7,7 +7,6 @@ import { useSavedViewsStore } from './stores/savedViews'
 import { useOutOfOfficeStore } from './stores/outOfOffice'
 import { useSendersStore } from './stores/senders'
 import { useBucketsStore } from './stores/buckets'
-import { useSidebarWidth } from './composables/useSidebarWidth'
 import { useContactInsightsStore } from './stores/contactInsights'
 import { clearOfflineData, setOfflineOwner } from './lib/offlineCache'
 import { createCollapsedSection } from './lib/collapsedSection'
@@ -32,10 +31,11 @@ import { useVisibleInterval } from './composables/useVisibleInterval'
 import { lazyComponent } from './router/chunkReload'
 
 // Lazy chunks: one retry, then the stale-chunk reload (see router/chunkReload).
+const AppTopBar = lazyComponent(() => import('./components/AppTopBar.vue'))
 const OutOfOfficeBanner = lazyComponent(() => import('./components/OutOfOfficeBanner.vue'))
-const SidebarResizer = lazyComponent(() => import('./components/SidebarResizer.vue'))
 const ChatDrawer = lazyComponent(() => import('./components/ChatDrawer.vue'))
 const ContactInsightsDrawer = lazyComponent(() => import('./components/ContactInsightsDrawer.vue'))
+const SearchOverlay = lazyComponent(() => import('./components/SearchOverlay.vue'))
 const CommandPalette = lazyComponent(() => import('./components/CommandPalette.vue'))
 const KeyboardShortcutsDialog = lazyComponent(
   () => import('./components/KeyboardShortcutsDialog.vue'),
@@ -64,36 +64,18 @@ const route = useRoute()
 const router = useRouter()
 
 const { loginWithRedirect, logout, isAuthenticated, user, isLoading } = useAuth()
-const showLogoutMenu = ref(false)
 const showMoreNav = ref(false)
-// On a narrow screen the sidebar of every app folds behind one button.
-const navigationOpen = ref(false)
-watch(
-  () => route.fullPath,
-  () => {
-    navigationOpen.value = false
-  },
-)
-// A temporary sidebar width set by dragging SidebarResizer; unset keeps
-// each sidebar's own default.
-const { width: sidebarWidth } = useSidebarWidth()
-// The mail Labels section folds down to its heading.
 const labelsSection = createCollapsedSection('cookie-mail-labels-collapsed')
-const sidebarWidthStyle = computed(() =>
-  sidebarWidth.value ? { '--sidebar-width': `${sidebarWidth.value}px` } : undefined,
+// Released versions of Cookie Desktop dispatch Cmd+1 to Cmd+5 by clicking
+// these exact links. Keep that bridge solely in the desktop wrapper.
+const desktopPaths = ['/inbox', '/tasks', '/calendar', '/documents', '/automations']
+const usesTopBarOnly = computed(
+  () =>
+    ['today', 'mail', 'plan'].includes(route.meta.layout) ||
+    (route.name === 'automations' && !route.params.section),
 )
-
-// Which Cookie app the current route belongs to; drives the header switcher,
-// the logo suffix, and which left sidebar (if any) renders.
-const APPS = {
-  email: { label: 'Email', icon: 'mail', to: '/inbox' },
-  tasks: { label: 'Tasks', icon: 'task_alt', to: '/tasks' },
-  calendar: { label: 'Calendar', icon: 'calendar_month', to: '/calendar' },
-  documents: { label: 'Documents', icon: 'description', to: '/documents' },
-  automations: { label: 'Automations', icon: 'bolt', to: '/automations' },
-}
 const activeApp = computed(() => {
-  if (route.name === 'calendar') return 'calendar'
+  if (route.name === 'calendar' || route.name === 'plan') return 'calendar'
   if (route.name === 'documents' || route.name === 'document-file') return 'documents'
   if (route.name === 'tasks' || route.name === 'task-habits') return 'tasks'
   if (route.name === 'automations') return 'automations'
@@ -164,7 +146,7 @@ function onRailKeydown(event) {
   else toggleRail(tasksRail, calendarRail)
 }
 
-// The sidebar link tracks pending sender reviews; the header bell tracks both
+// The account menu tracks both
 // unread inbox mail and pending sender reviews (both respect Inbox Pause).
 const screeningNotificationCount = computed(() => (store.inboxPause ? 0 : store.screeningCount))
 const screeningRoute = '/inbox?filter=screening'
@@ -197,9 +179,9 @@ const mailSections = computed(() => [
     items: [
       {
         id: 'ai',
-        label: 'AI Today',
+        label: 'Today',
         icon: 'auto_awesome',
-        to: '/ai-today',
+        to: '/today',
         active: route.name === 'ai-inbox',
       },
       {
@@ -232,14 +214,14 @@ const mailSections = computed(() => [
       },
       {
         id: 'paper',
-        label: 'Paper Trail',
+        label: 'Paper trail',
         icon: 'receipt_long',
         to: PAPER_TRAIL_ROUTE,
         active: route.query.label === PAPER_TRAIL_LABEL,
       },
       {
         id: 'feed',
-        label: 'The Feed',
+        label: 'Feed',
         icon: 'auto_stories',
         to: FEED_ROUTE,
         active: isFeedQuery(route.query),
@@ -293,7 +275,7 @@ const mailSections = computed(() => [
       ),
       {
         id: 'recycle-bin',
-        label: 'Recycle Bin',
+        label: 'Recycle bin',
         icon: 'delete',
         to: '/recycle-bin',
         active: route.name === 'recycle-bin',
@@ -492,11 +474,6 @@ const bucketIcon = computed(() => {
   return icon && !symbol ? { emoji: icon } : { symbol: 'work' }
 })
 
-function openSettings() {
-  showLogoutMenu.value = false
-  router.push({ name: 'settings', params: { section: 'account' } })
-}
-
 // Logging out deletes the outbox with the rest of the offline data, so
 // changes still waiting in it get one more chance to go out first, and any
 // that stay are counted in the confirmation.
@@ -552,83 +529,19 @@ function warnAboutUnstoredDrafts(event) {
 onMounted(() => window.addEventListener('beforeunload', warnAboutUnstoredDrafts))
 onUnmounted(() => window.removeEventListener('beforeunload', warnAboutUnstoredDrafts))
 
-// Header Search: one combined box (mail, documents, tasks and events) leading to the
-// dedicated /search results page, which keeps q/scope/page in the URL so
-// results stay shareable and back-button friendly (see
-// views/SearchResultsView.vue). Behavior mirrors the two per-app boxes this
-// replaces: minimum 2 characters, type-ahead is debounced and Enter searches
-// immediately. Both use the same semantic/hybrid index so submitting a query
-// does not silently change its ranking. The old dropdown's "ask the assistant" affordance
-// now lives on the results page itself (its "Ask the assistant about" action
-// calls store.askAssistant, same as before).
+// Keep the last submitted query in the bar. Typing in Search never changes
+// the page or the query underneath it.
+const searchOpen = ref(false)
 const searchInputVal = ref('')
-const AUTO_SEARCH_DELAY_MS = 600
-const SEARCH_MIN_CHARS = 2
-let autoSearchTimer
-
-function cancelScheduledSearch() {
-  window.clearTimeout(autoSearchTimer)
-  autoSearchTimer = undefined
-}
-
-// Reuses the current /search scope tab (if any) so typing more into an
-// already-scoped search doesn't silently reset it back to "All".
-function navigateToSearch(q, mode) {
-  const query = { q }
-  if (mode) query.mode = mode
-  if (route.name === 'search' && route.query.scope) query.scope = route.query.scope
-  return route.name === 'search'
-    ? router.replace({ name: 'search', query })
-    : router.push({ name: 'search', query })
-}
-
-// Enter searches immediately; typing uses the same mode after a short pause.
-function handleSearchEnter() {
-  cancelScheduledSearch()
-  const q = searchInputVal.value.trim()
-  if (q.length < SEARCH_MIN_CHARS) return
-  navigateToSearch(q)
-}
-
-// Only clears the box itself — there is no per-app search state to tear
-// down anymore, and leaving /search already happens through normal
-// navigation (handled by the sync watcher below).
-function clearSearch() {
-  cancelScheduledSearch()
-  searchInputVal.value = ''
-}
-
-// Keeps the box in sync with the URL: opening a /search link directly, using
-// Back/Forward, or navigating away from /search altogether all update the
-// box without it triggering a search of its own (the debounce watcher below
-// no-ops whenever the value already matches the route).
 watch(
-  () => [route.name, route.query.q],
-  ([name, q], previous) => {
-    if (name !== 'search') {
-      // Initial route resolution must not erase text already being typed.
-      if (previous?.[0] === 'search') searchInputVal.value = ''
-      return
-    }
-    const value = Array.isArray(q) ? q[0] : q
-    searchInputVal.value = String(value ?? '')
+  [() => route.fullPath, () => user.value?.sub],
+  () => {
+    searchOpen.value = false
+    const q = route.name === 'search' ? route.query.q : ''
+    searchInputVal.value = String((Array.isArray(q) ? q[0] : q) ?? '')
   },
   { immediate: true },
 )
-
-watch(searchInputVal, (value) => {
-  cancelScheduledSearch()
-  const query = value.trim()
-  if (query.length < SEARCH_MIN_CHARS) return
-  // Nothing to do if the URL already reflects this exact text — this fires
-  // as a side effect of the sync watcher above restoring the box from the
-  // route, not from typing.
-  if (route.name === 'search' && route.query.q === query) return
-
-  autoSearchTimer = window.setTimeout(() => {
-    navigateToSearch(query)
-  }, AUTO_SEARCH_DELAY_MS)
-})
 
 // Mirrors TraditionalInboxView's own load: these folders fetch their own list
 // instead of the inbox page, so they still need the state call.
@@ -644,7 +557,8 @@ const LIST_ONLY_FOLDERS = [
 ]
 function landsOnInboxList() {
   return (
-    route.name === 'traditional-inbox' && !LIST_ONLY_FOLDERS.includes(String(route.query.filter))
+    (route.name === 'mail' && !route.params.tab) ||
+    (route.name === 'traditional-inbox' && !LIST_ONLY_FOLDERS.includes(String(route.query.filter)))
   )
 }
 
@@ -713,13 +627,13 @@ watch(
       // so a session landing on the inbox list skips the separate state call.
       if (!landsOnInboxList()) store.loadInboxState()
       const loadMailMetadata = () => {
-        // Load the full label palette so the sidebar lists every defined label,
+        // Load the full label palette so the folder list includes every defined label,
         // not only ones on loaded emails (and without needing settings opened).
         store.loadLabels()
         // Categories are another user-defined palette used by the reader, but
         // each message can carry only one.
         store.loadCategories()
-        // The sidebar's Drafts folder only renders once something is in it, so
+        // The Drafts folder only renders once something is in it, so
         // its count has to be known before it is opened. Scheduled's count
         // arrives with the inbox state and first page.
         store.loadDrafts({ silent: true })
@@ -841,13 +755,7 @@ watch(
   },
 )
 
-// Document level click listener to close the profile menu
 function onDocumentClick(e) {
-  // Close profile dropdown when clicking outside
-  const profileContainer = document.querySelector('.profile-container')
-  if (profileContainer && !profileContainer.contains(e.target)) {
-    showLogoutMenu.value = false
-  }
   if (e.defaultPrevented) return
   const target = e.target instanceof Element ? e.target : null
   const href = target?.closest('a[href]')?.getAttribute('href')?.trim() ?? ''
@@ -915,7 +823,6 @@ onMounted(() => {
 
 onUnmounted(() => {
   stopOutboxSync()
-  cancelScheduledSearch()
   document.removeEventListener('keydown', onGlobalKeydown)
   document.removeEventListener('click', onDocumentClick)
   globalThis.navigator?.serviceWorker?.removeEventListener?.('message', onServiceWorkerMessage)
@@ -948,103 +855,42 @@ onUnmounted(() => {
 
   <!-- Authenticated App -->
   <template v-else>
-    <router-view v-if="route.meta.layout === 'settings'" :key="store.composeOwnerSub" />
-    <div v-else class="app-container">
-      <!-- TOP HEADER -->
-      <header class="app-header">
-        <div class="header-left">
-          <div class="app-switcher">
-            <router-link
-              :to="APPS[activeApp].to"
-              class="logo-container"
-              :aria-label="`Cookie ${APPS[activeApp].label} home`"
-            >
-              <img class="app-logo" src="/icons/cookie-mark.svg" alt="" />
-              <span class="logo-text">Cookie</span>
-              <span class="logo-suffix">{{ APPS[activeApp].label }}</span>
-            </router-link>
-            <button
-              class="app-switcher-trigger"
-              type="button"
-              aria-label="Switch Cookie app"
-              aria-haspopup="menu"
-            >
-              <span class="material-symbols-outlined" aria-hidden="true">keyboard_arrow_down</span>
-            </button>
-            <!-- Outer div is the hover-bridge positioner; the card inside is the
-               single visual surface all app links share. Focus inside holds
-               the menu open, so a link gives it up once it is used. -->
-            <div class="app-switcher-menu">
-              <div class="app-switcher-menu-card" role="menu">
-                <router-link
-                  v-for="(app, key) in APPS"
-                  :key="key"
-                  :to="app.to"
-                  class="app-switcher-menu-item"
-                  role="menuitem"
-                  :aria-current="key === activeApp ? 'page' : undefined"
-                  @click="$event.currentTarget.blur()"
-                >
-                  <span class="material-symbols-outlined" aria-hidden="true">{{ app.icon }}</span>
-                  <span>{{ app.label }}</span>
-                </router-link>
-              </div>
-            </div>
-          </div>
+    <div class="app-shell">
+      <AppTopBar
+        :key="user?.sub"
+        :search="searchInputVal"
+        :user="user"
+        @search="searchOpen = !store.isCommandPaletteOpen"
+        @clear="searchInputVal = ''"
+        @logout="handleLogout"
+      >
+        <template v-if="route.meta.layout !== 'settings'" #tools="{ close }">
           <button
             v-if="notificationCount"
-            class="header-notification-btn"
             type="button"
+            class="header-notification-btn"
             :aria-label="notificationLabel"
-            @click="router.push(notificationTarget)"
+            @click="
+              close();
+              router.push(notificationTarget)
+            "
           >
-            <span class="material-symbols-outlined" aria-hidden="true">notifications</span>
-            <span class="header-notification-count" aria-hidden="true">{{
+            Mail notifications
+            <span class="header-notification-count">{{
               notificationCount > 99 ? '99+' : notificationCount
             }}</span>
           </button>
-        </div>
-
-        <div class="header-center">
-          <div class="search-bar-container">
-            <span class="material-symbols-outlined search-icon">search</span>
-            <input
-              type="text"
-              class="search-input"
-              placeholder="Search..."
-              aria-label="Search"
-              v-model="searchInputVal"
-              @keydown.enter.prevent="handleSearchEnter"
-            />
-            <button
-              type="button"
-              class="material-symbols-outlined search-clear-icon"
-              v-if="searchInputVal.length > 0"
-              aria-label="Clear search"
-              @click="clearSearch"
-            >
-              close
-            </button>
-          </div>
-        </div>
-
-        <div class="header-right">
-          <!-- The bucket's button exists only while there is a bucket: the
-               first 'b' press makes both. The button is the whole raised pill
-               beside the avatar (so a click on its rim toggles the panel like
-               one on the icon, and the outside-click checks in the inbox and
-               the panel see it); the tile inside fills while the panel is
-               open. -->
           <button
             v-if="bucketsStore.hasBucket"
             type="button"
             class="bucket-trigger"
-            :class="{ active: bucketsStore.isOpen }"
-            :title="bucketsStore.bucket.title || 'Bucket'"
-            :aria-label="`Open bucket${bucketsStore.bucket.title ? `: ${bucketsStore.bucket.title}` : ''}`"
+            :aria-label="`Open bucket${bucketsStore.bucket.title ? ': ' + bucketsStore.bucket.title : ''}`"
             aria-haspopup="dialog"
             :aria-expanded="bucketsStore.isOpen"
-            @click="bucketsStore.toggleOpen()"
+            @click="
+              close();
+              bucketsStore.toggleOpen()
+            "
           >
             <span class="bucket-trigger-tile" aria-hidden="true">
               <span v-if="bucketIcon.symbol" class="material-symbols-outlined">{{
@@ -1052,252 +898,225 @@ onUnmounted(() => {
               }}</span>
               <span v-else>{{ bucketIcon.emoji }}</span>
             </span>
+            {{ bucketsStore.bucket.title || 'Open bucket' }}
           </button>
-          <!-- The assistant drawer (Meilisearch conversational search over the
-               person's mail, documents, tasks and calendar) opens from here on every app;
-               the drawer itself is the same one the search page's "Ask the
-               assistant" opens. -->
           <button
             type="button"
             class="ai-chat-trigger"
-            :class="{ active: store.isChatDrawerActive }"
             :aria-pressed="store.isChatDrawerActive"
-            :aria-label="store.isChatDrawerActive ? 'Hide AI chat' : 'Show AI chat'"
-            title="AI chat"
-            @click="store.isChatDrawerActive = !store.isChatDrawerActive"
+            @click="
+              close();
+              store.isChatDrawerActive = !store.isChatDrawerActive
+            "
           >
-            <span class="material-symbols-outlined" aria-hidden="true">auto_awesome</span>
+            {{ store.isChatDrawerActive ? 'Hide AI chat' : 'Show AI chat' }}
           </button>
           <button
             v-if="tasksRailAvailable"
             type="button"
             class="tasks-rail-trigger"
-            :class="{ active: tasksRail.isOpen.value }"
             :aria-pressed="tasksRail.isOpen.value"
-            :aria-label="tasksRail.isOpen.value ? 'Hide tasks' : 'Show tasks'"
-            title="Tasks ([)"
-            @click="toggleRail(tasksRail, calendarRail)"
+            @click="
+              close();
+              toggleRail(tasksRail, calendarRail)
+            "
           >
-            <span class="material-symbols-outlined" aria-hidden="true">task_alt</span>
+            {{ tasksRail.isOpen.value ? 'Hide tasks' : 'Show tasks' }}
           </button>
           <button
             v-if="calendarRailAvailable"
             type="button"
             class="calendar-rail-trigger"
-            :class="{ active: calendarRail.isOpen.value }"
             :aria-pressed="calendarRail.isOpen.value"
-            :aria-label="calendarRail.isOpen.value ? 'Hide calendar' : 'Show calendar'"
-            title="Calendar (])"
-            @click="toggleRail(calendarRail, tasksRail)"
+            @click="
+              close();
+              toggleRail(calendarRail, tasksRail)
+            "
           >
-            <span class="material-symbols-outlined" aria-hidden="true">calendar_month</span>
+            {{ calendarRail.isOpen.value ? 'Hide calendar' : 'Show calendar' }}
           </button>
-          <div class="profile-container" :title="user?.name || 'Account'">
-            <button
-              type="button"
-              class="profile-trigger"
-              aria-haspopup="menu"
-              :aria-expanded="showLogoutMenu"
-              @click="showLogoutMenu = !showLogoutMenu"
-            >
-              <img
-                :src="user?.picture || '/rose_avatar.webp'"
-                :alt="user?.name || 'Account'"
-                class="profile-img"
-              />
+        </template>
+      </AppTopBar>
+      <div v-if="isDesktop" hidden>
+        <RouterLink
+          v-for="path in desktopPaths"
+          :key="path"
+          class="app-switcher-menu-item"
+          :to="path"
+          >{{ path }}</RouterLink
+        >
+      </div>
+      <SearchOverlay
+        v-if="searchOpen"
+        :initial-query="searchInputVal"
+        @close="searchOpen = false"
+      />
+      <router-view v-if="route.meta.layout === 'settings'" :key="store.composeOwnerSub" />
+      <div v-else class="app-container">
+        <OutOfOfficeBanner />
+
+        <template v-if="!usesTopBarOnly">
+          <section
+            v-if="
+              ['traditional-inbox', 'drafts', 'scheduled-sends', 'search', 'recycle-bin'].includes(
+                route.name,
+              )
+            "
+            class="page-tools mail-tools"
+            aria-label="Mail tools"
+          >
+            <button class="compose-btn" @click="store.composeNew()">
+              <span class="material-symbols-outlined">edit_square</span>
+              <span>Compose</span>
             </button>
 
-            <!-- Dropdown/Logout menu -->
-            <div class="profile-dropdown" v-if="showLogoutMenu" @click.stop>
-              <div class="dropdown-user-info">
-                <span class="user-name">{{ user?.name }}</span>
-                <span class="user-email">{{ user?.email }}</span>
-              </div>
-              <div class="dropdown-divider"></div>
-              <button class="dropdown-menu-btn" @click="openSettings">
-                <span class="material-symbols-outlined">settings</span>
-                <span>Settings</span>
-              </button>
-              <button class="logout-btn" @click="handleLogout">
-                <span class="material-symbols-outlined">logout</span>
-                <span>Log out</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      </header>
-
-      <OutOfOfficeBanner />
-
-      <button
-        type="button"
-        class="navigation-toggle"
-        aria-controls="app-navigation"
-        :aria-expanded="navigationOpen"
-        @click="navigationOpen = !navigationOpen"
-      >
-        <span class="material-symbols-outlined" aria-hidden="true">menu</span>
-        {{ navigationOpen ? 'Hide navigation' : 'Show navigation' }}
-      </button>
-      <div
-        class="app-body"
-        :class="{ 'navigation-open': navigationOpen }"
-        :style="sidebarWidthStyle"
-      >
-        <!-- LEFT SIDEBAR -->
-        <aside v-if="activeApp === 'email'" id="app-navigation" class="left-sidebar">
-          <button class="compose-btn" @click="store.composeNew()">
-            <span class="material-symbols-outlined">edit_square</span>
-            <span>Compose</span>
-          </button>
-
-          <SidebarLayout app="email" :sections="mailSections">
-            <template #areas="{ items }">
-              <div class="sb-section-label">Areas</div>
-              <nav class="sidebar-nav" aria-label="Areas">
-                <router-link
-                  v-for="area in items.filter((item) => !item.hidden)"
-                  :key="area.id"
-                  :to="area.to"
-                  class="nav-item"
-                  :class="{ active: area.active }"
-                >
-                  <span
-                    class="material-symbols-outlined"
-                    aria-hidden="true"
-                    :class="{ 'fill-icon gemini-color': area.id === 'ai' }"
-                    >{{ area.icon }}</span
-                  >
-                  <span class="nav-text">{{ area.label }}</span>
-                </router-link>
-              </nav>
-            </template>
-            <template #boxes="{ items }">
-              <div class="sb-section-label">Boxes</div>
-              <nav class="sidebar-nav" aria-label="Boxes">
-                <template v-for="box in visibleBoxes(items)" :key="box.id">
-                  <a
-                    v-if="box.id === 'more'"
-                    href="#"
+            <SidebarLayout app="email" :sections="mailSections">
+              <template #areas="{ items }">
+                <div class="sb-section-label">Areas</div>
+                <nav class="sidebar-nav" aria-label="Areas">
+                  <router-link
+                    v-for="area in items.filter((item) => !item.hidden)"
+                    :key="area.id"
+                    :to="area.to"
                     class="nav-item"
-                    @click.prevent="showMoreNav = !showMoreNav"
+                    :class="{ active: area.active }"
                   >
-                    <span class="material-symbols-outlined">{{
-                      showMoreNav ? 'keyboard_arrow_up' : 'keyboard_arrow_down'
-                    }}</span>
-                    <span class="nav-text">{{ showMoreNav ? 'Less' : 'More' }}</span>
-                  </a>
-
-                  <router-link v-else :to="box.to" class="nav-item" :class="{ active: box.active }">
                     <span
                       class="material-symbols-outlined"
                       aria-hidden="true"
-                      :class="{ 'nav-icon-red': box.id === 'inbox' }"
-                      >{{ box.icon }}</span
+                      :class="{ 'fill-icon gemini-color': area.id === 'ai' }"
+                      >{{ area.icon }}</span
                     >
-                    <span class="nav-text">{{ box.label }}</span>
-                    <span class="nav-badge" v-if="box.id === 'inbox' && store.visibleUnreadCount">{{
-                      store.visibleUnreadCount
-                    }}</span>
-                  </router-link>
-                  <router-link
-                    v-if="box.id === 'sent' && store.draftCount"
-                    :to="{ path: '/drafts' }"
-                    class="nav-item nav-item-nested"
-                    :class="{ active: route.name === 'drafts' }"
-                  >
-                    <span class="material-symbols-outlined">draft</span>
-                    <span class="nav-text">Drafts</span>
-                    <span class="nav-badge">{{ store.draftCount }}</span>
-                  </router-link>
-                </template>
-              </nav>
-            </template>
-            <template #saved><SavedViewsSidebar /></template>
-            <template #labels>
-              <template v-if="store.allLabels.length">
-                <div class="sb-section-label">
-                  <button
-                    type="button"
-                    class="sb-section-toggle"
-                    :aria-expanded="!labelsSection.collapsed.value"
-                    aria-controls="mail-labels-nav"
-                    @click="labelsSection.toggle()"
-                  >
-                    <span>Labels</span>
-                    <span class="material-symbols-outlined" aria-hidden="true">
-                      {{
-                        labelsSection.collapsed.value
-                          ? 'keyboard_arrow_right'
-                          : 'keyboard_arrow_down'
-                      }}
-                    </span>
-                  </button>
-                </div>
-                <nav
-                  v-show="!labelsSection.collapsed.value"
-                  id="mail-labels-nav"
-                  class="sidebar-nav"
-                >
-                  <router-link
-                    v-for="label in store.allLabels"
-                    :key="label.name"
-                    :to="{ path: '/inbox', query: { filter: 'label', label: label.name } }"
-                    class="nav-item"
-                    :class="{
-                      active:
-                        route.query.filter === 'label' &&
-                        route.query.label === label.name &&
-                        !isFeedQuery(route.query),
-                    }"
-                  >
-                    <span class="material-symbols-outlined" :style="{ color: label.color }"
-                      >sell</span
-                    >
-                    <span class="nav-text">{{ label.name }}</span>
+                    <span class="nav-text">{{ area.label }}</span>
                   </router-link>
                 </nav>
               </template>
-            </template>
-          </SidebarLayout>
-        </aside>
+              <template #boxes="{ items }">
+                <div class="sb-section-label">Boxes</div>
+                <nav class="sidebar-nav" aria-label="Boxes">
+                  <template v-for="box in visibleBoxes(items)" :key="box.id">
+                    <button
+                      v-if="box.id === 'more'"
+                      type="button"
+                      :aria-expanded="showMoreNav"
+                      class="nav-item"
+                      @click.prevent="showMoreNav = !showMoreNav"
+                    >
+                      <span class="material-symbols-outlined" aria-hidden="true">{{
+                        showMoreNav ? 'keyboard_arrow_up' : 'keyboard_arrow_down'
+                      }}</span>
+                      <span class="nav-text">{{ showMoreNav ? 'Less' : 'More' }}</span>
+                    </button>
 
-        <!-- Documents: the file tree replaces the mail sidebar -->
-        <DocumentsSidebar v-else-if="activeApp === 'documents'" id="app-navigation" />
+                    <router-link
+                      v-else
+                      :to="box.to"
+                      class="nav-item"
+                      :class="{ active: box.active }"
+                    >
+                      <span
+                        class="material-symbols-outlined"
+                        aria-hidden="true"
+                        :class="{ 'nav-icon-red': box.id === 'inbox' }"
+                        >{{ box.icon }}</span
+                      >
+                      <span class="nav-text">{{ box.label }}</span>
+                      <span
+                        class="nav-badge"
+                        v-if="box.id === 'inbox' && store.visibleUnreadCount"
+                        >{{ store.visibleUnreadCount }}</span
+                      >
+                    </router-link>
+                    <router-link
+                      v-if="box.id === 'sent' && store.draftCount"
+                      :to="{ path: '/drafts' }"
+                      class="nav-item nav-item-nested"
+                      :class="{ active: route.name === 'drafts' }"
+                    >
+                      <span class="material-symbols-outlined">draft</span>
+                      <span class="nav-text">Drafts</span>
+                      <span class="nav-badge">{{ store.draftCount }}</span>
+                    </router-link>
+                  </template>
+                </nav>
+              </template>
+              <template #saved><SavedViewsSidebar /></template>
+              <template #labels>
+                <template v-if="store.allLabels.length">
+                  <div class="sb-section-label">
+                    <button
+                      type="button"
+                      class="sb-section-toggle"
+                      :aria-expanded="!labelsSection.collapsed.value"
+                      aria-controls="mail-labels-nav"
+                      @click="labelsSection.toggle()"
+                    >
+                      <span>Labels</span>
+                      <span class="material-symbols-outlined" aria-hidden="true">
+                        {{
+                          labelsSection.collapsed.value
+                            ? 'keyboard_arrow_right'
+                            : 'keyboard_arrow_down'
+                        }}
+                      </span>
+                    </button>
+                  </div>
+                  <nav
+                    v-show="!labelsSection.collapsed.value"
+                    id="mail-labels-nav"
+                    class="sidebar-nav"
+                  >
+                    <router-link
+                      v-for="label in store.allLabels"
+                      :key="label.name"
+                      :to="{ path: '/inbox', query: { filter: 'label', label: label.name } }"
+                      class="nav-item"
+                      :class="{
+                        active:
+                          route.query.filter === 'label' &&
+                          route.query.label === label.name &&
+                          !isFeedQuery(route.query),
+                      }"
+                    >
+                      <span class="material-symbols-outlined" :style="{ color: label.color }"
+                        >sell</span
+                      >
+                      <span class="nav-text">{{ label.name }}</span>
+                    </router-link>
+                  </nav>
+                </template>
+              </template>
+            </SidebarLayout>
+          </section>
+          <DocumentsSidebar v-else-if="activeApp === 'documents'" />
+          <TasksSidebar v-else-if="activeApp === 'tasks'" />
+          <AutomationsSidebar v-else-if="activeApp === 'automations'" />
+        </template>
+        <div class="app-body" :class="{ 'top-bar-only': usesTopBarOnly }">
+          <main class="main-content">
+            <router-view :key="store.composeOwnerSub" />
+          </main>
 
-        <!-- Tasks: its own sidebar replaces the mail one -->
-        <TasksSidebar v-else-if="activeApp === 'tasks'" id="app-navigation" />
+          <Transition name="contact-drawer">
+            <ContactInsightsDrawer
+              v-if="contactInsightsLoaded && contactInsightsStore.isOpen"
+              :key="contactInsightsStore.contact?.address"
+            />
+          </Transition>
 
-        <!-- Automations: its pages are listed in its own sidebar -->
-        <AutomationsSidebar v-else-if="activeApp === 'automations'" id="app-navigation" />
-
-        <SidebarResizer v-if="activeApp !== 'calendar'" />
-
-        <!-- MAIN CONTENT PANEL -->
-        <main class="main-content">
-          <router-view :key="store.composeOwnerSub" />
-        </main>
-
-        <Transition name="contact-drawer">
-          <ContactInsightsDrawer
-            v-if="contactInsightsLoaded && contactInsightsStore.isOpen"
-            :key="contactInsightsStore.contact?.address"
+          <CalendarRail
+            v-if="showCalendarRail"
+            :key="user?.sub"
+            :date="calendarRailDate"
+            @close="calendarRail.setOpen(false)"
           />
-        </Transition>
+          <TasksRail v-if="showTasksRail" :key="user?.sub" @close="tasksRail.setOpen(false)" />
 
-        <CalendarRail
-          v-if="showCalendarRail"
-          :key="user?.sub"
-          :date="calendarRailDate"
-          @close="calendarRail.setOpen(false)"
-        />
-        <TasksRail v-if="showTasksRail" :key="user?.sub" @close="tasksRail.setOpen(false)" />
-
-        <!-- Assistant chat drawer -->
-        <ChatDrawer v-if="chatDrawerLoaded" />
+          <!-- Assistant chat drawer -->
+          <ChatDrawer v-if="chatDrawerLoaded" />
+        </div>
       </div>
-
-      <!-- Command palette (Cmd+K) -->
+      <!-- Command palette -->
       <CommandPalette v-if="commandPaletteLoaded" />
       <KeyboardShortcutsDialog v-if="shortcutsHelpLoaded" />
       <SavedViewEditor v-if="savedViewsStore.editor" />
@@ -1360,127 +1179,21 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-/* Native buttons for keyboard access; strip the UA chrome so they keep the
-   look of the icon/avatar they wrap. */
-.profile-trigger,
-.search-clear-icon {
+.top-bar-only {
   padding: 0;
+}
+.top-bar-only > .main-content {
+  background: var(--bg-app);
   border: 0;
-  background: none;
+  border-radius: 0;
+  box-shadow: none;
 }
 
-.profile-trigger {
-  display: block;
-  width: 100%;
-  height: 100%;
-  border-radius: 50%;
-  cursor: pointer;
+.header-notification-count {
+  margin-left: auto;
+  color: var(--heading-accent);
 }
-
-/* The bucket's header button: a raised white pill holding a round tile
-   that shows the bucket's icon and fills while its panel is open. */
-.bucket-trigger {
-  padding: 3px;
-  border: 1px solid var(--border-color);
-  border-radius: 999px;
-  background: var(--bg-card);
-  box-shadow: var(--shadow-sm);
-  color: var(--text-primary);
-  display: flex;
-  align-items: center;
-  cursor: pointer;
-}
-
-.bucket-trigger:focus-visible {
-  outline: none;
-  border-color: var(--accent);
-}
-
 .bucket-trigger-tile {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  font-size: 18px;
-  line-height: 1;
-  display: grid;
-  place-items: center;
-  transition:
-    background-color var(--transition-fast),
-    color var(--transition-fast);
-}
-
-.bucket-trigger:hover .bucket-trigger-tile,
-.bucket-trigger:focus-visible .bucket-trigger-tile {
-  background: var(--bg-hover);
-}
-
-.bucket-trigger.active .bucket-trigger-tile {
-  background: var(--text-primary);
-  color: var(--bg-card);
-}
-
-.bucket-trigger .material-symbols-outlined {
-  font-size: 20px;
-}
-
-/* Calendar rail, tasks rail and AI chat toggles: plain icon buttons that tint
-   while their panel shows. */
-.calendar-rail-trigger,
-.tasks-rail-trigger,
-.ai-chat-trigger {
-  width: 36px;
-  height: 36px;
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--text-secondary);
-  cursor: pointer;
-}
-
-.calendar-rail-trigger:hover,
-.tasks-rail-trigger:hover,
-.ai-chat-trigger:hover {
-  background: var(--bg-hover);
-  color: var(--text-primary);
-}
-
-.calendar-rail-trigger.active,
-.tasks-rail-trigger.active,
-.ai-chat-trigger.active {
-  background: var(--accent-soft);
-  color: var(--text-blue);
-}
-
-.calendar-rail-trigger:focus-visible,
-.tasks-rail-trigger:focus-visible,
-.ai-chat-trigger:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-.calendar-rail-trigger .material-symbols-outlined,
-.tasks-rail-trigger .material-symbols-outlined,
-.ai-chat-trigger .material-symbols-outlined {
-  font-size: 21px;
-}
-
-/* The AI chat button tints with the assistant's own colour while the drawer
-   is open. These buttons leave the header on narrow screens, where it has no
-   room to spare; the search page's "Ask the assistant" still opens the
-   drawer there. */
-.ai-chat-trigger.active {
-  color: var(--text-blue);
-  background: var(--accent-soft);
-}
-
-@media (max-width: 760px) {
-  .calendar-rail-trigger,
-  .tasks-rail-trigger,
-  .ai-chat-trigger {
-    display: none;
-  }
+  margin-right: var(--space-1);
 }
 </style>

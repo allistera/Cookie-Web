@@ -7,16 +7,16 @@ import { addDays, toIso } from '../tasks/taskSchedule'
 
 // Daily Capacity's 09:00–17:00 local workday. Merge overlaps before placing
 // tasks so neither a meeting nor its travel time can be booked twice.
-function availableSlots(pieces, tomorrow) {
+export function availableSlots(pieces, date, earliest = 0) {
   const busy = pieces
-    .filter((piece) => piece.date === tomorrow && !piece.allDay)
+    .filter((piece) => piece.date === date && !piece.allDay)
     .map((piece) => {
       const start = timeStringToMinutes(piece.start)
       return { start, end: start + Number(piece.duration) }
     })
     .sort((a, b) => a.start - b.start)
   const slots = []
-  let cursor = 9 * 60
+  let cursor = Math.max(9 * 60, earliest)
   const close = 17 * 60
   for (const { start, end } of busy) {
     if (start >= close) break

@@ -57,6 +57,7 @@ test('convert a Bucket, accept a suggestion and ask only the saved Space', async
   await page.locator('.ni-row', { hasText: 'City Construction' }).click()
   await expect(page.locator('.ni-reader-topbar')).toBeVisible()
   await page.keyboard.press('b')
+  await page.getByRole('button', { name: 'Account', exact: true }).click()
   await page.getByRole('button', { name: /^Open bucket/i }).click()
   await page.getByRole('textbox', { name: 'Bucket name' }).fill('Japan Holiday')
   await page.getByRole('button', { name: 'Turn into Space' }).click()

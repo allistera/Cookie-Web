@@ -7,10 +7,9 @@ import {
   useSidebarWidth,
 } from '../composables/useSidebarWidth'
 
-// A drag handle placed right after a left sidebar. Dragging, or the arrow
-// keys, sets a temporary width shared by all sidebars (see
-// useSidebarWidth); double-click or Escape returns to the default.
+// Drag the gap after the first group to adjust the width of each column.
 const KEY_STEP = 16
+const props = defineProps({ defaultWidth: { type: Number, default: 256 } })
 
 const { width, setWidth, resetWidth } = useSidebarWidth()
 const handle = ref(null)
@@ -19,7 +18,11 @@ let startX = 0
 let startWidth = 0
 
 function sidebarWidth() {
-  return width.value ?? handle.value?.previousElementSibling?.offsetWidth ?? SIDEBAR_MIN_WIDTH
+  return (
+    width.value ??
+    handle.value?.parentElement?.querySelector('.tools-group:not(:empty)')?.offsetWidth ??
+    props.defaultWidth
+  )
 }
 
 function onPointerDown(event) {
@@ -71,12 +74,12 @@ onBeforeUnmount(stopDragging)
     :class="{ dragging }"
     role="separator"
     aria-orientation="vertical"
-    aria-label="Resize sidebar"
+    aria-label="Resize columns"
     :aria-valuemin="SIDEBAR_MIN_WIDTH"
     :aria-valuemax="SIDEBAR_MAX_WIDTH"
-    :aria-valuenow="width ?? undefined"
+    :aria-valuenow="width ?? defaultWidth"
     tabindex="0"
-    title="Drag to resize the sidebar. Double-click to reset."
+    title="Drag to resize the columns. Double-click to reset."
     @pointerdown="onPointerDown"
     @pointermove="onPointerMove"
     @pointerup="stopDragging"
@@ -89,9 +92,11 @@ onBeforeUnmount(stopDragging)
 
 <style scoped>
 .sidebar-resizer {
-  position: relative;
-  flex: 0 0 6px;
-  margin: 0 -3px;
+  position: absolute;
+  top: var(--space-2);
+  left: calc(var(--tool-width) + 2px);
+  width: var(--target-size);
+  height: var(--target-size);
   cursor: col-resize;
   touch-action: none;
   z-index: 1;
@@ -103,21 +108,21 @@ onBeforeUnmount(stopDragging)
   position: absolute;
   top: 8px;
   bottom: 8px;
-  left: 2px;
+  left: 21px;
   width: 2px;
   border-radius: 1px;
-  background: transparent;
+  background: var(--border-color);
   transition: background-color 0.15s;
 }
 
 .sidebar-resizer:hover::after,
 .sidebar-resizer.dragging::after,
 .sidebar-resizer:focus-visible::after {
-  background: var(--accent-color);
+  background: var(--focus-ring);
 }
 
 .sidebar-resizer:focus-visible {
-  outline: none;
+  outline: 2px solid var(--focus-ring);
 }
 
 @media (max-width: 760px) {

@@ -103,3 +103,23 @@ export const test = base.extend({
 })
 
 export { expect } from '@playwright/test'
+
+// Reach the shareable results page through the same overlay as the top bar.
+export async function submitSearch(page, query) {
+  await page.locator('.app-header').getByRole('button', { name: 'Search', exact: true }).click()
+  const input = page.getByRole('searchbox', { name: 'Search', exact: true })
+  await input.fill(query)
+  await input.press('Enter')
+}
+
+// Full views keep their local tools above the content, closed on arrival.
+export async function openTools(page) {
+  await page.locator('.tools-toggle[aria-expanded="false"]').click()
+}
+
+export async function goToView(page, name) {
+  await page.locator('.search-trigger').click()
+  const dialog = page.getByRole('dialog', { name: 'Find or create anything' })
+  await dialog.getByRole('searchbox').fill(name)
+  await dialog.getByRole('button', { name: 'Go to ' + name, exact: true }).click()
+}

@@ -1,0 +1,139 @@
+import { cookieLinkHref, parseCookieLink } from '../documents/documentLinks'
+import { availableSlots } from '../mail/eveningReview'
+import { addDays, dateFromIso, toIso } from '../tasks/taskSchedule'
+import { isSomeday, SOMEDAY } from '../tasks/taskSomeday'
+import {
+  minutesToTimeString,
+  SNAP_MINUTES,
+  startOfWeek,
+  timeStringToMinutes,
+} from '../../utils/calendarTime'
+import { taskToCalendarItems, TIMED_TASK_MINUTES } from './taskCalendarItems'
+import { timelineSegments } from './travelTime'
+
+export const mondayOf = (date) => toIso(startOfWeek(date))
+const dayMonth = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long' })
+const dayName = new Intl.DateTimeFormat('en-GB', { weekday: 'short' })
+
+export function dueText(task, today) {
+  if (!task.dueDate || isSomeday(task.dueDate)) return ''
+  const date = dateFromIso(task.dueDate)
+  if (!date) return ''
+  const year = task.dueDate.slice(0, 4) === today.slice(0, 4) ? '' : ' ' + date.getFullYear()
+  return 'Due ' + dayMonth.format(date) + year
+}
+
+// Scheduling makes an ordinary calendar entry with a link back to the task.
+// The separate date on the task is still its deadline, even after a reload.
+export function taskLink(id) {
+  return new URL(cookieLinkHref({ type: 'task', id }), location.origin).href
+}
+
+function linkedId(event) {
+  const link = event.description
+  if (!link?.startsWith(location.origin + '/tasks?')) return null
+  return parseCookieLink(link.slice(location.origin.length))?.id
+}
+
+export function planItems(tasks, events, today) {
+  const open = tasks.filter((task) => task.kind !== 'divider' && !task.completedAt)
+  const planned = new Set()
+  const pieces = events.flatMap((event) => {
+    const taskId = linkedId(event)
+    if (taskId && event.date >= today) planned.add(taskId)
+    return timelineSegments(taskId ? { ...event, linkedTask: taskId } : event)
+  })
+  for (const task of open) {
+    if (task.dueDate && !isSomeday(task.dueDate)) pieces.push(...taskToCalendarItems(task))
+  }
+  const waiting = open
+    .filter((task) => !task.dueTime && !planned.has(task.id) && (!task.parentId || task.dueDate))
+    .sort((a, b) => (a.dueDate || SOMEDAY).localeCompare(b.dueDate || SOMEDAY))
+  return { waiting, pieces }
+}
+
+// Check the displayed workweek and the next one. An overdue task still needs
+// time, but never propose a slot after a deadline that can still be met.
+export function findTaskSlot(task, pieces, monday, now) {
+  const today = toIso(now)
+  const duration = task.durationMinutes ?? TIMED_TASK_MINUTES
+  const minutes =
+    now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60 + now.getMilliseconds() / 60000
+  const earliest = Math.ceil(minutes / SNAP_MINUTES) * SNAP_MINUTES
+  for (let day = 0; day < 12; day++) {
+    const date = addDays(monday, day)
+    if (day % 7 >= 5 || date < today) continue
+    if (task.dueDate >= today && date > task.dueDate) break
+    // An all-day appointment occupies the day. A task's deadline does not.
+    if (pieces.some((piece) => piece.date === date && piece.allDay && !piece.taskId)) continue
+    for (const gap of availableSlots(pieces, date, date === today ? earliest : 0)) {
+      const start = Math.ceil(gap.start / SNAP_MINUTES) * SNAP_MINUTES
+      if (start + duration <= gap.end) return { date, start: minutesToTimeString(start), duration }
+    }
+  }
+  return null
+}
+
+export function planWeek(monday, pieces, today) {
+  const days = Array.from({ length: 7 }, (_, index) => {
+    const date = addDays(monday, index)
+    const local = dateFromIso(date)
+    const label = (date === today ? 'Today' : dayName.format(local)) + ' ' + local.getDate()
+    const items = pieces.filter((item) => item.date === date)
+    const allDay = items.filter((item) => item.allDay)
+    const timed = items
+      .filter((item) => !item.allDay)
+      .map((item) => ({ ...item, minute: timeStringToMinutes(item.start) }))
+      .sort((a, b) => a.minute - b.minute)
+    return { date, label, allDay, timed }
+  })
+  // Keep a quiet working week compact. Never hide today or a weekend item.
+  if (days.slice(5).every((day) => day.date !== today && !day.allDay.length && !day.timed.length))
+    days.length = 5
+  const range =
+    dayMonth.format(dateFromIso(monday)) + ' to ' + dayMonth.format(dateFromIso(days.at(-1).date))
+  return { days, range, start: dayMonth.format(dateFromIso(monday)) }
+}
+
+// A shared time scale. Leave room across the whole week for back-to-back
+// targets, including multiple meetings starting at exactly the same time.
+export function weekAxis(days, today, minute) {
+  const hour = 56
+  const marks = new Map()
+  for (const day of days) {
+    for (const item of day.timed) {
+      if (!marks.has(item.minute)) marks.set(item.minute, [])
+      marks.get(item.minute).push({ date: day.date, item })
+    }
+  }
+  const showNow = days.some((day) => day.date === today)
+  const first = Math.floor(Math.min(600, ...marks.keys(), showNow ? minute : 600) / 60) * 60
+  const last = Math.max(17 * 60, ...marks.keys(), showNow ? minute : 0)
+  const levels = []
+  for (let at = first; at <= last; at += 60) levels.push(at)
+  const bottom = new Map()
+  const ticks = []
+  let extra = 0
+  let nowTop = 0
+  const positions = new Map()
+  const points = new Set([...levels, ...marks.keys(), ...(showNow ? [minute] : [])])
+  for (const at of [...points].sort((a, b) => a - b)) {
+    const base = ((at - first) * hour) / 60
+    const events = marks.get(at) ?? []
+    for (const { date } of events) extra = Math.max(extra, (bottom.get(date) ?? 0) - base)
+    const top = base + extra
+    if (at === minute) nowTop = top
+    if (at % 120 === 0 && at < last) ticks.push({ top, text: minutesToTimeString(at) })
+    for (const { date, item } of events) {
+      const y = Math.max(top, bottom.get(date) ?? 0)
+      positions.set(item, y)
+      bottom.set(date, y + hour)
+    }
+  }
+  return {
+    positions,
+    ticks,
+    nowTop,
+    height: Math.max(((last - first) * hour) / 60 + extra + 40, ...bottom.values()),
+  }
+}

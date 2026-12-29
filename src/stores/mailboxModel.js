@@ -6,8 +6,8 @@ export const inboxTabForCategory = (id) => `category:${id}`
 export const isImportantCategory = (category) =>
   category?.name?.trim().toLowerCase() === 'important'
 
-// Whether the email is asking for attention now: the Due Today group and
-// the Important tab share this test.
+// Important includes all follow-ups. The list separately labels the actual
+// reminder date, which can still be in the future.
 export function isDueNow(email, now = Date.now()) {
   const scheduledFor = email.scheduledFor ? new Date(email.scheduledFor).getTime() : null
   return Boolean((scheduledFor && scheduledFor <= now) || email.followUpAt)

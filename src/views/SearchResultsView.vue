@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 
 import { useSearchStore, DEFAULT_SEARCH_LIMIT } from '../stores/search'
 import { useInboxStore, mapEmailRow } from '../stores/inbox'
+import { allMail } from '../features/mail/mailView'
 import { useSavedViewsStore } from '../stores/savedViews'
 import { useToastStore } from '../stores/toasts'
 import { fileRoute, fileOrigin } from '../features/documents/fileSearch'
@@ -53,6 +54,9 @@ const currentScope = computed(() =>
   SCOPES.some((s) => s.key === route.query.scope) ? route.query.scope : 'all',
 )
 const currentMode = computed(() => (route.query.mode === 'keyword' ? 'keyword' : undefined))
+const showingAllMail = computed(
+  () => currentScope.value === 'mail' && currentQuery.value === allMail.query.q,
+)
 const activeSavedView = computed(() =>
   savedViews.views.find((view) => savedViewMatchesRoute(view, route)),
 )
@@ -199,7 +203,7 @@ async function togglePinSearch() {
         query: { ...route.query, view: undefined, cursor: undefined, trail: undefined },
       })
     }
-    toasts.notify(`Unpinned "${existing.name}" from the sidebar.`, 'info', {
+    toasts.notify(`Unpinned "${existing.name}" from saved views.`, 'info', {
       label: 'Undo',
       run: async () => {
         const restored = await savedViews.restoreView(removed.view, removed.index)
@@ -233,7 +237,7 @@ async function togglePinSearch() {
     return
   }
   await router.replace(savedViewRoute(created))
-  toasts.notify(`Pinned "${created.name}" to the sidebar.`, 'info')
+  toasts.notify(`Pinned "${created.name}" to saved views.`, 'info')
 }
 
 function askAssistant() {
@@ -322,42 +326,49 @@ const errorMessage = computed(() => {
   <div class="search-results-view page">
     <header class="search-results-header">
       <div class="search-results-title-row">
-        <h1 class="page-title">{{ activeSavedView?.name || 'Search results' }}</h1>
-        <div v-if="currentQuery" class="search-results-actions">
-          <button
-            type="button"
-            class="btn btn-secondary search-pin-btn"
-            :class="{ pinned: Boolean(matchingPinnedView) }"
-            :aria-pressed="Boolean(matchingPinnedView)"
-            :disabled="savedViews.saving"
-            :title="matchingPinnedView ? 'Unpin from sidebar' : 'Pin search to sidebar'"
-            @click="togglePinSearch"
+        <h1 class="page-title">
+          {{ activeSavedView?.name || (showingAllMail ? 'All mail' : 'Search results') }}
+        </h1>
+        <div class="search-results-actions">
+          <RouterLink v-if="!showingAllMail" :to="allMail" class="all-mail-link"
+            >All mail</RouterLink
           >
-            <span
-              class="material-symbols-outlined"
-              :class="{ 'fill-icon': Boolean(matchingPinnedView) }"
-              aria-hidden="true"
+          <template v-if="currentQuery">
+            <button
+              type="button"
+              class="btn btn-secondary search-pin-btn"
+              :class="{ pinned: Boolean(matchingPinnedView) }"
+              :aria-pressed="Boolean(matchingPinnedView)"
+              :disabled="savedViews.saving"
+              :title="matchingPinnedView ? 'Unpin from saved views' : 'Pin search to saved views'"
+              @click="togglePinSearch"
             >
-              push_pin
-            </span>
-            <span>{{ matchingPinnedView ? 'Pinned' : 'Pin search' }}</span>
-          </button>
-          <button
-            v-if="currentScope === 'mail' && !activeSavedView"
-            type="button"
-            class="btn btn-secondary search-save-view"
-            @click="openSaveDialog"
-          >
-            Save as view
-          </button>
-          <button
-            v-if="activeSavedView"
-            type="button"
-            class="btn btn-secondary search-save-view"
-            @click="editActiveView"
-          >
-            Edit view
-          </button>
+              <span
+                class="material-symbols-outlined"
+                :class="{ 'fill-icon': Boolean(matchingPinnedView) }"
+                aria-hidden="true"
+              >
+                push_pin
+              </span>
+              <span>{{ matchingPinnedView ? 'Pinned' : 'Pin search' }}</span>
+            </button>
+            <button
+              v-if="currentScope === 'mail' && !activeSavedView"
+              type="button"
+              class="btn btn-secondary search-save-view"
+              @click="openSaveDialog"
+            >
+              Save as view
+            </button>
+            <button
+              v-if="activeSavedView"
+              type="button"
+              class="btn btn-secondary search-save-view"
+              @click="editActiveView"
+            >
+              Edit view
+            </button>
+          </template>
         </div>
       </div>
       <p
@@ -369,7 +380,7 @@ const errorMessage = computed(() => {
       <p v-else-if="activeSavedView" class="page-subtitle search-results-subtitle">
         Pinned search · {{ activeScopeLabel }}
       </p>
-      <p v-if="currentQuery" class="page-subtitle search-results-subtitle">
+      <p v-if="currentQuery && !showingAllMail" class="page-subtitle search-results-subtitle">
         Showing results for <strong>&ldquo;{{ currentQuery }}&rdquo;</strong>
       </p>
       <p
@@ -562,6 +573,20 @@ const errorMessage = computed(() => {
 </template>
 
 <style scoped>
+.all-mail-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target-size);
+  color: var(--text-primary);
+  font-size: var(--font-body);
+  font-weight: 600;
+  text-underline-offset: 4px;
+}
+.all-mail-link:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
 .search-results-view {
   height: 100%;
   overflow-y: auto;

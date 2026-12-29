@@ -1,23 +1,43 @@
-/* CSS Reset & Variables — Linear-style theme */
 :root {
-  /* Colors */
-  --bg-app: #f9f8f9;
-  --bg-sidebar-active: rgba(0, 0, 0, 0.06);
-  --bg-card: #ffffff;
-  --bg-header: #f9f8f9;
-  --bg-input: #f1f0f3;
-  --bg-hover: rgba(0, 0, 0, 0.04);
-  --bg-dialog: #ffffff;
-  --border-color: #e4e2e7;
+  --space-1: 8px;
+  --space-2: 16px;
+  --space-3: 24px;
+  --space-4: 32px;
+  --target-size: 44px;
+  --font-small: 13px;
+  --font-body: 16px;
+  --heading-tracking: -0.02em;
+  --heading-large: clamp(32px, 3.5vw, 44px);
+  --radius-row: 16px;
+  --radius-menu: var(--radius-row);
+  --radius-panel: 24px;
+  --radius-pill: 999px;
 
-  --text-primary: #282a30;
-  --text-secondary: #5f636b;
-  --accent: #5e6ad2;
-  --accent-hover: #4b55b8;
-  --accent-soft: rgba(94, 106, 210, 0.12);
-  --text-blue: #4b55b8;
-  --text-blue-dark: #2e3358;
-  --text-green: #177249;
+  --bg-app: var(--cookie-paper);
+  --bg-card: #ffffff;
+  --bg-header: var(--bg-app);
+  --bg-input: #f6f4ec;
+  --bg-dialog: var(--bg-card);
+  --border-color: #d9d6cb;
+  --cookie-ink: #0e271d;
+  --cookie-forest: #1c4435;
+  --cookie-paper: #fbfaf5;
+  --text-primary: var(--cookie-ink);
+  --text-secondary: #5d6b63;
+  --accent: var(--text-primary);
+  --accent-hover: var(--cookie-forest);
+  --heading-accent: #327056;
+  --focus-ring: var(--heading-accent);
+  --sage: #d7e1dc;
+  --light-sage: #e8efea;
+  --switch-on: #18a06d;
+  --urgent: #b1463a;
+  --bg-sidebar-active: var(--sage);
+  --bg-hover: var(--light-sage);
+  --accent-soft: var(--light-sage);
+  --text-blue: var(--heading-accent);
+  --text-blue-dark: var(--text-primary);
+  --text-green: var(--heading-accent);
   --text-purple: #5948b8;
   --gemini-purple: #6e79d6;
   --schedule-line: #9a4706;
@@ -29,8 +49,8 @@
   --code-attr: #0e7490;
 
   /* Inbox accent & star tokens (used by Traditional Inbox). */
-  --ni-accent: #5e6ad2;
-  --ni-accent-bg: rgba(35, 131, 226, 0.1);
+  --ni-accent: var(--heading-accent);
+  --ni-accent-bg: var(--light-sage);
   --ni-star: #c2410c;
   --ni-pressed-tint: rgba(0, 0, 0, 0.08);
 
@@ -53,8 +73,8 @@
   --accent-color: var(--accent);
 
   /* Errors and destructive actions. */
-  --danger: #cc3338;
-  --danger-fill: #cc3338;
+  --danger: var(--urgent);
+  --danger-fill: var(--urgent);
   --danger-soft: rgba(229, 72, 77, 0.12);
   /* Warnings short of an error, such as mail Email Expiry will delete. */
   --warning: #9a4706;
@@ -64,17 +84,17 @@
      in the same size (see .page, .page-title and .section-title below). */
   --page-gutter: 32px;
   --page-top: 28px;
-  --page-title-size: 22px;
+  --page-title-size: 32px;
   --section-title-size: 16px;
 
   /* Corners: controls (buttons, fields), then the cards that hold them. */
-  --radius-control: 8px;
-  --radius-card: 12px;
+  --radius-control: 12px;
+  --radius-card: var(--radius-row);
 
   /* Font Families */
   --font-family: var(--font-stack);
   --font-stack:
-    'Inter Variable', Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    'Figtree Variable', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   /* Transitions */
@@ -239,6 +259,14 @@
   --warning-soft: rgba(239, 159, 118, 0.16);
 }
 
+[data-theme='dark'],
+[data-color-theme='catppuccin'] {
+  --sage: var(--bg-sidebar-active);
+  --light-sage: var(--bg-hover);
+  --heading-accent: var(--text-blue);
+  --urgent: var(--danger);
+}
+
 @media (max-width: 760px) {
   :root {
     --page-gutter: 16px;
@@ -307,6 +335,7 @@ textarea {
 
 body {
   font-family: var(--font-stack);
+  font-size: var(--font-body);
   background-color: var(--bg-app);
   color: var(--text-primary);
   height: 100vh;
@@ -316,224 +345,44 @@ body {
     color var(--transition-normal);
 }
 
-/* Layout Framework */
+@media (prefers-reduced-motion: reduce) {
+  body,
+  .app-shell *,
+  .app-shell *::before,
+  .app-shell *::after {
+    transition-duration: 0s !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.app-shell,
 .app-container {
   display: flex;
   flex-direction: column;
-  height: 100vh;
 }
 
-/* Top Header */
-.app-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: 52px;
-  padding: 0 16px;
-  background-color: var(--bg-header);
-  z-index: var(--z-header);
-  transition:
-    background-color var(--transition-normal),
-    border-color var(--transition-normal);
+.app-shell {
+  height: 100dvh;
+  --top-bar-height: 72px;
 }
 
-.header-left,
-.header-right {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+@media (max-width: 840px) {
+  .app-shell {
+    --top-bar-height: calc(2 * var(--target-size) + var(--space-3));
+  }
 }
 
-.header-left {
-  min-width: 240px;
+/* Reserve the header while the signed-in component loads. */
+.app-shell:not(:has(.app-header))::before {
+  content: '';
+  flex: 0 0 var(--top-bar-height);
 }
 
-.logo-container {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  cursor: pointer;
-  text-decoration: none;
-}
-
-.app-switcher {
-  display: flex;
-  align-items: center;
-  position: relative;
-}
-
-.app-logo {
-  width: 28px;
-  height: 28px;
-  display: block;
-  flex: 0 0 auto;
-}
-
-.logo-text {
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  color: var(--text-primary);
-}
-
-.logo-suffix {
-  font-size: 14px;
-  font-weight: 400;
-  color: var(--text-secondary);
-}
-
-.app-switcher-trigger {
-  width: 28px;
-  height: 28px;
-  margin-left: 2px;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--text-secondary);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.app-switcher-trigger:hover {
-  background-color: var(--bg-hover);
-  color: var(--text-primary);
-}
-
-.app-switcher-trigger:focus-visible {
-  background-color: var(--bg-hover);
-  color: var(--text-primary);
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-.app-switcher-trigger .material-symbols-outlined {
-  font-size: 20px;
-}
-
-.header-notification-btn {
-  height: 28px;
-  min-width: 28px;
-  padding: 0 5px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--text-secondary);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  cursor: pointer;
-  transition:
-    background-color var(--transition-fast),
-    color var(--transition-fast);
-}
-
-.header-notification-btn:hover {
-  background-color: var(--bg-hover);
-  color: var(--text-primary);
-}
-
-.header-notification-btn:focus-visible {
-  background-color: var(--bg-hover);
-  color: var(--text-primary);
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-.header-notification-btn > .material-symbols-outlined {
-  font-size: 18px;
-}
-
-.header-notification-count {
-  min-width: 17px;
-  height: 17px;
-  padding: 0 4px;
-  border-radius: 999px;
-  background-color: var(--danger-fill);
-  color: white;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 10px;
-  font-weight: 600;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-}
-
-.app-switcher-menu {
-  position: absolute;
-  top: 100%;
-  left: 72px;
-  min-width: 164px;
-  width: max-content;
-  padding-top: 8px;
-  z-index: var(--z-popover);
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transform: translateY(-4px);
-  transition:
-    opacity var(--transition-fast),
-    transform var(--transition-fast),
-    visibility var(--transition-fast);
-}
-
-.app-switcher:hover .app-switcher-menu,
-.app-switcher-trigger:focus + .app-switcher-menu,
-.app-switcher-menu:hover,
-.app-switcher-menu:focus-within {
-  opacity: 1;
-  visibility: visible;
-  pointer-events: auto;
-  transform: translateY(0);
-}
-
-/* One shared card; the links inside are flat rows so multiple apps read as
-   a single menu rather than stacked pills. */
-.app-switcher-menu-card {
-  border: 1px solid var(--border-color);
-  border-radius: 10px;
-  background-color: var(--bg-card);
-  box-shadow: var(--shadow-md);
-  padding: 4px;
-  display: flex;
-  flex-direction: column;
-}
-
-.app-switcher-menu-item {
-  height: 40px;
-  padding: 0 10px;
-  border-radius: 6px;
-  color: var(--text-primary);
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 14px;
-  font-weight: 500;
-  white-space: nowrap;
-  text-decoration: none;
-}
-
-.app-switcher-menu-item[aria-current='page'] {
-  font-weight: 700;
-}
-
-.app-switcher-menu-item:hover {
-  background-color: color-mix(in srgb, var(--bg-card) 92%, var(--text-primary) 8%);
-}
-
-.app-switcher-menu-item:focus-visible {
-  background-color: color-mix(in srgb, var(--bg-card) 92%, var(--text-primary) 8%);
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-
-.app-switcher-menu-item .material-symbols-outlined {
-  flex-shrink: 0;
-  color: var(--text-secondary);
-  font-size: 20px;
+.app-container {
+  flex: 1;
+  min-height: 0;
 }
 
 .menu-btn {
@@ -550,64 +399,6 @@ body {
 
 .menu-btn:hover {
   background-color: var(--bg-hover);
-}
-
-.header-center {
-  flex-grow: 1;
-  max-width: 720px;
-  position: relative;
-}
-
-/* Search Bar & AI glow */
-.search-bar-container {
-  display: flex;
-  align-items: center;
-  background-color: var(--bg-card);
-  border-radius: 999px;
-  padding: 0 12px;
-  height: 34px;
-  transition:
-    background-color var(--transition-fast),
-    border-color var(--transition-fast),
-    box-shadow var(--transition-fast);
-  border: 1px solid var(--border-color);
-  position: relative;
-}
-
-.search-bar-container:focus-within {
-  background-color: var(--bg-card);
-  box-shadow: 0 0 0 3px var(--accent-soft);
-  border-color: var(--accent);
-}
-
-.search-bar-container:hover {
-  background-color: color-mix(in srgb, var(--bg-input) 80%, black 5%);
-}
-
-[data-theme='dark'] .search-bar-container:hover {
-  background-color: color-mix(in srgb, var(--bg-input) 80%, white 5%);
-}
-
-.search-input {
-  width: 100%;
-  border: none;
-  background: none;
-  outline: none;
-  height: 100%;
-  font-family: var(--font-stack);
-  font-size: 14px;
-  padding: 0 10px;
-  color: var(--text-primary);
-}
-
-.search-icon {
-  color: var(--text-blue);
-  cursor: pointer;
-}
-
-.search-clear-icon {
-  cursor: pointer;
-  color: var(--text-secondary);
 }
 
 /* Search Suggestions dropdown */
@@ -691,21 +482,7 @@ body {
   font-weight: bold;
 }
 
-.profile-container {
-  width: 32px;
-  height: 32px;
-  cursor: pointer;
-  margin-left: 8px;
-}
-
-.profile-img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  border-radius: 50%;
-}
-
-/* App Body (Sidebar + Content + Workspace) */
+/* Page content and optional right-hand panels */
 .app-body {
   display: flex;
   flex: 1;
@@ -713,10 +490,6 @@ body {
   padding: 0 8px 8px;
   /* Anchors the calendar rail when it floats over narrow windows. */
   position: relative;
-}
-
-.navigation-toggle {
-  display: none;
 }
 
 .composer-save-status {
@@ -729,70 +502,70 @@ body {
   font: inherit;
 }
 
+.page-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  flex: none;
+  gap: var(--space-1);
+  padding: 0 var(--space-4) var(--space-1);
+  min-width: 0;
+}
+
+.page-tools :is(.compose-btn, .tools-toggle, .customise-tools) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-height: var(--target-size);
+  padding: 0 var(--space-2);
+  border: none;
+  background: transparent;
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.page-tools :is(.compose-btn, .tools-toggle, .customise-tools):hover {
+  background: var(--light-sage);
+}
+.page-tools :is(button, a, input):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.page-tools .tools-grid :is(.nav-item, button, input),
+.page-tools .project-menu button {
+  min-height: var(--target-size);
+  min-width: var(--target-size);
+}
+
+.page-tools .nav-item:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+:where(.page-tools) button.nav-item {
+  border: 0;
+  background-color: transparent;
+  font-family: inherit;
+  cursor: pointer;
+}
 @media (max-width: 760px) {
-  .navigation-toggle {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 10px 16px;
-    border: 0;
-    color: var(--text-primary);
-    background: transparent;
-    font: inherit;
-    font-size: 13px;
-    text-align: left;
-    cursor: pointer;
-  }
   .app-body {
     flex-direction: column;
     min-height: 0;
   }
-  .app-body .left-sidebar {
-    display: none;
-    width: 100%;
-    max-height: 45dvh;
-    overflow-y: auto;
-  }
-  .app-body.navigation-open .left-sidebar {
-    display: flex;
-  }
   .app-body > .main-content {
     min-height: 0;
   }
-}
-
-/* Left Sidebar (Linear style: borderless, sits on the gray canvas) */
-.left-sidebar {
-  overflow-y: auto;
-  /* --sidebar-width is set on .app-body while the user has dragged the
-     sidebar to a temporary width (SidebarResizer). */
-  width: var(--sidebar-width, 240px);
-  padding: 8px 8px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  flex-shrink: 0;
-}
-
-.compose-btn {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 0 8px;
-  height: 30px;
-  border: none;
-  background: none;
-  border-radius: 6px;
-  cursor: pointer;
-  font-family: var(--font-stack);
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--text-primary);
-  text-align: left;
-}
-
-.compose-btn:hover {
-  background-color: var(--bg-hover);
+  .page-tools {
+    padding-inline: var(--space-2);
+  }
+  .page-tools :is(.compose-btn, .tools-toggle) {
+    padding-inline: var(--space-1);
+    font-size: 14px;
+  }
 }
 
 .compose-btn .material-symbols-outlined {
@@ -802,7 +575,7 @@ body {
 
 .sb-section-label {
   padding: 14px 8px 4px;
-  font-size: 12px;
+  font-size: var(--font-small);
   font-weight: 500;
   color: var(--text-secondary);
 }
@@ -846,13 +619,13 @@ body {
 .nav-item {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 0 8px;
-  height: 30px;
-  border-radius: 6px;
+  gap: var(--space-1);
+  padding: 0 var(--space-1);
+  min-height: var(--target-size);
+  border-radius: var(--radius-control);
   text-decoration: none;
   color: var(--text-primary);
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 400;
   transition: background-color var(--transition-fast);
   position: relative;
@@ -872,22 +645,14 @@ body {
 }
 
 .nav-item.active {
-  background-color: rgba(0, 0, 0, 0.06);
-  font-weight: 500;
-}
-
-[data-theme='dark'] .nav-item.active {
-  background-color: rgba(255, 255, 255, 0.08);
-}
-
-[data-color-theme='catppuccin'][data-theme='dark'] .nav-item.active {
-  background-color: var(--bg-sidebar-active);
+  background-color: var(--sage);
+  font-weight: 600;
 }
 
 .nav-badge {
   position: absolute;
   right: 10px;
-  font-size: 12px;
+  font-size: var(--font-small);
   font-weight: 400;
   color: var(--text-secondary);
 }
@@ -898,9 +663,7 @@ body {
   padding-left: 36px;
 }
 
-/* Main Content Panel — floating card over the gray canvas, like Linear.
-   Calendar and Settings bring their own sidebar, so the panel is the part
-   beside it. */
+/* Content on detail pages */
 .main-content,
 .calendar-main,
 .settings-main {
@@ -950,9 +713,9 @@ body {
 .page-title {
   margin: 0;
   font-size: var(--page-title-size);
-  font-weight: 600;
+  font-weight: 700;
   line-height: 1.25;
-  letter-spacing: -0.01em;
+  letter-spacing: var(--heading-tracking);
   color: var(--text-primary);
 }
 
@@ -2356,7 +2119,8 @@ body {
 }
 
 .ni-row:hover .ni-date {
-  display: none;
+  /* Preserve the date column so the preview never reflows on hover. */
+  visibility: hidden;
 }
 
 .ni-action-btn {
@@ -3382,6 +3146,31 @@ button.ni-attachment:hover {
   background: var(--bg-hover);
 }
 
+.toast-action,
+.toast-close {
+  min-width: var(--target-size);
+  min-height: var(--target-size);
+  justify-content: center;
+}
+
+.toast :focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+@media (max-width: 500px) {
+  .toast-container {
+    inset-inline: var(--space-2);
+    bottom: var(--space-2);
+  }
+  .toast {
+    min-width: 0;
+    gap: var(--space-1);
+    padding: var(--space-1) var(--space-2);
+    overflow-wrap: anywhere;
+  }
+}
+
 .toast-message {
   flex-grow: 1;
   font-size: 17px;
@@ -3484,7 +3273,7 @@ button.ni-attachment:hover {
 @media (max-width: 760px) {
   .gemini-chat-drawer {
     position: fixed;
-    inset: 52px 0 0 auto;
+    inset: var(--top-bar-height) 0 0 auto;
     z-index: var(--z-drawer);
     height: auto;
   }
@@ -3820,7 +3609,7 @@ button.chat-source:focus-visible {
 }
 
 .btn:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
@@ -5265,34 +5054,29 @@ body:has(.window-dock) .ni-reader {
 
 /* Full-page settings */
 .settings-page {
-  display: grid;
-  grid-template-columns: 240px minmax(0, 1fr);
-  height: 100vh;
-  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  padding: var(--space-1);
   background-color: var(--bg-app);
 }
 
-.settings-sidebar {
+.settings-tools {
   display: flex;
-  flex-direction: column;
-  min-width: 0;
-  /* Starts where the other sidebars do, below the header's height: leaving by
-     "Back to app" must not put the pointer on the app switcher, which opens
-     on hover over the top of the sidebar. */
-  padding: 52px 8px 12px;
-  overflow-y: auto;
+  gap: var(--space-2);
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 0 var(--space-3) var(--space-2);
 }
 
 .settings-back-link {
   display: inline-flex;
   align-items: center;
-  align-self: flex-start;
-  gap: 10px;
-  height: 30px;
-  margin-bottom: 8px;
-  padding: 0 8px;
+  gap: var(--space-1);
+  min-height: var(--target-size);
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   text-decoration: none;
 }
@@ -5306,51 +5090,42 @@ body:has(.window-dock) .ni-reader {
   font-size: 18px;
 }
 
-.settings-search {
-  flex-shrink: 0;
+.settings-tools .settings-search {
+  flex: 0 1 240px;
+  min-height: calc(var(--target-size) + 2px);
+  border-radius: var(--radius-control);
 }
-
+.settings-tools .settings-search input {
+  min-height: var(--target-size);
+  font-size: var(--font-body);
+}
+.settings-tools :is(input, a):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
 .settings-nav {
+  flex: 1 1 420px;
   display: flex;
-  flex-direction: column;
-  gap: 0;
+  min-width: 0;
+  gap: var(--space-1);
+  overflow-x: auto;
 }
-
 .settings-nav-group {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
+  display: contents;
 }
-
-.settings-nav-label {
-  margin: 0;
-  padding: 14px 8px 4px;
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 500;
-}
-
 .settings-nav-item {
   display: flex;
+  flex: none;
   align-items: center;
-  gap: 10px;
-  height: 30px;
-  padding: 0 8px;
-  border: none;
-  border-radius: 6px;
-  background: none;
+  gap: var(--space-1);
+  min-height: var(--target-size);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-control);
   color: var(--text-primary);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 400;
-  text-align: left;
-  cursor: pointer;
+  font-size: 15px;
+  font-weight: 500;
   text-decoration: none;
-  transition:
-    color var(--transition-fast),
-    background-color var(--transition-fast);
 }
-
 .settings-nav-item .material-symbols-outlined {
   font-size: 18px;
 }
@@ -5373,6 +5148,7 @@ body:has(.window-dock) .ni-reader {
 }
 
 .settings-main {
+  flex: 1;
   min-width: 0;
   overflow-y: auto;
 }
@@ -6246,58 +6022,25 @@ body:has(.window-dock) .ni-reader {
 }
 
 @media (max-width: 760px) {
-  body:has(.settings-page) {
-    height: auto;
-    min-height: 100vh;
-    overflow: auto;
-  }
-
   .settings-page {
     display: block;
-    height: auto;
-    min-height: 100vh;
+    overflow-y: auto;
     padding: 0;
     background-color: var(--bg-card);
   }
 
-  .settings-sidebar {
-    position: sticky;
-    top: 0;
-    z-index: var(--z-header);
-    padding: 10px 14px 12px;
-    border-bottom: 1px solid var(--border-color);
-    background-color: var(--bg-app);
-    overflow: visible;
+  .settings-tools {
+    padding: var(--space-1) var(--space-2);
+    gap: var(--space-1);
   }
 
-  .settings-search {
-    margin-bottom: 10px;
+  .settings-tools .settings-search {
+    flex: 1;
+    min-width: 0;
   }
 
   .settings-nav {
-    flex-direction: row;
-    gap: 6px;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-
-  .settings-nav::-webkit-scrollbar {
-    display: none;
-  }
-
-  .settings-nav-group {
-    display: contents;
-  }
-
-  .settings-nav-label {
-    display: none;
-  }
-
-  .settings-nav-item {
-    flex: 0 0 auto;
-    height: auto;
-    min-height: 36px;
-    padding: 7px 10px;
+    flex-basis: 100%;
   }
 
   .settings-main {
@@ -6339,94 +6082,6 @@ body:has(.window-dock) .ni-reader {
   .calendar-settings-row {
     grid-template-columns: 18px minmax(0, 1fr) repeat(2, 32px);
   }
-}
-
-/* Profile Dropdown styling */
-.profile-container {
-  position: relative;
-  cursor: pointer;
-}
-
-.profile-dropdown {
-  position: absolute;
-  top: 48px;
-  right: 0;
-  background-color: var(--bg-dialog);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-card);
-  padding: 16px;
-  min-width: 240px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
-  z-index: var(--z-dropdown);
-  animation: slide-down 0.2s ease-out;
-  cursor: default;
-}
-
-.dropdown-user-info {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.dropdown-user-info .user-name {
-  font-weight: 600;
-  font-size: 15px;
-  color: var(--text-primary);
-}
-
-.dropdown-user-info .user-email {
-  font-size: 13px;
-  color: var(--text-secondary);
-}
-
-.dropdown-divider {
-  height: 1px;
-  background-color: var(--border-color);
-  margin: 12px 0;
-}
-
-.dropdown-menu-btn {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  background: none;
-  border: none;
-  color: var(--text-primary);
-  font-size: 14px;
-  font-weight: 500;
-  padding: 8px 12px;
-  border-radius: 6px;
-  cursor: pointer;
-  transition: background-color var(--transition-fast);
-}
-
-.dropdown-menu-btn:hover {
-  background-color: var(--bg-hover);
-}
-
-.dropdown-menu-btn .material-symbols-outlined {
-  font-size: 20px;
-}
-
-.logout-btn {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  background: none;
-  border: none;
-  color: var(--danger);
-  font-size: 14px;
-  font-weight: 500;
-  padding: 8px 12px;
-  border-radius: 6px;
-  cursor: pointer;
-  transition: background-color var(--transition-fast);
-}
-
-.logout-btn:hover {
-  background-color: var(--bg-hover);
 }
 
 /* Filtered inbox views */
@@ -6484,7 +6139,7 @@ body:has(.window-dock) .ni-reader {
 @media (max-width: 600px) {
   .ni-reader {
     position: fixed;
-    inset: 64px 0 0;
+    inset: var(--top-bar-height) 0 0;
     width: 100%;
     padding: 16px 16px 24px;
     border-left: 0;

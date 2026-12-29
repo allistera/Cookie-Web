@@ -350,10 +350,12 @@ export const mailSettingsActions = {
       const data = await accountRequest(this, generation, `${LABELS_API_URL}/labels/rules`)
       if (data === STALE) return
       this.rules = data.rules
+      return true
     } catch (error) {
       if (generation !== this.composeGeneration) return
       console.error('Failed to load rules:', error)
       this.notify('Failed to load tag rules.', 'error')
+      return false
     }
   },
 

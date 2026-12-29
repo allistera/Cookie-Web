@@ -20,7 +20,7 @@ const activeId = computed(() => {
 </script>
 
 <template>
-  <aside class="left-sidebar automations-sidebar" aria-label="Automations sidebar">
+  <section class="page-tools automations-sidebar" aria-label="Automation tools">
     <router-link class="compose-btn" :to="automationRoute(NEW_AUTOMATION_SECTION)">
       <span class="material-symbols-outlined" aria-hidden="true">add</span>
       <span>{{ NEW_AUTOMATION_SECTION.label }}</span>
@@ -42,7 +42,7 @@ const activeId = computed(() => {
         </nav>
       </template>
     </SidebarLayout>
-  </aside>
+  </section>
 </template>
 
 <style scoped>

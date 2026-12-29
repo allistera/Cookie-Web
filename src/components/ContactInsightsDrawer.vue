@@ -669,7 +669,7 @@ onBeforeUnmount(() => {
 @media (max-width: 760px) {
   .contact-insights-drawer {
     position: fixed;
-    inset: 52px 0 0;
+    inset: var(--top-bar-height) 0 0;
     z-index: var(--z-drawer);
     width: 100%;
     min-width: 0;

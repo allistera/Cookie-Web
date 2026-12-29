@@ -16,16 +16,22 @@ describe('router', () => {
     vi.unstubAllGlobals()
   })
 
-  it('redirects unknown paths to the inbox', async () => {
+  it('redirects unknown paths to Today', async () => {
     await router.push('/no-such-page/deeper')
-    expect(router.currentRoute.value.name).toBe('traditional-inbox')
-    expect(router.currentRoute.value.fullPath).toBe('/inbox')
+    expect(router.currentRoute.value.name).toBe('ai-inbox')
+    expect(router.currentRoute.value.fullPath).toBe('/today')
   })
 
   it.each([
-    ['/', 'traditional-inbox'],
+    ['/', 'ai-inbox'],
+    ['/today', 'ai-inbox'],
+    ['/today/briefing', 'daily-briefing'],
     ['/ai-today', 'ai-inbox'],
     ['/inbox', 'traditional-inbox'],
+    ['/mail', 'mail'],
+    ['/mail/feed', 'mail'],
+    ['/mail/paper-trail', 'mail'],
+    ['/plan', 'plan'],
     ['/calendar', 'calendar'],
     ['/drafts', 'drafts'],
     ['/scheduled', 'scheduled-sends'],
@@ -48,6 +54,32 @@ describe('router', () => {
     expect(router.currentRoute.value.matched[0].components.default).toBeTruthy()
   })
 
+  it.each([
+    ['/inbox', '/mail/inbox'],
+    ['/inbox?filter=label&label=Newsletters&received=today', '/mail/feed'],
+    ['/inbox?filter=label&label=Paper+Trail', '/mail/paper-trail'],
+    ['/inbox?filter=label&label=Newsletters&received=today&readLater=1', '/mail/inbox'],
+    ['/inbox?open=m1&linked=1&action=reply#message', '/mail/inbox'],
+  ])('preserves the intent of old mail link %s', async (from, path) => {
+    const original = router.resolve(from)
+    await router.push(from)
+    expect(router.currentRoute.value.path).toBe(path)
+    expect(router.currentRoute.value.query).toEqual(original.query)
+    expect(router.currentRoute.value.hash).toBe(original.hash)
+  })
+
+  it.each([
+    ['/tasks?project=work&task=call#details', '/plan/tasks'],
+    ['/tasks/habits', '/plan/tasks/habits'],
+    ['/calendar?date=2026-08-03&event=meeting', '/plan/calendar'],
+  ])('keeps the destination of planning link %s', async (from, path) => {
+    const original = router.resolve(from)
+    await router.push(from)
+    expect(router.currentRoute.value.path).toBe(path)
+    expect(router.currentRoute.value.query).toEqual(original.query)
+    expect(router.currentRoute.value.hash).toBe(original.hash)
+  })
+
   it('still resolves known routes', () => {
     expect(router.resolve('/settings/rules').name).toBe('settings')
   })
@@ -67,7 +99,7 @@ describe('route authentication', () => {
     setAuth0Client({ isLoading: ref(false), isAuthenticated: ref(false), loginWithRedirect })
     const failure = await router.push('/drafts')
     expect(failure).toBeTruthy()
-    expect(router.currentRoute.value.path).toBe('/inbox')
+    expect(router.currentRoute.value.path).toBe('/today')
     expect(loginWithRedirect).not.toHaveBeenCalled()
   })
 
@@ -88,7 +120,7 @@ describe('route authentication', () => {
       auth.isAuthenticated.value = authenticated
       auth.isLoading.value = false
       await navigation
-      expect(router.currentRoute.value.path).toBe(authenticated ? '/scheduled' : '/inbox')
+      expect(router.currentRoute.value.path).toBe(authenticated ? '/scheduled' : '/today')
     },
   )
 

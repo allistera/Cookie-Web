@@ -3,15 +3,24 @@ import { startTiming } from '../lib/performance'
 import { createRouter, createWebHistory } from 'vue-router'
 
 import { getAuth0 } from '../auth0-client'
+import { PAPER_TRAIL_LABEL } from '../features/mail/paperTrail'
+import { isFeedQuery } from '../features/mail/theFeed'
 import { installRouterChunkReload } from './chunkReload'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
-    { path: '/', redirect: '/inbox' },
+    { path: '/', redirect: '/today' },
+    { path: '/ai-today', redirect: '/today' },
     {
-      path: '/ai-today',
+      path: '/today',
       name: 'ai-inbox',
+      component: () => import('../views/TodayView.vue'),
+      meta: { requiresAuth: true, layout: 'today' },
+    },
+    {
+      path: '/today/briefing',
+      name: 'daily-briefing',
       component: () => import('../views/AIInboxView.vue'),
       meta: { requiresAuth: true },
     },
@@ -46,13 +55,38 @@ const router = createRouter({
       meta: { requiresAuth: true },
     },
     {
+      path: '/mail/:tab(feed|paper-trail)?',
+      name: 'mail',
+      component: () => import('../views/MailView.vue'),
+      meta: { requiresAuth: true, layout: 'mail' },
+    },
+    {
       path: '/inbox',
+      redirect: ({ query }) => {
+        // Keep explicit reader, action and reading-list links in the full inbox.
+        if (!query.open && !query.readLater && !query.action) {
+          if (isFeedQuery(query)) return '/mail/feed'
+          if (query.filter === 'label' && query.label === PAPER_TRAIL_LABEL)
+            return '/mail/paper-trail'
+        }
+        return '/mail/inbox'
+      },
+    },
+    {
+      path: '/mail/inbox',
       name: 'traditional-inbox',
       component: () => import('../views/TraditionalInboxView.vue'),
       meta: { requiresAuth: true },
     },
     {
-      path: '/calendar',
+      path: '/plan',
+      name: 'plan',
+      component: () => import('../views/PlanView.vue'),
+      meta: { requiresAuth: true, layout: 'plan' },
+    },
+    { path: '/calendar', redirect: '/plan/calendar' },
+    {
+      path: '/plan/calendar',
       name: 'calendar',
       component: () => import('../views/CalendarView.vue'),
       meta: { requiresAuth: true },
@@ -100,18 +134,21 @@ const router = createRouter({
       component: () => import('../views/RecycleBinView.vue'),
       meta: { requiresAuth: true },
     },
+    { path: '/tasks', redirect: '/plan/tasks' },
+    { path: '/tasks/habits', redirect: '/plan/tasks/habits' },
     {
-      path: '/tasks',
+      path: '/plan/tasks',
       name: 'tasks',
       component: () => import('../views/TasksView.vue'),
       meta: { requiresAuth: true },
     },
     {
-      path: '/tasks/habits',
+      path: '/plan/tasks/habits',
       name: 'task-habits',
       component: () => import('../views/HabitsView.vue'),
       meta: { requiresAuth: true },
     },
+    { path: '/automations/dashboard', redirect: '/automations' },
     {
       path: '/automations/:section?',
       name: 'automations',

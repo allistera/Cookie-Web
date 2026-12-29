@@ -63,12 +63,12 @@ function save() {
     ref="dialog"
     @close="emit('close')"
     class="sidebar-order"
-    aria-label="Customise sidebar"
+    aria-label="Customise order"
     @keydown.stop
     @click.stop
   >
     <header>
-      <h2>Customise sidebar</h2>
+      <h2>Customise order</h2>
       <p>Drag rows or use the arrows. Changes apply in this browser.</p>
     </header>
     <div class="order-groups">
@@ -122,6 +122,10 @@ function save() {
 </template>
 
 <style scoped>
+button.btn {
+  min-width: var(--target-size);
+  min-height: var(--target-size);
+}
 li:hover {
   background: var(--bg-hover);
 }

@@ -9,7 +9,11 @@ test('the timeline shows the day across Cookie and opens a row where it lives', 
   page,
 }) => {
   await page.goto('/inbox')
-  await page.getByRole('link', { name: 'Timeline' }).click()
+  await page.locator('.search-trigger').click()
+  await page
+    .getByRole('dialog', { name: 'Find or create anything' })
+    .getByRole('button', { name: 'Timeline' })
+    .click()
   await expect(page).toHaveURL(/\/timeline$/)
   const today = page
     .locator('.timeline-day')

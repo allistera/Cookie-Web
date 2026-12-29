@@ -1,4 +1,4 @@
-import { expect, test } from './workerFixtures.js'
+import { openTools, expect, test } from './workerFixtures.js'
 import {
   FIXTURE_FLOOR_PLAN_DOCUMENT_ID as FLOOR_PLAN,
   FIXTURE_KITCHEN_FOLDER_ID,
@@ -12,6 +12,7 @@ test('Document properties: a custom property, a background and a tag colour are 
 
   const panel = page.getByRole('region', { name: 'Properties' })
   const editorPage = page.locator('.document-editor')
+  await openTools(page)
   const sidebar = page.locator('.documents-sidebar')
   const saved = (fragment) =>
     page.waitForResponse(
@@ -60,6 +61,7 @@ test('Document properties: a custom property, a background and a tag colour are 
 
   await expect(page.getByText('All changes saved')).toBeVisible()
   await page.reload()
+  await openTools(page)
 
   await expect(page.locator('.document-title')).toHaveText('Floor plan notes')
   await expect(panel.getByLabel('Text property name')).toHaveValue('Owner')

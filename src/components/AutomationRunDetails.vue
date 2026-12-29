@@ -172,6 +172,15 @@ onMounted(() => {
 </template>
 
 <style scoped>
+button {
+  min-width: var(--target-size);
+  min-height: var(--target-size);
+}
+button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
 .run-details {
   margin: 6px 0 0 30px;
   padding: 12px 16px;
@@ -211,13 +220,13 @@ onMounted(() => {
   border-radius: 999px;
   background-color: var(--bg-input);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--font-small);
 }
 
 .run-meta-chip code {
   color: var(--text-primary);
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--font-small);
 }
 
 .run-section + .run-section {
@@ -234,7 +243,7 @@ onMounted(() => {
 .run-kv-row {
   display: flex;
   gap: 8px;
-  font-size: 12px;
+  font-size: var(--font-small);
 }
 
 .run-kv-row dt {
@@ -307,7 +316,7 @@ onMounted(() => {
   background-color: var(--bg-input);
   color: var(--text-primary);
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--font-small);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

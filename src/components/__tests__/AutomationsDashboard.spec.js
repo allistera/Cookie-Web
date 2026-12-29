@@ -1,12 +1,11 @@
-import { AUTH0_INJECTION_KEY } from '@auth0/auth0-vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ref } from 'vue'
 
 import AutomationsDashboard from '../AutomationsDashboard.vue'
 import { localTimeZone } from '../../features/automations/automationJobs'
 import { greetingNameOf } from '../../lib/greetingName'
+import { useInboxStore } from '../../stores/inbox'
 import { useAutomationsStore } from '../../stores/automations'
 
 const AUTOMATION = {
@@ -24,6 +23,15 @@ const AUTOMATION = {
   nextRunAt: '2026-11-29T12:00:00.000Z',
   system: false,
 }
+const mailRule = {
+  id: AUTOMATION.id,
+  enabled: true,
+  name: 'Orders',
+  kind: 'conditions',
+  match_type: 'all',
+  conditions: [{ field: 'subject', operator: 'contains', value: 'order' }],
+  actions: [{ type: 'star' }],
+}
 const RUN = {
   id: 'run-1',
   automationId: 'automation-1',
@@ -34,12 +42,17 @@ const RUN = {
 }
 
 let store
+let inbox
 // What the page's read on arrival brings back.
 let loaded
 
 beforeEach(() => {
   setActivePinia(createPinia())
   store = useAutomationsStore()
+  inbox = useInboxStore()
+  vi.spyOn(inbox, 'loadRules').mockResolvedValue(true)
+  vi.spyOn(inbox, 'loadLabels').mockResolvedValue()
+  vi.spyOn(inbox, 'loadCategories').mockResolvedValue()
   loaded = { automations: [], runs: [] }
   vi.spyOn(store, 'load').mockImplementation(async () => {
     store.automations = loaded.automations
@@ -61,66 +74,89 @@ const RouterLinkStub = {
   template: '<a :href="href"><slot /></a>',
 }
 
-// Local time, as the page reads it: a Saturday afternoon unless told otherwise.
-function mountAt(hour, user = { name: 'Allister Antosik' }) {
-  vi.useFakeTimers()
-  vi.setSystemTime(new Date(2026, 10, 28, hour, 30))
-  return mount(AutomationsDashboard, {
-    global: {
-      provide: { [AUTH0_INJECTION_KEY]: { user: ref(user) } },
-      stubs: { RouterLink: RouterLinkStub },
-    },
-  })
+function mountDashboard() {
+  return mount(AutomationsDashboard, { global: { stubs: { RouterLink: RouterLinkStub } } })
 }
 
 async function mountLoaded(automations = [AUTOMATION], runs = [RUN]) {
   loaded = { automations, runs }
-  const wrapper = mountAt(14)
+  const wrapper = mountDashboard()
   await flushPromises()
   return wrapper
 }
 
 describe('AutomationsDashboard', () => {
   afterEach(() => {
-    vi.useRealTimers()
     vi.restoreAllMocks()
   })
 
-  it('shows the date, a greeting by first name and what the page is for', () => {
-    const wrapper = mountAt(14)
-
-    expect(wrapper.get('.dashboard-date').text()).toBe('Saturday 28 November')
-    expect(wrapper.get('h1').text()).toBe('Good afternoon, Allister.')
-    expect(wrapper.get('.page-subtitle').text()).toContain(
-      'Once your automations start running, you will see what they did here.',
+  it('waits for both sources before counting enabled, personal rules', async () => {
+    let finish
+    inbox.loadRules.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        }),
     )
+    loaded.automations = [AUTOMATION, { ...AUTOMATION, id: 'hidden', system: true }]
+    inbox.rules = [mailRule, { ...mailRule, id: 'off', enabled: false }]
+    const wrapper = mountDashboard()
+    await flushPromises()
+    expect(wrapper.get('h1').text()).toContain('Loading…')
+    expect(wrapper.text()).not.toContain('You have no automations yet.')
+    finish(true)
+    await flushPromises()
+    expect(wrapper.get('h1 span').text()).toBe('2 running.')
+    expect(wrapper.findAll('[role=switch]')).toHaveLength(3)
+    const rows = wrapper.findAll('.rule-summary')
+    expect(rows[0].get('strong').text()).toBe('Every day at 00:00')
+    expect(rows[0].get('span').text()).toBe(AUTOMATION.instruction)
+    expect(rows[1].get('strong').text()).toBe('When the subject contains “order”')
+    expect(rows[1].get('span').text()).toBe('Star the email')
+    await rows[0].trigger('click')
+    expect(rows[0].attributes('aria-expanded')).toBe('true')
+    await rows[1].trigger('click')
+    expect(rows[0].attributes('aria-expanded')).toBe('false')
+    expect(rows[1].attributes('aria-expanded')).toBe('true')
   })
 
-  it.each([
-    [0, 'Good morning'],
-    [11, 'Good morning'],
-    [12, 'Good afternoon'],
-    [17, 'Good afternoon'],
-    [18, 'Good evening'],
-    [23, 'Good evening'],
-  ])('at %i:30 says %s', (hour, words) => {
-    expect(mountAt(hour).get('h1').text()).toBe(`${words}, Allister.`)
+  it('keeps jobs available when mail rules fail and retries without a misleading count', async () => {
+    inbox.loadRules.mockResolvedValueOnce(false)
+    const wrapper = await mountLoaded()
+    expect(wrapper.get('h1').text()).not.toContain('running.')
+    expect(wrapper.get('[role=alert]').text()).toContain('Could not load your email rules.')
+    expect(wrapper.get('.rule-summary').text()).toContain(AUTOMATION.instruction)
+    await wrapper.get('[role=alert] button').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('h1 span').text()).toBe('1 running.')
   })
 
-  it('greets without a name rather than by an email address', () => {
-    const wrapper = mountAt(9, { name: 'allisteraall@gmail.com' })
-
-    expect(wrapper.get('h1').text()).toBe('Good morning.')
+  it('restores a refused mail switch even when job and rule ids overlap', async () => {
+    inbox.rules = [mailRule]
+    vi.spyOn(inbox, 'updateRule').mockResolvedValue(false)
+    const wrapper = await mountLoaded()
+    const toggle = wrapper.get('[data-testid="dashboard-mail-rule"] input')
+    await toggle.setValue(false)
+    await flushPromises()
+    expect(inbox.updateRule).toHaveBeenCalledWith(inbox.rules[0], { enabled: false })
+    expect(toggle.element.checked).toBe(true)
+    expect(wrapper.get('h1 span').text()).toBe('2 running.')
   })
 
-  it('opens ChatGPT in a new tab with the example already in its box', () => {
-    const card = mountAt(14).get('a.dashboard-start')
+  it('opens ChatGPT with the original suggestion and keeps advanced tools accessible', async () => {
+    const wrapper = await mountLoaded()
+    const card = wrapper.get('a.dashboard-start')
     const url = new URL(card.attributes('href'))
-
-    expect(card.text()).toContain('Ask ChatGPT for your first automation')
     expect(card.text()).toContain('Open ChatGPT')
-    expect(card.get('.dashboard-start-example').text()).toBe(
-      '“Every Friday, add a task to review what I completed this week”',
+    expect(wrapper.findAll('details a').map((a) => a.attributes('href'))).toEqual(
+      expect.arrayContaining([
+        '/automations/new',
+        '/automations/templates',
+        '/automations/chat',
+        '/automations/mcp-server',
+        '/automations/connections',
+        '/settings/rules',
+      ]),
     )
     expect(url.origin).toBe('https://chatgpt.com')
     expect(url.searchParams.get('prompt')).toBe(
@@ -130,28 +166,31 @@ describe('AutomationsDashboard', () => {
     expect(card.attributes('rel')).toBe('noopener noreferrer')
   })
 
-  it('says no automation has run, over a placeholder hidden from screen readers', () => {
-    const activity = mountAt(14).get('section.dashboard-activity')
+  it('shows empty recent activity on demand', async () => {
+    const wrapper = await mountLoaded([], [])
+    expect(wrapper.find('section.dashboard-activity').exists()).toBe(false)
+    await wrapper.get('.options button').trigger('click')
+    const activity = wrapper.get('section.dashboard-activity')
+    expect(activity.isVisible()).toBe(true)
 
     expect(activity.get('h2').text()).toBe('Recent activity')
     expect(activity.get('[role="status"]').text()).toBe('No automation runs yet.')
-    expect(activity.get('.dashboard-ghost').attributes('aria-hidden')).toBe('true')
-    expect(activity.findAll('.dashboard-ghost-row')).toHaveLength(2)
+    await activity.get('button').trigger('click')
+    expect(wrapper.find('section.dashboard-activity').exists()).toBe(false)
   })
 })
 
 describe('AutomationsDashboard automations', () => {
   afterEach(() => {
-    vi.useRealTimers()
     vi.restoreAllMocks()
   })
 
   it('points to Create Automation when there are none', async () => {
     const list = (await mountLoaded([], [])).get('section.dashboard-list')
 
-    expect(list.get('h2').text()).toBe('Your automations')
+    expect(list.get('h1 span').text()).toBe('0 running.')
     expect(list.get('.dashboard-note').text()).toBe('You have no automations yet. Create one')
-    expect(list.get('a').attributes('href')).toBe('/automations/new')
+    expect(list.get('.dashboard-note a').attributes('href')).toBe('/automations/new')
   })
 
   it('lists each automation with its schedule, next run, switch and Settings link', async () => {
@@ -311,6 +350,7 @@ describe('AutomationsDashboard automations', () => {
     expect(wrapper.get('a.dashboard-settings').attributes('href')).toBe(
       '/automations/job?id=automation-1',
     )
+    await wrapper.get('.options button').trigger('click')
     expect(wrapper.findAll('[data-testid="dashboard-run"]')).toHaveLength(1)
     expect(wrapper.get('.dashboard-run-summary').text()).toBe(RUN.summary)
   })
@@ -319,6 +359,7 @@ describe('AutomationsDashboard automations', () => {
     const wrapper = await mountLoaded([SYNC], [systemRun])
 
     expect(wrapper.text()).toContain('You have no automations yet.')
+    await wrapper.get('.options button').trigger('click')
     expect(wrapper.text()).toContain('No automation runs yet.')
     expect(wrapper.text()).not.toContain(SYNC.name)
   })
@@ -410,6 +451,7 @@ describe('AutomationsDashboard automations', () => {
     const failed = { ...RUN, id: 'run-2', status: 'failed', summary: 'The run failed.' }
     const running = { ...RUN, id: 'run-3', status: 'running', summary: '' }
     const wrapper = await mountLoaded([AUTOMATION], [running, failed, RUN])
+    await wrapper.get('.options button').trigger('click')
     const runs = wrapper.findAll('[data-testid="dashboard-run"]')
 
     expect(wrapper.find('.dashboard-empty').exists()).toBe(false)
@@ -456,6 +498,7 @@ describe('AutomationsDashboard automations', () => {
       },
     })
     const wrapper = await mountLoaded([AUTOMATION], [{ ...RUN, model: 'gpt-6-luna' }])
+    await wrapper.get('.options button').trigger('click')
     const row = wrapper.get('[data-testid="dashboard-run"]')
     expect(row.get('[data-testid="dashboard-run-model"]').text()).toBe('gpt-6-luna')
     expect(request).not.toHaveBeenCalled()
@@ -495,6 +538,7 @@ describe('AutomationsDashboard automations', () => {
         details: null,
       })
     const wrapper = await mountLoaded()
+    await wrapper.get('.options button').trigger('click')
     const row = wrapper.get('[data-testid="dashboard-run"]')
     await row.get('button').trigger('click')
     await flushPromises()
@@ -508,7 +552,7 @@ describe('AutomationsDashboard automations', () => {
   })
 
   it('offers another go when the automations could not be loaded', async () => {
-    const wrapper = mountAt(14)
+    const wrapper = mountDashboard()
     await flushPromises()
     store.isLoaded = false
     store.loadFailed = true

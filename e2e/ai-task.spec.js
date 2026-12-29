@@ -34,7 +34,7 @@ test('AI Task opens a blurred prompt and shows the generated task with subtasks'
     await route.fulfill({ status: 201, json: { item, subtasks: [child] } })
   })
   await page.goto('/tasks')
-  await page.getByRole('button', { name: 'Create Task', exact: true }).click()
+  await page.getByRole('button', { name: 'Create task', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'AI Task', exact: true })
   await expect(dialog).toBeVisible()
   const position = await dialog.boundingBox()
@@ -65,8 +65,8 @@ test('AI Task keeps the prompt on failure and supports keyboard dismissal on mob
     return route.fulfill({ status: 502, json: { error: 'Could not generate task. Try again.' } })
   })
   await page.goto('/tasks?project=inbox')
-  await page.getByRole('button', { name: 'Show navigation' }).click()
-  await page.getByRole('button', { name: 'Create Task', exact: true }).click()
+  await expect(page.locator('.tools-grid')).toBeHidden()
+  await page.getByRole('button', { name: 'Create task', exact: true }).click()
   const checkbox = page.getByRole('checkbox', { name: 'Generate Sub-Tasks' })
   await checkbox.uncheck()
   const input = page.getByRole('textbox', { name: 'Describe your task' })
@@ -83,10 +83,10 @@ test('AI Task keeps the prompt on failure and supports keyboard dismissal on mob
   await expect(dialog).toBeHidden()
 })
 
-test('Create Task opens AI Task with a Manual link to the Add task dialog', async ({ page }) => {
+test('Create task opens AI Task with a Manual link to the Add task dialog', async ({ page }) => {
   await page.goto('/tasks')
   await expect(page.getByRole('button', { name: 'Add Task', exact: true })).toHaveCount(0)
-  await page.getByRole('button', { name: 'Create Task', exact: true }).click()
+  await page.getByRole('button', { name: 'Create task', exact: true }).click()
   const aiDialog = page.getByRole('dialog', { name: 'AI Task', exact: true })
   await expect(aiDialog).toBeVisible()
   await aiDialog.getByRole('button', { name: 'Manual', exact: true }).click()

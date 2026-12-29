@@ -1,9 +1,10 @@
-import { expect, test } from './workerFixtures.js'
+import { openTools, expect, test } from './workerFixtures.js'
 
 test('notes become tasks, decisions and a draft email, only as each is accepted', async ({
   page,
 }) => {
   await page.goto('/documents')
+  await openTools(page)
   await page
     .locator('.documents-sidebar')
     .getByRole('button', { name: 'New doc', exact: true })

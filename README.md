@@ -6,7 +6,33 @@ System-wide architecture, component, data-model, AI, and operations guides live 
 
 ![Cookie’s AI Today dashboard with suggested to-dos, email triage, and daily news](docs/images/ai-today.png)
 
-Header search combines mail, documents, open tasks, stored calendar events and files.
+The shared top bar opens **Today**, **Mail**, **Plan** and **Automations**. The grid button opens Spaces. Use your account initial for Settings and logout. Outside Settings, the same menu shows mail notifications, the current Bucket, AI chat and the optional task and calendar panels where available. The keyboard shortcuts `[` and `]` still toggle the task and calendar panels.
+
+Search for **Documents**, **Tasks**, **Calendar**, **Daily briefing**, **Habits**, **Blocked** or **New senders** to open those views. Existing links to the inbox, tasks, calendar and automation dashboard keep working. Cookie Desktop retains its Cmd+1 to Cmd+5 shortcuts.
+
+The full inbox and search results have **Folders and labels** for folders, saved views and labels. Open **Projects and filters** in Tasks or **Folders and tags** in Documents to use the trees, including drag and drop. Use **Calendars** to choose visible calendars and **Automation options** on automation detail pages. These controls expand above the page and can be closed with Escape.
+
+Cookie opens on **Today** (`/today`). Old `/ai-today` links go there too. The list combines gathered tasks, actionable mail and open commitments. Select a title for details and actions. The circle marks the item done. You have six seconds to choose **Undo** before Cookie saves the change. The timeline shows today's remaining events and the gaps between them.
+
+**Daily briefing** opens grouped mail, full scheduling options, the day's events and news. **Commitments** opens the full list, including completed and dismissed promises.
+
+**Mail** (`/mail`) opens **Needs you**, using the Inbox’s Important items and reminders. **Feed** includes today's newsletters and followed posts. **Paper trail** lists receipts and confirmations. Choose a message to see key points, then **Read the full email** for the original. Open the conversation for all thread actions and attachments. Saved replies are editable. Only **Send reply** starts the send checks.
+
+**More mail options** opens the full Inbox by category, Drafts, Feed as posts and Read later. The old `/inbox` address opens the full Inbox at `/mail/inbox` and keeps message links and folder filters. Choose **All mail** here or in search results to run the existing `in:all` mail search, including archived messages.
+
+**Plan** (`/plan`) shows tasks without a time alongside the week. The weekend appears when it contains today, a task or an event. Type a task with an optional date in **Add a task** and press Enter. **All tasks** and **Full calendar** open the detailed views. Existing links to `/tasks`, `/tasks/habits` and `/calendar` keep their destination under `/plan`.
+
+**Find a time** checks the displayed week and the next one, on weekdays from 09:00 to 17:00 local time. It uses the task estimate, or 30 minutes, and leaves room for timed tasks, events, preparation and travel. Days with all-day appointments are skipped. It adds an event with a link to the task on the usual calendar for new events. The task keeps its deadline. Choose **Undo** within ten seconds to remove the new event.
+
+**Automations** (`/automations`) lists your personal automations and email rules. Use a switch to turn one on or off. Select the text for its details, settings and available actions. **More automation options** opens recent activity, advanced setup, email rules, templates, connections, the MCP server, Chat and ChatGPT.
+
+Describe an email rule, or start with a schedule followed by a comma and an instruction. **Create automation** opens a preview. Check the trigger and action, choose any missing label and select **Confirm and turn on** to save. If an email rule cannot express the request, **Review with an email trigger** offers a separate preview. This option runs the instruction for every new email that passes screening. Use **Advanced setup** for narrower sender, subject or label filters and external connections.
+
+The four-square **Spaces** button lists your saved spaces. Choose **New space**, enter a name and select **Create space** to start empty. You can also turn a Bucket into a space. Escape, clicking outside or choosing a link closes the menu.
+
+Click the search field or press **Cmd+K** on Mac or **Ctrl+K** on Windows to open **Find or create anything**. Choose a shortcut under **Create**, **Go to** or **Do**. **Pause inbox** keeps important mail and notifications visible on this device. Open search again to resume.
+
+Type to filter actions. From two characters, Cookie also looks up mail, documents, open tasks, calendar events and files. Use Tab or the up and down arrows to move, Enter to open the selection and Escape to return. An exact shortcut name in the field opens that shortcut, except pause and resume which need explicit selection. Choose **View all results** for the full search page with filters, saved searches and a shareable URL. The **/** command palette still supports action previews.
 Choose **Files** to search the text of PDF and Word uploads and email attachments.
 A result opens the original message or uploaded file. The assistant can also
 cite a matching passage. Indexing runs in the background, including English
@@ -63,12 +89,12 @@ Cookie-Worker lives in the separate [Cookie-Worker repository](https://github.co
   meeting to end, or a task to be completed. Smart Snooze requires a connection.
   Open **Snoozed** to see the condition, change it or choose **Unsnooze**.
 
-- Choose the **Customise sidebar** icon (the sort icon at the bottom of the sidebar) in Email, Tasks, Calendar, Documents or Automations.
+- Expand the tools in the full inbox, Tasks, Calendar, Documents or an automation detail page and choose **Customise order**.
   Drag sections or built-in links within their lists, or use the arrow buttons,
-  then **Save**. Each app remembers its order in this browser. In Email, move
+  then **Save**. Each app remembers its order in this browser. In the full inbox, move
   folders above **More** to keep them in view. **Reset order** followed by
-  **Save** restores that app's defaults.
-- Open **Email → Commitments** or choose **Go to Commitments** in the command
+  **Save** restores the defaults. On wide screens, drag the divider between groups or focus it and use the arrow keys to adjust column widths for this visit. Double-click or press Escape on the divider to reset.
+- Open **Commitments** in Search or choose **Go to Commitments** in the command
   palette. Cookie looks for promises you made and promises from others.
   **Check mail** checks another batch of recent mail (last 30 days). AI Today
   also checks automatically for the mailbox owner. A reply alone leaves a
@@ -131,7 +157,7 @@ Cookie-Worker lives in the separate [Cookie-Worker repository](https://github.co
   and `cookie-web-send` Workers from Cookie-Worker.
 - Open **Travel time** in the advanced editor for a timed Cookie event. Enter
   minutes for **Preparation**, **Travel there** and **Travel back**. The preview
-  shows the full busy window. Day, Week and the calendar sidebar show the
+  shows the full busy window. Day, Week and the calendar panel show the
   buffers, which count towards conflicts, Daily Capacity and shared availability.
   Select a buffer to edit its appointment. Set a value to zero to remove it.
   Requires `0150_calendar_travel_time.sql` and the updated `cookie-web-calendar`.
@@ -150,7 +176,7 @@ Cookie-Worker lives in the separate [Cookie-Worker repository](https://github.co
 - Settings → Calendars → Google Calendar signs the account into Google and lists
   the Google calendars it can see; tick the ones to show in Cookie. Their events
   appear in the Calendar view (and the Mail next-event chip and daily-note
-  sidebar) in their own sidebar section, and can be opened, edited, moved
+  panel) under Google Calendar, and can be opened, edited, moved
   between the account's writable Google calendars, created and deleted from the
   event dialog like Cookie's own. Google-side details Cookie does not model
   (repeat rules, attendees) stay in Google Calendar; a repeating event is edited
@@ -163,7 +189,7 @@ Cookie-Worker lives in the separate [Cookie-Worker repository](https://github.co
   Google secrets (Cookie-Worker README, "Google Calendar") before deploying.
 - Auth0 authentication and per-user mailbox queries.
 - The email list opens its first available date group by default, including
-  Yesterday when there is no mail from Today. Due Today and Today also default
+  Yesterday when there is no mail from Today. Dated reminder groups and Today also default
   to open. Click a group header to expand or collapse it.
 - Press `?` (or pick Keyboard Shortcuts in the `/` command palette) for a list of
   every keyboard shortcut.
@@ -173,7 +199,7 @@ Cookie-Worker lives in the separate [Cookie-Worker repository](https://github.co
 - The bucket collects emails, documents, tasks and calendar events for a piece
   of work in hand. Press `b` on an open email, document, task or event (or pick
   Pin to Bucket in the `/` palette) to pin it; the first pin makes the bucket and
-  its button at the top right of the header. The button opens a panel listing
+  its button in the account menu. The button opens a panel listing
   the pinned items, each of which opens where it lives (an email goes back to
   the folder it was pinned from, so it must still be listed there); typing on
   the panel's title names the bucket and clicking its icon changes it. Pressing `b` on an
@@ -188,7 +214,7 @@ Cookie-Worker lives in the separate [Cookie-Worker repository](https://github.co
   plain `b` there types into the title. Pin an uploaded file from its preview
   with `b` or use the pin beside a downloadable email attachment.
 - **Turn into Space** saves a named Bucket to your account without an expiry.
-  Reopen it in **Email → Spaces** or **Open Spaces** in the command palette.
+  Reopen it from the **Spaces** grid button or **Open Spaces** in the command palette.
   Search Cookie, accept individual suggestions or add pins from a new Bucket.
   **Ask this Space** uses excerpts from saved items only. Removing a link or
   deleting a Space keeps the original items. Spaces require the search Worker's
@@ -202,7 +228,7 @@ Cookie-Worker lives in the separate [Cookie-Worker repository](https://github.co
 - Debounced hybrid search over stored mail, served by Meilisearch, with filters such as
   `tag:Personal`, `sender:foo@bar.com`, `to:`, `has:attachment`, `before:`, and `after:`.
 - Mailbox Q&A with retrieved email sources.
-- AI Today: gathered to-dos (built-in Tasks due today or overdue plus action items
+- The daily briefing includes gathered to-dos (built-in Tasks due today or overdue plus action items
   extracted from important mail), Reply Needed/Review/Noise triage over the last 24 hours
   of Inbox mail excluding Done emails, and a personalised news round-up.
   Reply Needed and Review are visible priority groups. Mark all emails as Done
@@ -211,7 +237,7 @@ Cookie-Worker lives in the separate [Cookie-Worker repository](https://github.co
   deleting anything. The `data-enricher` Worker produces these records and
   Cookie-Web's browser SPA reads them directly from the `cookie-web-tasks`
   Cloudflare Worker (Cookie-Worker repo), not this app's own API.
-- **Evening Edition** opens on AI Today at 17:00 local time or on demand.
+- **Evening edition** opens on Today at 17:00 local time or on demand.
   It reviews task completions, mail marked Done, meetings that ended and open
   commitments, and surfaces one upcoming deadline. **Plan Tomorrow** previews
   free slots from 09:00 to 17:00 around events, travel, preparation and timed
@@ -698,7 +724,7 @@ states are preserved. This does not create separate tasks or a completion histor
 Clear Repeat and save to stop repetition while keeping the current date;
 clearing the due date also stops repetition. Unsupported phrases are rejected.
 Repeat remains a separate field in the inline task editor and detail panel.
-The sidebar's Add Task dialog can also parse it from natural-language quick add.
+The manual task dialog can also parse it from natural-language quick add.
 
 Apply migration `0066_task_items_recurrence.sql` before deploying the updated
 `cookie-web-tasks` Worker, then deploy the web client. No background job or new
@@ -706,7 +732,7 @@ dependency is needed.
 
 ### Natural-language task quick add
 
-The sidebar's **Add Task** button opens a natural-language textbox. A request
+Open **Create task** in the full task list and choose the manual form for quick add. A request
 such as `Call plumber Friday 3pm p1 #Work @home` resolves the task title, local
 due date and time, priority, existing project, and labels in one submit.
 `p1`–`p4`, `#Project`, and `@label` are parsed exactly before the remaining
@@ -771,7 +797,7 @@ step. The `/generate` shortcut still opens the full composer.
 
 ### AI Task
 
-In Tasks, select **Create Task**. Describe an idea such as “Plan day trip to
+In Tasks, select **Create task**. Describe an idea such as “Plan day trip to
 London” and press Enter or the submit arrow. **Generate Sub-Tasks** is checked
 by default. Clear it inside the prompt to create just the main task. Cookie
 generates a title and description, saves the task in Inbox and opens it. The centered prompt blurs the background, supports Escape to close,
@@ -780,7 +806,7 @@ and keeps your text if generation fails. The Tasks Worker must provide
 
 ### Upcoming tasks
 
-**Upcoming**, under Today in the Tasks sidebar, shows the week ahead: today and
+**Upcoming**, under **Projects and filters** in Tasks, shows the week ahead: today and
 the next six days, one section per day, with the open tasks due that day from
 every project (timed tasks first). Drag a task by its grip onto another day to
 reschedule it; a Shift-click selection moves together. From the keyboard,
@@ -804,17 +830,16 @@ Saving only stores the outline. Open it, choose Inbox or a project, review the d
 
 ### Saved task filters
 
-Saved filters live in the Tasks sidebar's **Favorites** section, between Upcoming
-and My Projects, ahead of any favorite projects. Press the section's **+** to
+Saved filters appear under **Projects and filters** in **Favourites**, ahead of any favourite projects. Press the section's **+** to
 build a filter from rules on due date (overdue, today, tomorrow, the next 7
 days, any date, no date), project (including Inbox), priority, and label. Each rule reads as a sentence (`Due is Today`,
 `Project is not Work`); a filter matches **all** or **any** of its rules, and
 holds up to ten. A saved filter lists the open tasks it fits from every
 project, by due date with undated tasks last, and each row names the project
-it lives in. Open one from the sidebar, double-click it to rename, hover for
+it lives in. Open one from **Projects and filters**, double-click it to rename, hover for
 edit and delete (delete offers Undo), or change its rules with **Edit filter**
 under the title. A filter view has no compose row, dividers or re-arranging:
-drag a row onto the sidebar to move it.
+drag a row onto a project to move it.
 
 A filter can instead be written as a **query**, which is what the editor opens
 on for a new filter; the **Query / Rules** switch at the top of the editor
@@ -885,11 +910,11 @@ Worker before the web client. A deleted task takes its thread with it.
 
 ### Files and the folder browser
 
-The Documents dashboard shows one folder at a time: subfolders first, then documents and uploaded files by name, as cards or rows (toggle in the toolbar; the choice is remembered in this browser). Click a folder in the sidebar or double-click its card to open it; the breadcrumb goes back up. The sidebar tree follows along, opening the current folder (or the folder holding the open document) and its parents. **Upload**, or drag files in from the desktop and drop them anywhere on the dashboard, to add any file type up to 25 MB to the current folder; drop them onto a folder card or a sidebar folder to add them there instead. Image files show a thumbnail in place of the icon, loaded as they scroll into view. Images and PDFs open in an inline preview; other types download. Each item's menu offers open, rename, move, star (documents), download (files), and delete. Files live in a private R2 bucket. Type `[[` followed by at least two characters to find an upload by name and link it on the page. The Starred, tag, and search views keep the flat table.
+The Documents dashboard shows one folder at a time: subfolders first, then documents and uploaded files by name, as cards or rows (toggle in the toolbar; the choice is remembered in this browser). Click a folder under **Folders and tags** or double-click its card to open it; the breadcrumb goes back up. The folder tree follows along, opening the current folder (or the folder holding the open document) and its parents. **Upload**, or drag files in from the desktop and drop them anywhere on the dashboard, to add any file type up to 25 MB to the current folder; drop them onto a folder card or a folder in the tree to add them there instead. Image files show a thumbnail in place of the icon, loaded as they scroll into view. Images and PDFs open in an inline preview; other types download. Each item's menu offers open, rename, move, star (documents), download (files), and delete. Files live in a private R2 bucket. Type `[[` followed by at least two characters to find an upload by name and link it on the page. The Starred, tag, and search views keep the flat table.
 
 ### Document icons
 
-Open a document and click its icon to the left of the title to choose one. The **Icons** tab offers a searchable set of Material Symbols icons that look the same on every device; the **Emoji** tab keeps the OS emoji. A Material Symbols icon is stored in the document's `emoji` field as `ms:<icon_name>` (the list lives in `src/features/documents/documentIcons.js`; run `npm run fetch:icon-font` after changing it so the self-hosted font subset includes the new glyphs). Icons autosave with other edits and appear in the sidebar and document list. If saving fails, the selection stays open for **Retry save** or **Save a copy**.
+Open a document and click its icon to the left of the title to choose one. The **Icons** tab offers a searchable set of Material Symbols icons that look the same on every device; the **Emoji** tab keeps the OS emoji. A Material Symbols icon is stored in the document's `emoji` field as `ms:<icon_name>` (the list lives in `src/features/documents/documentIcons.js`; run `npm run fetch:icon-font` after changing it so the self-hosted font subset includes the new glyphs). Icons autosave with other edits and appear in the folder tree and document list. If saving fails, the selection stays open for **Retry save** or **Save a copy**.
 
 The AI button beside the document back arrow opens a panel on the right. Close it with the close button or Escape; the chat layout shows the document context, a scrollable conversation area, and a message composer. Drafts stay while the panel is closed and reset when switching documents. Send an instruction to Document AI with the latest document snapshot and recent conversation. Review the response and use **Apply changes** to update the document, or **Create document** when starting from the dashboard. Newer local edits prevent stale suggestions from being applied; images, drawings and other non-text blocks are preserved. Failed requests keep the draft message for retry.
 
@@ -919,18 +944,18 @@ without a due time remain in the all-day area.
 Roll out migration `0098_task_duration.sql` before the updated task Worker, then
 the web client. Duration changes appear in the task's Activity tab.
 
-### Project favorites
+### Project favourites
 
-Project rows in My Projects and Favorites show a muted count of unfinished
-top-level tasks at the right edge with 60% opacity; zero counts are hidden. Counts
+Project rows in My projects and Favourites show a muted count of unfinished
+top-level tasks at the right edge. Zero counts are hidden. Counts
 exclude subtasks, dividers, completed tasks, and tasks in nested projects.
 They refresh after task changes. Deploy the updated task Worker before the
 web client to supply `taskCount` on `GET /projects`; no migration is needed.
 
 In Tasks, hover over a project and open its **…** menu, then choose **Add to
-favorites**. Favorite projects appear in the **Favorites** section above My
-Projects, after any saved filters, and remain in the project tree. The same
-menu offers **Remove from favorites**. Favorites are saved per owned project
+favourites**. Favourite projects appear in the **Favourites** section after
+any saved filters and remain in the project tree. The same
+menu offers **Remove from favourites**. Favourites are saved per owned project
 and are available across devices, including nested projects whose parents are
 collapsed.
 
