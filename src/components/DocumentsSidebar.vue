@@ -26,7 +26,7 @@ import {
 
 const documentSections = [
   { id: 'starred', label: 'Starred' },
-  { id: 'time', label: 'Time Management' },
+  { id: 'time', label: 'Time management' },
   { id: 'documents', label: 'Documents' },
   { id: 'tags', label: 'Tags' },
 ]
@@ -278,7 +278,7 @@ function onDragEnd() {
           <nav class="sidebar-nav documents-starred-nav" aria-label="Starred documents">
             <VirtualList
               :items="starredRows"
-              :style="{ height: `${Math.min(starredRows.length * 40, 240)}px` }"
+              :style="{ height: `${Math.min(starredRows.length * 44, 264)}px` }"
             >
               <template #default="{ item: doc }">
                 <router-link
@@ -303,7 +303,7 @@ function onDragEnd() {
         </template>
       </template>
       <template #time>
-        <div class="sb-section-label time-management-label">Time Management</div>
+        <div class="sb-section-label time-management-label">Time management</div>
         <nav class="sidebar-nav time-management-nav" aria-label="Time management">
           <button type="button" class="nav-item" :disabled="openingToday" @click="openToday">
             <span class="material-symbols-outlined" aria-hidden="true">today</span>
@@ -357,7 +357,8 @@ function onDragEnd() {
                 tabindex="0"
                 :aria-expanded="row.expanded"
                 @click="toggleFolder(row.item.id)"
-                @keydown.enter.prevent="toggleFolder(row.item.id)"
+                @keydown.enter.self.prevent="toggleFolder(row.item.id)"
+                @keydown.space.self.prevent="toggleFolder(row.item.id)"
                 @dblclick="startRename(row.item)"
                 @dragover.stop="onDragOver(row.item.id, $event)"
                 @dragleave="onDragLeave"
@@ -466,7 +467,7 @@ function onDragEnd() {
             class="new-folder-row"
             @submit.prevent="submitNewFolder"
           >
-            <span class="doc-emoji" aria-hidden="true">📁</span>
+            <span class="material-symbols-outlined" aria-hidden="true">folder</span>
             <input
               ref="newFolderInput"
               v-model="newFolderTitle"
@@ -518,7 +519,8 @@ function onDragEnd() {
 
 <style scoped>
 .document-tree-window {
-  height: min(55vh, 600px);
+  /* Leave the root drop zone visible below the scrolling folder list. */
+  height: clamp(132px, calc(var(--tools-max-height) - 136px), 440px);
 }
 .documents-sidebar .doc-emoji {
   width: 18px;
@@ -581,12 +583,12 @@ function onDragEnd() {
   padding-left: 4px;
   opacity: 0;
   pointer-events: none;
-  background: linear-gradient(var(--bg-hover), var(--bg-hover)), var(--bg-app);
+  background: var(--bg-hover);
   border-radius: 4px;
 }
 
 .nav-item.active .row-actions {
-  background: linear-gradient(var(--bg-sidebar-active), var(--bg-sidebar-active)), var(--bg-app);
+  background: var(--sage);
 }
 
 .nav-item:hover .row-actions,
@@ -611,7 +613,7 @@ function onDragEnd() {
   padding: 1px;
   cursor: pointer;
   color: inherit;
-  opacity: 0.65;
+  opacity: 1;
   border-radius: 4px;
 }
 
@@ -650,6 +652,7 @@ function onDragEnd() {
 }
 
 .documents-root-label {
+  padding-block: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -677,9 +680,7 @@ function onDragEnd() {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
-  margin: -5px -4px -5px 0;
+  margin: 0;
   flex: 0 0 auto;
   border: none;
   border-radius: 5px;
@@ -713,5 +714,14 @@ function onDragEnd() {
 /* A tag's own icon takes the tag's colour, like the # it replaces. */
 .document-tag-symbol :deep(.material-symbols-outlined) {
   color: inherit;
+}
+@media (hover: none) {
+  .nav-item .row-actions {
+    opacity: 1;
+    pointer-events: auto;
+    position: static;
+    transform: none;
+    background: none;
+  }
 }
 </style>

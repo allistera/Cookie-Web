@@ -24,6 +24,9 @@ test('Upcoming shows the week ahead and reschedules a task dragged to another da
   await expect(page).toHaveURL(/project=upcoming/)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Upcoming')
 
+  // Close the project list to put both ends of the drag in view.
+  await page.getByRole('button', { name: 'Projects and filters' }).click()
+  await expect(sidebar.locator('.tools-grid')).toBeHidden()
   const days = page.locator('.task-day')
   await expect(days).toHaveCount(7)
   await expect(days.nth(0).locator('.task-column-title')).toContainText('Today ·')

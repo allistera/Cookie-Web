@@ -92,6 +92,16 @@ describe('CommandPalette', () => {
     expect(items[0].text()).toContain('Open Settings')
   })
 
+  it('changes keyboard selection only when the pointer moves over the commands', async () => {
+    openPalette()
+    await wrapper.vm.$nextTick()
+    const items = wrapper.findAll('.cp-item')
+    await items[1].trigger('mouseenter')
+    expect(items[0].classes()).toContain('selected')
+    await items[1].trigger('mousemove')
+    expect(items[1].classes()).toContain('selected')
+  })
+
   it('arrow keys move the selection and Enter runs the command', async () => {
     openPalette()
     await wrapper.vm.$nextTick()

@@ -347,11 +347,11 @@ describe('DocumentsSidebar', () => {
     expect(push).not.toHaveBeenCalled()
   })
 
-  it('shows Time Management above Documents and opens today’s note on click', async () => {
+  it('shows Time management above Documents and opens today’s note on click', async () => {
     const wrapper = mountSidebar()
     await flushPromises()
 
-    expect(wrapper.text().indexOf('Time Management')).toBeLessThan(
+    expect(wrapper.text().indexOf('Time management')).toBeLessThan(
       wrapper.text().indexOf('Documents'),
     )
 

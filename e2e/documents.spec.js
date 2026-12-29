@@ -391,6 +391,7 @@ test('A settings template can create a pre-filled independent document', async (
   await expect(page.locator('.document-template-row', { hasText: 'Weekly meeting' })).toBeVisible()
 
   await page.goto('/documents')
+  await openTools(page)
   await expect(page.getByRole('link', { name: '#home, 1 document' })).toBeVisible()
   await page.locator('.new-doc-button').click()
   await page.getByRole('button', { name: /Weekly meeting/ }).click()

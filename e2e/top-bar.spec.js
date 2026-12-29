@@ -168,6 +168,13 @@ test('tools sit above the full inbox with no left column', async ({ page }, test
     const tools = page.locator('.tools-grid')
     const region = await tools.boundingBox()
     const content = await page.locator('.main-content').boundingBox()
+    expect(
+      await tools
+        .locator('button:visible,a:visible')
+        .evaluateAll((controls) =>
+          controls.every((el) => el.offsetHeight >= 44 && el.offsetWidth >= 44),
+        ),
+    ).toBe(true)
     expect(content.y).toBeGreaterThanOrEqual(region.y + region.height)
     expect(content.width).toBeGreaterThan(width - 24)
     expect(await tools.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
@@ -179,4 +186,32 @@ test('tools sit above the full inbox with no left column', async ({ page }, test
     await expect(trigger).toBeFocused()
     await expect(tools).toBeHidden()
   }
+})
+
+test('using Account, Search and folder shortcuts leaves the email open', async ({
+  page,
+}, testInfo) => {
+  await page.goto('/inbox')
+  await page.locator('.ni-row').first().click()
+  const reader = page.locator('.ni-reader-topbar')
+  await expect(reader).toBeVisible()
+  await page.getByRole('button', { name: 'Account', exact: true }).click()
+  await expect(page.locator('.profile-dropdown')).toBeVisible()
+  await testInfo.attach('tools-account', {
+    body: await page.screenshot({ animations: 'disabled' }),
+    contentType: 'image/png',
+  })
+  await page.keyboard.press('Escape')
+  await expect(reader).toBeVisible()
+  await page.locator('.search-trigger').click()
+  await page.getByRole('searchbox', { name: 'Search' }).fill('project')
+  await page
+    .getByRole('dialog', { name: 'Find or create anything' })
+    .getByRole('button', { name: 'Close', exact: true })
+    .click()
+  await expect(reader).toBeVisible()
+  await page.locator('.tools-toggle').click()
+  await page.locator('.tools-grid a').first().press('Escape')
+  await expect(page.locator('.tools-grid')).toBeHidden()
+  await expect(reader).toBeVisible()
 })

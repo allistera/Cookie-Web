@@ -73,6 +73,7 @@ function toggleReplyCoverage(event) {
 const sectionGroups = settingsSectionGroups
 const sections = settingsSections
 const settingsSearch = ref('')
+const settingsNav = ref(null)
 const activeSection = computed(() => {
   const requested = String(route.params.section || '')
   return sections.some((section) => section.id === requested) ? requested : 'account'
@@ -104,6 +105,17 @@ watch(
     }
   },
   { immediate: true },
+)
+
+// A deep link or Search may select a section beyond the visible strip.
+watch(
+  [settingsNav, activeSection, settingsSearch],
+  () => {
+    settingsNav.value
+      ?.querySelector('.active')
+      ?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+  },
+  { flush: 'post' },
 )
 
 // --- Personalisation (server-side: the enricher Worker reads these) ---
@@ -820,7 +832,7 @@ function toggleRuleEnabled(rule) {
         />
       </label>
 
-      <nav class="settings-nav" aria-label="Settings">
+      <nav ref="settingsNav" class="settings-nav" aria-label="Settings">
         <div v-for="group in filteredSectionGroups" :key="group.label" class="settings-nav-group">
           <h2 class="settings-nav-label visually-hidden">{{ group.label }}</h2>
           <router-link

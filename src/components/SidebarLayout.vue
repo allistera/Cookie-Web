@@ -22,6 +22,8 @@ const id = useId()
 const expanded = ref(false)
 const trigger = ref(null)
 const { width } = useSidebarWidth()
+// Document folders have three actions. Leave room for the title alongside them.
+const defaultWidth = props.app === 'documents' ? 304 : 256
 
 // A request from Search can open an inline project or folder editor.
 watch(
@@ -35,6 +37,11 @@ watch(
 function collapse() {
   expanded.value = false
   trigger.value?.focus()
+}
+
+function dismissTools(event) {
+  if (event.defaultPrevented || event.target.closest('input, [role=menu]')) return
+  collapse()
 }
 
 function followLink(event) {
@@ -70,6 +77,7 @@ function save(order) {
     :aria-expanded="expanded"
     :aria-controls="id"
     @click="expanded = !expanded"
+    @keydown.esc.stop="collapse"
   >
     {{ labels[app] }}
     <svg
@@ -89,16 +97,16 @@ function save(order) {
     v-show="expanded"
     :id="id"
     class="tools-grid"
-    :style="width ? { '--tool-width': width + 'px' } : undefined"
+    :style="{ '--tool-width': (width ?? defaultWidth) + 'px' }"
     @click="followLink"
-    @keydown.esc="!$event.defaultPrevented && collapse()"
+    @keydown.esc.stop="dismissTools"
   >
     <div v-for="section in orderedSections" :key="section.id" class="tools-group">
       <slot :name="section.id" :items="orderedItems(section.items ?? [], saved[section.id])">
         <slot :section="section" />
       </slot>
     </div>
-    <SidebarResizer v-if="expanded" />
+    <SidebarResizer v-if="expanded" :default-width="defaultWidth" />
     <button
       type="button"
       class="customise-tools"
@@ -126,14 +134,14 @@ function save(order) {
   transform: rotate(180deg);
 }
 .tools-grid {
-  --tool-width: 256px;
   position: relative;
   flex: 0 0 100%;
   display: grid;
   grid-template-columns: repeat(auto-fill, var(--tool-width));
   gap: var(--space-2) 48px;
   align-items: start;
-  max-height: 38dvh;
+  --tools-max-height: 38dvh;
+  max-height: var(--tools-max-height);
   overflow-y: auto;
   padding-block: var(--space-1);
   border-bottom: 1px solid var(--border-color);

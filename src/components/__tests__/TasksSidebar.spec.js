@@ -35,11 +35,11 @@ beforeEach(async () => {
 })
 
 describe('TasksSidebar', () => {
-  it('offers Create Task and an Inbox above the projects section', () => {
+  it('offers Create task and an Inbox above the projects section', () => {
     const wrapper = mountSidebar()
 
     expect(wrapper.findAll('.compose-btn')).toHaveLength(1)
-    expect(wrapper.get('.compose-btn').text()).toContain('Create Task')
+    expect(wrapper.get('.compose-btn').text()).toContain('Create task')
     expect(wrapper.text()).not.toContain('Add Task')
     const inbox = wrapper.get('.tasks-views-nav .nav-item')
     expect(inbox.text()).toContain('Inbox')
@@ -47,7 +47,7 @@ describe('TasksSidebar', () => {
     const sections = wrapper
       .findAll('.sb-section-label > span, .sb-section-toggle > span:first-child')
       .map((label) => label.text())
-    expect(sections).toContain('My Projects')
+    expect(sections).toContain('My projects')
   })
 
   // Inbox is the no-project bucket, so it must never appear as a project row
@@ -545,9 +545,9 @@ describe('dropping a task from the list', () => {
     expect(setDueDate).not.toHaveBeenCalled()
   })
 
-  // The My Projects label is the root target for project re-parenting; a
+  // The My projects label is the root target for project re-parenting; a
   // task has nowhere to go there, so it must not silently land in the Inbox.
-  it('ignores a task dropped on the My Projects label', async () => {
+  it('ignores a task dropped on the My projects label', async () => {
     const moveItem = vi.spyOn(useTaskItemsStore(), 'moveItem').mockResolvedValue(null)
     const wrapper = mountSidebar()
     const label = wrapper.get('.tasks-projects-label')
@@ -636,7 +636,7 @@ describe('the Today view', () => {
   })
 })
 
-describe('the Create Task button', () => {
+describe('the Create task button', () => {
   beforeEach(() => {
     Object.defineProperty(HTMLDialogElement.prototype, 'showModal', {
       configurable: true,
@@ -993,7 +993,7 @@ describe('the Filters section', () => {
     return store
   }
 
-  it('lists saved filters under Favorites, before the starred projects', async () => {
+  it('lists saved filters under Favourites, before the starred projects', async () => {
     seedFilters([FILTER, { ...FILTER, id: 'f2', name: 'Someday' }])
     const wrapper = mountSidebar()
     await flushPromises()
@@ -1001,7 +1001,7 @@ describe('the Filters section', () => {
     const sections = wrapper
       .findAll('.sb-section-label > span, .sb-section-toggle > span:first-child')
       .map((label) => label.text())
-    expect(sections).toEqual(['Favorites', 'My Projects', 'Labels'])
+    expect(sections).toEqual(['Favourites', 'My projects', 'Labels'])
     const rows = wrapper.findAll('.tasks-favorites-nav .filter-item')
     expect(rows.map((row) => row.get('.nav-text').text())).toEqual(['Urgent', 'Someday'])
     expect(rows[0].attributes('href')).toBe('/tasks?project=filter:f1')
@@ -1015,7 +1015,7 @@ describe('the Filters section', () => {
     await flushPromises()
 
     expect(load).toHaveBeenCalled()
-    expect(wrapper.get('.tasks-favorites-empty').text()).toBe('No favorites yet')
+    expect(wrapper.get('.tasks-favorites-empty').text()).toBe('No favourites yet')
   })
 
   it('marks the viewed filter active', async () => {
@@ -1109,7 +1109,7 @@ describe('project favorites', () => {
     }))
     const wrapper = mountSidebar()
     await wrapper.get('.tasks-projects-nav [aria-haspopup="menu"]').trigger('click')
-    expect(wrapper.get('[role="menu"]').text()).toContain('Add to favorites')
+    expect(wrapper.get('[role="menu"]').text()).toContain('Add to favourites')
     await wrapper.get('[role="menuitem"]').trigger('click')
     await flushPromises()
     expect(store.request).toHaveBeenCalledWith('PATCH', { id: 'p1', isFavorite: true })
@@ -1119,7 +1119,7 @@ describe('project favorites', () => {
     await flushPromises()
     expect(router.currentRoute.value.query.project).toBe('p1')
     await wrapper.get('.tasks-favorites-nav [aria-haspopup="menu"]').trigger('click')
-    expect(wrapper.get('[role="menu"]').text()).toContain('Remove from favorites')
+    expect(wrapper.get('[role="menu"]').text()).toContain('Remove from favourites')
     await wrapper.get('[role="menuitem"]').trigger('click')
     await flushPromises()
     expect(wrapper.find('.tasks-favorites-nav .nav-item').exists()).toBe(false)

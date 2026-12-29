@@ -88,7 +88,6 @@ const emit = defineEmits(['new-event', 'toggle'])
 .calendar-list-item.nav-item:hover,
 .calendar-list-item.nav-item:focus-visible {
   background: var(--calendar-soft);
-  outline: none;
 }
 
 .calendar-list-item.muted {

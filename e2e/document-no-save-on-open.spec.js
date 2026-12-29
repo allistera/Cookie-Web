@@ -1,4 +1,4 @@
-import { expect, test } from './workerFixtures.js'
+import { expect, openTools, test } from './workerFixtures.js'
 import {
   FIXTURE_FLOOR_PLAN_DOCUMENT_ID,
   FIXTURE_SCRATCHPAD_DOCUMENT_ID,
@@ -153,6 +153,7 @@ test('leaving the document or hiding the tab sends no save', async ({ page }) =>
   const patches = recordDocumentPatches(page)
   // Opened from the dashboard, so Back is an in-app route leave.
   await page.goto('/documents')
+  await openTools(page)
   await page
     .getByRole('link', { name: /Scratchpad/ })
     .first()

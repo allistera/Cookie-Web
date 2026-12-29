@@ -535,10 +535,17 @@ body {
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
-.page-tools .tools-grid :is(.nav-item, .sb-section-toggle) {
+.page-tools .tools-grid :is(.nav-item, button, input),
+.page-tools .project-menu button {
   min-height: var(--target-size);
+  min-width: var(--target-size);
 }
-.page-tools button.nav-item {
+
+.page-tools .nav-item:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+:where(.page-tools) button.nav-item {
   border: 0;
   background-color: transparent;
   font-family: inherit;
@@ -612,13 +619,13 @@ body {
 .nav-item {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 0 8px;
+  gap: var(--space-1);
+  padding: 0 var(--space-1);
   min-height: var(--target-size);
   border-radius: var(--radius-control);
   text-decoration: none;
   color: var(--text-primary);
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 400;
   transition: background-color var(--transition-fast);
   position: relative;
@@ -5085,8 +5092,12 @@ body:has(.window-dock) .ni-reader {
 
 .settings-tools .settings-search {
   flex: 0 1 240px;
-  min-height: var(--target-size);
+  min-height: calc(var(--target-size) + 2px);
   border-radius: var(--radius-control);
+}
+.settings-tools .settings-search input {
+  min-height: var(--target-size);
+  font-size: var(--font-body);
 }
 .settings-tools :is(input, a):focus-visible {
   outline: 2px solid var(--focus-ring);

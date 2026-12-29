@@ -507,14 +507,14 @@ function onInputKeydown(e) {
         </template>
       </div>
 
-      <!-- Standard command list -->
+      <!-- Opening under a stationary pointer must preserve keyboard selection. -->
       <div v-else class="cp-list" ref="listRef">
         <div
           v-for="(cmd, index) in visibleCommands"
           :key="cmd.id"
           class="cp-item"
           :class="{ selected: index === selectedIndex, 'cp-item-nl': cmd.isNaturalLanguage }"
-          @mouseenter="selectedIndex = index"
+          @mousemove="selectedIndex = index"
           @click="runCommand(cmd)"
         >
           <span class="cp-item-icon">

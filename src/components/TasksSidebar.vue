@@ -33,14 +33,14 @@ const taskSections = [
       { id: 'habits', label: 'Habits', icon: 'repeat', to: '/tasks/habits', noDrop: true },
     ],
   },
-  { id: 'favorites', label: 'Favorites' },
-  { id: 'projects', label: 'My Projects' },
+  { id: 'favorites', label: 'Favourites' },
+  { id: 'projects', label: 'My projects' },
   { id: 'labels', label: 'Labels' },
 ]
 
 const EXPANDED_KEY = 'cookie-tasks-expanded-projects'
 
-// Create Task is reachable from any Tasks view, so its dialogs live here beside
+// Create task is reachable from any Tasks view, so its dialogs live here beside
 // the button rather than in whichever view happens to be on screen.
 const addingTask = ref(false)
 const addingAiTask = ref(false)
@@ -295,7 +295,7 @@ function isDividerDrag(event) {
   return Array.from(event.dataTransfer?.types ?? []).includes(DIVIDER_DRAG_TYPE)
 }
 
-// `target` is 'inbox', 'today' or a project id; null is the My Projects
+// `target` is 'inbox', 'today' or a project id; null is the My projects
 // label, which is a root target for project re-parenting only — a task has
 // nowhere to go there. Returns whether the event was handled as a task drag,
 // so the project handlers can stand aside.
@@ -377,7 +377,7 @@ async function removeProject(project) {
 
 // --- Filters ---
 // Saved filters are rules, like Inbox and Today: each lists the tasks it
-// fits across every project. They sit in Favorites beside the starred
+// fits across every project. They sit in Favourites beside the starred
 // projects. The section's "+" and a row's edit button open the editor
 // dialog (TaskFilterEditor); double-click renames in place, as a project
 // does.
@@ -532,7 +532,7 @@ function onLabelDrop(label, event) {
        Inbox rather than to whichever project happens to be on screen. -->
     <button class="compose-btn ai-task-button" type="button" @click="addingAiTask = true">
       <span class="material-symbols-outlined" aria-hidden="true">auto_awesome</span>
-      <span>Create Task</span>
+      <span>Create task</span>
     </button>
     <AiTaskDialog
       v-if="addingAiTask"
@@ -571,12 +571,12 @@ function onLabelDrop(label, event) {
         </nav>
       </template>
       <template #favorites>
-        <!-- Favorites gathers the shortcuts: saved filters first, then the
+        <!-- Favourites gathers the shortcuts: saved filters first, then the
        projects starred from the tree below. A filter is a rule like Inbox
        and Today, collecting tasks from across the projects; a favorite
-       project is a second way to its row in My Projects. -->
+       project is a second way to its row in My projects. -->
         <div class="sb-section-label tasks-projects-label">
-          <span>Favorites</span>
+          <span>Favourites</span>
           <button
             class="new-filter-btn"
             type="button"
@@ -587,7 +587,7 @@ function onLabelDrop(label, event) {
             <span class="material-symbols-outlined" aria-hidden="true">add</span>
           </button>
         </div>
-        <nav class="sidebar-nav tasks-favorites-nav" aria-label="Favorites">
+        <nav class="sidebar-nav tasks-favorites-nav" aria-label="Favourites">
           <router-link
             v-for="filter in filtersStore.filters"
             :key="filter.id"
@@ -670,7 +670,7 @@ function onLabelDrop(label, event) {
             v-if="!filtersStore.filters.length && !favoriteProjects.length"
             class="tasks-favorites-empty"
           >
-            No favorites yet
+            No favourites yet
           </p>
         </nav>
       </template>
@@ -682,7 +682,7 @@ function onLabelDrop(label, event) {
           @dragleave="dropId = undefined"
           @drop.prevent="onDrop(null, $event)"
         >
-          <span>My Projects</span>
+          <span>My projects</span>
           <button
             class="new-project-btn"
             type="button"
@@ -912,7 +912,7 @@ function onLabelDrop(label, event) {
         @click="projectMenuAction((project) => store.setFavorite(project.id, !project.isFavorite))"
       >
         <span class="material-symbols-outlined" aria-hidden="true">favorite</span>
-        {{ projectMenu.project.isFavorite ? 'Remove from favorites' : 'Add to favorites' }}
+        {{ projectMenu.project.isFavorite ? 'Remove from favourites' : 'Add to favourites' }}
       </button>
       <hr />
       <button
@@ -979,14 +979,6 @@ function onLabelDrop(label, event) {
 }
 .project-menu .project-menu-delete {
   color: var(--danger);
-}
-@media (hover: none) {
-  .project-item .row-actions {
-    opacity: 1;
-  }
-}
-.ai-task-button {
-  margin-bottom: 12px;
 }
 /* Long project names truncate so a badge never overflows the sidebar. */
 .tasks-sidebar .nav-text {
@@ -1060,9 +1052,7 @@ function onLabelDrop(label, event) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
-  margin: -5px -4px -5px 0;
+  margin: 0;
   border: none;
   border-radius: 5px;
   background: transparent;
@@ -1084,11 +1074,7 @@ function onLabelDrop(label, event) {
 
 /* Hidden by opacity, not display: display-none rows became unreachable to
    assistive tech and to WebKit hit testing in the documents sidebar. */
-/* Out of flow, so a project name gets the row's whole width instead of
-   permanently losing 42px to controls that are invisible until you hover —
-   which is what was clipping nested names like "Home Dashboard" to
-   "Home Das…". The fade masks the end of a long name while the controls
-   are showing. */
+/* Leave the full title width available until actions are shown. */
 .project-item .row-actions {
   position: absolute;
   right: 8px;
@@ -1096,8 +1082,7 @@ function onLabelDrop(label, event) {
   transform: translateY(-50%);
   display: inline-flex;
   gap: 2px;
-  padding-left: 28px;
-  background: linear-gradient(to right, transparent, var(--bg-hover) 28px);
+  background: var(--bg-hover);
   opacity: 0;
 }
 
@@ -1106,8 +1091,7 @@ function onLabelDrop(label, event) {
   flex-shrink: 0;
   margin-left: auto;
   color: var(--text-secondary);
-  opacity: 0.6;
-  font-size: 12px;
+  font-size: var(--font-small);
   font-weight: 400;
   font-variant-numeric: tabular-nums;
 }
@@ -1139,7 +1123,7 @@ function onLabelDrop(label, event) {
   padding: 1px;
   cursor: pointer;
   color: inherit;
-  opacity: 0.65;
+  opacity: 1;
   border-radius: 4px;
 }
 
@@ -1184,13 +1168,12 @@ function onLabelDrop(label, event) {
 }
 
 .label-dot {
-  width: 10px;
-  height: 10px;
+  background-clip: content-box;
   flex: 0 0 auto;
-  margin: 0 4px;
+  margin-inline: -8px;
   border: none;
   border-radius: 50%;
-  padding: 0;
+  padding: 16px;
   cursor: pointer;
 }
 
@@ -1207,15 +1190,22 @@ function onLabelDrop(label, event) {
 }
 
 .label-color-swatch {
-  width: 18px;
-  height: 18px;
+  background-clip: content-box;
   border: 2px solid transparent;
   border-radius: 50%;
-  padding: 0;
+  padding: 8px;
   cursor: pointer;
 }
 
 .label-color-swatch.selected {
   border-color: var(--text-primary);
+}
+@media (hover: none) {
+  .project-item .row-actions {
+    opacity: 1;
+    position: static;
+    transform: none;
+    background: none;
+  }
 }
 </style>

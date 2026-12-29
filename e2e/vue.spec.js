@@ -2275,7 +2275,8 @@ test('saved mail views persist, overlap, reorder, rename, delete, and open from 
 }) => {
   await page.goto('/search?q=floor+plan&scope=mail')
 
-  // The sidebar section only appears once a view exists.
+  // The tools only show a saved views section once a view exists.
+  await openTools(page)
   const savedSection = page.getByRole('region', { name: 'Saved views' })
   await expect(page.getByRole('button', { name: 'Save as view' })).toBeVisible()
   await expect(savedSection).toHaveCount(0)
@@ -2864,6 +2865,7 @@ test('Command palette Mark Done archives the open email', async ({ page }) => {
   await page.keyboard.press('/')
   const firstItem = page.locator('.cp-item').first()
   await expect(firstItem).toContainText('Mark Done')
+  await expect(firstItem).toHaveClass(/selected/)
   await expect(firstItem.locator('.cp-keycap')).toHaveText('D')
   await page.keyboard.press('Enter')
 
@@ -3751,7 +3753,7 @@ test('Tasks: Add Task creates in the Inbox from wherever you are', async ({ page
   await sidebar.locator('.project-item', { hasText: 'Roof' }).click()
   await expect(page.locator('.tasks-title')).toHaveText('Roof')
 
-  await sidebar.getByRole('button', { name: 'Create Task', exact: true }).click()
+  await sidebar.getByRole('button', { name: 'Create task', exact: true }).click()
   await page
     .getByRole('dialog', { name: 'AI Task', exact: true })
     .getByRole('button', { name: 'Manual', exact: true })
@@ -3786,7 +3788,7 @@ test('Tasks: natural-language quick add parses into Advanced and saves every fie
   await sidebar.locator('.new-project-row input').fill('Work')
   await sidebar.locator('.new-project-row input').press('Enter')
 
-  await sidebar.getByRole('button', { name: 'Create Task', exact: true }).click()
+  await sidebar.getByRole('button', { name: 'Create task', exact: true }).click()
   await page
     .getByRole('dialog', { name: 'AI Task', exact: true })
     .getByRole('button', { name: 'Manual', exact: true })
@@ -3816,7 +3818,7 @@ test('Tasks: natural-language quick add parses into Advanced and saves every fie
 test('Tasks: the Add Task dialog closes on Escape without creating anything', async ({ page }) => {
   await page.goto('/tasks')
 
-  await page.getByRole('button', { name: 'Create Task', exact: true }).click()
+  await page.getByRole('button', { name: 'Create task', exact: true }).click()
   await page
     .getByRole('dialog', { name: 'AI Task', exact: true })
     .getByRole('button', { name: 'Manual', exact: true })
@@ -4106,7 +4108,7 @@ test('Tasks: project favorites persist and can be removed from their shortcut', 
   })
   await project.hover()
   await project.getByRole('button', { name: 'More actions for Favorite project' }).click()
-  await sidebar.getByRole('menuitem', { name: 'Add to favorites' }).click()
+  await sidebar.getByRole('menuitem', { name: 'Add to favourites' }).click()
   const favorite = sidebar.locator('.tasks-favorites-nav .project-item', {
     hasText: 'Favorite project',
   })
@@ -4117,7 +4119,7 @@ test('Tasks: project favorites persist and can be removed from their shortcut', 
   await favorite.click()
   await expect(favorite).toHaveClass(/active/)
   await favorite.getByRole('button', { name: 'More actions for Favorite project' }).click()
-  await sidebar.getByRole('menuitem', { name: 'Remove from favorites' }).click()
+  await sidebar.getByRole('menuitem', { name: 'Remove from favourites' }).click()
   await expect(favorite).toHaveCount(0)
   await expect(project).toBeVisible()
   await page.reload()

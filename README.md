@@ -91,7 +91,7 @@ Cookie-Worker lives in the separate [Cookie-Worker repository](https://github.co
 
 - Expand the tools in the full inbox, Tasks, Calendar, Documents or an automation detail page and choose **Customise order**.
   Drag sections or built-in links within their lists, or use the arrow buttons,
-  then **Save**. Each app remembers its order in this browser. In Email, move
+  then **Save**. Each app remembers its order in this browser. In the full inbox, move
   folders above **More** to keep them in view. **Reset order** followed by
   **Save** restores the defaults. On wide screens, drag the divider between groups or focus it and use the arrow keys to adjust column widths for this visit. Double-click or press Escape on the divider to reset.
 - Open **Commitments** in Search or choose **Go to Commitments** in the command
@@ -157,7 +157,7 @@ Cookie-Worker lives in the separate [Cookie-Worker repository](https://github.co
   and `cookie-web-send` Workers from Cookie-Worker.
 - Open **Travel time** in the advanced editor for a timed Cookie event. Enter
   minutes for **Preparation**, **Travel there** and **Travel back**. The preview
-  shows the full busy window. Day, Week and the calendar sidebar show the
+  shows the full busy window. Day, Week and the calendar panel show the
   buffers, which count towards conflicts, Daily Capacity and shared availability.
   Select a buffer to edit its appointment. Set a value to zero to remove it.
   Requires `0150_calendar_travel_time.sql` and the updated `cookie-web-calendar`.
@@ -214,7 +214,7 @@ Cookie-Worker lives in the separate [Cookie-Worker repository](https://github.co
   plain `b` there types into the title. Pin an uploaded file from its preview
   with `b` or use the pin beside a downloadable email attachment.
 - **Turn into Space** saves a named Bucket to your account without an expiry.
-  Reopen it in **Email → Spaces** or **Open Spaces** in the command palette.
+  Reopen it from the **Spaces** grid button or **Open Spaces** in the command palette.
   Search Cookie, accept individual suggestions or add pins from a new Bucket.
   **Ask this Space** uses excerpts from saved items only. Removing a link or
   deleting a Space keeps the original items. Spaces require the search Worker's
@@ -732,7 +732,7 @@ dependency is needed.
 
 ### Natural-language task quick add
 
-Open **Create Task** in the full task list and choose the manual form for quick add. A request
+Open **Create task** in the full task list and choose the manual form for quick add. A request
 such as `Call plumber Friday 3pm p1 #Work @home` resolves the task title, local
 due date and time, priority, existing project, and labels in one submit.
 `p1`–`p4`, `#Project`, and `@label` are parsed exactly before the remaining
@@ -797,7 +797,7 @@ step. The `/generate` shortcut still opens the full composer.
 
 ### AI Task
 
-In Tasks, select **Create Task**. Describe an idea such as “Plan day trip to
+In Tasks, select **Create task**. Describe an idea such as “Plan day trip to
 London” and press Enter or the submit arrow. **Generate Sub-Tasks** is checked
 by default. Clear it inside the prompt to create just the main task. Cookie
 generates a title and description, saves the task in Inbox and opens it. The centered prompt blurs the background, supports Escape to close,
@@ -830,7 +830,7 @@ Saving only stores the outline. Open it, choose Inbox or a project, review the d
 
 ### Saved task filters
 
-Saved filters appear under **Projects and filters** in **Favorites**, ahead of any favourite projects. Press the section's **+** to
+Saved filters appear under **Projects and filters** in **Favourites**, ahead of any favourite projects. Press the section's **+** to
 build a filter from rules on due date (overdue, today, tomorrow, the next 7
 days, any date, no date), project (including Inbox), priority, and label. Each rule reads as a sentence (`Due is Today`,
 `Project is not Work`); a filter matches **all** or **any** of its rules, and
@@ -944,18 +944,18 @@ without a due time remain in the all-day area.
 Roll out migration `0098_task_duration.sql` before the updated task Worker, then
 the web client. Duration changes appear in the task's Activity tab.
 
-### Project favorites
+### Project favourites
 
-Project rows in My Projects and Favorites show a muted count of unfinished
-top-level tasks at the right edge with 60% opacity; zero counts are hidden. Counts
+Project rows in My projects and Favourites show a muted count of unfinished
+top-level tasks at the right edge. Zero counts are hidden. Counts
 exclude subtasks, dividers, completed tasks, and tasks in nested projects.
 They refresh after task changes. Deploy the updated task Worker before the
 web client to supply `taskCount` on `GET /projects`; no migration is needed.
 
 In Tasks, hover over a project and open its **…** menu, then choose **Add to
-favorites**. Favorite projects appear in the **Favorites** section above My
-Projects, after any saved filters, and remain in the project tree. The same
-menu offers **Remove from favorites**. Favorites are saved per owned project
+favourites**. Favourite projects appear in the **Favourites** section after
+any saved filters and remain in the project tree. The same
+menu offers **Remove from favourites**. Favourites are saved per owned project
 and are available across devices, including nested projects whose parents are
 collapsed.
 

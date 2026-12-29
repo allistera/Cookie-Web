@@ -1,4 +1,4 @@
-import { expect, test } from './workerFixtures.js'
+import { expect, openTools, test } from './workerFixtures.js'
 import { TASKS_API_URL } from '../src/lib/apiWorkers.js'
 
 const documents = Array.from({ length: 205 }, (_, i) => ({
@@ -29,6 +29,7 @@ test('Document pages stay bounded and global tags survive navigation', async ({ 
     })
   })
   await page.goto('/documents')
+  await openTools(page)
   // The folder browser pages the root the same way the table did.
   const rows = page.locator('.browser-item[data-kind="document"]')
   await expect(rows).toHaveCount(100)

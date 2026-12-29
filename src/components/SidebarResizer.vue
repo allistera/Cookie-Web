@@ -9,6 +9,7 @@ import {
 
 // Drag the gap after the first group to adjust the width of each column.
 const KEY_STEP = 16
+const props = defineProps({ defaultWidth: { type: Number, default: 256 } })
 
 const { width, setWidth, resetWidth } = useSidebarWidth()
 const handle = ref(null)
@@ -20,7 +21,7 @@ function sidebarWidth() {
   return (
     width.value ??
     handle.value?.parentElement?.querySelector('.tools-group:not(:empty)')?.offsetWidth ??
-    256
+    props.defaultWidth
   )
 }
 
@@ -76,7 +77,7 @@ onBeforeUnmount(stopDragging)
     aria-label="Resize columns"
     :aria-valuemin="SIDEBAR_MIN_WIDTH"
     :aria-valuemax="SIDEBAR_MAX_WIDTH"
-    :aria-valuenow="width ?? 256"
+    :aria-valuenow="width ?? defaultWidth"
     tabindex="0"
     title="Drag to resize the columns. Double-click to reset."
     @pointerdown="onPointerDown"

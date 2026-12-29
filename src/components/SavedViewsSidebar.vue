@@ -75,6 +75,13 @@ function closeMenu() {
   menuViewId.value = null
 }
 
+function dismissMenu(event) {
+  if (!menuViewId.value) return
+  event.stopPropagation()
+  closeMenu()
+  event.currentTarget.querySelector('.saved-view-menu-btn')?.focus()
+}
+
 function onDocumentPointer(event) {
   if (!event.target?.closest?.('.saved-view-row')) closeMenu()
 }
@@ -147,7 +154,7 @@ function viewSummary(view) {
         v-for="view in store.views"
         :key="view.id"
         class="saved-view-row"
-        @keydown.escape="closeMenu"
+        @keydown.escape="dismissMenu"
       >
         <router-link
           :to="savedViewRoute(view)"
@@ -241,7 +248,13 @@ function viewSummary(view) {
 }
 
 .saved-view-row .nav-item {
-  padding-right: 28px;
+  padding-right: 56px;
+}
+
+.saved-view-row .nav-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .saved-view-menu-btn {
@@ -265,6 +278,12 @@ function viewSummary(view) {
 
 .saved-view-menu-btn .material-symbols-outlined {
   font-size: 16px;
+}
+
+@media (hover: none) {
+  .saved-view-menu-btn {
+    opacity: 1;
+  }
 }
 
 .saved-view-row:hover .saved-view-menu-btn,
