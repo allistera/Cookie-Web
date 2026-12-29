@@ -860,6 +860,7 @@ onUnmounted(() => {
         :key="user?.sub"
         :search="searchInputVal"
         :user="user"
+        :has-unread-mail="store.visibleUnreadCount > 0"
         @search="searchOpen = !store.isCommandPaletteOpen"
         @clear="searchInputVal = ''"
         @logout="handleLogout"

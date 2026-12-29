@@ -18,6 +18,7 @@ export function useDatedCommitments({ enabled = () => true, refreshOnFocus = tru
   const open = ref([])
   const rows = computed(() => open.value.filter((item) => item.dueOn))
   const loading = ref(false)
+  const loaded = ref(false)
   const failed = ref(false)
   let controller
 
@@ -38,6 +39,7 @@ export function useDatedCommitments({ enabled = () => true, refreshOnFocus = tru
       if (signal.aborted) return
       if (!Array.isArray(data?.commitments)) throw new Error('Invalid commitments response')
       open.value = data.commitments.filter((item) => item.status === 'open' && !item.taskId)
+      loaded.value = true
       failed.value = false
     } catch {
       // Mail can be unavailable while tasks and events still work. Keep the
@@ -54,6 +56,7 @@ export function useDatedCommitments({ enabled = () => true, refreshOnFocus = tru
       controller?.abort()
       open.value = []
       loading.value = false
+      loaded.value = false
       failed.value = false
       void refresh()
     },
@@ -99,5 +102,5 @@ export function useDatedCommitments({ enabled = () => true, refreshOnFocus = tru
     open.value = open.value.filter((item) => item.id !== id)
   }
 
-  return { open, loading, failed, byDay, calendarCommitments, refresh, removeLinked }
+  return { open, loading, loaded, failed, byDay, calendarCommitments, refresh, removeLinked }
 }

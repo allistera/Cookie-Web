@@ -8,11 +8,15 @@ System-wide architecture, component, data-model, AI, and operations guides live 
 
 The shared top bar opens **Today**, **Mail**, **Plan** and **Automations**. The grid button opens Spaces. Use your account initial for Settings and logout. Outside Settings, the same menu shows mail notifications, the current Bucket, AI chat and the optional task and calendar panels where available. The keyboard shortcuts `[` and `]` still toggle the task and calendar panels.
 
+A red dot beside the Cookie logo means there is unread mail in your inbox. During Inbox Pause, only unread Important mail lights the dot.
+
 Search for **Documents**, **Tasks**, **Calendar**, **Daily briefing**, **Habits**, **Blocked** or **New senders** to open those views. Existing links to the inbox, tasks, calendar and automation dashboard keep working. Cookie Desktop retains its Cmd+1 to Cmd+5 shortcuts.
 
 The full inbox and search results have **Folders and labels** for folders, saved views and labels. Open **Projects and filters** in Tasks or **Folders and tags** in Documents to use the trees, including drag and drop. Use **Calendars** to choose visible calendars and **Automation options** on automation detail pages. These controls expand above the page and can be closed with Escape.
 
 Cookie opens on **Today** (`/today`). Old `/ai-today` links go there too. The list combines gathered tasks, actionable mail and open commitments. Select a title for details and actions. The circle marks the item done. You have six seconds to choose **Undo** before Cookie saves the change. The timeline shows today's remaining events and the gaps between them.
+
+When you return to the tab, Today keeps the previous list and calendar visible while it checks for changes. If the list was empty, “You're all caught up.” stays visible until something needs your attention.
 
 **Daily briefing** opens grouped mail, full scheduling options, the day's events and news. **Commitments** opens the full list, including completed and dismissed promises.
 

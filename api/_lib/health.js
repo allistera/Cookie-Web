@@ -16,9 +16,7 @@ import {
 
 /** @internal */
 export const HEALTH_TIMEOUT_MS = 3000
-/** @internal */
 export const HEALTH_CACHE_MS = 30_000
-/** @internal */
 export const MEILISEARCH_HOST = 'meilisearch.infinitywave.online'
 
 // Fixed project endpoints; caller input never selects probe destinations.

@@ -102,12 +102,6 @@
   --transition-normal: 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   --transition-bounce: 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
 
-  /* Modal open / close (transitions-dev) */
-  --modal-open-dur: 250ms;
-  --modal-close-dur: 150ms;
-  --modal-scale: 0.96;
-  --modal-ease: cubic-bezier(0.22, 1, 0.36, 1);
-
   /* Stacking order. Every z-index in src/ comes from this scale — see
      src/assets/__tests__/zIndex.spec.js, which fails on a bare literal. Nudge
      a layer past its own family with calc(), e.g. a menu that has to beat the
@@ -385,51 +379,6 @@ body {
   min-height: 0;
 }
 
-.menu-btn {
-  background: none;
-  border: none;
-  cursor: pointer;
-  padding: 8px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--text-primary);
-}
-
-.menu-btn:hover {
-  background-color: var(--bg-hover);
-}
-
-/* Search Suggestions dropdown */
-.search-suggestions {
-  display: none;
-  position: absolute;
-  top: 40px;
-  left: 0;
-  right: 0;
-  background-color: var(--bg-card);
-  border-radius: 10px;
-  box-shadow: var(--shadow-lg);
-  border: 1px solid var(--border-color);
-  padding: 8px 0;
-  z-index: var(--z-popover);
-  animation: slide-down var(--transition-fast);
-}
-
-.search-suggestions.active {
-  display: block;
-}
-
-.suggestion-header {
-  padding: 8px 16px;
-  font-size: 12px;
-  font-weight: 600;
-  text-transform: uppercase;
-  color: var(--text-secondary);
-  letter-spacing: 0.5px;
-}
-
 .suggestion-item {
   display: flex;
   align-items: center;
@@ -451,10 +400,6 @@ body {
 
 .text-purple {
   color: var(--text-purple);
-}
-
-.text-blue {
-  color: var(--text-blue);
 }
 
 .icon-btn {
@@ -995,12 +940,6 @@ body {
   font-size: 18px;
 }
 
-.card-footer {
-  padding: 12px 24px;
-  display: flex;
-  justify-content: start;
-}
-
 .show-more-btn {
   background: none;
   border: none;
@@ -1146,12 +1085,6 @@ body {
   font-size: 24px;
 }
 
-.ni-header-actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
 .ni-pill-btn {
   display: flex;
   align-items: center;
@@ -1177,11 +1110,6 @@ body {
 .ni-pill-btn:disabled {
   opacity: 0.5;
   cursor: default;
-}
-
-.ni-red {
-  color: var(--danger);
-  font-size: 20px;
 }
 
 /* Inbox tabs: Important | <category>… | Other. Large regular-weight names
@@ -2494,11 +2422,6 @@ body {
   white-space: nowrap;
 }
 
-.ni-category-pill-sm {
-  padding: 1px 7px;
-  font-size: 12px;
-}
-
 .ni-menu-leading-icon {
   flex-shrink: 0;
   color: var(--text-secondary);
@@ -3225,14 +3148,6 @@ button.ni-attachment:hover {
   color: var(--text-secondary);
 }
 
-.text-green {
-  color: var(--text-green);
-}
-
-.voice-icon-size {
-  font-size: 20px !important;
-}
-
 /* Gemini chat drawer */
 .gemini-chat-drawer {
   width: 0;
@@ -3483,104 +3398,6 @@ button.chat-source:focus-visible {
   border-top-color: rgba(255, 255, 255, 0.1);
 }
 
-/* Modals Overlay */
-.modal-overlay {
-  /* Stays laid out and only hidden via visibility/opacity — toggling
-     `display` would cancel the open/close transitions and make the dialog
-     pop in and out. visibility is delayed on close so the fade plays first. */
-  display: flex;
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100vw;
-  height: 100vh;
-  background-color: rgba(0, 0, 0, 0.5);
-  align-items: center;
-  justify-content: center;
-  z-index: var(--z-modal);
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transition:
-    opacity var(--modal-close-dur) var(--modal-ease),
-    visibility 0s linear var(--modal-close-dur);
-}
-
-.modal-overlay.active {
-  opacity: 1;
-  visibility: visible;
-  pointer-events: auto;
-  transition:
-    opacity var(--modal-open-dur) var(--modal-ease),
-    visibility 0s;
-}
-
-.modal-container {
-  background-color: var(--bg-dialog);
-  border-radius: var(--radius-card);
-  box-shadow: var(--shadow-lg);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  max-width: 90%;
-  width: 600px;
-  transform: scale(var(--modal-scale));
-  transition: transform var(--modal-close-dur) var(--modal-ease);
-  border: 1px solid var(--border-color);
-}
-
-.modal-overlay.active .modal-container {
-  transform: scale(1);
-  transition: transform var(--modal-open-dur) var(--modal-ease);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .modal-overlay,
-  .modal-overlay.active,
-  .modal-container,
-  .modal-overlay.active .modal-container {
-    transition-duration: 0s;
-  }
-}
-
-.modal-header {
-  padding: 16px 24px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  border-bottom: 1px solid var(--border-color);
-}
-
-.modal-title {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  font-size: 16px;
-  font-weight: 600;
-}
-
-.close-modal-btn {
-  background: none;
-  border: none;
-  font-size: 24px;
-  cursor: pointer;
-  color: var(--text-secondary);
-}
-
-.modal-body {
-  padding: 24px;
-  overflow-y: auto;
-}
-
-.modal-footer {
-  padding: 16px 24px;
-  border-top: 1px solid var(--border-color);
-  display: flex;
-  justify-content: flex-end;
-  gap: 12px;
-  background-color: var(--bg-header);
-}
-
 /* Button UI */
 .btn {
   font-family: var(--font-stack);
@@ -3649,15 +3466,6 @@ button.chat-source:focus-visible {
   background-color: var(--accent-soft);
   border-color: var(--accent);
   color: var(--text-blue);
-}
-
-.btn-success {
-  background-color: #177249;
-  color: #ffffff;
-}
-
-.btn-success:hover {
-  background-color: #125c3b;
 }
 
 .btn-text {
@@ -3813,116 +3621,6 @@ textarea.field {
   opacity: 1;
 }
 
-.btn-text-sm {
-  background: none;
-  color: var(--text-blue);
-  font-size: 12px;
-  font-weight: 600;
-  padding: 4px 8px;
-  border-radius: 4px;
-}
-
-.btn-text-sm:hover {
-  background-color: var(--bg-hover);
-}
-
-/* Sheets Specific Table */
-.google-sheet-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 14px;
-}
-
-.google-sheet-table th,
-.google-sheet-table td {
-  border: 1px solid var(--border-color);
-  padding: 12px;
-  text-align: left;
-}
-
-.google-sheet-table th {
-  background-color: var(--bg-header);
-  font-weight: 600;
-  color: var(--text-secondary);
-}
-
-.cell-highlight {
-  background-color: rgba(15, 157, 88, 0.05);
-  font-weight: 500;
-}
-
-.sheet-inline-input {
-  width: 100%;
-  border: 1px solid transparent;
-  background: none;
-  padding: 6px 8px;
-  border-radius: 4px;
-  font-family: var(--font-stack);
-  font-size: 14px;
-  color: var(--text-primary);
-}
-
-.sheet-inline-input:hover {
-  border-color: var(--border-color);
-  background-color: var(--bg-card);
-}
-
-.sheet-inline-input:focus {
-  outline: none;
-  border-color: var(--accent);
-  background-color: var(--bg-card);
-  box-shadow: 0 0 0 3px var(--accent-soft);
-}
-
-.status-badge {
-  font-size: 12px;
-  font-weight: 500;
-  padding: 2px 8px;
-  border-radius: 4px;
-}
-
-.status-pending {
-  background-color: var(--warning-soft);
-  color: var(--warning);
-}
-
-.status-confirmed {
-  background-color: color-mix(in srgb, var(--text-green) 14%, transparent);
-  color: var(--text-green);
-}
-
-/* Waiver Specific Signature Pad */
-.waiver-text-box {
-  border: 1px solid var(--border-color);
-  padding: 16px;
-  background-color: var(--bg-header);
-  border-radius: var(--radius-control);
-  max-height: 180px;
-  overflow-y: auto;
-  font-size: 13px;
-  line-height: 1.6;
-  margin-bottom: 20px;
-}
-
-.signature-canvas-container {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.signature-canvas-container label {
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--text-secondary);
-}
-
-#signatureCanvas {
-  border: 1px dashed var(--border-color);
-  background-color: var(--bg-card);
-  border-radius: var(--radius-control);
-  cursor: crosshair;
-}
-
 /* Toast/Composer styling */
 .composer-toast {
   position: fixed;
@@ -3999,7 +3697,6 @@ body:has(.window-dock) .ni-reader {
 .composer-subject-inline:focus-visible,
 .composer-to-inline:focus-visible,
 .composer-copy-input:focus-visible,
-.composer-field-input:focus-visible,
 .composer-ai-inline-input:focus-visible {
   box-shadow: inset 0 -2px 0 var(--accent);
 }
@@ -4157,26 +3854,6 @@ body:has(.window-dock) .ni-reader {
 
 .composer-icon-btn .material-symbols-outlined {
   font-size: 20px;
-}
-
-.composer-field-row {
-  display: flex;
-  align-items: center;
-  padding: 4px 24px;
-}
-
-.composer-field-input {
-  flex-grow: 1;
-  border: none;
-  outline: none;
-  background: transparent;
-  font-family: var(--font-stack);
-  font-size: 15px;
-  color: var(--text-primary);
-}
-
-.composer-field-input::placeholder {
-  color: var(--text-secondary);
 }
 
 .composer-body {
@@ -5278,14 +4955,6 @@ body:has(.window-dock) .ni-reader {
 
 .label-color-swatch.selected {
   border-color: var(--text-primary);
-}
-
-.settings-body {
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-  max-height: 65vh;
-  overflow-y: auto;
 }
 
 .settings-section {

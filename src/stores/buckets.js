@@ -104,10 +104,6 @@ export const useBucketsStore = defineStore('buckets', {
       return index === -1 ? 'pinned' : 'unpinned'
     },
 
-    pinCandidate() {
-      return this.togglePin(this.candidate)
-    },
-
     removeItem(key) {
       if (!this.bucket) return
       this.bucket.items = this.bucket.items.filter((item) => bucketItemKey(item) !== key)

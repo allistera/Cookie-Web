@@ -856,12 +856,6 @@ const actionMeta = (type) => ACTION_TYPES.find((item) => item.type === type)
   width: 68px;
 }
 
-.builder-cron {
-  flex: 1;
-  min-width: 160px;
-  font-family: var(--font-mono);
-}
-
 .builder-grow {
   flex: 1;
   min-width: 180px;

@@ -9,9 +9,20 @@ test('the four places stay reachable from Settings and wrap on small screens', a
   const header = page.locator('.app-header')
   const places = header.getByRole('navigation', { name: 'Primary' })
   await expect(places.getByRole('link')).toHaveText(['Today', 'Mail', 'Plan', 'Automations'])
+  const dot = header.locator('.unread-dot')
+  await expect(dot).toBeVisible()
+  await expect(header.getByRole('status')).toHaveText('Unread email')
   for (const width of [1280, 375, 840, 960, 1600]) {
     await page.setViewportSize({ width, height: 800 })
     await expect(header).toBeVisible()
+    const logo = await header
+      .getByRole('link', { name: 'Cookie home' })
+      .locator('svg')
+      .boundingBox()
+    const indicator = await dot.boundingBox()
+    expect(indicator.x).toBeGreaterThan(logo.x + logo.width)
+    expect(indicator.width).toBe(indicator.height)
+    expect(indicator.y + indicator.height / 2).toBe(logo.y + logo.height / 2)
     const bounds = await header.locator('a, button, input').evaluateAll((elements) =>
       elements.map((element) => {
         const { x, right, width, height } = element.getBoundingClientRect()

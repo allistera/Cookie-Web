@@ -131,7 +131,6 @@ export function readTablePaste(clipboard) {
 /**
  * Table block data for a pasted grid: a plain table, or a spreadsheet when
  * it is too large for one.
- * @internal
  */
 export function tableBlockData(content) {
   const cells = content.length * (content[0]?.length ?? 0)

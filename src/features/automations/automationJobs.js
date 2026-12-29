@@ -372,7 +372,6 @@ export function formatMoment(value, timeZone) {
 
 // A schedule in words, or the expression itself when it is not one of the
 // shapes cronLabel reads.
-/** @internal */
 export function scheduleText(trigger) {
   return cronLabel(trigger?.expression) ?? trigger?.expression ?? ''
 }

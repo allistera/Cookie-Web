@@ -19,6 +19,7 @@ const TICK_MS = 15_000
 
 const now = ref(new Date())
 const events = ref([])
+let loadedDay = null
 let consumers = 0
 let request = 0
 let timer
@@ -49,10 +50,18 @@ const todayEvents = computed(() => {
     )
 })
 
+function clearDay() {
+  events.value = []
+  loadedDay = null
+  loading.value = true
+  incomplete.value = false
+  failed.value = false
+}
+
 // A different account must never see the previous one's events, even for
 // the moment before its own refresh lands.
 watch(calendarSession, () => {
-  events.value = []
+  clearDay()
   if (consumers) void refresh()
 })
 
@@ -71,7 +80,8 @@ async function fetchToday() {
   const seq = ++request
   const session = calendarSession()
   lastRefresh = now.value.getTime()
-  loading.value = true
+  // An empty calendar is still a valid result for the rest of this day.
+  loading.value = loadedDay !== today
   const store = useInboxStore()
   try {
     const headers = await store.authHeaders()
@@ -85,6 +95,7 @@ async function fetchToday() {
     if (!consumers || seq !== request || !isCalendarSessionCurrent(session)) return
     if (!Array.isArray(body?.events)) throw new Error('Invalid calendar response')
     events.value = body.events
+    loadedDay = today
     incomplete.value = Boolean(body.googleError || body.truncated)
     failed.value = false
   } catch {
@@ -137,10 +148,7 @@ function stop() {
   window.removeEventListener('focus', onFocus)
   document.removeEventListener('visibilitychange', onVisibilityChange)
   request += 1
-  events.value = []
-  loading.value = true
-  incomplete.value = false
-  failed.value = false
+  clearDay()
 }
 
 export function useTodayCalendarEvents() {
@@ -162,5 +170,5 @@ export function useTodayCalendarEvents() {
 /** @internal */
 export function resetTodayCalendarEventsForTests() {
   request += 1
-  events.value = []
+  clearDay()
 }

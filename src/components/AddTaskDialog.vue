@@ -338,10 +338,6 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
   outline: none;
 }
 
-.add-task-dialog-repeat {
-  padding: 0 20px 16px;
-}
-
 .add-task-dialog-footer {
   display: flex;
   align-items: center;

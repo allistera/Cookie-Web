@@ -1,6 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "entry": ["index.html!", "api/*.js!", "scripts/*.{js,mjs}!", "scripts/localApi/plugin.js!"],
+  "entry": ["api/*.js!", "scripts/*.{js,mjs}!", "scripts/localApi/plugin.js!"],
   "project": [
     "src/**/*.{js,vue}!",
     "!src/**/__tests__/**!",

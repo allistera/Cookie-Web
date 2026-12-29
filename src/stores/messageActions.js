@@ -516,15 +516,14 @@ export const messageActions = {
   // the loaded list is a subset, so recounting it would be wrong. PATCHes
   // are serialized per message (see pendingUnreadUpdates) so two rapid
   // toggles can't reach the server out of click order. Resolves once the
-  // PATCH has settled (digest callers need errors for their own rollback);
-  // a no-op still waits for a write in flight, so a reload can't outrun it.
-  setUnread(email, unread, { digest = false } = {}) {
+  // PATCH has settled. A no-op still waits for a write in flight so a reload
+  // can't outrun it.
+  setUnread(email, unread) {
     const generation = this.composeGeneration
     if (email.unread === unread) return pendingUnreadUpdates.get(email.id) ?? Promise.resolve()
     const action = startReadChange(email.id, unread)
     const countsTowardInbox =
-      digest ||
-      (this.traditionalEmails.some((item) => item.id === email.id) && isInboxRow(this, email))
+      this.traditionalEmails.some((item) => item.id === email.id) && isInboxRow(this, email)
     for (const copy of matchingEmailCopies(this, email)) {
       copy.unread = unread
     }
@@ -545,7 +544,6 @@ export const messageActions = {
             }
             this.unreadInboxCount = Math.max(0, this.unreadInboxCount - action.delta)
           }
-          if (digest) throw error
           console.error('Failed to update read state:', error)
           this.notify('Failed to update read state.', 'error')
         }),

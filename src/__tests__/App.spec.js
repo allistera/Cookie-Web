@@ -508,6 +508,27 @@ describe('application shell', () => {
     expect(store.isShortcutsHelpOpen).toBe(true)
   })
 
+  it('shows a single dot beside the logo until the last unread inbox email is cleared', async () => {
+    await render()
+    const brand = wrapper.get('.app-header .brand')
+    store.screeningCount = 2
+    store.unreadInboxCount = 0
+    await nextTick()
+    expect(brand.find('.unread-dot').exists()).toBe(false)
+
+    for (const count of [1, 2, 1]) {
+      store.unreadInboxCount = count
+      await nextTick()
+      expect(brand.findAll('.unread-dot')).toHaveLength(1)
+      expect(brand.get('[role="status"]').text()).toBe('Unread email')
+    }
+
+    store.unreadInboxCount = 0
+    await nextTick()
+    expect(brand.find('.unread-dot').exists()).toBe(false)
+    expect(brand.get('[role="status"]').text()).toBe('')
+  })
+
   it('shows unread email notifications and routes to the inbox', async () => {
     await render()
     store.screeningCount = 0
@@ -543,9 +564,17 @@ describe('application shell', () => {
     store.screeningCount = 3
     await nextTick()
     expect(wrapper.find('.header-notification-btn').exists()).toBe(false)
+    expect(wrapper.find('.unread-dot').exists()).toBe(false)
+    store.traditionalEmails = [{ id: 'important', isPriority: true, unread: true, labels: [] }]
+    await nextTick()
+    expect(wrapper.find('.unread-dot').exists()).toBe(true)
+    store.traditionalEmails[0].unread = false
+    await nextTick()
+    expect(wrapper.find('.unread-dot').exists()).toBe(false)
     expect(wrapper.get('.mail-tools').text()).not.toContain('New senders')
     resumeInbox(store.userId)
     await nextTick()
+    expect(wrapper.find('.unread-dot').exists()).toBe(true)
     expect(wrapper.get('.header-notification-count').text()).toBe('8')
     expect(wrapper.get('.header-notification-btn').attributes('aria-label')).toBe(
       'Open 5 unread emails and 3 new senders',

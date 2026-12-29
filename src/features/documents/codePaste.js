@@ -57,7 +57,6 @@ const LANGUAGE_ALIASES = {
 
 /**
  * Maps a language hint from any source onto a supported language id.
- * @internal
  */
 export function codeLanguageFromHint(hint) {
   const id = String(hint ?? '')

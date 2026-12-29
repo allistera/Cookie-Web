@@ -797,7 +797,6 @@ onUnmounted(() => {
   font-size: 12px;
 }
 
-.todo-empty,
 .topic-empty {
   padding: 16px;
   margin: 0;

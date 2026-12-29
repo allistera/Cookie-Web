@@ -312,7 +312,6 @@ export function useCalendarTasks(isUnmounted) {
     somedayTasks,
     loadCalendarTasks,
     loadSomedayTasks,
-    reloadTasks,
     toggleSomedayTask,
     toggleCalendarTask,
     scheduleSomedayTask,
