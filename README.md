@@ -20,6 +20,10 @@ Cookie opens on **Today** (`/today`). Old `/ai-today` links go there too. The li
 
 **Find a time** checks the displayed week and the next one, on weekdays from 09:00 to 17:00 local time. It uses the task estimate, or 30 minutes, and leaves room for timed tasks, events, preparation and travel. Days with all-day appointments are skipped. It adds an event with a link to the task on the usual calendar for new events. The task keeps its deadline. Choose **Undo** within ten seconds to remove the new event.
 
+**Automations** (`/automations`) lists your personal automations and email rules. Use a switch to turn one on or off. Select the text for its details, settings and available actions. **More automation options** opens recent activity, advanced setup, email rules, templates, connections, the MCP server, Chat and ChatGPT.
+
+Describe an email rule, or start with a schedule followed by a comma and an instruction. **Create automation** opens a preview. Check the trigger and action, choose any missing label and select **Confirm and turn on** to save. If an email rule cannot express the request, **Review with an email trigger** offers a separate preview. This option runs the instruction for every new email that passes screening. Use **Advanced setup** for narrower sender, subject or label filters and external connections.
+
 The four-square **Spaces** button lists your saved spaces. Choose **New space**, enter a name and select **Create space** to start empty. You can also turn a Bucket into a space. Escape, clicking outside or choosing a link closes the menu.
 
 Press **Cmd+K** on Mac or **Ctrl+K** on Windows to focus search. Header search combines mail, documents, open tasks, stored calendar events and files.

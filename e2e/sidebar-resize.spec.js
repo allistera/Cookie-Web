@@ -64,7 +64,7 @@ for (const [app, path] of [
   ['Mail', '/inbox'],
   ['Documents', '/documents'],
   ['Calendar', '/calendar'],
-  ['Automations', '/automations'],
+  ['Automations', '/automations/templates'],
 ]) {
   test(`mobile ${app} folds its sidebar behind the same button as Tasks`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })

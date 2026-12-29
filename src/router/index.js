@@ -148,6 +148,7 @@ const router = createRouter({
       component: () => import('../views/HabitsView.vue'),
       meta: { requiresAuth: true },
     },
+    { path: '/automations/dashboard', redirect: '/automations' },
     {
       path: '/automations/:section?',
       name: 'automations',

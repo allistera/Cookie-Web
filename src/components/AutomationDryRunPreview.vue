@@ -188,6 +188,15 @@ const chainedAutomations = computed(() =>
 </template>
 
 <style scoped>
+button {
+  min-width: var(--target-size);
+  min-height: var(--target-size);
+}
+button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
 .dry-run-preview {
   margin-top: 16px;
   padding: 16px 20px;
@@ -224,7 +233,7 @@ const chainedAutomations = computed(() =>
   border-radius: 999px;
   background-color: var(--bg-input);
   color: var(--text-primary);
-  font-size: 11px;
+  font-size: var(--font-small);
   font-weight: 600;
   letter-spacing: 0.02em;
   text-transform: uppercase;
@@ -241,15 +250,17 @@ const chainedAutomations = computed(() =>
   background-color: var(--bg-input);
   color: var(--text-secondary);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--font-small);
 }
 
 .dry-run-safe {
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--font-small);
 }
 
 .dry-run-close {
+  align-items: center;
+  justify-content: center;
   display: inline-flex;
   padding: 4px;
   border: 0;
@@ -278,7 +289,7 @@ const chainedAutomations = computed(() =>
   border-radius: var(--radius-control);
   background-color: var(--bg-input);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--font-small);
 }
 
 .dry-run-sample .material-symbols-outlined {
@@ -354,7 +365,7 @@ const chainedAutomations = computed(() =>
 
 .dry-run-action-head code {
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--font-small);
 }
 
 .dry-run-pill {
@@ -363,7 +374,7 @@ const chainedAutomations = computed(() =>
   border-radius: 999px;
   background-color: var(--bg-input);
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: var(--font-small);
   font-weight: 600;
 }
 
@@ -382,7 +393,7 @@ const chainedAutomations = computed(() =>
 .dry-run-arg {
   display: flex;
   gap: 8px;
-  font-size: 12px;
+  font-size: var(--font-small);
 }
 
 .dry-run-arg dt {

@@ -92,7 +92,11 @@ const APPS = {
   documents: { label: 'Documents', icon: 'description', to: '/documents' },
   automations: { label: 'Automations', icon: 'bolt', to: '/automations' },
 }
-const usesTopBarOnly = computed(() => ['today', 'mail', 'plan'].includes(route.meta.layout))
+const usesTopBarOnly = computed(
+  () =>
+    ['today', 'mail', 'plan'].includes(route.meta.layout) ||
+    (route.name === 'automations' && !route.params.section),
+)
 const activeApp = computed(() => {
   if (route.name === 'calendar' || route.name === 'plan') return 'calendar'
   if (route.name === 'documents' || route.name === 'document-file') return 'documents'
@@ -1228,7 +1232,10 @@ onUnmounted(() => {
           <TasksSidebar v-else-if="activeApp === 'tasks'" id="app-navigation" />
 
           <!-- Automations: its pages are listed in its own sidebar -->
-          <AutomationsSidebar v-else-if="activeApp === 'automations'" id="app-navigation" />
+          <AutomationsSidebar
+            v-else-if="activeApp === 'automations' && !usesTopBarOnly"
+            id="app-navigation"
+          />
 
           <SidebarResizer v-if="activeApp !== 'calendar' && !usesTopBarOnly" />
 
