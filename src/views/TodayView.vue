@@ -27,6 +27,7 @@ const {
 const {
   open: commitments,
   loading: commitmentsLoading,
+  loaded: commitmentsLoaded,
   failed: commitmentsFailed,
   refresh: loadCommitments,
 } = useDatedCommitments()
@@ -36,13 +37,13 @@ const schedule = computed(() => todayTimeline(todayEvents.value, now.value))
 const calendarUnavailable = computed(() => calendarFailed.value || incomplete.value)
 const availability = computed(() => {
   if (calendarUnavailable.value) return 'Check your calendar.'
-  if (calendarLoading.value && !todayEvents.value.length) return 'Checking your calendar…'
+  if (calendarLoading.value) return 'Checking your calendar…'
   return schedule.value.heading
 })
 const loading = computed(
   () =>
     (!inbox.tasksLoaded && inbox.isTasksLoading) ||
-    (commitmentsLoading.value && !commitments.value.length),
+    (!commitmentsLoaded.value && commitmentsLoading.value),
 )
 const error = computed(() => {
   if (inbox.tasksError && commitmentsFailed.value) return 'Couldn’t load your day.'
@@ -255,7 +256,7 @@ async function draft(row) {
       </section>
       <TodayTimeline
         :schedule="schedule"
-        :loading="calendarLoading && !todayEvents.length"
+        :loading="calendarLoading"
         :failed="calendarUnavailable"
         @retry="retryCalendar"
       />

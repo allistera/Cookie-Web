@@ -154,6 +154,77 @@ test('Today opens by default, combines real response shapes and lets one row exp
   expect(sends).toHaveLength(0)
 })
 
+test('Today keeps the last list and calendar visible while the tab regains focus', async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date(2026, 6, 14, 9) })
+  let commitments = []
+  let events = []
+  let pending
+  await page.route(tasksUrl, (route) => route.fulfill({ json: { tasks: [] } }))
+  await page.route(promisesUrl, async (route) => {
+    await pending?.promise
+    await route.fulfill({ json: { commitments } })
+  })
+  await page.route(eventsUrl, async (route) => {
+    await pending?.promise
+    await route.fulfill({ json: { events } })
+  })
+  await page.goto('/today')
+  const heading = page.getByRole('heading', { level: 1 })
+  const empty = "You're all caught up."
+  await expect(heading).toContainText(empty)
+  await expect(heading).toContainText('Clear for the rest of today.')
+
+  async function refocus() {
+    pending = Promise.withResolvers()
+    await page.clock.fastForward(31_000)
+    await Promise.all([
+      page.waitForRequest(promisesUrl),
+      page.waitForRequest(eventsUrl),
+      page.evaluate(() => {
+        window.dispatchEvent(new Event('focus'))
+        document.dispatchEvent(new Event('visibilitychange'))
+      }),
+    ])
+  }
+
+  await refocus()
+  await expect(heading).toContainText(empty)
+  await expect(heading).toContainText('Clear for the rest of today.')
+  await expect(page.getByText('No more events today')).toBeVisible()
+  await expect(page.locator('.today-view [role="status"]')).toHaveCount(0)
+  commitments = [
+    {
+      id: 'c1',
+      status: 'open',
+      quote: 'I will review the brief.',
+      message: {
+        id: 'm1',
+        subject: 'Review the brief',
+        is_sent: true,
+        recipients: { to: [{ name: 'Fin' }] },
+      },
+    },
+  ]
+  events = [
+    { id: 'call', title: 'Design review', date: '2026-07-14', start: '14:00', duration: 30 },
+  ]
+  pending.resolve()
+  await expect(heading).toContainText('One thing needs you.')
+  await expect(heading).toContainText('Clear until 14:00.')
+
+  await refocus()
+  await expect(heading).toContainText('One thing needs you.')
+  await expect(page.getByRole('button', { name: /^Review the brief/ })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Design review' })).toBeVisible()
+  commitments = []
+  events = []
+  pending.resolve()
+  await expect(heading).toContainText(empty)
+  await expect(heading).toContainText('Clear for the rest of today.')
+})
+
 test('an old Today link preserves its query and handles empty, slow and failed sources independently', async ({
   page,
 }) => {

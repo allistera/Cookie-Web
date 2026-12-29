@@ -17,6 +17,7 @@ describe('useTodayCalendarEvents', () => {
   afterEach(() => {
     wrappers.forEach((wrapper) => wrapper.unmount())
     resetTodayCalendarEventsForTests()
+    vi.useRealTimers()
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
   })
@@ -33,6 +34,26 @@ describe('useTodayCalendarEvents', () => {
     await mountConsumer()
     await mountConsumer()
     expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps an empty day visible on refresh but waits for the next day’s calendar', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 6, 14, 23, 59))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json({ events: [] })),
+    )
+    await mountConsumer()
+    const calendar = wrappers[0].vm
+    const sameDay = calendar.refresh()
+    expect(calendar.loading).toBe(false)
+    await sameDay
+
+    vi.setSystemTime(new Date(2026, 6, 15, 0, 1))
+    const newDay = calendar.refresh()
+    expect(calendar.loading).toBe(true)
+    await newDay
+    expect(calendar.loading).toBe(false)
   })
 
   it('retries for a later consumer when the recent refresh failed', async () => {

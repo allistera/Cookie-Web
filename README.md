@@ -16,6 +16,8 @@ The full inbox and search results have **Folders and labels** for folders, saved
 
 Cookie opens on **Today** (`/today`). Old `/ai-today` links go there too. The list combines gathered tasks, actionable mail and open commitments. Select a title for details and actions. The circle marks the item done. You have six seconds to choose **Undo** before Cookie saves the change. The timeline shows today's remaining events and the gaps between them.
 
+When you return to the tab, Today keeps the previous list and calendar visible while it checks for changes. If the list was empty, “You're all caught up.” stays visible until something needs your attention.
+
 **Daily briefing** opens grouped mail, full scheduling options, the day's events and news. **Commitments** opens the full list, including completed and dismissed promises.
 
 **Mail** (`/mail`) opens **Needs you**, using the Inbox’s Important items and reminders. **Feed** includes today's newsletters and followed posts. **Paper trail** lists receipts and confirmations. Choose a message to see key points, then **Read the full email** for the original. Open the conversation for all thread actions and attachments. Saved replies are editable. Only **Send reply** starts the send checks.
