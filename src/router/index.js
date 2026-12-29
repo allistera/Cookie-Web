@@ -19,6 +19,12 @@ const router = createRouter({
       meta: { requiresAuth: true, layout: 'today' },
     },
     {
+      path: '/today/away',
+      name: 'away-briefing',
+      component: () => import('../views/AwayBriefingView.vue'),
+      meta: { requiresAuth: true, layout: 'today' },
+    },
+    {
       path: '/today/briefing',
       name: 'daily-briefing',
       component: () => import('../views/AIInboxView.vue'),

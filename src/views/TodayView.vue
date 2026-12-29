@@ -152,7 +152,10 @@ async function draft(row) {
   <div class="today-view">
     <div class="today-grid">
       <section aria-labelledby="today-heading">
-        <time class="today-date" :datetime="day">{{ date.format(now) }}</time>
+        <div class="date-row">
+          <time class="today-date" :datetime="day">{{ date.format(now) }}</time>
+          <RouterLink to="/today/away">Catch up on time away</RouterLink>
+        </div>
         <h1 id="today-heading" ref="title" tabindex="-1" aria-live="polite">
           {{ availability }}
           <span>{{ count }}</span>
@@ -278,6 +281,20 @@ async function draft(row) {
   grid-template-columns: minmax(0, 1fr) 264px;
   gap: clamp(40px, 7.5vw, 96px);
   align-items: start;
+}
+.date-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  column-gap: var(--space-2);
+  margin-block: -10px;
+}
+.date-row a {
+  font-size: 15px;
+  color: var(--heading-accent);
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 .today-date,
 .notice,

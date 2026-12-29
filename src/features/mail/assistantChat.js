@@ -141,7 +141,6 @@ export function mailSourcesOf(sources) {
 
 // How many of an answer's cited emails the inbox list shows: the chat Worker
 // cites at most ten per search, and the search Worker reads up to twenty ids.
-/** @internal */
 export const MAX_LISTED_EMAILS = 20
 
 // The rows for an answer's listed emails, from the search Worker by id and in

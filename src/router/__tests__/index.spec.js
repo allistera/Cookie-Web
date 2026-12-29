@@ -26,6 +26,7 @@ describe('router', () => {
     ['/', 'ai-inbox'],
     ['/today', 'ai-inbox'],
     ['/today/briefing', 'daily-briefing'],
+    ['/today/away', 'away-briefing'],
     ['/ai-today', 'ai-inbox'],
     ['/inbox', 'traditional-inbox'],
     ['/mail', 'mail'],

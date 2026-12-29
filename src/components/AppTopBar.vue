@@ -8,7 +8,11 @@ const emit = defineEmits(['search', 'clear', 'logout'])
 const route = useRoute()
 
 const places = [
-  { label: 'Today', to: '/today', routes: ['ai-inbox', 'daily-briefing', 'commitments'] },
+  {
+    label: 'Today',
+    to: '/today',
+    routes: ['ai-inbox', 'away-briefing', 'daily-briefing', 'commitments'],
+  },
   {
     label: 'Mail',
     to: '/mail',

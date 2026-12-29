@@ -16,6 +16,10 @@ The full inbox and search results have **Folders and labels** for folders, saved
 
 Cookie opens on **Today** (`/today`). Old `/ai-today` links go there too. The list combines gathered tasks, actionable mail and open commitments. Select a title for details and actions. The circle marks the item done. You have six seconds to choose **Undo** before Cookie saves the change. The timeline shows today's remaining events and the gaps between them.
 
+**Catch up on time away** opens a personal briefing at `/today/away`. Choose **Since yesterday**, **Since Friday**, **While I was away** or **Choose dates**. Ranges include both dates in your local time. Cookie looks for recent all-day leave entries in the Plan calendar and checks out-of-office dates. If no absence is available, choose your dates.
+
+The briefing combines Timeline activity, outstanding tasks, commitments, saved summaries and email previews. It identifies decisions, meeting notices and deadlines from explicit wording. Follow the links to check the originals. Conversations appear under **Resolved without you** only when the latest message signals a resolution and the available thread shows no reply from you during the absence. Missing or ambiguous evidence can leave items out. No new AI request is made to prepare the briefing.
+
 When you return to the tab, Today keeps the previous list and calendar visible while it checks for changes. If the list was empty, “You're all caught up.” stays visible until something needs your attention.
 
 **Daily briefing** opens grouped mail, full scheduling options, the day's events and news. **Commitments** opens the full list, including completed and dismissed promises.

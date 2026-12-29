@@ -246,6 +246,7 @@ export function usePlan() {
     currentWeek,
     monday,
     week,
+    tasks,
     plan,
     destination,
     moveWeek,
