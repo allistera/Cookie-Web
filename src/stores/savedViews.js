@@ -4,18 +4,30 @@ import { SEARCH_API_URL } from '../lib/apiWorkers'
 import { authHeaders } from '../lib/authHeaders'
 import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 
-const FIELDS = ['name', 'query', 'folder']
+const SCOPES = new Set(['all', 'mail', 'documents', 'tasks', 'events', 'files'])
+
+function viewScope(view) {
+  return SCOPES.has(view?.scope) ? view.scope : 'mail'
+}
 
 function pickFields(view) {
-  return {
+  const scope = viewScope(view)
+  const base = {
     name: String(view.name ?? '').trim(),
     query: String(view.query ?? '').trim(),
-    folder: view.folder ?? 'all',
   }
+  return scope === 'mail' ? { ...base, folder: view.folder ?? 'all' } : { ...base, scope }
 }
 
 function sameFields(a, b) {
-  return FIELDS.every((field) => a[field] === b[field])
+  const left = pickFields(a)
+  const right = pickFields(b)
+  return (
+    left.name === right.name &&
+    left.query === right.query &&
+    (left.scope ?? 'mail') === (right.scope ?? 'mail') &&
+    (left.folder ?? null) === (right.folder ?? null)
+  )
 }
 
 export const useSavedViewsStore = defineStore('savedViews', {
@@ -56,9 +68,16 @@ export const useSavedViewsStore = defineStore('savedViews', {
     openEditor({ view = null, draft = {} } = {}) {
       this.error = ''
       this.conflict = false
-      this.editor = view
-        ? { mode: 'edit', id: view.id, base: { ...view }, ...pickFields(view) }
-        : { mode: 'create', id: null, base: null, ...pickFields({ folder: 'all', ...draft }) }
+      const source = view ?? draft
+      this.editor = {
+        mode: view ? 'edit' : 'create',
+        id: view ? view.id : null,
+        base: view ? { ...view } : null,
+        name: String(source.name ?? '').trim(),
+        query: String(source.query ?? '').trim(),
+        scope: viewScope(source),
+        folder: source.folder ?? 'all',
+      }
       if (!this.loaded) this.load()
     },
 
@@ -205,7 +224,7 @@ export const useSavedViewsStore = defineStore('savedViews', {
           if (this.editor?.id === id) this.editor.base = { ...current }
           return null
         }
-        updated = { ...current, ...pickFields(fields) }
+        updated = { id: current.id, ...pickFields(fields) }
         return views.map((view) => (view.id === id ? updated : view))
       })
       return saved ? updated : null

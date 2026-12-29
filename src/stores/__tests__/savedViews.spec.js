@@ -4,12 +4,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setAuth0Client } from '../../auth0-client'
 import { SEARCH_API_URL } from '../../lib/apiWorkers'
 import {
+  pinnedSearchName,
   savedViewDraftFromQuery,
+  savedViewIcon,
   savedViewMatchesRoute,
+  savedViewMatchesSearch,
   savedViewNextPageQuery,
   savedViewPageState,
   savedViewPreviousPageQuery,
   savedViewRoute,
+  savedViewScope,
   savedViewSearchQuery,
 } from '../../features/mail/savedViews'
 import { useSavedViewsStore } from '../savedViews'
@@ -260,6 +264,47 @@ describe('saved view changes', () => {
     store.closeEditor()
     expect(store.editor).toBeNull()
   })
+
+  it('creates and updates pinned searches across scopes without leaking mail folders', async () => {
+    const api = server([view])
+    await store.load()
+    const pinned = await store.createView({
+      name: ' Dentist ',
+      query: ' dentist after:2026-01-01 ',
+      scope: 'events',
+    })
+    expect(pinned).toEqual({
+      id: pinned.id,
+      name: 'Dentist',
+      query: 'dentist after:2026-01-01',
+      scope: 'events',
+    })
+    expect(api.document().views).toEqual([view, pinned])
+
+    const converted = await store.updateView(
+      pinned.id,
+      { name: 'Dentist mail', query: 'dentist', scope: 'mail', folder: 'inbox' },
+      pinned,
+    )
+    expect(converted).toEqual({
+      id: pinned.id,
+      name: 'Dentist mail',
+      query: 'dentist',
+      folder: 'inbox',
+    })
+
+    const backToDocs = await store.updateView(
+      converted.id,
+      { name: 'Dentist notes', query: 'dentist', scope: 'documents' },
+      converted,
+    )
+    expect(backToDocs).toEqual({
+      id: pinned.id,
+      name: 'Dentist notes',
+      query: 'dentist',
+      scope: 'documents',
+    })
+  })
 })
 
 describe('saved view navigation', () => {
@@ -347,5 +392,38 @@ describe('saved view navigation', () => {
     ).toEqual({ offset: 0, trail: [] })
     expect(savedViewNextPageQuery({ cursor: '23', trail: '0' }, 23)).toBeNull()
     expect(savedViewNextPageQuery({ cursor: '23', trail: '0' }, 1000)).toBeNull()
+  })
+
+  it('routes, matches, and names pinned searches for non-mail scopes', () => {
+    const allView = { id: 'all-1', name: 'Dentist', query: 'dentist', scope: 'all' }
+    const eventsView = { id: 'ev-1', name: 'Dentist (Events)', query: 'dentist', scope: 'events' }
+    expect(savedViewScope(view)).toBe('mail')
+    expect(savedViewScope(allView)).toBe('all')
+    expect(savedViewIcon(view)).toBe('filter_alt')
+    expect(savedViewIcon(allView)).toBe('search')
+    expect(savedViewIcon(eventsView)).toBe('calendar_month')
+
+    const allRoute = savedViewRoute(allView)
+    expect(allRoute).toEqual({
+      name: 'search',
+      query: { q: 'dentist', scope: 'all', view: 'all-1' },
+    })
+    expect(savedViewMatchesRoute(allView, allRoute)).toBe(true)
+    expect(savedViewMatchesRoute(allView, { query: { q: 'dentist', view: 'all-1' } })).toBe(true)
+    expect(
+      savedViewMatchesRoute(allView, {
+        query: { q: 'dentist', scope: 'all', mode: 'keyword', view: 'all-1' },
+      }),
+    ).toBe(false)
+
+    expect(savedViewMatchesSearch(allView, 'dentist', 'all')).toBe(true)
+    expect(savedViewMatchesSearch(allView, 'dentist', 'events')).toBe(false)
+    expect(savedViewMatchesSearch(view, 'from:client@example.com in:inbox', 'mail')).toBe(true)
+    expect(savedViewMatchesSearch(view, 'from:client@example.com in:sent', 'mail')).toBe(false)
+
+    expect(pinnedSearchName('dentist', 'all', [])).toBe('dentist')
+    expect(pinnedSearchName('dentist', 'events', [allView])).toBe('dentist (Events)')
+    expect(pinnedSearchName('dentist', 'events', [allView, eventsView])).toBe('dentist 2')
+    expect(pinnedSearchName('a'.repeat(80), 'all', []).length).toBe(60)
   })
 })

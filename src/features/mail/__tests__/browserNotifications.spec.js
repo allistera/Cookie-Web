@@ -4,6 +4,7 @@ import {
   browserNotificationPreferenceKey,
   browserNotificationsEnabled,
   browserNotificationsSupported,
+  EMAIL_NOTIFICATION_ACTIONS,
   requestBrowserNotificationPermission,
   saveBrowserNotificationsEnabled,
   showNewEmailNotification,
@@ -59,7 +60,7 @@ describe('browser notification permission and delivery', () => {
     expect(browserNotificationsSupported()).toBe(false)
     expect(browserNotificationPermission()).toBe('unsupported')
     expect(await requestBrowserNotificationPermission()).toBe('unsupported')
-    expect(showNewEmailNotification({ id: 'mail' })).toBeNull()
+    expect(await showNewEmailNotification({ id: 'mail' })).toBeNull()
   })
 
   it.each(['denied', 'granted'])(
@@ -84,33 +85,91 @@ describe('browser notification permission and delivery', () => {
   it.each([
     [{ id: 'mail-1', sender: 'Alice', subject: 'Meeting' }, 'New email from Alice', 'Meeting'],
     [{ id: 'mail-2' }, 'New email from Unknown sender', '(No subject)'],
-  ])('shows a notification for $0.id and focuses the app on click', (message, title, body) => {
+  ])(
+    'shows a notification for $0.id and focuses the app on click',
+    async (message, title, body) => {
+      const close = vi.fn()
+      const Notification = vi.fn(function () {
+        this.close = close
+      })
+      vi.stubGlobal('Notification', Notification)
+      const focus = vi.spyOn(window, 'focus').mockImplementation(() => {})
+      const open = vi.fn()
+      const result = await showNewEmailNotification(message, open)
+      expect(Notification).toHaveBeenCalledExactlyOnceWith(title, {
+        body,
+        icon: '/icons/icon-192.png',
+        tag: `cookie-email-${message.id}`,
+      })
+      result.onclick()
+      expect(focus).toHaveBeenCalledOnce()
+      expect(close).toHaveBeenCalledOnce()
+      expect(open).toHaveBeenCalledWith(`/inbox?open=${message.id}`)
+    },
+  )
+
+  it('uses service worker notifications with Done, Snooze and Reply actions when active', async () => {
+    const showNotification = vi.fn().mockResolvedValue()
+    const Notification = vi.fn()
+    vi.stubGlobal('Notification', Notification)
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: {
+        getRegistration: vi.fn().mockResolvedValue({ active: {}, showNotification }),
+      },
+    })
+
+    const result = await showNewEmailNotification({
+      id: 'mail-sw',
+      sender: 'Bob',
+      subject: 'Project update',
+    })
+
+    expect(result).toEqual({ kind: 'service-worker', tag: 'cookie-email-mail-sw' })
+    expect(showNotification).toHaveBeenCalledExactlyOnceWith('New email from Bob', {
+      body: 'Project update',
+      icon: '/icons/icon-192.png',
+      tag: 'cookie-email-mail-sw',
+      actions: EMAIL_NOTIFICATION_ACTIONS,
+      data: { type: 'email', messageId: 'mail-sw' },
+    })
+    expect(Notification).not.toHaveBeenCalled()
+    delete navigator.serviceWorker
+  })
+
+  it('falls back to the Window Notification API when showNotification fails', async () => {
     const close = vi.fn()
     const Notification = vi.fn(function () {
       this.close = close
     })
     vi.stubGlobal('Notification', Notification)
-    const focus = vi.spyOn(window, 'focus').mockImplementation(() => {})
-    const result = showNewEmailNotification(message)
-    expect(Notification).toHaveBeenCalledExactlyOnceWith(title, {
-      body,
-      icon: '/icons/icon-192.png',
-      tag: `cookie-email-${message.id}`,
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: {
+        getRegistration: vi.fn().mockResolvedValue({
+          active: {},
+          showNotification: vi.fn().mockRejectedValue(new TypeError('actions unsupported')),
+        }),
+      },
     })
-    result.onclick()
-    expect(focus).toHaveBeenCalledOnce()
-    expect(close).toHaveBeenCalledOnce()
+
+    const result = await showNewEmailNotification({ id: 'mail-fb', sender: 'Cara', subject: 'Hi' })
+
+    expect(Notification).toHaveBeenCalledOnce()
+    expect(result).not.toBeNull()
+    delete navigator.serviceWorker
   })
 
-  it('ignores missing messages and handles rejected notification construction', () => {
+  it('ignores missing messages and handles rejected notification construction', async () => {
     const Notification = vi.fn(function () {
       throw new Error('Permission denied')
     })
     vi.stubGlobal('Notification', Notification)
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    expect(showNewEmailNotification(null)).toBeNull()
+    expect(await showNewEmailNotification(null)).toBeNull()
     expect(Notification).not.toHaveBeenCalled()
-    expect(showNewEmailNotification({ id: 'mail' })).toBeNull()
+    expect(await showNewEmailNotification({ id: 'mail' })).toBeNull()
     expect(console.error).toHaveBeenCalledWith(
       'Failed to show browser notification:',
       expect.any(Error),

@@ -8,6 +8,7 @@ import EmailRow from '../../components/EmailRow.vue'
 import { useSearchStore } from '../../stores/search'
 import { useInboxStore } from '../../stores/inbox'
 import { useSavedViewsStore } from '../../stores/savedViews'
+import { useToastStore } from '../../stores/toasts'
 import { savedViewRoute } from '../../features/mail/savedViews'
 import { keepMessage } from '../../features/mail/emailExpiry'
 
@@ -334,5 +335,84 @@ describe('search results page', () => {
     await wrapper.get('.search-result-doc').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.path).toBe('/documents/doc-1')
+  })
+
+  it('pins and unpins a search for any scope with one click and Undo', async () => {
+    const pinned = { id: 'pin-1', name: 'dentist', query: 'dentist', scope: 'events' }
+    const create = vi.spyOn(savedViews, 'createView').mockImplementation(async () => {
+      savedViews.views = [pinned]
+      return pinned
+    })
+    const remove = vi.spyOn(savedViews, 'deleteView').mockImplementation(async () => {
+      savedViews.views = []
+      return { view: pinned, index: 0 }
+    })
+    const restore = vi.spyOn(savedViews, 'restoreView').mockImplementation(async (view) => {
+      savedViews.views = [view]
+      return true
+    })
+    const notify = vi.spyOn(useToastStore(), 'notify').mockImplementation(() => {})
+
+    await render({ q: 'dentist', scope: 'events' })
+    const pinButton = () => wrapper.get('.search-pin-btn')
+    expect(pinButton().text()).toContain('Pin search')
+    expect(pinButton().attributes('aria-pressed')).toBe('false')
+
+    await pinButton().trigger('click')
+    await flushPromises()
+    expect(create).toHaveBeenCalledWith({
+      name: 'dentist',
+      query: 'dentist',
+      scope: 'events',
+    })
+    expect(router.currentRoute.value.query).toEqual({
+      q: 'dentist',
+      scope: 'events',
+      view: 'pin-1',
+    })
+    expect(wrapper.get('h1').text()).toBe('dentist')
+    expect(wrapper.text()).toContain('Pinned search · Events')
+    expect(pinButton().text()).toContain('Pinned')
+    expect(pinButton().attributes('aria-pressed')).toBe('true')
+    // Non-mail pinned searches do not turn on verified mail pagination.
+    expect(store.search).toHaveBeenLastCalledWith(
+      'dentist',
+      expect.objectContaining({ scope: 'events', verifiedPagination: false }),
+    )
+    expect(notify).toHaveBeenCalledWith('Pinned "dentist" to the sidebar.', 'info')
+
+    await pinButton().trigger('click')
+    await flushPromises()
+    expect(remove).toHaveBeenCalledWith('pin-1')
+    expect(router.currentRoute.value.query.view).toBeUndefined()
+    expect(pinButton().text()).toContain('Pin search')
+    const undoCall = notify.mock.calls.find(([msg]) => msg.includes('Unpinned'))
+    expect(undoCall[0]).toBe('Unpinned "dentist" from the sidebar.')
+    await undoCall[2].run()
+    expect(restore).toHaveBeenCalledWith(pinned, 0)
+    expect(pinButton().text()).toContain('Pinned')
+  })
+
+  it('pins a mail search with its folder extracted and reports errors via toast', async () => {
+    const pinnedMail = { id: 'pin-mail', name: 'invoice', query: 'invoice', folder: 'sent' }
+    const create = vi.spyOn(savedViews, 'createView').mockResolvedValueOnce(pinnedMail)
+    const notify = vi.spyOn(useToastStore(), 'notify').mockImplementation(() => {})
+
+    await render({ q: 'invoice in:sent', scope: 'mail' })
+    await wrapper.get('.search-pin-btn').trigger('click')
+    await flushPromises()
+    expect(create).toHaveBeenCalledWith({
+      name: 'invoice',
+      query: 'invoice',
+      folder: 'sent',
+    })
+
+    create.mockResolvedValueOnce(null)
+    savedViews.error = 'Save at most 30 views.'
+    await router.replace({ name: 'search', query: { q: 'receipt', scope: 'all' } })
+    await flushPromises()
+    await wrapper.get('.search-pin-btn').trigger('click')
+    await flushPromises()
+    expect(notify).toHaveBeenCalledWith('Save at most 30 views.', 'error')
   })
 })

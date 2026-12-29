@@ -3,8 +3,11 @@ import { onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import {
+  savedViewIcon,
   savedViewMatchesRoute,
   savedViewRoute,
+  savedViewScope,
+  savedViewScopeLabel,
   SAVED_VIEW_FOLDERS,
 } from '../features/mail/savedViews'
 import { useToastStore } from '../stores/toasts'
@@ -50,7 +53,10 @@ async function saveChanges() {
   const saved = await store.save(next)
   if (!saved) return
   if (route.query.view && !next.some((view) => view.id === route.query.view)) {
-    await router.replace({ name: 'search', query: { ...route.query, view: undefined } })
+    await router.replace({
+      name: 'search',
+      query: { ...route.query, view: undefined, cursor: undefined, trail: undefined },
+    })
   }
   closeManager()
 }
@@ -90,7 +96,10 @@ async function deleteView(view) {
     return
   }
   if (route.query.view === view.id) {
-    await router.replace({ name: 'search', query: { ...route.query, view: undefined } })
+    await router.replace({
+      name: 'search',
+      query: { ...route.query, view: undefined, cursor: undefined, trail: undefined },
+    })
   }
   toasts.notify(`Deleted saved view "${view.name}".`, 'info', {
     label: 'Undo',
@@ -104,13 +113,20 @@ async function deleteView(view) {
 function folderLabel(folder) {
   return SAVED_VIEW_FOLDERS.find((option) => option.value === folder)?.label ?? folder
 }
+
+function viewSummary(view) {
+  const scope = savedViewScope(view)
+  const prefix = scope === 'mail' ? folderLabel(view.folder) : savedViewScopeLabel(scope)
+  return `${prefix} · ${view.query}`
+}
 </script>
 
 <template>
-  <!-- Only shown once there is a saved view: an empty, loading or
-       unavailable list adds nothing to the sidebar. The first view is created
-       from Search ("Save as view") or the "New saved view" command. -->
-  <section v-if="store.views.length" class="saved-views-section" aria-label="Saved mail views">
+  <!-- Only shown once there is a saved view or pinned search: an empty,
+       loading or unavailable list adds nothing to the sidebar. The first item
+       is created from Search ("Pin search" / "Save as view") or the "New saved
+       view" command. -->
+  <section v-if="store.views.length" class="saved-views-section" aria-label="Saved views">
     <div class="sb-section-label saved-views-heading">
       <span>Saved views</span>
       <span class="saved-views-heading-actions">
@@ -126,7 +142,7 @@ function folderLabel(folder) {
         <button type="button" @click.stop="openManager">Manage</button>
       </span>
     </div>
-    <nav class="sidebar-nav" aria-label="Saved mail views">
+    <nav class="sidebar-nav" aria-label="Saved views">
       <div
         v-for="view in store.views"
         :key="view.id"
@@ -138,7 +154,9 @@ function folderLabel(folder) {
           class="nav-item"
           :class="{ active: savedViewMatchesRoute(view, route) }"
         >
-          <span class="material-symbols-outlined" aria-hidden="true">filter_alt</span>
+          <span class="material-symbols-outlined" aria-hidden="true">{{
+            savedViewIcon(view)
+          }}</span>
           <span class="nav-text">{{ view.name }}</span>
         </router-link>
         <button
@@ -179,7 +197,7 @@ function folderLabel(folder) {
               <span>View name</span>
               <input v-model="view.name" type="text" maxlength="60" required />
             </label>
-            <small>{{ folderLabel(view.folder) }} · {{ view.query }}</small>
+            <small>{{ viewSummary(view) }}</small>
             <div class="saved-views-controls">
               <button type="button" :disabled="index === 0" @click="move(index, -1)">Up</button>
               <button type="button" :disabled="index === draft.length - 1" @click="move(index, 1)">

@@ -1191,25 +1191,42 @@ export function localApiPlugin() {
       res.end(JSON.stringify({ error: 'Invalid JSON body' }))
       return
     }
+    const allowedScopes = ['all', 'mail', 'documents', 'tasks', 'events', 'files']
+    const allowedFolders = ['all', 'inbox', 'sent', 'spam', 'snoozed', 'done']
     if (
       !Number.isSafeInteger(body?.revision) ||
       body.revision < 0 ||
       !Array.isArray(body.views) ||
       body.views.length > 30 ||
-      body.views.some(
-        (view) =>
+      body.views.some((view) => {
+        const scope = view?.scope === undefined ? 'mail' : view.scope
+        return (
           !view?.id ||
           !view?.name?.trim() ||
           !view?.query?.trim() ||
-          !['all', 'inbox', 'sent', 'spam', 'snoozed', 'done'].includes(view.folder),
-      )
+          !allowedScopes.includes(scope) ||
+          (scope === 'mail' && !allowedFolders.includes(view.folder))
+        )
+      })
     ) {
       res.statusCode = 400
       res.end(JSON.stringify({ error: 'Invalid saved view' }))
       return
     }
+    const seenNames = new Set()
+    for (const view of body.views) {
+      const normalized = view.name.trim().toLocaleLowerCase()
+      if (seenNames.has(normalized)) {
+        res.statusCode = 400
+        res.end(JSON.stringify({ error: 'Saved-view names must be unique.' }))
+        return
+      }
+      seenNames.add(normalized)
+    }
     // As on the Worker, a query it can't save answers with the reason.
-    const queryError = body.views.map((view) => savedQueryError(view.query)).find(Boolean)
+    const queryError = body.views
+      .map((view) => savedQueryError(view.query, view.scope ?? 'mail'))
+      .find(Boolean)
     if (queryError) {
       res.statusCode = 400
       res.end(JSON.stringify({ error: queryError }))
@@ -1227,7 +1244,9 @@ export function localApiPlugin() {
     }
     state.savedViews = {
       revision: body.revision + 1,
-      views: body.views.map(({ id, name, query, folder }) => ({ id, name, query, folder })),
+      views: body.views.map(({ id, name, query, folder, scope }) =>
+        !scope || scope === 'mail' ? { id, name, query, folder } : { id, name, query, scope },
+      ),
     }
     res.end(JSON.stringify(state.savedViews))
   }
@@ -2627,6 +2646,100 @@ export function localApiPlugin() {
     const url = new URL(req.url, 'http://localhost')
     const segments = url.pathname.split('/').filter(Boolean)
     const state = fixtureMailboxState(req, res)
+    if (segments[0] === 'recycle-bin') {
+      state.recycleBin ??= []
+      const nowMs = Date.now()
+      const deletedEmails = (state.messages ?? [])
+        .filter((msg) => msg.is_deleted)
+        .map((msg) => {
+          const deletedAt = msg.deleted_at || msg.sent_at || new Date(nowMs).toISOString()
+          return {
+            id: msg.id,
+            type: 'email',
+            title: msg.subject || '(No subject)',
+            subtitle: `${msg.from_name || msg.from_address || 'Unknown sender'} · Inbox`,
+            deletedAt,
+            expiresAt: new Date(Date.parse(deletedAt) + 30 * 86_400_000).toISOString(),
+          }
+        })
+      if (segments.length === 1 && req.method === 'GET') {
+        const type = url.searchParams.get('type') || 'all'
+        const all = [...deletedEmails, ...state.recycleBin].sort(
+          (a, b) => Date.parse(b.deletedAt) - Date.parse(a.deletedAt),
+        )
+        const counts = { all: all.length, email: 0, document: 0, file: 0, task: 0, event: 0 }
+        for (const item of all) if (counts[item.type] !== undefined) counts[item.type] += 1
+        const items = type === 'all' ? all : all.filter((item) => item.type === type)
+        return json(res, { items, counts, retentionDays: 30 })
+      }
+      if (segments[1] === 'restore' && req.method === 'POST') {
+        const body = await readBody(req)
+        if (body?.type === 'email') {
+          const msg = (state.messages ?? []).find(
+            (entry) => entry.id === body.id && entry.is_deleted,
+          )
+          if (!msg) return json(res, { error: 'Email not found in recycle bin' }, 404)
+          msg.is_deleted = false
+          return json(res, {
+            restored: {
+              id: msg.id,
+              type: 'email',
+              title: msg.subject || '(No subject)',
+              destination: `/inbox?open=${encodeURIComponent(msg.id)}`,
+              fallback: null,
+            },
+          })
+        }
+        const index = state.recycleBin.findIndex(
+          (entry) => entry.id === body?.id && entry.type === body?.type,
+        )
+        if (index === -1) return json(res, { error: 'Item not found in recycle bin' }, 404)
+        const [entry] = state.recycleBin.splice(index, 1)
+        return json(res, {
+          restored: {
+            id: entry.originalId || entry.id,
+            type: entry.type,
+            title: entry.title,
+            destination: entry.destination || '/inbox',
+            fallback: null,
+          },
+        })
+      }
+      if (segments.length === 1 && req.method === 'DELETE') {
+        const body = await readBody(req)
+        if (body?.empty) {
+          const scope = body.type || 'all'
+          let deleted = 0
+          if (scope === 'all' || scope === 'email') {
+            const before = (state.messages ?? []).length
+            state.messages = (state.messages ?? []).filter((msg) => !msg.is_deleted)
+            deleted += before - state.messages.length
+          }
+          if (scope === 'all' || scope !== 'email') {
+            const before = state.recycleBin.length
+            state.recycleBin =
+              scope === 'all' ? [] : state.recycleBin.filter((entry) => entry.type !== scope)
+            deleted += before - state.recycleBin.length
+          }
+          return json(res, { deleted })
+        }
+        if (body?.type === 'email') {
+          const before = (state.messages ?? []).length
+          state.messages = (state.messages ?? []).filter(
+            (msg) => !(msg.id === body.id && msg.is_deleted),
+          )
+          if (state.messages.length === before) return json(res, { error: 'Email not found' }, 404)
+          return json(res, { deleted: 1 })
+        }
+        const before = state.recycleBin.length
+        state.recycleBin = state.recycleBin.filter(
+          (entry) => !(entry.id === body?.id && entry.type === body?.type),
+        )
+        if (state.recycleBin.length === before) return json(res, { error: 'Item not found' }, 404)
+        return json(res, { deleted: 1 })
+      }
+      return json(res, { error: 'Method not allowed' }, 405)
+    }
     if (segments[0] === 'documents' && segments[1] === 'related') {
       if (req.method !== 'GET') return json(res, { error: 'Method not allowed' }, 405)
       const id = (url.searchParams.get('document') ?? '').toLowerCase()

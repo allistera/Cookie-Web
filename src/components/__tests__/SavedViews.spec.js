@@ -66,6 +66,18 @@ describe('saved views sidebar', () => {
     expect(wrapper.find('section').exists()).toBe(false)
   })
 
+  it('renders scope icons and summaries for pinned searches across all scopes', async () => {
+    const pinnedEvents = { id: 'pin-1', name: 'Dentist', query: 'dentist', scope: 'events' }
+    store.views = [first, pinnedEvents]
+    await router.push(savedViewRoute(pinnedEvents))
+    render(SavedViewsSidebar)
+    expect(wrapper.get('nav a.active').text()).toContain('Dentist')
+    expect(wrapper.get('nav a.active .material-symbols-outlined').text()).toBe('calendar_month')
+    await button('Manage').trigger('click')
+    const summaries = wrapper.findAll('.saved-views-editor small').map((el) => el.text())
+    expect(summaries).toEqual(['Inbox · work', 'Events · dentist'])
+  })
+
   it('opens new and edit forms and dismisses menus outside the row', async () => {
     render(SavedViewsSidebar)
     await wrapper.get('[aria-label="New saved view"]').trigger('click')
@@ -266,5 +278,43 @@ describe('saved view editor', () => {
     expect(wrapper.text()).toContain(
       response.ok ? 'No matching emails.' : 'Could not preview this search.',
     )
+  })
+
+  it('supports non-mail scopes without a folder selector and previews matching items', async () => {
+    const pinned = { id: 'pin-1', name: 'Docs plan', query: 'floor plan', scope: 'documents' }
+    const create = vi.spyOn(store, 'createView').mockResolvedValue(pinned)
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          results: [{ id: 'doc-1', type: 'document', title: 'Architecture Spec' }],
+          estimatedTotalHits: 3,
+        }),
+      }),
+    )
+    store.openEditor({ draft: { name: 'Docs plan', query: 'floor plan', scope: 'documents' } })
+    render(SavedViewEditor)
+    await flushPromises()
+    expect(wrapper.get('h2').text()).toBe('Pin search')
+    expect(wrapper.findAll('select')).toHaveLength(1)
+    await button('Preview').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[role=status]').text()).toBe('About 3 matching items. First 1:')
+    expect(wrapper.get('.saved-view-preview-list').text()).toBe('Architecture Spec')
+    expect(new URL(fetch.mock.calls[0][0]).searchParams.get('scope')).toBe('documents')
+    expect(new URL(fetch.mock.calls[0][0]).searchParams.get('mode')).toBeNull()
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(create).toHaveBeenCalledWith({
+      name: 'Docs plan',
+      query: 'floor plan',
+      scope: 'documents',
+    })
+    expect(router.currentRoute.value.query).toEqual({
+      q: 'floor plan',
+      scope: 'documents',
+      view: 'pin-1',
+    })
   })
 })

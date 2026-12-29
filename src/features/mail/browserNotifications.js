@@ -39,13 +39,58 @@ export async function requestBrowserNotificationPermission() {
   return globalThis.Notification.requestPermission()
 }
 
-export function showNewEmailNotification(message) {
+/** @internal */
+export const EMAIL_NOTIFICATION_ACTIONS = [
+  { action: 'done', title: 'Done' },
+  { action: 'snooze', title: 'Snooze' },
+  { action: 'reply', title: 'Reply' },
+]
+
+async function activeServiceWorkerRegistration() {
+  const sw = globalThis.navigator?.serviceWorker
+  if (!sw?.getRegistration) return null
+  try {
+    const registration = await sw.getRegistration()
+    if (registration?.active && registration.showNotification) {
+      return registration
+    }
+  } catch {
+    // Fall back to the Window Notification API when service worker lookup fails.
+  }
+  return null
+}
+
+export async function showNewEmailNotification(message, open) {
   if (!message || !browserNotificationsSupported()) return null
-  return showNotification(`New email from ${message.sender || 'Unknown sender'}`, {
+  const title = `New email from ${message.sender || 'Unknown sender'}`
+  const options = {
     body: message.subject || '(No subject)',
     icon: '/icons/icon-192.png',
     tag: `cookie-email-${message.id}`,
-  })
+  }
+
+  // Service worker notifications support action buttons (Done, Snooze, Reply)
+  // in browsers that implement Notification.actions. Fall back to the Window
+  // Notification API when no worker is active or if the browser rejects actions.
+  const registration = await activeServiceWorkerRegistration()
+  if (registration) {
+    try {
+      await registration.showNotification(title, {
+        ...options,
+        actions: EMAIL_NOTIFICATION_ACTIONS,
+        data: { type: 'email', messageId: message.id },
+      })
+      return { kind: 'service-worker', tag: options.tag }
+    } catch (error) {
+      console.error('Failed to show service worker notification:', error)
+    }
+  }
+
+  return showNotification(
+    title,
+    options,
+    message.id ? () => open?.(`/inbox?open=${encodeURIComponent(message.id)}`) : undefined,
+  )
 }
 
 export function showReminderNotification({ eventId, reminder }, open) {
