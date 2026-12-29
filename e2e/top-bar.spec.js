@@ -53,9 +53,9 @@ test('returning from Settings leaves Compose accessible under the pointer', asyn
   await page.goto('/settings/account')
   await page.getByRole('link', { name: 'Back to app' }).click()
   await expect(page).toHaveURL(/\/inbox$/)
-  await expect(page.getByRole('button', { name: 'Switch Cookie app' })).toBeVisible()
-  await page.getByRole('link', { name: 'Cookie Email home' }).hover()
-  await expect(page.getByRole('menuitem', { name: 'Tasks' })).toBeHidden()
+  await expect(page.locator('.left-sidebar, .app-switcher, #app-navigation')).toHaveCount(0)
+  await page.getByRole('link', { name: 'Cookie home' }).hover()
+  await expect(page.locator('.tools-grid')).toBeHidden()
   await page.locator('.compose-btn').click()
   await expect(page.locator('#composerToast')).toBeVisible()
 })
@@ -113,4 +113,70 @@ test('Spaces lists saved spaces, closes on dismissal or selection and creates a 
   await expect(page.getByRole('heading', { name: 'Studio' })).toBeVisible()
   expect(space.items).toEqual([])
   expect(space.title).toBe('Studio')
+})
+
+test('old addresses retain filters and selections without restoring app navigation', async ({
+  page,
+}) => {
+  for (const [path, target] of [
+    ['/ai-today', '/today'],
+    ['/inbox?filter=starred', '/mail/inbox?filter=starred'],
+    ['/tasks?project=inbox', '/plan/tasks?project=inbox'],
+    ['/tasks/habits', '/plan/tasks/habits'],
+    ['/calendar?date=2026-03-12', '/plan/calendar?date=2026-03-12'],
+    ['/automations/dashboard', '/automations'],
+    ['/subscriptions', '/settings/subscriptions'],
+  ]) {
+    await page.goto(path)
+    await expect(page).toHaveURL(target)
+    await expect(page.getByRole('navigation', { name: 'Primary' }).getByRole('link')).toHaveCount(4)
+    await expect(
+      page.locator('.app-switcher, .left-sidebar, .settings-sidebar, #app-navigation'),
+    ).toHaveCount(0)
+  }
+})
+
+test('Desktop shortcut links work without a visible switcher', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__cookieDesktop = {}
+  })
+  await page.goto('/today')
+  const shortcuts = page.locator('a.app-switcher-menu-item')
+  await expect(shortcuts).toHaveCount(5)
+  for (const [path, target] of [
+    ['/inbox', '/mail/inbox'],
+    ['/tasks', '/plan/tasks'],
+    ['/calendar', '/plan/calendar'],
+    ['/documents', '/documents'],
+    ['/automations', '/automations'],
+  ]) {
+    const shortcut = page.locator('a.app-switcher-menu-item[href="' + path + '"]')
+    await expect(shortcut).toBeHidden()
+    // Same click as the released Desktop preload script.
+    await shortcut.evaluate((link) => link.click())
+    await expect(page).toHaveURL(target)
+  }
+})
+
+test('tools sit above the full inbox with no left column', async ({ page }, testInfo) => {
+  await page.goto('/inbox')
+  await expect(page.locator('.ni-row').first()).toBeVisible()
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 800 })
+    const trigger = page.getByRole('button', { name: 'Folders and labels' })
+    await trigger.click()
+    const tools = page.locator('.tools-grid')
+    const region = await tools.boundingBox()
+    const content = await page.locator('.main-content').boundingBox()
+    expect(content.y).toBeGreaterThanOrEqual(region.y + region.height)
+    expect(content.width).toBeGreaterThan(width - 24)
+    expect(await tools.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    await testInfo.attach('tools-' + width, {
+      body: await page.screenshot({ animations: 'disabled' }),
+      contentType: 'image/png',
+    })
+    await tools.getByRole('link', { name: 'Commitments' }).press('Escape')
+    await expect(trigger).toBeFocused()
+    await expect(tools).toBeHidden()
+  }
 })

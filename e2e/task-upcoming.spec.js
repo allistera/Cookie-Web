@@ -1,4 +1,4 @@
-import { expect, test } from './workerFixtures.js'
+import { openTools, expect, test } from './workerFixtures.js'
 
 test('Upcoming shows the week ahead and reschedules a task dragged to another day', async ({
   page,
@@ -12,6 +12,7 @@ test('Upcoming shows the week ahead and reschedules a task dragged to another da
   await expect(page.locator('.task-content')).toHaveText(['Pay rent', 'Book dentist'])
 
   // Both become due today, then show under the first day of Upcoming.
+  await openTools(page)
   const sidebar = page.locator('.tasks-sidebar')
   for (const name of ['Pay rent', 'Book dentist']) {
     await page

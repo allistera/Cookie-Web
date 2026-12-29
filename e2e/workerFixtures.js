@@ -111,3 +111,15 @@ export async function submitSearch(page, query) {
   await input.fill(query)
   await input.press('Enter')
 }
+
+// Full views keep their local tools above the content, closed on arrival.
+export async function openTools(page) {
+  await page.locator('.tools-toggle[aria-expanded="false"]').click()
+}
+
+export async function goToView(page, name) {
+  await page.locator('.search-trigger').click()
+  const dialog = page.getByRole('dialog', { name: 'Find or create anything' })
+  await dialog.getByRole('searchbox').fill(name)
+  await dialog.getByRole('button', { name: 'Go to ' + name, exact: true }).click()
+}

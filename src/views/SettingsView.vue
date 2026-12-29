@@ -804,7 +804,7 @@ function toggleRuleEnabled(rule) {
 
 <template>
   <div class="settings-page">
-    <aside class="settings-sidebar">
+    <div class="settings-tools">
       <router-link class="settings-back-link" to="/inbox">
         <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>
         <span>Back to app</span>
@@ -812,12 +812,17 @@ function toggleRuleEnabled(rule) {
 
       <label class="settings-search search-field">
         <span class="material-symbols-outlined" aria-hidden="true">search</span>
-        <input v-model="settingsSearch" type="search" placeholder="Search settings…" />
+        <input
+          v-model="settingsSearch"
+          type="search"
+          aria-label="Search settings"
+          placeholder="Search settings…"
+        />
       </label>
 
       <nav class="settings-nav" aria-label="Settings">
         <div v-for="group in filteredSectionGroups" :key="group.label" class="settings-nav-group">
-          <h2 class="settings-nav-label">{{ group.label }}</h2>
+          <h2 class="settings-nav-label visually-hidden">{{ group.label }}</h2>
           <router-link
             v-for="section in group.sections"
             :key="section.id"
@@ -833,7 +838,7 @@ function toggleRuleEnabled(rule) {
           No settings found
         </p>
       </nav>
-    </aside>
+    </div>
 
     <main class="settings-main">
       <div class="settings-content page">

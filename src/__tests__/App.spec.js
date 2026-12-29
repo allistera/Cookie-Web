@@ -103,6 +103,10 @@ async function render(path = '/') {
   })
   await flushPromises()
 }
+async function openAccount() {
+  await wrapper.get('.profile-trigger').trigger('click')
+  expect(wrapper.find('.profile-dropdown').exists()).toBe(true)
+}
 async function key(value, options = {}) {
   document.dispatchEvent(
     new KeyboardEvent('keydown', { key: value, bubbles: true, cancelable: true, ...options }),
@@ -148,12 +152,12 @@ describe('application shell', () => {
     store.blockedCount = 1
     store.starredCount = 1
     store.drafts = [{ id: 'draft' }]
-    await wrapper.get('a[href="#"]').trigger('click')
+    await wrapper.get('button.nav-item[aria-expanded]').trigger('click')
     for (const label of ['Snoozed', 'Scheduled', 'Drafts', 'Spam', 'Blocked', 'Starred']) {
       expect(wrapper.findAll('.nav-text').map((node) => node.text())).toContain(label)
     }
     expect(wrapper.findAll('.nav-text').map((node) => node.text())).not.toContain('Processing')
-    await wrapper.get('a[href="#"]').trigger('click')
+    await wrapper.get('button.nav-item[aria-expanded]').trigger('click')
   })
 
   it('opens mailto links clicked in the app in the composer', async () => {
@@ -200,10 +204,12 @@ describe('application shell', () => {
     const buckets = useBucketsStore()
     buckets.bucket = { title: 'Research', icon, items: [], expiresAt: Date.now() + 60000 }
     await nextTick()
+    await openAccount()
     expect(wrapper.get('.bucket-trigger-tile').text()).toBe(displayed)
     expect(wrapper.get('.bucket-trigger').attributes('aria-label')).toBe('Open bucket: Research')
     await wrapper.get('.bucket-trigger').trigger('click')
     expect(buckets.isOpen).toBe(true)
+    await openAccount()
     await wrapper.get('.bucket-trigger').trigger('click')
     expect(buckets.isOpen).toBe(false)
   })
@@ -276,19 +282,21 @@ describe('application shell', () => {
   })
 
   it.each([
-    ['/', 'Email'],
-    ['/calendar', 'Calendar'],
-    ['/documents', 'Documents'],
-    ['/tasks', 'Tasks'],
-    ['/automations', 'Automations'],
-    ['/tasks?project=work', 'Tasks'],
-  ])('selects the shell for %s', async (path, label) => {
+    '/',
+    '/calendar',
+    '/documents',
+    '/tasks',
+    '/automations',
+    '/tasks?project=work',
+    '/settings/account',
+  ])('uses one primary navigation and no left sidebar or switcher on %s', async (path) => {
     await render(path)
-    expect(wrapper.get('.logo-suffix').text()).toBe(label)
-    expect(wrapper.findAll('.app-switcher-menu-item')).toHaveLength(5)
-    const current = wrapper.findAll('.app-switcher-menu-item[aria-current="page"]')
-    expect(current).toHaveLength(1)
-    expect(current[0].text()).toContain(label)
+    expect(wrapper.findAll('nav[aria-label="Primary"]')).toHaveLength(1)
+    expect(
+      wrapper
+        .find('.left-sidebar, .app-switcher, .navigation-toggle, .app-switcher-menu-item')
+        .exists(),
+    ).toBe(false)
   })
 
   it.each([
@@ -344,21 +352,18 @@ describe('application shell', () => {
     expect(button.attributes('aria-expanded')).toBe('false')
   })
 
-  it('lists the apps in switcher order', async () => {
-    await render('/')
-    // Icon ligatures share the item's text, so read only the label spans.
-    expect(
-      wrapper.findAll('.app-switcher-menu-item').map((item) => item.findAll('span')[1].text()),
-    ).toEqual(['Email', 'Tasks', 'Calendar', 'Documents', 'Automations'])
-  })
-
-  it('toggles navigation and closes it after navigation', async () => {
-    await render('/tasks')
-    await wrapper.get('.navigation-toggle').trigger('click')
-    expect(wrapper.get('.navigation-toggle').attributes('aria-expanded')).toBe('true')
-    await router.push('/tasks?project=work')
-    await nextTick()
-    expect(wrapper.get('.navigation-toggle').attributes('aria-expanded')).toBe('false')
+  it('opens mail tools on demand and returns focus to the toggle on Escape', async () => {
+    await render('/inbox')
+    const toggle = wrapper.get('.tools-toggle')
+    const grid = wrapper.get('.tools-grid')
+    expect(toggle.attributes('aria-controls')).toBe(grid.attributes('id'))
+    expect(grid.isVisible()).toBe(false)
+    await toggle.trigger('click')
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    expect(grid.isVisible()).toBe(true)
+    await grid.trigger('keydown', { key: 'Escape' })
+    expect(grid.isVisible()).toBe(false)
+    expect(toggle.element).toBe(document.activeElement)
   })
 
   it('keeps the shared top bar above the settings layout', async () => {
@@ -507,6 +512,7 @@ describe('application shell', () => {
     await render()
     store.screeningCount = 0
     store.unreadInboxCount = 101
+    await openAccount()
     await nextTick()
     expect(wrapper.get('.header-notification-count').text()).toBe('99+')
     await wrapper.get('.header-notification-btn').trigger('click')
@@ -514,15 +520,16 @@ describe('application shell', () => {
     expect(router.currentRoute.value.path).toBe('/inbox')
     expect(router.currentRoute.value.query.filter).toBeUndefined()
     store.unreadInboxCount = 1
-    await nextTick()
+    await openAccount()
     expect(wrapper.get('.header-notification-count').text()).toBe('1')
     expect(wrapper.get('.header-notification-btn').attributes('aria-label')).toBe(
       'Open 1 unread email',
     )
   })
 
-  it('hides sender prompts during Pause and combines unread mail with new senders in the bell', async () => {
+  it('hides sender prompts during Pause and combines unread mail and senders in Account', async () => {
     await render()
+    await openAccount()
     store.userId = 'paused-senders'
     store.isInboxLoaded = true
     store.screeningCount = 2
@@ -536,14 +543,14 @@ describe('application shell', () => {
     store.screeningCount = 3
     await nextTick()
     expect(wrapper.find('.header-notification-btn').exists()).toBe(false)
-    expect(wrapper.get('.left-sidebar').text()).not.toContain('New senders')
+    expect(wrapper.get('.mail-tools').text()).not.toContain('New senders')
     resumeInbox(store.userId)
     await nextTick()
     expect(wrapper.get('.header-notification-count').text()).toBe('8')
     expect(wrapper.get('.header-notification-btn').attributes('aria-label')).toBe(
       'Open 5 unread emails and 3 new senders',
     )
-    expect(wrapper.get('.left-sidebar').text()).toContain('New senders')
+    expect(wrapper.get('.mail-tools').text()).toContain('New senders')
 
     // Only new senders left: bell routes directly to screening review.
     store.unreadInboxCount = 0
@@ -563,19 +570,19 @@ describe('application shell', () => {
     await render()
     store.screeningCount = 2
     await nextTick()
-    const sections = wrapper.findAll('.left-sidebar .sb-section-label').map((node) => node.text())
+    const sections = wrapper.findAll('.mail-tools .sb-section-label').map((node) => node.text())
     expect(sections.slice(0, 2)).toEqual(['Areas', 'Boxes'])
     const [areas, boxes] = wrapper
-      .findAll('.left-sidebar .sidebar-nav')
+      .findAll('.mail-tools .sidebar-nav')
       .map((nav) => nav.findAll('.nav-text').map((node) => node.text()))
     expect(areas).toEqual([
-      'AI Today',
+      'Today',
       'Commitments',
       'Timeline',
       'People',
       'Spaces',
-      'Paper Trail',
-      'The Feed',
+      'Paper trail',
+      'Feed',
       'New senders',
     ])
     expect(boxes).toEqual(['Inbox', 'More'])
@@ -583,17 +590,17 @@ describe('application shell', () => {
     await nextTick()
     expect(
       wrapper
-        .findAll('.left-sidebar .sidebar-nav .nav-text')
+        .findAll('.mail-tools .sidebar-nav .nav-text')
         .slice(0, 8)
         .map((node) => node.text()),
     ).toEqual([
-      'AI Today',
+      'Today',
       'Commitments',
       'Timeline',
       'People',
       'Spaces',
-      'Paper Trail',
-      'The Feed',
+      'Paper trail',
+      'Feed',
       'Inbox',
     ])
   })
@@ -625,7 +632,8 @@ describe('application shell', () => {
     await render()
     store.labels = [{ id: 'l1', name: 'Receipts', color: '#c2410c', kind: 'user' }]
     await nextTick()
-    const toggle = wrapper.get('.left-sidebar .sb-section-toggle')
+    await wrapper.get('.tools-toggle').trigger('click')
+    const toggle = wrapper.get('.mail-tools .sb-section-toggle')
     const nav = wrapper.get('#mail-labels-nav')
     expect(toggle.attributes('aria-expanded')).toBe('true')
     expect(nav.text()).toContain('Receipts')
@@ -646,10 +654,10 @@ describe('application shell', () => {
     await nextTick()
     const item = (name) =>
       wrapper
-        .findAll('.left-sidebar .nav-item')
+        .findAll('.mail-tools .nav-item')
         .find((node) => node.find('.nav-text').text() === name)
-    expect(item('The Feed').classes()).not.toContain('active')
-    await item('The Feed').trigger('click')
+    expect(item('Feed').classes()).not.toContain('active')
+    await item('Feed').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.path).toBe('/mail/inbox')
     expect(router.currentRoute.value.query).toEqual({
@@ -657,19 +665,19 @@ describe('application shell', () => {
       label: 'Newsletters',
       received: 'today',
     })
-    expect(item('The Feed').classes()).toContain('active')
+    expect(item('Feed').classes()).toContain('active')
     expect(item('Newsletters').classes()).not.toContain('active')
 
     await item('Newsletters').trigger('click')
     await flushPromises()
     expect(item('Newsletters').classes()).toContain('active')
-    expect(item('The Feed').classes()).not.toContain('active')
+    expect(item('Feed').classes()).not.toContain('active')
   })
 
   it('opens Paper Trail as the Paper Trail label list', async () => {
     await render()
     const item = () =>
-      wrapper.findAll('.left-sidebar .nav-item').find((node) => node.text().includes('Paper Trail'))
+      wrapper.findAll('.mail-tools .nav-item').find((node) => node.text().includes('Paper trail'))
     expect(item().classes()).not.toContain('active')
     await item().trigger('click')
     await flushPromises()
@@ -678,7 +686,7 @@ describe('application shell', () => {
     expect(item().classes()).toContain('active')
     // The plain Inbox item is not also marked: the route carries a filter.
     const inbox = wrapper
-      .findAll('.left-sidebar .nav-item')
+      .findAll('.mail-tools .nav-item')
       .find((node) => node.find('.nav-text').text() === 'Inbox')
     expect(inbox.classes()).not.toContain('active')
   })
@@ -716,12 +724,13 @@ describe('application shell', () => {
     expect(dismiss).toHaveBeenCalledWith('notice')
   })
 
-  it('applies the temporary sidebar width and closes contact insights when switching apps', async () => {
+  it('applies the temporary tool column width and closes contact insights when switching apps', async () => {
     await render()
+    await wrapper.get('.tools-toggle').trigger('click')
     useSidebarWidth().setWidth(320)
     const close = vi.spyOn(useContactInsightsStore(), 'close')
     await nextTick()
-    expect(wrapper.get('.app-body').attributes('style')).toContain('--sidebar-width: 320px')
+    expect(wrapper.get('.tools-grid').attributes('style')).toContain('--tool-width: 320px')
     await router.push('/documents')
     await nextTick()
     expect(close).toHaveBeenCalled()
@@ -729,12 +738,14 @@ describe('application shell', () => {
 
   it('toggles the calendar rail from the header and the ] key on Mail, Documents and Tasks', async () => {
     await render('/inbox')
+    await openAccount()
     const trigger = () => wrapper.find('.calendar-rail-trigger')
     expect(trigger().attributes('aria-pressed')).toBe('false')
     expect(wrapper.find('calendar-rail-stub').exists()).toBe(false)
 
     await trigger().trigger('click')
     await flushPromises()
+    await openAccount()
     expect(useCalendarRail().isOpen.value).toBe(true)
     expect(trigger().attributes('aria-pressed')).toBe('true')
 
@@ -744,11 +755,13 @@ describe('application shell', () => {
     for (const path of ['/documents', '/tasks']) {
       await router.push(path)
       await flushPromises()
+      await openAccount()
       expect(trigger().exists()).toBe(true)
     }
 
     await router.push('/calendar')
     await flushPromises()
+    await openAccount()
     expect(trigger().exists()).toBe(false)
     await key(']')
     expect(useCalendarRail().isOpen.value).toBe(false)
@@ -756,25 +769,29 @@ describe('application shell', () => {
 
   it('toggles the tasks rail from the header and the [ key on Mail and Documents', async () => {
     await render('/inbox')
+    await openAccount()
     const trigger = () => wrapper.find('.tasks-rail-trigger')
     expect(trigger().attributes('aria-pressed')).toBe('false')
-    expect(trigger().attributes('aria-label')).toBe('Show tasks')
+    expect(trigger().text()).toBe('Show tasks')
 
     await trigger().trigger('click')
     await flushPromises()
+    await openAccount()
     expect(useTasksRail().isOpen.value).toBe(true)
-    expect(trigger().attributes('aria-label')).toBe('Hide tasks')
+    expect(trigger().text()).toBe('Hide tasks')
 
     await key('[')
     expect(useTasksRail().isOpen.value).toBe(false)
 
     await router.push('/documents')
     await flushPromises()
+    await openAccount()
     expect(trigger().exists()).toBe(true)
 
     for (const path of ['/tasks', '/calendar']) {
       await router.push(path)
       await flushPromises()
+      await openAccount()
       expect(trigger().exists()).toBe(false)
       await key('[')
       expect(useTasksRail().isOpen.value).toBe(false)
@@ -783,9 +800,11 @@ describe('application shell', () => {
 
   it('shows one rail at a time: opening either puts the other away', async () => {
     await render('/inbox')
+    await openAccount()
     await wrapper.get('.tasks-rail-trigger').trigger('click')
     expect(useTasksRail().isOpen.value).toBe(true)
 
+    await openAccount()
     await wrapper.get('.calendar-rail-trigger').trigger('click')
     expect(useCalendarRail().isOpen.value).toBe(true)
     expect(useTasksRail().isOpen.value).toBe(false)
@@ -797,18 +816,21 @@ describe('application shell', () => {
 
   it('opens and closes the assistant drawer from the header AI button on every app', async () => {
     await render('/inbox')
+    await openAccount()
     const trigger = () => wrapper.get('.ai-chat-trigger')
     expect(trigger().attributes('aria-pressed')).toBe('false')
-    expect(trigger().attributes('aria-label')).toBe('Show AI chat')
+    expect(trigger().text()).toBe('Show AI chat')
 
     await trigger().trigger('click')
     await flushPromises()
+    await openAccount()
     expect(store.isChatDrawerActive).toBe(true)
     expect(trigger().attributes('aria-pressed')).toBe('true')
-    expect(trigger().attributes('aria-label')).toBe('Hide AI chat')
+    expect(trigger().text()).toBe('Hide AI chat')
 
     await router.push('/calendar')
     await flushPromises()
+    await openAccount()
     expect(wrapper.find('.calendar-rail-trigger').exists()).toBe(false)
     await trigger().trigger('click')
     expect(store.isChatDrawerActive).toBe(false)

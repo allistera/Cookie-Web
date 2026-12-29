@@ -203,7 +203,7 @@ async function togglePinSearch() {
         query: { ...route.query, view: undefined, cursor: undefined, trail: undefined },
       })
     }
-    toasts.notify(`Unpinned "${existing.name}" from the sidebar.`, 'info', {
+    toasts.notify(`Unpinned "${existing.name}" from saved views.`, 'info', {
       label: 'Undo',
       run: async () => {
         const restored = await savedViews.restoreView(removed.view, removed.index)
@@ -237,7 +237,7 @@ async function togglePinSearch() {
     return
   }
   await router.replace(savedViewRoute(created))
-  toasts.notify(`Pinned "${created.name}" to the sidebar.`, 'info')
+  toasts.notify(`Pinned "${created.name}" to saved views.`, 'info')
 }
 
 function askAssistant() {
@@ -340,7 +340,7 @@ const errorMessage = computed(() => {
               :class="{ pinned: Boolean(matchingPinnedView) }"
               :aria-pressed="Boolean(matchingPinnedView)"
               :disabled="savedViews.saving"
-              :title="matchingPinnedView ? 'Unpin from sidebar' : 'Pin search to sidebar'"
+              :title="matchingPinnedView ? 'Unpin from saved views' : 'Pin search to saved views'"
               @click="togglePinSearch"
             >
               <span

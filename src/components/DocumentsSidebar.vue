@@ -140,7 +140,7 @@ async function showNewFolder(parentId) {
 }
 
 // The palette's "New Folder" lands here; immediate so a request raised just
-// before this sidebar mounted (palette on another app) still opens the row.
+// before the tools mounted (palette on another app) still opens the row.
 watch(
   () => store.viewActionRequest,
   (request) => {
@@ -265,13 +265,13 @@ function onDragEnd() {
 </script>
 
 <template>
-  <aside class="left-sidebar documents-sidebar" aria-label="Documents sidebar">
+  <section class="page-tools documents-sidebar" aria-label="Document tools">
     <button class="compose-btn" @click="newDocument()">
       <span class="material-symbols-outlined" aria-hidden="true">note_add</span>
       <span>New doc</span>
     </button>
 
-    <SidebarLayout app="documents" :sections="documentSections">
+    <SidebarLayout app="documents" :sections="documentSections" :reveal="openNewFolderFor !== null">
       <template #starred>
         <template v-if="store.starredDocuments.length">
           <div class="sb-section-label documents-starred-label">Starred</div>
@@ -513,7 +513,7 @@ function onDragEnd() {
         </template>
       </template>
     </SidebarLayout>
-  </aside>
+  </section>
 </template>
 
 <style scoped>

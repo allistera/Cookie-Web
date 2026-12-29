@@ -1,4 +1,4 @@
-import { expect, test } from './workerFixtures.js'
+import { openTools, expect, test } from './workerFixtures.js'
 
 // The Google account here is the local fixture's (scripts/localApi/fixtures/
 // googleCalendar.js): "Connect Google Calendar" round-trips through the dev
@@ -50,6 +50,7 @@ test('Google Calendar connects from Settings, shows the chosen calendars in Cale
   await expect(teamRow.getByRole('button', { name: "Use Google's colour" })).toBeVisible()
 
   await page.goto('/calendar')
+  await openTools(page)
   const googleNav = page.getByRole('navigation', { name: 'Google Calendar' })
   await expect(
     googleNav.getByRole('button', { name: 'Team', exact: true }).locator('.calendar-color'),
@@ -125,6 +126,7 @@ test('Google Calendar connects from Settings, shows the chosen calendars in Cale
   await page.getByRole('button', { name: 'Confirm disconnect' }).click()
   await expect(page.getByText('No Google account connected.')).toBeVisible()
   await page.goto('/calendar')
+  await openTools(page)
   await expect(page.getByRole('navigation', { name: 'Google Calendar' })).toHaveCount(0)
   await expect(page.locator('.day-event', { hasText: 'Dentist check-up' })).toHaveCount(0)
 })

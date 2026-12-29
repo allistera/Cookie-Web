@@ -6,7 +6,11 @@ System-wide architecture, component, data-model, AI, and operations guides live 
 
 ![Cookie’s AI Today dashboard with suggested to-dos, email triage, and daily news](docs/images/ai-today.png)
 
-The shared top bar opens **Today**, **Mail**, **Plan** and **Automations**. Use the account initial for Settings and logout. In views with a sidebar, the app switcher and quick tools sit above it. On narrow screens choose **Show navigation** to reach them.
+The shared top bar opens **Today**, **Mail**, **Plan** and **Automations**. The grid button opens Spaces. Use your account initial for Settings and logout. Outside Settings, the same menu shows mail notifications, the current Bucket, AI chat and the optional task and calendar panels where available. The keyboard shortcuts `[` and `]` still toggle the task and calendar panels.
+
+Search for **Documents**, **Tasks**, **Calendar**, **Daily briefing**, **Habits**, **Blocked** or **New senders** to open those views. Existing links to the inbox, tasks, calendar and automation dashboard keep working. Cookie Desktop retains its Cmd+1 to Cmd+5 shortcuts.
+
+The full inbox and search results have **Folders and labels** for folders, saved views and labels. Open **Projects and filters** in Tasks or **Folders and tags** in Documents to use the trees, including drag and drop. Use **Calendars** to choose visible calendars and **Automation options** on automation detail pages. These controls expand above the page and can be closed with Escape.
 
 Cookie opens on **Today** (`/today`). Old `/ai-today` links go there too. The list combines gathered tasks, actionable mail and open commitments. Select a title for details and actions. The circle marks the item done. You have six seconds to choose **Undo** before Cookie saves the change. The timeline shows today's remaining events and the gaps between them.
 
@@ -85,12 +89,12 @@ Cookie-Worker lives in the separate [Cookie-Worker repository](https://github.co
   meeting to end, or a task to be completed. Smart Snooze requires a connection.
   Open **Snoozed** to see the condition, change it or choose **Unsnooze**.
 
-- Choose the **Customise sidebar** icon (the sort icon at the bottom of the sidebar) in Email, Tasks, Calendar, Documents or Automations.
+- Expand the tools in the full inbox, Tasks, Calendar, Documents or an automation detail page and choose **Customise order**.
   Drag sections or built-in links within their lists, or use the arrow buttons,
   then **Save**. Each app remembers its order in this browser. In Email, move
   folders above **More** to keep them in view. **Reset order** followed by
-  **Save** restores that app's defaults.
-- Open **Email → Commitments** or choose **Go to Commitments** in the command
+  **Save** restores the defaults. On wide screens, drag the divider between groups or focus it and use the arrow keys to adjust column widths for this visit. Double-click or press Escape on the divider to reset.
+- Open **Commitments** in Search or choose **Go to Commitments** in the command
   palette. Cookie looks for promises you made and promises from others.
   **Check mail** checks another batch of recent mail (last 30 days). AI Today
   also checks automatically for the mailbox owner. A reply alone leaves a
@@ -172,7 +176,7 @@ Cookie-Worker lives in the separate [Cookie-Worker repository](https://github.co
 - Settings → Calendars → Google Calendar signs the account into Google and lists
   the Google calendars it can see; tick the ones to show in Cookie. Their events
   appear in the Calendar view (and the Mail next-event chip and daily-note
-  sidebar) in their own sidebar section, and can be opened, edited, moved
+  panel) under Google Calendar, and can be opened, edited, moved
   between the account's writable Google calendars, created and deleted from the
   event dialog like Cookie's own. Google-side details Cookie does not model
   (repeat rules, attendees) stay in Google Calendar; a repeating event is edited
@@ -195,7 +199,7 @@ Cookie-Worker lives in the separate [Cookie-Worker repository](https://github.co
 - The bucket collects emails, documents, tasks and calendar events for a piece
   of work in hand. Press `b` on an open email, document, task or event (or pick
   Pin to Bucket in the `/` palette) to pin it; the first pin makes the bucket and
-  its button above the sidebar. The button opens a panel listing
+  its button in the account menu. The button opens a panel listing
   the pinned items, each of which opens where it lives (an email goes back to
   the folder it was pinned from, so it must still be listed there); typing on
   the panel's title names the bucket and clicking its icon changes it. Pressing `b` on an
@@ -720,7 +724,7 @@ states are preserved. This does not create separate tasks or a completion histor
 Clear Repeat and save to stop repetition while keeping the current date;
 clearing the due date also stops repetition. Unsupported phrases are rejected.
 Repeat remains a separate field in the inline task editor and detail panel.
-The sidebar's Add Task dialog can also parse it from natural-language quick add.
+The manual task dialog can also parse it from natural-language quick add.
 
 Apply migration `0066_task_items_recurrence.sql` before deploying the updated
 `cookie-web-tasks` Worker, then deploy the web client. No background job or new
@@ -728,7 +732,7 @@ dependency is needed.
 
 ### Natural-language task quick add
 
-The sidebar's **Add Task** button opens a natural-language textbox. A request
+Open **Create Task** in the full task list and choose the manual form for quick add. A request
 such as `Call plumber Friday 3pm p1 #Work @home` resolves the task title, local
 due date and time, priority, existing project, and labels in one submit.
 `p1`–`p4`, `#Project`, and `@label` are parsed exactly before the remaining
@@ -802,7 +806,7 @@ and keeps your text if generation fails. The Tasks Worker must provide
 
 ### Upcoming tasks
 
-**Upcoming**, under Today in the Tasks sidebar, shows the week ahead: today and
+**Upcoming**, under **Projects and filters** in Tasks, shows the week ahead: today and
 the next six days, one section per day, with the open tasks due that day from
 every project (timed tasks first). Drag a task by its grip onto another day to
 reschedule it; a Shift-click selection moves together. From the keyboard,
@@ -826,17 +830,16 @@ Saving only stores the outline. Open it, choose Inbox or a project, review the d
 
 ### Saved task filters
 
-Saved filters live in the Tasks sidebar's **Favorites** section, between Upcoming
-and My Projects, ahead of any favorite projects. Press the section's **+** to
+Saved filters appear under **Projects and filters** in **Favorites**, ahead of any favourite projects. Press the section's **+** to
 build a filter from rules on due date (overdue, today, tomorrow, the next 7
 days, any date, no date), project (including Inbox), priority, and label. Each rule reads as a sentence (`Due is Today`,
 `Project is not Work`); a filter matches **all** or **any** of its rules, and
 holds up to ten. A saved filter lists the open tasks it fits from every
 project, by due date with undated tasks last, and each row names the project
-it lives in. Open one from the sidebar, double-click it to rename, hover for
+it lives in. Open one from **Projects and filters**, double-click it to rename, hover for
 edit and delete (delete offers Undo), or change its rules with **Edit filter**
 under the title. A filter view has no compose row, dividers or re-arranging:
-drag a row onto the sidebar to move it.
+drag a row onto a project to move it.
 
 A filter can instead be written as a **query**, which is what the editor opens
 on for a new filter; the **Query / Rules** switch at the top of the editor
@@ -907,11 +910,11 @@ Worker before the web client. A deleted task takes its thread with it.
 
 ### Files and the folder browser
 
-The Documents dashboard shows one folder at a time: subfolders first, then documents and uploaded files by name, as cards or rows (toggle in the toolbar; the choice is remembered in this browser). Click a folder in the sidebar or double-click its card to open it; the breadcrumb goes back up. The sidebar tree follows along, opening the current folder (or the folder holding the open document) and its parents. **Upload**, or drag files in from the desktop and drop them anywhere on the dashboard, to add any file type up to 25 MB to the current folder; drop them onto a folder card or a sidebar folder to add them there instead. Image files show a thumbnail in place of the icon, loaded as they scroll into view. Images and PDFs open in an inline preview; other types download. Each item's menu offers open, rename, move, star (documents), download (files), and delete. Files live in a private R2 bucket. Type `[[` followed by at least two characters to find an upload by name and link it on the page. The Starred, tag, and search views keep the flat table.
+The Documents dashboard shows one folder at a time: subfolders first, then documents and uploaded files by name, as cards or rows (toggle in the toolbar; the choice is remembered in this browser). Click a folder under **Folders and tags** or double-click its card to open it; the breadcrumb goes back up. The folder tree follows along, opening the current folder (or the folder holding the open document) and its parents. **Upload**, or drag files in from the desktop and drop them anywhere on the dashboard, to add any file type up to 25 MB to the current folder; drop them onto a folder card or a folder in the tree to add them there instead. Image files show a thumbnail in place of the icon, loaded as they scroll into view. Images and PDFs open in an inline preview; other types download. Each item's menu offers open, rename, move, star (documents), download (files), and delete. Files live in a private R2 bucket. Type `[[` followed by at least two characters to find an upload by name and link it on the page. The Starred, tag, and search views keep the flat table.
 
 ### Document icons
 
-Open a document and click its icon to the left of the title to choose one. The **Icons** tab offers a searchable set of Material Symbols icons that look the same on every device; the **Emoji** tab keeps the OS emoji. A Material Symbols icon is stored in the document's `emoji` field as `ms:<icon_name>` (the list lives in `src/features/documents/documentIcons.js`; run `npm run fetch:icon-font` after changing it so the self-hosted font subset includes the new glyphs). Icons autosave with other edits and appear in the sidebar and document list. If saving fails, the selection stays open for **Retry save** or **Save a copy**.
+Open a document and click its icon to the left of the title to choose one. The **Icons** tab offers a searchable set of Material Symbols icons that look the same on every device; the **Emoji** tab keeps the OS emoji. A Material Symbols icon is stored in the document's `emoji` field as `ms:<icon_name>` (the list lives in `src/features/documents/documentIcons.js`; run `npm run fetch:icon-font` after changing it so the self-hosted font subset includes the new glyphs). Icons autosave with other edits and appear in the folder tree and document list. If saving fails, the selection stays open for **Retry save** or **Save a copy**.
 
 The AI button beside the document back arrow opens a panel on the right. Close it with the close button or Escape; the chat layout shows the document context, a scrollable conversation area, and a message composer. Drafts stay while the panel is closed and reset when switching documents. Send an instruction to Document AI with the latest document snapshot and recent conversation. Review the response and use **Apply changes** to update the document, or **Create document** when starting from the dashboard. Newer local edits prevent stale suggestions from being applied; images, drawings and other non-text blocks are preserved. Failed requests keep the draft message for retry.
 

@@ -1,4 +1,4 @@
-import { expect, test } from './workerFixtures.js'
+import { openTools, expect, test } from './workerFixtures.js'
 import { SEARCH_API_URL } from '../src/lib/apiWorkers.js'
 
 async function showHistory(dashboard) {
@@ -6,19 +6,17 @@ async function showHistory(dashboard) {
   await dashboard.getByRole('button', { name: 'Recent activity' }).click()
 }
 
-test('Automations opens from the app switcher on the dashboard and reaches each page', async ({
+test('Automations opens from the top bar on the dashboard and reaches each page', async ({
   page,
 }) => {
   await page.goto('/inbox')
-  await page.getByRole('button', { name: 'Switch Cookie app' }).hover()
-  await page.getByRole('menuitem', { name: 'Automations' }).click()
-
+  await page
+    .getByRole('navigation', { name: 'Primary' })
+    .getByRole('link', { name: 'Automations' })
+    .click()
   await expect(page).toHaveURL(/\/automations$/)
-  // The switcher menu is hover-driven and the pointer is still parked on it,
-  // over the sidebar; park the mouse elsewhere so it cannot take the clicks.
-  await page.mouse.move(0, 400)
   await expect(page.locator('#app-navigation')).toHaveCount(0)
-  const sidebar = page.getByRole('complementary', { name: 'Automations sidebar' })
+  const sidebar = page.getByRole('region', { name: 'Automation tools' })
   const title = page.getByTestId('automations-view').getByRole('heading', { level: 1 })
   const dashboard = page.getByTestId('automations-dashboard')
   await expect(title).toContainText('What Cookie handles.')
@@ -33,6 +31,7 @@ test('Automations opens from the app switcher on the dashboard and reaches each 
 
   await dashboard.getByRole('link', { name: 'Connections', exact: true }).click()
   await expect(title).toHaveText('Connections')
+  await openTools(page)
   await sidebar.getByRole('link', { name: 'MCP Server', exact: true }).click()
   await expect(title).toHaveText('MCP Server')
   await sidebar.getByRole('link', { name: 'Dashboard', exact: true }).click()
@@ -345,12 +344,10 @@ test('a run leaves Todoist tasks alone only while Todoist syncs tasks, and Tasks
   await expect(task.locator('.task-due.overdue')).toHaveCount(1)
 
   // Moving between the apps inside the page keeps what Tasks has loaded.
-  const openApp = async (name) => {
-    await page.getByRole('button', { name: 'Switch Cookie app' }).hover()
-    await page.getByRole('menuitem', { name }).click()
-    await page.mouse.move(0, 400)
-  }
-  await openApp('Automations')
+  await page
+    .getByRole('navigation', { name: 'Primary' })
+    .getByRole('link', { name: 'Automations' })
+    .click()
   const dashboard = page.getByTestId('automations-dashboard')
   const runs = dashboard.getByTestId('dashboard-run')
   await ownAutomations(dashboard).locator('.rule-summary').click()
@@ -371,6 +368,7 @@ test('a run leaves Todoist tasks alone only while Todoist syncs tasks, and Tasks
     .getByRole('link', { name: 'Plan' })
     .click()
   await page.getByRole('link', { name: 'All tasks' }).click()
+  await openTools(page)
   await page
     .getByRole('navigation', { name: 'Task views' })
     .getByRole('link', { name: 'Inbox', exact: true })
@@ -459,10 +457,12 @@ test('Chat is Cookie Assistant on a page: ask, follow up, start again', async ({
   expect(requests[1].messages).toHaveLength(3)
 
   // The header's drawer shows the same conversation.
+  await page.getByRole('button', { name: 'Account', exact: true }).click()
   await page.getByRole('button', { name: 'Show AI chat' }).click()
   await expect(
     page.getByRole('dialog', { name: 'Cookie Assistant' }).locator('.chat-msg'),
   ).toHaveCount(4)
+  await page.getByRole('button', { name: 'Account', exact: true }).click()
   await page.getByRole('button', { name: 'Hide AI chat' }).click()
 
   await chat.getByRole('button', { name: 'New chat' }).click()
@@ -502,9 +502,10 @@ test('Connections lists Todoist, which is connected by signing in and lists its 
     'https://ai.todoist.net/mcp',
   )
   // Its row in the sidebar stays lit on the details page.
+  await openTools(page)
   await expect(
     page
-      .getByRole('complementary', { name: 'Automations sidebar' })
+      .getByRole('region', { name: 'Automation tools' })
       .getByRole('link', { name: 'Connections', exact: true }),
   ).toHaveClass(/active/)
 

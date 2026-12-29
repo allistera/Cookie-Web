@@ -12,6 +12,7 @@ test('the tasks sidebar opens from the header, adds and completes tasks, and sta
   const inbox = rail.getByRole('region', { name: 'Inbox' })
   await expect(rail).toBeHidden()
 
+  await page.getByRole('button', { name: 'Account', exact: true }).click()
   await page.getByRole('button', { name: 'Show tasks' }).click()
   await expect(rail).toBeVisible()
   await expect(rail.getByRole('heading', { level: 2 })).toHaveText('Tasks · Fri 27 Nov')
@@ -36,6 +37,7 @@ test('the tasks sidebar opens from the header, adds and completes tasks, and sta
   await expect(inbox).toContainText('Your inbox is clear.')
 
   // One sidebar at a time: the calendar takes the place of the tasks.
+  await page.getByRole('button', { name: 'Account', exact: true }).click()
   await page.getByRole('button', { name: 'Show calendar' }).click()
   await expect(page.getByRole('complementary', { name: 'Calendar' })).toBeVisible()
   await expect(rail).toBeHidden()
@@ -53,5 +55,6 @@ test('the tasks sidebar opens from the header, adds and completes tasks, and sta
   await rail.getByRole('link', { name: 'Open Tasks' }).click()
   await expect(page).toHaveURL(/\/tasks$/)
   await expect(rail).toBeHidden()
+  await page.getByRole('button', { name: 'Account', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Hide tasks', exact: true })).toBeHidden()
 })

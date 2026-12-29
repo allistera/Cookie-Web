@@ -1,4 +1,4 @@
-import { expect, test } from './workerFixtures.js'
+import { openTools, expect, test } from './workerFixtures.js'
 import { TASKS_API_URL } from '../src/lib/apiWorkers.js'
 import { addDays, formatDay } from '../src/features/tasks/taskSchedule.js'
 
@@ -20,6 +20,7 @@ test('manage habits on their own page and check in from Today', async ({ page })
   await page.goto('/tasks')
   const habits = page.getByRole('region', { name: 'Habits' })
   const dialog = page.locator('dialog.habit-dialog')
+  await openTools(page)
   const views = page.getByRole('navigation', { name: 'Task views' })
   await expect(page.locator('.task-content')).toHaveText(['Return the books'])
   await expect(habits).toHaveCount(0)
@@ -60,6 +61,7 @@ test('manage habits on their own page and check in from Today', async ({ page })
   await expect(dialog).toHaveCount(0)
   await expect(habits.getByRole('list', { name: 'Paused' })).toContainText('Read a chapter')
   await expect(button(habits, 'Check in Read a chapter')).toHaveCount(0)
+  await openTools(page)
   await views.getByRole('link', { name: 'Today' }).click()
   await expect(page.locator('.task-content')).toHaveText(['Return the books'])
   await expect(habits).toHaveCount(0)

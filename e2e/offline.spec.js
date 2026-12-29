@@ -1,4 +1,4 @@
-import { expect, test } from './workerFixtures.js'
+import { openTools, expect, test } from './workerFixtures.js'
 
 import {
   DRAFTS_API_URL,
@@ -56,6 +56,7 @@ test('the inbox and a star made offline survive the Workers being unreachable', 
   // Online first, so the inbox and Starred pages are cached.
   await page.goto('/inbox?filter=starred')
   await expect(page.locator('.ni-row', { hasText: "Homeowner's Insurance" })).toBeVisible()
+  await openTools(page)
   await page.locator('.nav-item', { hasText: 'Inbox' }).click()
   const row = page.locator('.ni-row', { hasText: 'City Construction' })
   await expect(row).toBeVisible()
@@ -88,6 +89,7 @@ test('the inbox and a star made offline survive the Workers being unreachable', 
   expect(await readOfflineStore(page, 'outbox')).toHaveLength(1)
 
   // Starred offline shows its cached page too.
+  await openTools(page)
   await page.locator('.nav-item', { hasText: 'Starred' }).click()
   await expect(page).toHaveURL(/filter=starred/)
   await expect(page.locator('.ni-row', { hasText: "Homeowner's Insurance" })).toBeVisible()

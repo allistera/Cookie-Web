@@ -106,7 +106,7 @@ async function resetToDefault() {
       <div>
         <h3 class="settings-section-title">Daily note default</h3>
         <p class="settings-section-hint">
-          New daily notes (the Documents sidebar's "Today" shortcut) start from this content.
+          New daily notes (Today under Folders and tags) start from this content.
         </p>
       </div>
       <button

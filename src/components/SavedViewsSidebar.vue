@@ -123,7 +123,7 @@ function viewSummary(view) {
 
 <template>
   <!-- Only shown once there is a saved view or pinned search: an empty,
-       loading or unavailable list adds nothing to the sidebar. The first item
+       loading or unavailable list adds nothing to saved views. The first item
        is created from Search ("Pin search" / "Save as view") or the "New saved
        view" command. -->
   <section v-if="store.views.length" class="saved-views-section" aria-label="Saved views">
@@ -190,7 +190,7 @@ function viewSummary(view) {
           <h2>Manage saved views</h2>
           <button type="button" aria-label="Close" @click="closeManager">×</button>
         </header>
-        <p>Rename or reorder views. Edit or delete one from its ⋯ menu in the sidebar.</p>
+        <p>Rename or reorder views. Edit or delete one from its ⋯ menu in Saved views.</p>
         <ol class="saved-views-editor">
           <li v-for="(view, index) in draft" :key="view.id">
             <label>

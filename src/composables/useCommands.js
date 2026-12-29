@@ -515,6 +515,30 @@ export function useCommands() {
         icon: 'report',
         run: () => router.push({ path: '/inbox', query: { filter: 'spam' } }),
       },
+      ...[
+        ['blocked', 'Blocked', '/mail/inbox?filter=blocked'],
+        ['screening', 'New senders', '/mail/inbox?filter=screening'],
+        ['feed', 'Feed', '/mail/feed'],
+        ['paper-trail', 'Paper trail', '/mail/paper-trail'],
+        ['briefing', 'Daily briefing', '/today/briefing'],
+        ['habits', 'Habits', '/plan/tasks/habits'],
+        ['plan', 'Plan', '/plan'],
+        ['mail', 'Mail', '/mail'],
+      ].map(([id, label, path]) => ({
+        id: 'go-' + id,
+        title: 'Go to ' + label,
+        icon: 'arrow_forward',
+        run: () => router.push(path),
+      })),
+      {
+        id: 'open-ai-chat',
+        title: 'Open AI chat',
+        icon: 'auto_awesome',
+        run: () =>
+          goThen('/today', route.name !== 'settings', () => {
+            store.isChatDrawerActive = true
+          }),
+      },
       ...store.allLabels.map((label) => ({
         id: `go-label-${label.name}`,
         title: `Go to label ${label.name}`,

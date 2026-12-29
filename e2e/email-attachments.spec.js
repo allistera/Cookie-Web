@@ -1,4 +1,4 @@
-import { expect, test } from './workerFixtures.js'
+import { openTools, expect, test } from './workerFixtures.js'
 import { fixtureEmailAttachments } from '../scripts/localApi/fixtures/emailAttachments.js'
 
 // How many months the listed fixture files fall in. Their dates are ages back
@@ -16,6 +16,7 @@ test('Docs has an Email attachments folder listing received and sent files', asy
   await page.goto('/documents')
 
   // Pinned first in the root of Documents, and linked from the sidebar.
+  await openTools(page)
   const folder = page.locator('.browser-item[data-kind="email-attachments"]')
   await expect(folder).toContainText('Email attachments')
   await expect(page.locator('.browser-item').first()).toHaveAttribute(

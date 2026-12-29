@@ -174,7 +174,7 @@ async function showNewProject(parentId) {
 }
 
 // The palette's "New Project" lands here; immediate so a request raised just
-// before this sidebar mounted (palette on another app) still opens the row.
+// before the tools mounted (palette on another app) still opens the row.
 watch(
   () => taskItems.viewActionRequest,
   (request) => {
@@ -527,7 +527,7 @@ function onLabelDrop(label, event) {
 </script>
 
 <template>
-  <aside class="left-sidebar tasks-sidebar" aria-label="Tasks sidebar">
+  <section class="page-tools tasks-sidebar" aria-label="Task tools">
     <!-- Reachable from every Tasks view, so the task it creates goes to the
        Inbox rather than to whichever project happens to be on screen. -->
     <button class="compose-btn ai-task-button" type="button" @click="addingAiTask = true">
@@ -543,7 +543,7 @@ function onLabelDrop(label, event) {
 
     <AddTaskDialog v-if="addingTask" @close="addingTask = false" />
 
-    <SidebarLayout app="tasks" :sections="taskSections">
+    <SidebarLayout app="tasks" :sections="taskSections" :reveal="newProjectFor !== null">
       <template #views="{ items }">
         <nav class="sidebar-nav tasks-views-nav" aria-label="Task views">
           <!-- Upcoming takes drops on individual days only, and Habits holds no tasks. -->
@@ -936,7 +936,7 @@ function onLabelDrop(label, event) {
         <span class="material-symbols-outlined" aria-hidden="true">delete</span> Delete
       </button>
     </div>
-  </aside>
+  </section>
 </template>
 
 <style scoped>

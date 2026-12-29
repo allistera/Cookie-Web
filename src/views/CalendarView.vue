@@ -47,7 +47,6 @@ import CalendarDayGrid from '../components/CalendarDayGrid.vue'
 import CalendarInsights from '../components/CalendarInsights.vue'
 import CalendarSidebar from '../components/CalendarSidebar.vue'
 import CalendarSomedayRow from '../components/CalendarSomedayRow.vue'
-import SidebarResizer from '../components/SidebarResizer.vue'
 const CalendarEventDialog = defineAsyncComponent(
   () => import('../components/CalendarEventDialog.vue'),
 )
@@ -528,7 +527,6 @@ onUnmounted(() => {
       @new-event="openNewEvent()"
       @toggle="toggleCalendar"
     />
-    <SidebarResizer />
 
     <div class="calendar-main">
       <div class="calendar-content">
@@ -741,6 +739,7 @@ onUnmounted(() => {
   flex: 1;
   display: flex;
   min-height: 0;
+  flex-direction: column;
   color: var(--calendar-ink);
 }
 

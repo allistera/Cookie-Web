@@ -7,7 +7,6 @@ const props = defineProps({ user: Object, search: String })
 const emit = defineEmits(['search', 'clear', 'logout'])
 const route = useRoute()
 
-// These links move with their respective screens during the redesign.
 const places = [
   { label: 'Today', to: '/today', routes: ['ai-inbox', 'daily-briefing', 'commitments'] },
   {
@@ -243,6 +242,7 @@ onUnmounted(() => {
         <strong class="user-name">{{ user?.name }}</strong>
         <p class="user-email">{{ user?.email }}</p>
         <hr />
+        <slot name="tools" :close="close" />
         <RouterLink class="dropdown-menu-btn" to="/settings/account" @click="close"
           >Settings</RouterLink
         >
@@ -399,7 +399,22 @@ kbd {
     var(--shadow-sm);
 }
 
-.dropdown :is(a, button, p, strong) {
+.dropdown :slotted(button) {
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.dropdown :slotted(button:hover) {
+  background: var(--light-sage);
+}
+.dropdown :slotted(button:focus-visible) {
+  outline: 2px solid var(--focus-ring);
+}
+
+.dropdown :is(a, button, p, strong),
+.dropdown :slotted(button) {
   display: flex;
   align-items: center;
   justify-content: start;

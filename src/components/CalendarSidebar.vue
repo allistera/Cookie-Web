@@ -1,7 +1,7 @@
 <script setup>
 import SidebarLayout from './SidebarLayout.vue'
 
-// The Calendar view's left sidebar: New event, each section's calendars to
+// Calendar tools: New event, each section's calendars to
 // show or hide, and the way to Settings.
 defineProps({
   // [{ id, label, calendars }], in the order they are listed.
@@ -14,7 +14,7 @@ const emit = defineEmits(['new-event', 'toggle'])
 </script>
 
 <template>
-  <aside id="app-navigation" class="left-sidebar calendar-sidebar" aria-label="Calendar sidebar">
+  <section class="page-tools calendar-sidebar" aria-label="Calendar tools">
     <button type="button" class="compose-btn calendar-sidebar-create" @click="emit('new-event')">
       <span class="material-symbols-outlined" aria-hidden="true">add</span>
       <span>New event</span>
@@ -67,7 +67,7 @@ const emit = defineEmits(['new-event', 'toggle'])
         </router-link>
       </template>
     </SidebarLayout>
-  </aside>
+  </section>
 </template>
 
 <style scoped>

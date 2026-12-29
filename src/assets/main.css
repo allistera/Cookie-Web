@@ -385,193 +385,6 @@ body {
   min-height: 0;
 }
 
-@media (min-width: 761px) {
-  .app-body .left-sidebar {
-    margin-top: calc(2 * var(--target-size));
-  }
-}
-
-.logo-container {
-  display: flex;
-  min-height: var(--target-size);
-  min-width: var(--target-size);
-  align-items: center;
-  gap: 8px;
-  cursor: pointer;
-  text-decoration: none;
-}
-
-.app-switcher {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-  align-items: center;
-  justify-content: space-between;
-  position: relative;
-}
-
-.logo-suffix {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: 14px;
-  font-weight: 400;
-  color: var(--text-secondary);
-}
-
-.app-switcher-trigger {
-  flex: 0 0 var(--target-size);
-  height: var(--target-size);
-  margin-left: 2px;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--text-secondary);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.app-switcher-trigger:hover {
-  background-color: var(--bg-hover);
-  color: var(--text-primary);
-}
-
-.app-switcher-trigger:focus-visible {
-  background-color: var(--bg-hover);
-  color: var(--text-primary);
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-.app-switcher-trigger .material-symbols-outlined {
-  font-size: 20px;
-}
-
-.header-notification-btn {
-  height: var(--target-size);
-  min-width: var(--target-size);
-  flex-shrink: 0;
-  padding: 0 5px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--text-secondary);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  cursor: pointer;
-  transition:
-    background-color var(--transition-fast),
-    color var(--transition-fast);
-}
-
-.header-notification-btn:hover {
-  background-color: var(--bg-hover);
-  color: var(--text-primary);
-}
-
-.header-notification-btn:focus-visible {
-  background-color: var(--bg-hover);
-  color: var(--text-primary);
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-.header-notification-btn > .material-symbols-outlined {
-  font-size: 18px;
-}
-
-.header-notification-count {
-  min-width: 20px;
-  height: 20px;
-  padding: 0 4px;
-  border-radius: 999px;
-  background-color: var(--danger-fill);
-  color: white;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: var(--font-small);
-  font-weight: 600;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-}
-
-.app-switcher-menu {
-  position: absolute;
-  top: 100%;
-  left: max(0px, 100% - 164px);
-  min-width: 164px;
-  width: max-content;
-  padding-top: 8px;
-  z-index: var(--z-popover);
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transform: translateY(-4px);
-  transition:
-    opacity var(--transition-fast),
-    transform var(--transition-fast),
-    visibility var(--transition-fast);
-}
-
-.app-switcher-trigger:is(:hover, :focus) + .app-switcher-menu,
-.app-switcher-menu:hover,
-.app-switcher-menu:focus-within {
-  opacity: 1;
-  visibility: visible;
-  pointer-events: auto;
-  transform: translateY(0);
-}
-
-/* One shared card; the links inside are flat rows so multiple apps read as
-   a single menu rather than stacked pills. */
-.app-switcher-menu-card {
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-menu);
-  background-color: var(--bg-card);
-  box-shadow: var(--shadow-md);
-  padding: 4px;
-  display: flex;
-  flex-direction: column;
-}
-
-.app-switcher-menu-item {
-  height: var(--target-size);
-  padding: 0 10px;
-  border-radius: var(--radius-control);
-  color: var(--text-primary);
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 14px;
-  font-weight: 500;
-  white-space: nowrap;
-  text-decoration: none;
-}
-
-.app-switcher-menu-item[aria-current='page'] {
-  font-weight: 700;
-}
-
-.app-switcher-menu-item:hover {
-  background-color: color-mix(in srgb, var(--bg-card) 92%, var(--text-primary) 8%);
-}
-
-.app-switcher-menu-item:focus-visible {
-  background-color: color-mix(in srgb, var(--bg-card) 92%, var(--text-primary) 8%);
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-
-.app-switcher-menu-item .material-symbols-outlined {
-  flex-shrink: 0;
-  color: var(--text-secondary);
-  font-size: 20px;
-}
-
 .menu-btn {
   background: none;
   border: none;
@@ -669,7 +482,7 @@ body {
   font-weight: bold;
 }
 
-/* App Body (Sidebar + Content + Workspace) */
+/* Page content and optional right-hand panels */
 .app-body {
   display: flex;
   flex: 1;
@@ -677,10 +490,6 @@ body {
   padding: 0 8px 8px;
   /* Anchors the calendar rail when it floats over narrow windows. */
   position: relative;
-}
-
-.navigation-toggle {
-  display: none;
 }
 
 .composer-save-status {
@@ -693,71 +502,63 @@ body {
   font: inherit;
 }
 
+.page-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  flex: none;
+  gap: var(--space-1);
+  padding: 0 var(--space-4) var(--space-1);
+  min-width: 0;
+}
+
+.page-tools :is(.compose-btn, .tools-toggle, .customise-tools) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-height: var(--target-size);
+  padding: 0 var(--space-2);
+  border: none;
+  background: transparent;
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.page-tools :is(.compose-btn, .tools-toggle, .customise-tools):hover {
+  background: var(--light-sage);
+}
+.page-tools :is(button, a, input):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.page-tools .tools-grid :is(.nav-item, .sb-section-toggle) {
+  min-height: var(--target-size);
+}
+.page-tools button.nav-item {
+  border: 0;
+  background-color: transparent;
+  font-family: inherit;
+  cursor: pointer;
+}
 @media (max-width: 760px) {
-  .navigation-toggle {
-    display: flex;
-    min-height: var(--target-size);
-    align-items: center;
-    gap: 8px;
-    padding: 0 var(--space-1);
-    border: 0;
-    color: var(--text-primary);
-    background: transparent;
-    font: inherit;
-    font-size: 13px;
-    text-align: left;
-    cursor: pointer;
-  }
   .app-body {
     flex-direction: column;
     min-height: 0;
   }
-  .app-body .left-sidebar {
-    display: none;
-    width: 100%;
-    max-height: 45dvh;
-    overflow-y: auto;
-  }
-  .app-body.navigation-open .left-sidebar {
-    display: flex;
-  }
   .app-body > .main-content {
     min-height: 0;
   }
-}
-
-/* Left Sidebar (Linear style: borderless, sits on the gray canvas) */
-.left-sidebar {
-  overflow-y: auto;
-  /* --sidebar-width is set on .app-body while the user has dragged the
-     sidebar to a temporary width (SidebarResizer). */
-  width: var(--sidebar-width, 240px);
-  padding: 8px 8px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  flex-shrink: 0;
-}
-
-.compose-btn {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 0 8px;
-  height: 30px;
-  border: none;
-  background: none;
-  border-radius: 6px;
-  cursor: pointer;
-  font-family: var(--font-stack);
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--text-primary);
-  text-align: left;
-}
-
-.compose-btn:hover {
-  background-color: var(--bg-hover);
+  .page-tools {
+    padding-inline: var(--space-2);
+  }
+  .page-tools :is(.compose-btn, .tools-toggle) {
+    padding-inline: var(--space-1);
+    font-size: 14px;
+  }
 }
 
 .compose-btn .material-symbols-outlined {
@@ -767,7 +568,7 @@ body {
 
 .sb-section-label {
   padding: 14px 8px 4px;
-  font-size: 12px;
+  font-size: var(--font-small);
   font-weight: 500;
   color: var(--text-secondary);
 }
@@ -813,8 +614,8 @@ body {
   align-items: center;
   gap: 10px;
   padding: 0 8px;
-  height: 30px;
-  border-radius: 6px;
+  min-height: var(--target-size);
+  border-radius: var(--radius-control);
   text-decoration: none;
   color: var(--text-primary);
   font-size: 13px;
@@ -837,22 +638,14 @@ body {
 }
 
 .nav-item.active {
-  background-color: rgba(0, 0, 0, 0.06);
-  font-weight: 500;
-}
-
-[data-theme='dark'] .nav-item.active {
-  background-color: rgba(255, 255, 255, 0.08);
-}
-
-[data-color-theme='catppuccin'][data-theme='dark'] .nav-item.active {
-  background-color: var(--bg-sidebar-active);
+  background-color: var(--sage);
+  font-weight: 600;
 }
 
 .nav-badge {
   position: absolute;
   right: 10px;
-  font-size: 12px;
+  font-size: var(--font-small);
   font-weight: 400;
   color: var(--text-secondary);
 }
@@ -863,9 +656,7 @@ body {
   padding-left: 36px;
 }
 
-/* Main Content Panel — floating card over the gray canvas, like Linear.
-   Calendar and Settings bring their own sidebar, so the panel is the part
-   beside it. */
+/* Content on detail pages */
 .main-content,
 .calendar-main,
 .settings-main {
@@ -5256,32 +5047,29 @@ body:has(.window-dock) .ni-reader {
 
 /* Full-page settings */
 .settings-page {
-  display: grid;
-  grid-template-columns: 240px minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
   flex: 1;
   min-height: 0;
-  padding: 8px;
+  padding: var(--space-1);
   background-color: var(--bg-app);
 }
 
-.settings-sidebar {
+.settings-tools {
   display: flex;
-  flex-direction: column;
-  min-width: 0;
-  padding: 8px 8px 12px;
-  overflow-y: auto;
+  gap: var(--space-2);
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 0 var(--space-3) var(--space-2);
 }
 
 .settings-back-link {
   display: inline-flex;
   align-items: center;
-  align-self: flex-start;
-  gap: 10px;
-  height: 30px;
-  margin-bottom: 8px;
-  padding: 0 8px;
+  gap: var(--space-1);
+  min-height: var(--target-size);
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   text-decoration: none;
 }
@@ -5295,51 +5083,38 @@ body:has(.window-dock) .ni-reader {
   font-size: 18px;
 }
 
-.settings-search {
-  flex-shrink: 0;
+.settings-tools .settings-search {
+  flex: 0 1 240px;
+  min-height: var(--target-size);
+  border-radius: var(--radius-control);
 }
-
+.settings-tools :is(input, a):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
 .settings-nav {
+  flex: 1 1 420px;
   display: flex;
-  flex-direction: column;
-  gap: 0;
+  min-width: 0;
+  gap: var(--space-1);
+  overflow-x: auto;
 }
-
 .settings-nav-group {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
+  display: contents;
 }
-
-.settings-nav-label {
-  margin: 0;
-  padding: 14px 8px 4px;
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 500;
-}
-
 .settings-nav-item {
   display: flex;
+  flex: none;
   align-items: center;
-  gap: 10px;
-  height: 30px;
-  padding: 0 8px;
-  border: none;
-  border-radius: 6px;
-  background: none;
+  gap: var(--space-1);
+  min-height: var(--target-size);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-control);
   color: var(--text-primary);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 400;
-  text-align: left;
-  cursor: pointer;
+  font-size: 15px;
+  font-weight: 500;
   text-decoration: none;
-  transition:
-    color var(--transition-fast),
-    background-color var(--transition-fast);
 }
-
 .settings-nav-item .material-symbols-outlined {
   font-size: 18px;
 }
@@ -5362,6 +5137,7 @@ body:has(.window-dock) .ni-reader {
 }
 
 .settings-main {
+  flex: 1;
   min-width: 0;
   overflow-y: auto;
 }
@@ -6242,44 +6018,18 @@ body:has(.window-dock) .ni-reader {
     background-color: var(--bg-card);
   }
 
-  .settings-sidebar {
-    position: sticky;
-    top: 0;
-    z-index: var(--z-header);
-    padding: 10px 14px 12px;
-    border-bottom: 1px solid var(--border-color);
-    background-color: var(--bg-app);
-    overflow: visible;
+  .settings-tools {
+    padding: var(--space-1) var(--space-2);
+    gap: var(--space-1);
   }
 
-  .settings-search {
-    margin-bottom: 10px;
+  .settings-tools .settings-search {
+    flex: 1;
+    min-width: 0;
   }
 
   .settings-nav {
-    flex-direction: row;
-    gap: 6px;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-
-  .settings-nav::-webkit-scrollbar {
-    display: none;
-  }
-
-  .settings-nav-group {
-    display: contents;
-  }
-
-  .settings-nav-label {
-    display: none;
-  }
-
-  .settings-nav-item {
-    flex: 0 0 auto;
-    height: auto;
-    min-height: 36px;
-    padding: 7px 10px;
+    flex-basis: 100%;
   }
 
   .settings-main {

@@ -1,10 +1,10 @@
-import { expect, test } from './workerFixtures.js'
+import { openTools, goToView, expect, test } from './workerFixtures.js'
 
 test('mobile Tasks keeps content full width and exposes navigation on demand', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/tasks?project=inbox')
-  const sidebar = page.getByRole('complementary', { name: 'Tasks sidebar' })
-  const toggle = page.getByRole('button', { name: 'Show navigation' })
+  const sidebar = page.locator('.tools-grid')
+  const toggle = page.locator('.tools-toggle')
   await expect(toggle).toBeVisible()
   await expect(sidebar).toBeHidden()
   expect((await page.locator('.main-content').boundingBox()).width).toBeGreaterThan(350)
@@ -13,10 +13,7 @@ test('mobile Tasks keeps content full width and exposes navigation on demand', a
   expect(breadcrumb.y + breadcrumb.height).toBeLessThanOrEqual(history.y)
   await toggle.click()
   await expect(sidebar).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Hide navigation' })).toHaveAttribute(
-    'aria-expanded',
-    'true',
-  )
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
   await sidebar
     .getByRole('link', { name: /^Today/ })
     .first()
@@ -26,10 +23,11 @@ test('mobile Tasks keeps content full width and exposes navigation on demand', a
   await expect(page.getByRole('heading', { name: 'Today', exact: true })).toBeVisible()
 })
 
-test('the sidebar can be dragged to a temporary width that resets on reload', async ({ page }) => {
+test('tool columns can be dragged to a temporary width that resets on reload', async ({ page }) => {
   await page.goto('/inbox')
-  const sidebar = page.locator('.left-sidebar').first()
-  const handle = page.getByRole('separator', { name: 'Resize sidebar' })
+  await openTools(page)
+  const sidebar = page.locator('.tools-group:visible').first()
+  const handle = page.getByRole('separator', { name: 'Resize columns' })
   await expect(handle).toBeVisible()
   const before = (await sidebar.boundingBox()).width
 
@@ -40,16 +38,14 @@ test('the sidebar can be dragged to a temporary width that resets on reload', as
   await page.mouse.up()
   await expect.poll(async () => (await sidebar.boundingBox()).width).toBeCloseTo(before + 100, -1)
 
-  // The width follows into the other apps' sidebars for this visit...
-  await page.getByRole('button', { name: 'Switch Cookie app' }).hover()
-  await page.getByRole('menuitem', { name: 'Documents' }).click()
+  await goToView(page, 'Documents')
   await expect(page).toHaveURL(/\/documents$/)
-  await expect
-    .poll(async () => (await page.locator('.documents-sidebar').boundingBox()).width)
-    .toBeCloseTo(before + 100, -1)
+  await openTools(page)
+  await expect.poll(async () => (await sidebar.boundingBox()).width).toBeCloseTo(before + 100, -1)
 
   // ...and a reload starts from the default again.
   await page.goto('/inbox')
+  await openTools(page)
   await expect.poll(async () => (await sidebar.boundingBox()).width).toBeCloseTo(before, 0)
 
   // Double-click resets straight away too.
@@ -66,11 +62,11 @@ for (const [app, path] of [
   ['Calendar', '/calendar'],
   ['Automations', '/automations/templates'],
 ]) {
-  test(`mobile ${app} folds its sidebar behind the same button as Tasks`, async ({ page }) => {
+  test(`mobile ${app} opens its tools above the content`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto(path)
-    const sidebar = page.locator('#app-navigation')
-    const toggle = page.getByRole('button', { name: 'Show navigation' })
+    const sidebar = page.locator('.tools-grid')
+    const toggle = page.locator('.tools-toggle')
     await expect(toggle).toBeVisible()
     await expect(sidebar).toBeHidden()
     expect((await page.locator('.main-content').boundingBox()).width).toBeGreaterThan(350)
@@ -81,9 +77,10 @@ for (const [app, path] of [
 
 test('mail saves the section order and promotes Sent above More until reset', async ({ page }) => {
   await page.goto('/inbox')
-  const sidebar = page.locator('#app-navigation')
-  const edit = sidebar.getByRole('button', { name: 'Customise sidebar' })
-  const dialog = page.getByRole('dialog', { name: 'Customise sidebar' })
+  await openTools(page)
+  const sidebar = page.locator('.tools-grid')
+  const edit = sidebar.getByRole('button', { name: 'Customise order' })
+  const dialog = page.getByRole('dialog', { name: 'Customise order' })
   const first = sidebar.locator('.sb-section-label').first()
   const sent = sidebar.getByRole('navigation', { name: 'Boxes' }).getByText('Sent', { exact: true })
   await expect(first).toHaveText('Areas')
@@ -98,6 +95,7 @@ test('mail saves the section order and promotes Sent above More until reset', as
   await expect(sent).toBeVisible()
 
   await page.reload()
+  await openTools(page)
   await expect(first).toHaveText('Boxes')
   await expect(sent).toBeVisible()
   await expect(
@@ -114,13 +112,13 @@ test('mail saves the section order and promotes Sent above More until reset', as
   await expect(sent).toBeHidden()
 })
 
-test('mobile Tasks can place Today first independently of the mail sidebar', async ({ page }) => {
+test('mobile Tasks can place Today first independently of mail folders', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/tasks?project=inbox')
-  const show = page.getByRole('button', { name: 'Show navigation' })
+  const show = page.locator('.tools-toggle')
   await show.click()
-  await page.getByRole('button', { name: 'Customise sidebar' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Customise sidebar' })
+  await page.getByRole('button', { name: 'Customise order' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Customise order' })
   await dialog.getByRole('button', { name: 'Move Today up' }).click()
   await dialog.getByRole('button', { name: 'Save', exact: true }).click()
   const first = page.getByRole('navigation', { name: 'Task views' }).getByRole('link').first()
@@ -129,5 +127,5 @@ test('mobile Tasks can place Today first independently of the mail sidebar', asy
   await expect(page).toHaveURL(/project=today/)
   await page.goto('/inbox')
   await show.click()
-  await expect(page.locator('#app-navigation .sb-section-label').first()).toHaveText('Areas')
+  await expect(page.locator('.tools-grid .sb-section-label').first()).toHaveText('Areas')
 })

@@ -76,13 +76,11 @@ test('the header AI button opens the assistant, which keeps the conversation goi
   const toggle = page.getByRole('button', { name: 'Show AI chat' })
   await expect(drawer).toBeHidden()
 
+  await page.getByRole('button', { name: 'Account', exact: true }).click()
   await toggle.click()
   await expect(drawer).toBeVisible()
   await expect(drawer).toContainText('Ask about your mail, documents, tasks and calendar')
-  await expect(page.getByRole('button', { name: 'Hide AI chat' })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  )
+  await expect(page.locator('.profile-dropdown')).toHaveCount(0)
 
   const input = drawer.getByLabel('Ask Cookie Assistant')
   await expect(input).toBeFocused()
@@ -113,10 +111,14 @@ test('the header AI button opens the assistant, which keeps the conversation goi
 
   // The header button closes the drawer and reopens it with the exchange
   // intact.
-  await page.getByRole('button', { name: 'Hide AI chat' }).click()
+  await page.getByRole('button', { name: 'Account', exact: true }).click()
+  const hideChat = page.getByRole('button', { name: 'Hide AI chat' })
+  await expect(hideChat).toHaveAttribute('aria-pressed', 'true')
+  await hideChat.click()
   // Once rendered the drawer collapses rather than unmounting, so closed
   // means inert (out of the tab order) rather than gone.
   await expect(drawer).toHaveAttribute('inert', '')
+  await page.getByRole('button', { name: 'Account', exact: true }).click()
   await expect(toggle).toHaveAttribute('aria-pressed', 'false')
   await toggle.click()
   await expect(drawer).not.toHaveAttribute('inert', '')

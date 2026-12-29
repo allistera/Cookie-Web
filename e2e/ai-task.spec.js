@@ -65,7 +65,7 @@ test('AI Task keeps the prompt on failure and supports keyboard dismissal on mob
     return route.fulfill({ status: 502, json: { error: 'Could not generate task. Try again.' } })
   })
   await page.goto('/tasks?project=inbox')
-  await page.getByRole('button', { name: 'Show navigation' }).click()
+  await expect(page.locator('.tools-grid')).toBeHidden()
   await page.getByRole('button', { name: 'Create Task', exact: true }).click()
   const checkbox = page.getByRole('checkbox', { name: 'Generate Sub-Tasks' })
   await checkbox.uncheck()

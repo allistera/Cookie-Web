@@ -379,7 +379,7 @@ describe('search results page', () => {
       'dentist',
       expect.objectContaining({ scope: 'events', verifiedPagination: false }),
     )
-    expect(notify).toHaveBeenCalledWith('Pinned "dentist" to the sidebar.', 'info')
+    expect(notify).toHaveBeenCalledWith('Pinned "dentist" to saved views.', 'info')
 
     await pinButton().trigger('click')
     await flushPromises()
@@ -387,7 +387,7 @@ describe('search results page', () => {
     expect(router.currentRoute.value.query.view).toBeUndefined()
     expect(pinButton().text()).toContain('Pin search')
     const undoCall = notify.mock.calls.find(([msg]) => msg.includes('Unpinned'))
-    expect(undoCall[0]).toBe('Unpinned "dentist" from the sidebar.')
+    expect(undoCall[0]).toBe('Unpinned "dentist" from saved views.')
     await undoCall[2].run()
     expect(restore).toHaveBeenCalledWith(pinned, 0)
     expect(pinButton().text()).toContain('Pinned')

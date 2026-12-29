@@ -541,6 +541,14 @@ describe('useCommands', () => {
     const { commands, push } = await setupCommands()
     const byId = Object.fromEntries(commands.value.map((c) => [c.id, c]))
 
+    byId['go-blocked'].run()
+    expect(push).toHaveBeenCalledWith('/mail/inbox?filter=blocked')
+    byId['go-screening'].run()
+    expect(push).toHaveBeenCalledWith('/mail/inbox?filter=screening')
+    byId['go-habits'].run()
+    expect(push).toHaveBeenCalledWith('/plan/tasks/habits')
+    byId['go-briefing'].run()
+    expect(push).toHaveBeenCalledWith('/today/briefing')
     byId['go-starred'].run()
     expect(push).toHaveBeenCalledWith({ path: '/inbox', query: { filter: 'starred' } })
 

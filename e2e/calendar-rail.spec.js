@@ -73,6 +73,7 @@ test('the calendar sidebar is closed by default, opens from the header, and stay
   await expect(rail).toBeHidden()
   await expect(page.locator('.next-calendar-event')).toBeVisible()
 
+  await page.getByRole('button', { name: 'Account', exact: true }).click()
   await toggle.click()
   await expect(rail).toBeVisible()
   await expect(rail).toContainText('Today')
@@ -154,6 +155,7 @@ test('an email dragged onto the calendar sidebar becomes an event at that time',
   )
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/inbox')
+  await page.getByRole('button', { name: 'Account', exact: true }).click()
   await page.getByRole('button', { name: 'Show calendar' }).click()
   const rail = page.getByRole('complementary', { name: 'Calendar' })
   await expect(rail.locator('.cr-event', { hasText: 'Team standup' })).toBeVisible()
