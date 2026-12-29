@@ -391,18 +391,26 @@ describe('task items store', () => {
 })
 
 describe('a generated task', () => {
-  it('is asked for on Someday, as any new task starts out', async () => {
-    const request = vi
-      .spyOn(store, 'request')
-      .mockResolvedValue({ item: { ...ITEM, dueDate: SOMEDAY }, subtasks: [] })
+  it.each([true, false])(
+    'starts on Someday with generateSubtasks set to %s',
+    async (generateSubtasks) => {
+      const request = vi
+        .spyOn(store, 'request')
+        .mockResolvedValue({ item: { ...ITEM, dueDate: SOMEDAY }, subtasks: [] })
 
-    await store.generateItem('Plan a release')
+      await store.generateItem('Plan a release', generateSubtasks)
 
-    expect(request).toHaveBeenCalledExactlyOnceWith('POST', {
-      params: '/generate',
-      body: { text: 'Plan a release', timeZone: expect.any(String), dueDate: SOMEDAY },
-    })
-  })
+      expect(request).toHaveBeenCalledExactlyOnceWith('POST', {
+        params: '/generate',
+        body: {
+          text: 'Plan a release',
+          generateSubtasks,
+          timeZone: expect.any(String),
+          dueDate: SOMEDAY,
+        },
+      })
+    },
+  )
 })
 
 describe('adding a divider', () => {

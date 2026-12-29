@@ -27,6 +27,7 @@ test('AI Task opens a blurred prompt and shows the generated task with subtasks'
   await page.route(`${TASKS_API_URL}/task-items/generate`, async (route) => {
     expect(route.request().postDataJSON()).toMatchObject({
       text: 'Plan day trip to london',
+      generateSubtasks: true,
       timeZone: expect.any(String),
     })
     saved = true
@@ -42,6 +43,7 @@ test('AI Task opens a blurred prompt and shows the generated task with subtasks'
   expect(Math.abs(position.y + position.height / 2 - viewport.height / 2)).toBeLessThan(2)
   const input = dialog.getByRole('textbox', { name: 'Describe your task' })
   await expect(input).toBeFocused()
+  await expect(dialog.getByRole('checkbox', { name: 'Generate Sub-Tasks' })).toBeChecked()
   expect(await dialog.evaluate((el) => getComputedStyle(el, '::backdrop').backdropFilter)).toBe(
     'blur(8px)',
   )
@@ -58,17 +60,21 @@ test('AI Task keeps the prompt on failure and supports keyboard dismissal on mob
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.route(`${TASKS_API_URL}/task-items/generate`, (route) =>
-    route.fulfill({ status: 502, json: { error: 'Could not generate task. Try again.' } }),
-  )
+  await page.route(`${TASKS_API_URL}/task-items/generate`, (route) => {
+    expect(route.request().postDataJSON().generateSubtasks).toBe(false)
+    return route.fulfill({ status: 502, json: { error: 'Could not generate task. Try again.' } })
+  })
   await page.goto('/tasks?project=inbox')
   await page.getByRole('button', { name: 'Show navigation' }).click()
   await page.getByRole('button', { name: 'Create Task', exact: true }).click()
+  const checkbox = page.getByRole('checkbox', { name: 'Generate Sub-Tasks' })
+  await checkbox.uncheck()
   const input = page.getByRole('textbox', { name: 'Describe your task' })
   await input.fill('Plan day trip to london')
   await input.press('Enter')
   await expect(page.getByRole('alert')).toContainText('Could not generate task')
   await expect(input).toHaveValue('Plan day trip to london')
+  await expect(checkbox).not.toBeChecked()
   const dialog = page.getByRole('dialog', { name: 'AI Task', exact: true })
   const bounds = await dialog.boundingBox()
   expect(bounds.x).toBeGreaterThanOrEqual(0)

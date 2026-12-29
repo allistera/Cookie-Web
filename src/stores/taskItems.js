@@ -601,11 +601,12 @@ export const useTaskItemsStore = defineStore('taskItems', {
 
     // The generated task starts out on Someday, as any new task does; its
     // sub-tasks carry no date of their own.
-    async generateItem(text) {
+    async generateItem(text, generateSubtasks = true) {
       const { item, subtasks } = await this.request('POST', {
         params: '/generate',
         body: {
           text,
+          generateSubtasks,
           timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
           dueDate: SOMEDAY,
         },

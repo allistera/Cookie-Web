@@ -42,6 +42,22 @@ describe('AI task hint', () => {
     expect(wrapper.get('#ai-task-status').text()).toContain('Describe a task.')
   })
 
+  it('offers subtasks inside the prompt and preserves the choice on failure', async () => {
+    const generate = vi
+      .spyOn(useTaskItemsStore(), 'generateItem')
+      .mockRejectedValue(new Error('Failed'))
+    openDialog()
+    const checkbox = wrapper.get('.ai-task-prompt input[type="checkbox"]')
+    expect(checkbox.element.checked).toBe(true)
+    await checkbox.setValue(false)
+    await wrapper.get('[aria-label="Describe your task"]').setValue('  Buy milk  ')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(generate).toHaveBeenCalledWith('Buy milk', false)
+    expect(checkbox.element.checked).toBe(false)
+    expect(wrapper.get('[role="alert"]').exists()).toBe(true)
+  })
+
   it('keeps creation progress and errors visible after the hint expires', async () => {
     let rejectCreation
     vi.spyOn(useTaskItemsStore(), 'generateItem').mockImplementation(
@@ -73,6 +89,7 @@ describe('AI task hint', () => {
     await wrapper.get('input').setValue('Plan a trip')
     await wrapper.get('form').trigger('submit')
     expect(wrapper.get('input').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('input[type=checkbox]').attributes('disabled')).toBeDefined()
     expect(wrapper.get('#ai-task-status').text()).toContain('Creating your task and subtasks...')
     expect(wrapper.findAll('.ai-task-dots span')).toHaveLength(3)
     resolveCreation({ id: 1 })

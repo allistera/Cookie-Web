@@ -7,6 +7,7 @@ const items = useTaskItemsStore()
 const dialog = ref(null)
 const input = ref(null)
 const text = ref('')
+const generateSubtasks = ref(true)
 const saving = ref(false)
 const error = ref('')
 const showHint = ref(true)
@@ -26,7 +27,7 @@ async function submit() {
   saving.value = true
   error.value = ''
   try {
-    const item = await items.generateItem(text.value.trim())
+    const item = await items.generateItem(text.value.trim(), generateSubtasks.value)
     emit('created', item)
   } catch (failure) {
     error.value = failure.userMessage || 'Could not create your task. Please try again.'
@@ -78,6 +79,10 @@ onBeforeUnmount(() => {
             :disabled="saving"
             @keydown.enter="($event.isComposing || saving) && $event.preventDefault()"
           />
+          <label class="ai-task-subtasks">
+            <input v-model="generateSubtasks" type="checkbox" :disabled="saving" />
+            Generate Sub-Tasks
+          </label>
           <button v-if="text.trim()" type="submit" aria-label="Create AI task" :disabled="saving">
             <span class="material-symbols-outlined" aria-hidden="true">arrow_upward</span>
           </button>
@@ -87,7 +92,8 @@ onBeforeUnmount(() => {
         </div>
         <p v-if="saving || showHint" id="ai-task-status" class="ai-task-status" role="status">
           <template v-if="saving">
-            Creating your task and subtasks<span class="ai-task-dots" aria-hidden="true"
+            {{ generateSubtasks ? 'Creating your task and subtasks' : 'Creating your task'
+            }}<span class="ai-task-dots" aria-hidden="true"
               ><span>.</span><span>.</span><span>.</span></span
             >
           </template>
@@ -131,7 +137,7 @@ onBeforeUnmount(() => {
   font-size: 24px;
   color: var(--text-secondary);
 }
-.ai-task-prompt input {
+.ai-task-prompt > input {
   flex: 1;
   min-width: 0;
   padding: 6px 0;
@@ -146,8 +152,29 @@ onBeforeUnmount(() => {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
-.ai-task-prompt input::placeholder {
+.ai-task-prompt > input::placeholder {
   color: var(--text-secondary);
+}
+.ai-task-subtasks {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 0;
+  padding: 6px 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  cursor: pointer;
+}
+.ai-task-subtasks input {
+  margin: 0;
+  width: 15px;
+  height: 15px;
+  accent-color: var(--accent);
+  cursor: inherit;
+}
+.ai-task-subtasks:has(:disabled) {
+  opacity: 0.6;
+  cursor: wait;
 }
 .ai-task-prompt button {
   display: grid;
@@ -235,11 +262,15 @@ onBeforeUnmount(() => {
 }
 @media (max-width: 600px) {
   .ai-task-prompt {
+    flex-wrap: wrap;
     gap: 8px;
     padding: 10px 12px;
+    border-radius: 24px;
   }
-  .ai-task-prompt > span {
-    font-size: 24px;
+  .ai-task-subtasks {
+    order: 1;
+    flex-basis: 100%;
+    padding-left: 32px;
   }
 }
 </style>
