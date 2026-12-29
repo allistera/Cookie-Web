@@ -330,7 +330,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   position: fixed;
-  top: 64px;
+  top: var(--top-bar-height);
   right: 0;
   bottom: 0;
   width: min(380px, 100vw);

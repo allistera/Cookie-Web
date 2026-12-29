@@ -950,16 +950,6 @@ onUnmounted(() => {
       <div v-else class="app-container">
         <OutOfOfficeBanner />
 
-        <button
-          type="button"
-          class="navigation-toggle"
-          aria-controls="app-navigation"
-          :aria-expanded="navigationOpen"
-          @click="navigationOpen = !navigationOpen"
-        >
-          <span class="material-symbols-outlined" aria-hidden="true">menu</span>
-          {{ navigationOpen ? 'Hide navigation' : 'Show navigation' }}
-        </button>
         <div
           class="app-body"
           :class="{ 'navigation-open': navigationOpen }"
@@ -968,6 +958,16 @@ onUnmounted(() => {
           <!-- Keep secondary tools with the existing sidebars until Search takes over. -->
           <div class="sidebar-tools">
             <div class="sidebar-app">
+              <button
+                type="button"
+                class="navigation-toggle"
+                aria-controls="app-navigation"
+                :aria-expanded="navigationOpen"
+                @click="navigationOpen = !navigationOpen"
+              >
+                <span class="material-symbols-outlined" aria-hidden="true">menu</span>
+                {{ navigationOpen ? 'Hide navigation' : 'Show navigation' }}
+              </button>
               <div class="app-switcher">
                 <router-link
                   :to="APPS[activeApp].to"
@@ -1426,14 +1426,12 @@ onUnmounted(() => {
 
 @media (max-width: 760px) {
   .sidebar-tools {
-    display: none;
     position: relative;
     width: 100%;
-    flex-wrap: wrap;
-    justify-content: space-between;
+    flex: none;
   }
-  .navigation-open .sidebar-tools {
-    display: flex;
+  .app-body:not(.navigation-open) :is(.app-switcher, .sidebar-actions) {
+    display: none;
   }
 }
 </style>

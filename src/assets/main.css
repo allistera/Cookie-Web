@@ -698,7 +698,7 @@ body {
     min-height: var(--target-size);
     align-items: center;
     gap: 8px;
-    padding: 10px 16px;
+    padding: 0 var(--space-1);
     border: 0;
     color: var(--text-primary);
     background: transparent;
@@ -2320,7 +2320,8 @@ body {
 }
 
 .ni-row:hover .ni-date {
-  display: none;
+  /* Preserve the date column so the preview never reflows on hover. */
+  visibility: hidden;
 }
 
 .ni-action-btn {
@@ -3448,7 +3449,7 @@ button.ni-attachment:hover {
 @media (max-width: 760px) {
   .gemini-chat-drawer {
     position: fixed;
-    inset: 52px 0 0 auto;
+    inset: var(--top-bar-height) 0 0 auto;
     z-index: var(--z-drawer);
     height: auto;
   }
@@ -6351,7 +6352,7 @@ body:has(.window-dock) .ni-reader {
 @media (max-width: 600px) {
   .ni-reader {
     position: fixed;
-    inset: 64px 0 0;
+    inset: var(--top-bar-height) 0 0;
     width: 100%;
     padding: 16px 16px 24px;
     border-left: 0;

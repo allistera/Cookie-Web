@@ -206,7 +206,7 @@ onUnmounted(() => {
       <button
         v-if="search"
         type="button"
-        class="clear"
+        class="search-clear-icon"
         aria-label="Clear search"
         @click="$emit('clear')"
       >
@@ -314,6 +314,7 @@ button {
 
 nav a {
   justify-content: center;
+  min-width: var(--target-size);
   padding: 0 var(--space-2);
 }
 
@@ -372,7 +373,7 @@ kbd {
   font-size: var(--font-small);
 }
 
-.clear {
+.search-clear-icon {
   margin-right: calc(-1 * var(--space-2));
 }
 
@@ -458,7 +459,7 @@ kbd {
     gap: var(--space-1);
     padding-inline: var(--space-1);
   }
-  .clear {
+  .search-clear-icon {
     margin-right: calc(-1 * var(--space-1));
   }
 }

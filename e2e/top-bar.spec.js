@@ -37,11 +37,20 @@ test('the four places stay reachable from Settings and wrap on small screens', a
     await expect(header.getByRole('textbox', { name: 'Search' })).toBeFocused()
     await page.keyboard.press('Tab')
   }
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await places.getByRole('link', { name: 'Today' }).click()
+  await expect(page).toHaveURL(/\/ai-today$/)
+  await expect(places.getByRole('link', { name: 'Today' })).toHaveAttribute('aria-current', 'page')
+  await page.mouse.move(0, 0)
+  await testInfo.attach('today-header', {
+    body: await header.screenshot(),
+    contentType: 'image/png',
+  })
 })
 
 test('Spaces lists saved spaces, closes on dismissal or selection and creates a named space', async ({
   page,
-}) => {
+}, testInfo) => {
   await page.setViewportSize({ width: 375, height: 812 })
   let space = { id: 'notes', title: 'Travel notes', icon: 'ms:work', items: [], revision: 1 }
   await page.route(`${SEARCH_API_URL}/spaces`, async (route) => {
@@ -59,6 +68,13 @@ test('Spaces lists saved spaces, closes on dismissal or selection and creates a 
   await expect(button).toHaveAttribute('title', 'Spaces')
   await button.click()
   await expect(menu.getByRole('link')).toHaveText(['Travel notes', 'New space'])
+  const bounds = await menu.boundingBox()
+  expect(bounds.x).toBeGreaterThanOrEqual(0)
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual(375)
+  await testInfo.attach('spaces-menu', {
+    body: await menu.screenshot(),
+    contentType: 'image/png',
+  })
   await page.keyboard.press('Tab')
   await expect(menu.getByRole('link').first()).toBeFocused()
   await page.keyboard.press('Escape')
