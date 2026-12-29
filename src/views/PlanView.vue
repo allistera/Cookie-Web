@@ -1,0 +1,387 @@
+<script setup>
+import { computed, nextTick, ref } from 'vue'
+import PlanWeek from '../components/PlanWeek.vue'
+import { usePlan } from '../composables/usePlan'
+import { dueText } from '../features/calendar/plan'
+import { blockedLine, isBlocked } from '../features/tasks/taskDependencies'
+import { addDays } from '../features/tasks/taskSchedule'
+
+const {
+  now,
+  today,
+  currentWeek,
+  monday,
+  week,
+  plan,
+  destination,
+  moveWeek,
+  tasksFailed,
+  incomplete,
+  loading,
+  saving,
+  reload,
+  addTask,
+  addError,
+  schedule,
+} = usePlan()
+const title = computed(() => {
+  if (monday.value === currentWeek.value) return 'This week'
+  if (monday.value === addDays(currentWeek.value, 7)) return 'Next week'
+  if (monday.value === addDays(currentWeek.value, -7)) return 'Last week'
+  return 'Week of ' + week.value.range.split(' to ')[0]
+})
+const empty = computed(() =>
+  week.value.days.every((day) => !day.allDay.length && !day.timed.length),
+)
+const text = ref('')
+const input = ref(null)
+const tasks = ref(null)
+async function add(asTitle = false) {
+  if (await addTask(text.value, asTitle)) text.value = ''
+  await nextTick()
+  input.value?.focus()
+}
+async function find(id, index) {
+  await schedule(id)
+  await nextTick()
+  const buttons = tasks.value?.querySelectorAll('button')
+  const next = buttons?.[index] || buttons?.[index - 1] || input.value
+  next?.focus({ preventScroll: true })
+}
+</script>
+
+<template>
+  <div class="plan-view">
+    <div class="plan-grid">
+      <h1>{{ title }}</h1>
+      <nav aria-label="Choose a week">
+        <span aria-live="polite">{{ week.range }}</span>
+        <button
+          v-if="monday !== currentWeek"
+          type="button"
+          class="reset"
+          :disabled="!!saving"
+          @click="moveWeek(0)"
+        >
+          This week
+        </button>
+        <button
+          v-for="step in [-1, 1]"
+          :key="step"
+          type="button"
+          :aria-label="step === -1 ? 'Previous week' : 'Next week'"
+          :disabled="!!saving"
+          @click="moveWeek(step)"
+        >
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path :d="step === -1 ? 'M15 6l-6 6 6 6' : 'M9 6l6 6-6 6'" />
+          </svg>
+        </button>
+      </nav>
+
+      <section class="tasks" aria-labelledby="plan-tasks">
+        <h2 id="plan-tasks">Tasks without a time</h2>
+        <p v-if="tasksFailed" role="alert">
+          Couldn’t load all tasks. <button type="button" @click="reload">Try again</button>
+        </p>
+        <p v-else-if="loading && !plan.waiting.length" role="status">Checking tasks…</p>
+        <p v-else-if="!plan.waiting.length" role="status">No tasks need a time.</p>
+        <ul ref="tasks">
+          <li v-for="(task, index) in plan.waiting" :key="task.id">
+            <RouterLink
+              :to="{ name: 'tasks', query: { project: task.projectId ?? 'inbox', task: task.id } }"
+              class="task-name"
+              >{{ task.content }}</RouterLink
+            >
+            <time
+              v-if="dueText(task, today)"
+              :datetime="task.dueDate"
+              :class="{ overdue: task.dueDate < today }"
+              >{{ dueText(task, today) }}</time
+            >
+            <p v-if="isBlocked(task)">{{ blockedLine(task) }}</p>
+            <button
+              v-else
+              type="button"
+              class="find"
+              :aria-label="'Find a time for ' + task.content"
+              :title="destination ? 'Book time in ' + destination.name : undefined"
+              :disabled="!!saving || loading || incomplete || tasksFailed || !destination"
+              @click="find(task.id, index)"
+            >
+              {{ saving === task.id ? 'Checking…' : 'Find a time' }}
+            </button>
+          </li>
+        </ul>
+        <p v-if="!loading && !incomplete && !destination" role="status">
+          <RouterLink to="/settings/calendar">Choose a writable calendar</RouterLink> to find a
+          time.
+        </p>
+        <p v-else-if="destination?.source === 'google' && plan.waiting.length">
+          Time will be booked on {{ destination.name }} in Google Calendar.
+        </p>
+        <form @submit.prevent="add()">
+          <label for="plan-task">Add a task</label>
+          <div class="field">
+            <input
+              id="plan-task"
+              ref="input"
+              v-model="text"
+              autocomplete="off"
+              placeholder="What needs doing?"
+              :readonly="saving === 'add'"
+              @input="addError = ''"
+            />
+            <button v-if="text.trim()" type="submit" :disabled="!!saving" aria-label="Save task">
+              <svg
+                viewBox="0 0 24 24"
+                width="20"
+                height="20"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                aria-hidden="true"
+              >
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+            </button>
+          </div>
+          <p v-if="saving === 'add'" role="status">Adding task…</p>
+          <p v-if="addError" role="alert">
+            {{ addError }}
+            <button type="button" :disabled="!!saving" @click="add(true)">Add title only</button>
+          </p>
+        </form>
+        <div class="more">
+          <RouterLink :to="{ name: 'tasks' }">All tasks</RouterLink>
+          <RouterLink
+            :to="{ name: 'calendar', query: { date: monday === currentWeek ? today : monday } }"
+            >Full calendar</RouterLink
+          >
+        </div>
+      </section>
+
+      <section class="schedule" aria-label="Week">
+        <p v-if="incomplete" role="alert">
+          Some events may be missing. <button type="button" @click="reload">Try again</button>
+        </p>
+        <p v-else-if="loading && empty" role="status">Loading your week…</p>
+        <p v-else-if="empty && !tasksFailed" role="status">Nothing planned this week.</p>
+        <PlanWeek :week="week" :today="today" :now="now" />
+      </section>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.plan-view {
+  flex: 1;
+  overflow: auto;
+  color: var(--text-primary);
+  font-size: var(--font-body);
+  line-height: 1.5;
+}
+.plan-grid {
+  display: grid;
+  grid-template-columns: minmax(232px, 21.75%) minmax(0, 1fr);
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-4);
+  width: min(100%, 1552px);
+  margin-inline: auto;
+}
+h1 {
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 1.15;
+  align-self: center;
+  letter-spacing: var(--heading-tracking);
+}
+nav,
+button,
+a,
+.field {
+  display: flex;
+  align-items: center;
+  min-height: var(--target-size);
+}
+nav {
+  color: var(--text-secondary);
+  padding-left: 72px;
+  gap: 4px;
+}
+nav span {
+  margin-right: auto;
+}
+nav button {
+  border-radius: var(--radius-pill);
+}
+button {
+  cursor: pointer;
+  min-width: var(--target-size);
+  justify-content: center;
+  font: inherit;
+  color: inherit;
+  border: 0;
+  background: transparent;
+  border-radius: var(--radius-control);
+  font-weight: 600;
+}
+button:disabled {
+  cursor: default;
+  color: var(--text-secondary);
+}
+nav button:enabled:hover,
+.field button:enabled:hover {
+  background: var(--light-sage);
+  color: var(--text-primary);
+}
+a {
+  text-decoration: none;
+  color: inherit;
+}
+a:hover,
+.find:enabled:hover,
+p button:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+:is(button, a, input):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.tasks {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+h2 {
+  font-size: var(--font-body);
+  font-weight: 600;
+  padding: var(--space-2) 0 var(--space-1);
+  border-bottom: 1px solid var(--border-color);
+}
+ul {
+  list-style: none;
+}
+li {
+  padding: var(--space-1) 0 12px;
+  border-bottom: 1px solid var(--border-color);
+}
+.task-name {
+  font-size: 17px;
+  font-weight: 600;
+}
+time,
+p {
+  display: block;
+  font-size: 15px;
+  color: var(--text-secondary);
+}
+time.overdue {
+  color: var(--urgent);
+  font-weight: 600;
+}
+p {
+  padding-block: var(--space-2);
+}
+p button,
+p a {
+  display: inline-flex;
+  color: var(--heading-accent);
+  font-weight: 600;
+}
+.find {
+  margin-top: var(--space-2);
+  background: var(--light-sage);
+  color: var(--text-primary);
+  border: 1px solid color-mix(in srgb, var(--heading-accent) 30%, var(--light-sage));
+  padding: 0 var(--space-2);
+  font-size: 14px;
+}
+form {
+  margin-top: var(--space-3);
+}
+label {
+  display: block;
+  font-weight: 600;
+  font-size: 15px;
+  margin-bottom: var(--space-1);
+}
+.field {
+  position: relative;
+}
+input {
+  width: 100%;
+  height: var(--target-size);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  border: 1px solid color-mix(in srgb, var(--text-secondary) 50%, var(--bg-card));
+  border-radius: var(--radius-control);
+  font: inherit;
+  padding: 0 12px;
+}
+input:not(:placeholder-shown) {
+  padding-right: var(--target-size);
+}
+input::placeholder {
+  color: var(--text-secondary);
+  opacity: 1;
+}
+.field button {
+  position: absolute;
+  right: 0;
+}
+.more {
+  display: flex;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  color: var(--heading-accent);
+  font-size: 14px;
+  font-weight: 600;
+  margin-top: var(--space-2);
+}
+@media (max-width: 1100px) {
+  .plan-grid {
+    padding: var(--space-3) var(--space-2);
+    column-gap: var(--space-2);
+  }
+}
+@media (max-width: 960px) {
+  .plan-grid {
+    display: flex;
+    flex-direction: column;
+  }
+  h1 {
+    align-self: flex-start;
+  }
+  nav {
+    order: 1;
+    padding-left: 0;
+    flex-wrap: wrap;
+  }
+  .schedule {
+    order: 2;
+  }
+  ul {
+    max-height: 34vh;
+    overflow-y: auto;
+  }
+  .task-name:focus-visible,
+  .find:focus-visible {
+    outline-offset: -2px;
+  }
+  .more {
+    margin-top: var(--space-1);
+  }
+}
+</style>

@@ -30,7 +30,7 @@ test('the four places stay reachable from Settings and wrap on small screens', a
     })
   }
   await places.getByRole('link', { name: 'Plan' }).click()
-  await expect(page).toHaveURL(/\/calendar$/)
+  await expect(page).toHaveURL(/\/plan$/)
   await expect(places.getByRole('link', { name: 'Plan' })).toHaveAttribute('aria-current', 'page')
   for (const key of ['Control+k', 'Meta+k']) {
     await page.keyboard.press(key)

@@ -31,6 +31,7 @@ describe('router', () => {
     ['/mail', 'mail'],
     ['/mail/feed', 'mail'],
     ['/mail/paper-trail', 'mail'],
+    ['/plan', 'plan'],
     ['/calendar', 'calendar'],
     ['/drafts', 'drafts'],
     ['/scheduled', 'scheduled-sends'],
@@ -60,6 +61,18 @@ describe('router', () => {
     ['/inbox?filter=label&label=Newsletters&received=today&readLater=1', '/mail/inbox'],
     ['/inbox?open=m1&linked=1&action=reply#message', '/mail/inbox'],
   ])('preserves the intent of old mail link %s', async (from, path) => {
+    const original = router.resolve(from)
+    await router.push(from)
+    expect(router.currentRoute.value.path).toBe(path)
+    expect(router.currentRoute.value.query).toEqual(original.query)
+    expect(router.currentRoute.value.hash).toBe(original.hash)
+  })
+
+  it.each([
+    ['/tasks?project=work&task=call#details', '/plan/tasks'],
+    ['/tasks/habits', '/plan/tasks/habits'],
+    ['/calendar?date=2026-08-03&event=meeting', '/plan/calendar'],
+  ])('keeps the destination of planning link %s', async (from, path) => {
     const original = router.resolve(from)
     await router.push(from)
     expect(router.currentRoute.value.path).toBe(path)

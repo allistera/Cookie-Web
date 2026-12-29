@@ -6,7 +6,7 @@ System-wide architecture, component, data-model, AI, and operations guides live 
 
 ![Cookie’s AI Today dashboard with suggested to-dos, email triage, and daily news](docs/images/ai-today.png)
 
-The shared top bar opens **Today**, **Mail**, **Plan** (Calendar) and **Automations**. Use the account initial for Settings and logout. In views with a sidebar, the app switcher and quick tools sit above it. On narrow screens choose **Show navigation** to reach them.
+The shared top bar opens **Today**, **Mail**, **Plan** and **Automations**. Use the account initial for Settings and logout. In views with a sidebar, the app switcher and quick tools sit above it. On narrow screens choose **Show navigation** to reach them.
 
 Cookie opens on **Today** (`/today`). Old `/ai-today` links go there too. The list combines gathered tasks, actionable mail and open commitments. Select a title for details and actions. The circle marks the item done. You have six seconds to choose **Undo** before Cookie saves the change. The timeline shows today's remaining events and the gaps between them.
 
@@ -15,6 +15,10 @@ Cookie opens on **Today** (`/today`). Old `/ai-today` links go there too. The li
 **Mail** (`/mail`) opens **Needs you**, using the Inbox’s Important items and reminders. **Feed** includes today's newsletters and followed posts. **Paper trail** lists receipts and confirmations. Choose a message to see key points, then **Read the full email** for the original. Open the conversation for all thread actions and attachments. Saved replies are editable. Only **Send reply** starts the send checks.
 
 **More mail options** opens the full Inbox by category, Drafts, Feed as posts and Read later. The old `/inbox` address opens the full Inbox at `/mail/inbox` and keeps message links and folder filters. Choose **All mail** here or in search results to run the existing `in:all` mail search, including archived messages.
+
+**Plan** (`/plan`) shows tasks without a time alongside the week. The weekend appears when it contains today, a task or an event. Type a task with an optional date in **Add a task** and press Enter. **All tasks** and **Full calendar** open the detailed views. Existing links to `/tasks`, `/tasks/habits` and `/calendar` keep their destination under `/plan`.
+
+**Find a time** checks the displayed week and the next one, on weekdays from 09:00 to 17:00 local time. It uses the task estimate, or 30 minutes, and leaves room for timed tasks, events, preparation and travel. It adds an event with a link to the task on the usual calendar for new events. The task keeps its deadline. **Undo** removes the new event for up to ten seconds.
 
 The four-square **Spaces** button lists your saved spaces. Choose **New space**, enter a name and select **Create space** to start empty. You can also turn a Bucket into a space. Escape, clicking outside or choosing a link closes the menu.
 

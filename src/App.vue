@@ -92,9 +92,9 @@ const APPS = {
   documents: { label: 'Documents', icon: 'description', to: '/documents' },
   automations: { label: 'Automations', icon: 'bolt', to: '/automations' },
 }
-const usesTopBarOnly = computed(() => ['today', 'mail'].includes(route.meta.layout))
+const usesTopBarOnly = computed(() => ['today', 'mail', 'plan'].includes(route.meta.layout))
 const activeApp = computed(() => {
-  if (route.name === 'calendar') return 'calendar'
+  if (route.name === 'calendar' || route.name === 'plan') return 'calendar'
   if (route.name === 'documents' || route.name === 'document-file') return 'documents'
   if (route.name === 'tasks' || route.name === 'task-habits') return 'tasks'
   if (route.name === 'automations') return 'automations'

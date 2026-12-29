@@ -116,7 +116,7 @@ test('Today opens by default, combines real response shapes and lets one row exp
   await expect(page.getByText('Breakfast')).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Design review' })).toHaveAttribute(
     'href',
-    '/calendar?date=2026-07-14&event=call',
+    '/plan/calendar?date=2026-07-14&event=call',
   )
   await expect(page.locator('#app-navigation')).toHaveCount(0)
   for (const width of [1280, 375, 1600]) {

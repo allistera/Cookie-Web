@@ -49,6 +49,7 @@ beforeEach(() => {
       { path: '/', redirect: '/inbox' },
       { path: '/today', name: 'ai-inbox', component: { template: '<div />' } },
       { path: '/mail', name: 'mail', meta: { layout: 'mail' }, component: { template: '<div />' } },
+      { path: '/plan', name: 'plan', meta: { layout: 'plan' }, component: { template: '<div />' } },
       {
         path: '/inbox',
         alias: '/mail/inbox',
@@ -289,6 +290,7 @@ describe('application shell', () => {
     ['/today', 'Today'],
     ['/mail', 'Mail'],
     ['/inbox?filter=starred', 'Mail'],
+    ['/plan', 'Plan'],
     ['/tasks?project=work', 'Plan'],
     ['/calendar', 'Plan'],
     ['/automations/templates', 'Automations'],
