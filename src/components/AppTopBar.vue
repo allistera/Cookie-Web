@@ -3,7 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { spaceRequest } from '../lib/spaces'
 
-const props = defineProps({ user: Object, search: String })
+const props = defineProps({ user: Object, search: String, hasUnreadMail: Boolean })
 const emit = defineEmits(['search', 'clear', 'logout'])
 const route = useRoute()
 
@@ -91,25 +91,32 @@ onUnmounted(() => {
 
 <template>
   <header class="app-header">
-    <RouterLink class="home" to="/today" aria-label="Cookie home">
-      <svg viewBox="0 0 36 36" width="36" height="36" aria-hidden="true">
-        <rect width="36" height="36" rx="8" fill="var(--cookie-ink)" />
-        <g fill="none" stroke="currentColor" stroke-linecap="round">
-          <path d="M25 12.5a7 7 0 1 0 0 11" stroke-width="4" />
-          <path d="M21 16h5m-5 2h4m-4 2h3" />
-          <path d="m1 11 8 6m-8-2 8 3m-8 2 8-1m-8 6 8-5" stroke-width=".35" />
-        </g>
-        <g fill="currentColor">
-          <circle cx="17.5" cy="18" r="2.25" />
-          <circle cx="25.5" cy="12.5" r="2" />
-          <circle cx="25.5" cy="23.5" r="2" />
-          <circle cx="1" cy="11" r=".6" />
-          <circle cx="1" cy="15" r=".6" />
-          <circle cx="1" cy="20" r=".6" />
-          <circle cx="1" cy="25" r=".6" />
-        </g>
-      </svg>
-    </RouterLink>
+    <div class="brand">
+      <RouterLink class="home" to="/today" aria-label="Cookie home">
+        <svg viewBox="0 0 36 36" width="36" height="36" aria-hidden="true">
+          <rect width="36" height="36" rx="8" fill="var(--cookie-ink)" />
+          <g fill="none" stroke="currentColor" stroke-linecap="round">
+            <path d="M25 12.5a7 7 0 1 0 0 11" stroke-width="4" />
+            <path d="M21 16h5m-5 2h4m-4 2h3" />
+            <path d="m1 11 8 6m-8-2 8 3m-8 2 8-1m-8 6 8-5" stroke-width=".35" />
+          </g>
+          <g fill="currentColor">
+            <circle cx="17.5" cy="18" r="2.25" />
+            <circle cx="25.5" cy="12.5" r="2" />
+            <circle cx="25.5" cy="23.5" r="2" />
+            <circle cx="1" cy="11" r=".6" />
+            <circle cx="1" cy="15" r=".6" />
+            <circle cx="1" cy="20" r=".6" />
+            <circle cx="1" cy="25" r=".6" />
+          </g>
+        </svg>
+      </RouterLink>
+      <span role="status">
+        <span v-if="hasUnreadMail" class="unread-dot" title="Unread email">
+          <span class="visually-hidden">Unread email</span>
+        </span>
+      </span>
+    </div>
     <nav aria-label="Primary">
       <RouterLink
         v-for="place in places"
@@ -308,6 +315,27 @@ button {
   outline-offset: 2px;
 }
 
+.brand {
+  display: flex;
+  align-items: center;
+}
+
+.home {
+  flex: 0 0 var(--target-size);
+}
+
+.home:focus-visible {
+  outline-offset: -2px;
+}
+
+.unread-dot {
+  display: block;
+  width: var(--space-1);
+  height: var(--space-1);
+  border-radius: 50%;
+  background: var(--urgent);
+}
+
 .home,
 .home:hover {
   color: var(--cookie-paper);
@@ -450,6 +478,9 @@ kbd {
   .app-header {
     padding: 0 var(--space-2);
     gap: var(--space-1);
+  }
+  nav {
+    margin-left: 4px;
   }
   nav a {
     padding-inline: var(--space-1);
