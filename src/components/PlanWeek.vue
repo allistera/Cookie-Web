@@ -1,13 +1,15 @@
 <script setup>
-import { computed } from 'vue'
-import { weekAxis } from '../features/calendar/plan'
-import { minutesToTimeString } from '../utils/calendarTime'
+import { computed, ref, watch } from 'vue'
+import { taskSlotOnDay, weekAxis } from '../features/calendar/plan'
+import { minutesToTimeString, timeStringToMinutes } from '../utils/calendarTime'
 
 const props = defineProps({
   week: { type: Object, required: true },
   now: { type: Date, required: true },
   today: { type: String, required: true },
+  dragging: Object,
 })
+const emit = defineEmits(['place'])
 const minute = computed(() => props.now.getHours() * 60 + props.now.getMinutes())
 const axis = computed(() => weekAxis(props.week.days, props.today, minute.value))
 const details = (item) => {
@@ -15,6 +17,59 @@ const details = (item) => {
   const event = item.segmentOf ?? item
   const { date, id } = event.bufferFor ?? event
   return { name: 'calendar', query: { date, event: id } }
+}
+
+const preview = ref(null)
+watch(
+  () => props.dragging,
+  () => {
+    preview.value = null
+  },
+)
+
+function dragOver(event, day) {
+  if (!props.dragging) return
+  event.preventDefault()
+  const line = event.currentTarget.querySelector('.timeline')
+  const y = event.clientY - line.getBoundingClientRect().top
+  // The stacked layout and day headings have no time scale. Offer that
+  // day's first gap, with its exact time visible before release.
+  const targets = axis.value.targets
+  const point =
+    y >= 0 && getComputedStyle(line).display === 'block'
+      ? targets.reduce((best, next) =>
+          Math.abs(next.top - y) < Math.abs(best.top - y) ? next : best,
+        )
+      : null
+  const slot = taskSlotOnDay(
+    props.dragging,
+    [...day.allDay, ...day.timed],
+    day.date,
+    props.now,
+    point?.minute,
+  )
+  event.dataTransfer.dropEffect = slot ? 'move' : 'none'
+  const minute = slot ? timeStringToMinutes(slot.start) : null
+  preview.value = {
+    date: day.date,
+    minute,
+    top: point?.top ?? targets.find((row) => row.minute === minute)?.top ?? 0,
+    label: slot ? slot.start + ' · ' + slot.duration + ' min' : 'Unavailable',
+  }
+}
+
+function leave(event, day) {
+  if (preview.value?.date === day.date && !event.currentTarget.contains(event.relatedTarget))
+    preview.value = null
+}
+
+function drop(event, day) {
+  if (!props.dragging) return
+  event.preventDefault()
+  const target = preview.value
+  preview.value = null
+  if (target?.date === day.date && target.minute != null)
+    emit('place', { date: target.date, minute: target.minute })
 }
 </script>
 
@@ -31,6 +86,9 @@ const details = (item) => {
       class="day"
       :class="{ today: day.date === today }"
       :aria-label="day.label"
+      @dragover="dragOver($event, day)"
+      @dragleave="leave($event, day)"
+      @drop="drop($event, day)"
     >
       <header>
         <h3>
@@ -51,6 +109,14 @@ const details = (item) => {
         </RouterLink>
       </header>
       <div class="timeline">
+        <div
+          v-if="preview?.date === day.date"
+          class="drop-preview"
+          :class="{ unavailable: preview.minute == null }"
+          :style="{ top: preview.top + 'px' }"
+        >
+          {{ preview.label }}
+        </div>
         <div
           v-if="day.date === today"
           class="now"
@@ -143,6 +209,24 @@ h3 {
 .timeline {
   position: relative;
 }
+.drop-preview {
+  position: absolute;
+  inset-inline: 4px;
+  z-index: 1;
+  pointer-events: none;
+  text-align: center;
+  padding: var(--space-1);
+  background: var(--light-sage);
+  color: var(--cookie-ink);
+  font-weight: 600;
+  border: 2px dashed var(--heading-accent);
+  border-radius: var(--radius-control);
+}
+.drop-preview.unavailable {
+  background: var(--bg-card);
+  border-color: var(--urgent);
+  color: var(--urgent);
+}
 .now {
   position: absolute;
   width: 100%;
@@ -218,6 +302,19 @@ a:focus-visible {
   }
   .timeline:not(:has(> *)) {
     display: none;
+  }
+  .drop-preview {
+    position: absolute;
+    inset: 0;
+    min-height: var(--target-size);
+    display: grid;
+    align-items: center;
+  }
+  .day {
+    position: relative;
+  }
+  .timeline:has(.drop-preview) {
+    position: static;
   }
   .now,
   .entry {

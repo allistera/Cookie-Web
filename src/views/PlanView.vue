@@ -1,9 +1,10 @@
 <script setup>
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import PlanWeek from '../components/PlanWeek.vue'
 import { usePlan } from '../composables/usePlan'
 import { dueText } from '../features/calendar/plan'
 import { blockedLine, isBlocked } from '../features/tasks/taskDependencies'
+import { timeStringToMinutes } from '../utils/calendarTime'
 import { addDays } from '../features/tasks/taskSchedule'
 
 const {
@@ -36,17 +37,50 @@ const empty = computed(() =>
 const text = ref('')
 const input = ref(null)
 const tasks = ref(null)
+const disabled = computed(
+  () =>
+    !!saving.value || loading.value || incomplete.value || tasksFailed.value || !destination.value,
+)
+const dragging = ref(null)
+const editing = ref(null)
+const selectedDay = ref('')
+const selectedTime = ref('')
+
+watch(monday, () => {
+  editing.value = null
+  dragging.value = null
+})
+
+function beginDrag(event, task) {
+  if (disabled.value || isBlocked(task)) return event.preventDefault()
+  event.dataTransfer.effectAllowed = 'move'
+  event.dataTransfer.setData('application/x-cookie-plan-task', task.id)
+  dragging.value = task
+}
+
+function place(target) {
+  const task = dragging.value
+  dragging.value = null
+  if (task && !disabled.value) void schedule(task.id, target)
+}
+
+function choose(task) {
+  editing.value = editing.value === task.id ? null : task.id
+  selectedDay.value = week.value.days.find((day) => day.date >= today.value)?.date ?? ''
+  selectedTime.value = ''
+}
 async function add(asTitle = false) {
   if (await addTask(text.value, asTitle)) text.value = ''
   await nextTick()
   input.value?.focus()
 }
-async function find(id, index) {
-  await schedule(id)
+async function find(id, index, target) {
+  await schedule(id, target)
+  if (!plan.value.waiting.some((task) => task.id === id)) editing.value = null
   await nextTick()
   const rows = tasks.value?.querySelectorAll('li')
   const row = rows?.[index] || rows?.[index - 1]
-  const next = row?.querySelector('button:enabled') || row?.querySelector('a') || input.value
+  const next = row?.querySelector('.find:enabled') || row?.querySelector('a') || input.value
   next?.focus({ preventScroll: true })
 }
 </script>
@@ -63,12 +97,47 @@ async function find(id, index) {
         <p v-else-if="loading && !plan.waiting.length" role="status">Checking tasks…</p>
         <p v-else-if="!plan.waiting.length" role="status">No tasks need a time.</p>
         <ul ref="tasks">
-          <li v-for="(task, index) in plan.waiting" :key="task.id">
-            <RouterLink
-              :to="{ name: 'tasks', query: { project: task.projectId ?? 'inbox', task: task.id } }"
-              class="task-name"
-              >{{ task.content }}</RouterLink
-            >
+          <li
+            v-for="(task, index) in plan.waiting"
+            :key="task.id"
+            :draggable="!disabled && !isBlocked(task)"
+            @dragstart="beginDrag($event, task)"
+            @dragend="dragging = null"
+          >
+            <div class="task-heading">
+              <RouterLink
+                draggable="false"
+                :to="{
+                  name: 'tasks',
+                  query: { project: task.projectId ?? 'inbox', task: task.id },
+                }"
+                class="task-name"
+                >{{ task.content }}</RouterLink
+              >
+              <button
+                v-if="!isBlocked(task)"
+                class="grip"
+                type="button"
+                :disabled="disabled"
+                :aria-label="'Choose a time for ' + task.content"
+                title="Drag to the calendar or choose a time"
+                :aria-expanded="editing === task.id"
+                @click="choose(task)"
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 20 20"
+                  width="20"
+                  height="20"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                >
+                  <path d="M7 4h.1M13 4h.1M7 10h.1M13 10h.1M7 16h.1M13 16h.1" />
+                </svg>
+              </button>
+            </div>
             <time
               v-if="dueText(task, today)"
               :datetime="task.dueDate"
@@ -76,13 +145,46 @@ async function find(id, index) {
               >{{ dueText(task, today) }}</time
             >
             <p v-if="isBlocked(task)">{{ blockedLine(task) }}</p>
+            <form
+              v-else-if="editing === task.id"
+              class="choose"
+              @submit.prevent="
+                find(task.id, index, {
+                  date: selectedDay,
+                  minute: timeStringToMinutes(selectedTime),
+                })
+              "
+              @keydown.esc.prevent="editing = null"
+            >
+              <select v-model="selectedDay" aria-label="Day" required>
+                <option
+                  v-for="day in week.days"
+                  :key="day.date"
+                  :value="day.date"
+                  :disabled="day.date < today"
+                >
+                  {{ day.label }}
+                </option>
+              </select>
+              <input
+                v-model="selectedTime"
+                type="time"
+                step="900"
+                min="09:00"
+                max="16:45"
+                required
+                aria-label="Start time"
+              />
+              <button type="submit" class="find" :disabled="disabled">Schedule</button>
+              <button type="button" @click="editing = null">Cancel</button>
+            </form>
             <button
               v-else
               type="button"
               class="find"
               :aria-label="'Find a time for ' + task.content"
               :title="destination ? 'Book time in ' + destination.name : undefined"
-              :disabled="!!saving || loading || incomplete || tasksFailed || !destination"
+              :disabled="disabled"
               @click="find(task.id, index)"
             >
               {{ saving === task.id ? 'Checking…' : 'Find a time' }}
@@ -179,7 +281,7 @@ async function find(id, index) {
         </p>
         <p v-else-if="loading && empty" role="status">Loading your week…</p>
         <p v-else-if="empty && !tasksFailed" role="status">Nothing planned this week.</p>
-        <PlanWeek :week="week" :today="today" :now="now" />
+        <PlanWeek :week="week" :today="today" :now="now" :dragging="dragging" @place="place" />
       </section>
     </div>
   </div>
@@ -259,7 +361,7 @@ p button:hover {
   text-decoration: underline;
   text-underline-offset: 4px;
 }
-:is(button, a, input):focus-visible {
+:is(button, a, input, select):focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
@@ -285,6 +387,38 @@ ul {
 li {
   padding-bottom: 12px;
   border-bottom: 1px solid var(--border-color);
+}
+.task-heading,
+.choose {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.task-heading {
+  justify-content: space-between;
+}
+li[draggable='true'],
+li[draggable='true'] .task-name,
+.grip:enabled {
+  cursor: grab;
+}
+.grip {
+  color: var(--text-secondary);
+}
+.grip:enabled:hover {
+  background: var(--light-sage);
+}
+.choose {
+  margin-top: var(--space-1);
+  flex-wrap: wrap;
+}
+.choose .find {
+  margin: 0;
+}
+.choose input,
+.choose select {
+  flex: 1 1 96px;
+  min-width: 0;
 }
 .task-name {
   padding-top: var(--space-1);
@@ -330,7 +464,8 @@ label {
 .plan-input {
   position: relative;
 }
-input {
+input,
+select {
   width: 100%;
   height: var(--target-size);
   background: var(--bg-card);
@@ -340,7 +475,7 @@ input {
   font: inherit;
   padding: 0 12px;
 }
-input:not(:placeholder-shown) {
+.plan-input input:not(:placeholder-shown) {
   padding-right: var(--target-size);
 }
 input::placeholder {

@@ -26,6 +26,8 @@ When you return to the tab, Today keeps the previous list and calendar visible w
 
 **Plan** (`/plan`) shows tasks without a time alongside the week. The weekend appears when it contains today, a task or an event. Type a task with an optional date in **Add a task** and press Enter. **All tasks** and **Full calendar** open the detailed views. Existing links to `/tasks`, `/tasks/habits` and `/calendar` keep their destination under `/plan`.
 
+Drag a task onto a free time in the week to schedule it in 15-minute steps. Drop on a day heading or a stacked day to use its first free slot. Select the grip beside a task to choose a day and time with the keyboard or on a touch screen. Cookie checks availability again before booking and keeps the original deadline. **Undo** removes the booking.
+
 **Find a time** checks the displayed week and the next one, on weekdays from 09:00 to 17:00 local time. It uses the task estimate, or 30 minutes, and leaves room for timed tasks, events, preparation and travel. Days with all-day appointments are skipped. It adds an event with a link to the task on the usual calendar for new events. The task keeps its deadline. Choose **Undo** within ten seconds to remove the new event.
 
 **Automations** (`/automations`) lists personal automations. Use a switch to turn one on or off. Select the text for its details, settings and available actions. **More automation options** opens recent activity, advanced setup, templates, connections, the MCP server, Chat and ChatGPT.

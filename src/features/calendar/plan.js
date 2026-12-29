@@ -52,24 +52,29 @@ export function planItems(tasks, events, today) {
   return { waiting, pieces }
 }
 
-// Check the displayed workweek and the next one. An overdue task still needs
-// time, but never propose a slot after a deadline that can still be met.
-export function findTaskSlot(task, pieces, monday, now) {
+// With no minute, offer the first gap on this day. An explicit drop must
+// still fit at the exact time shown in the preview after we refresh.
+export function taskSlotOnDay(task, pieces, date, now, minute = null) {
   const today = toIso(now)
+  if (date < today || (task.dueDate >= today && date > task.dueDate)) return null
+  if (pieces.some((piece) => piece.date === date && piece.allDay && !piece.taskId)) return null
   const duration = task.durationMinutes ?? TIMED_TASK_MINUTES
   const minutes =
     now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60 + now.getMilliseconds() / 60000
-  const earliest = Math.ceil(minutes / SNAP_MINUTES) * SNAP_MINUTES
+  for (const gap of availableSlots(pieces, date, date === today ? minutes : 0)) {
+    const start = minute ?? Math.ceil(gap.start / SNAP_MINUTES) * SNAP_MINUTES
+    if (start >= gap.start && start + duration <= gap.end)
+      return { date, start: minutesToTimeString(start), duration }
+  }
+  return null
+}
+
+// Check the displayed workweek and the next one.
+export function findTaskSlot(task, pieces, monday, now) {
   for (let day = 0; day < 12; day++) {
-    const date = addDays(monday, day)
-    if (day % 7 >= 5 || date < today) continue
-    if (task.dueDate >= today && date > task.dueDate) break
-    // An all-day appointment occupies the day. A task's deadline does not.
-    if (pieces.some((piece) => piece.date === date && piece.allDay && !piece.taskId)) continue
-    for (const gap of availableSlots(pieces, date, date === today ? earliest : 0)) {
-      const start = Math.ceil(gap.start / SNAP_MINUTES) * SNAP_MINUTES
-      if (start + duration <= gap.end) return { date, start: minutesToTimeString(start), duration }
-    }
+    if (day % 7 >= 5) continue
+    const slot = taskSlotOnDay(task, pieces, addDays(monday, day), now)
+    if (slot) return slot
   }
   return null
 }
@@ -109,8 +114,10 @@ export function weekAxis(days, today, minute) {
   const showNow = days.some((day) => day.date === today)
   const first = Math.floor(Math.min(600, ...marks.keys(), showNow ? minute : 600) / 60) * 60
   const last = Math.max(17 * 60, ...marks.keys(), showNow ? minute : 0)
+  // Use the same stretched axis for drop targets and calendar entries.
   const levels = []
-  for (let at = first; at <= last; at += 60) levels.push(at)
+  const targets = []
+  for (let at = first; at <= last; at += SNAP_MINUTES) levels.push(at)
   const bottom = new Map()
   const ticks = []
   let extra = 0
@@ -122,6 +129,7 @@ export function weekAxis(days, today, minute) {
     const events = marks.get(at) ?? []
     for (const { date } of events) extra = Math.max(extra, (bottom.get(date) ?? 0) - base)
     const top = base + extra
+    if (at % SNAP_MINUTES === 0) targets.push({ minute: at, top })
     if (at === minute) nowTop = top
     if (at % 120 === 0 && at < last) ticks.push({ top, text: minutesToTimeString(at) })
     for (const { date, item } of events) {
@@ -132,6 +140,7 @@ export function weekAxis(days, today, minute) {
   }
   return {
     positions,
+    targets,
     ticks,
     nowTop,
     height: Math.max(((last - first) * hour) / 60 + extra + 40, ...bottom.values()),
