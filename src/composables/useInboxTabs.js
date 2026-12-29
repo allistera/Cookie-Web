@@ -335,14 +335,22 @@ export function useInboxTabs({ readerOnly }) {
     }
 
     const today = []
-    const dueToday = []
+    const reminders = new Map()
     const yesterday = []
     const lastSevenDays = []
     const earlier = []
     for (const email of filteredEmails.value) {
       if (!activeFilter.value && !store.activeSearchQuery && isDueNow(email, now)) {
-        dueToday.push(email)
-        continue
+        // Important also includes future follow-ups. Group by the local
+        // reminder day, never the original sent date or the tab it landed in.
+        const scheduled = new Date(email.scheduledFor ?? NaN)
+        const due = scheduled <= now ? scheduled : new Date(email.followUpAt ?? NaN)
+        if (Number.isFinite(due.getTime())) {
+          const day = due.setHours(0, 0, 0, 0)
+          if (!reminders.has(day)) reminders.set(day, [])
+          reminders.get(day).push(email)
+          continue
+        }
       }
       const sentAt = new Date(email.sentAt).getTime()
       if (sentAt >= startOfToday) today.push(email)
@@ -351,7 +359,12 @@ export function useInboxTabs({ readerOnly }) {
       else earlier.push(email)
     }
     const groups = []
-    if (dueToday.length) groups.push(group('Due Today', dueToday))
+    for (const [stamp, emails] of [...reminders].sort(([a], [b]) => a - b)) {
+      const due = new Date(stamp)
+      const format =
+        due.getFullYear() === now.getFullYear() ? DAY_MONTH_FORMATTER : DAY_MONTH_YEAR_FORMATTER
+      groups.push(group(stamp === startOfToday ? 'Due today' : `Due ${format.format(due)}`, emails))
+    }
     if (today.length) groups.push(group('Today', today))
     if (yesterday.length) groups.push(group('Yesterday', yesterday))
     if (lastSevenDays.length) groups.push(group('Last seven days', lastSevenDays))
@@ -379,7 +392,7 @@ export function useInboxTabs({ readerOnly }) {
     if (store.activeSearchQuery || activeFilter.value) return true
     return (
       groupOpenOverrides.value.get(label) ??
-      (label === emailGroups.value[0]?.label || label === 'Due Today' || label === 'Today')
+      (label === emailGroups.value[0]?.label || label.startsWith('Due ') || label === 'Today')
     )
   }
 

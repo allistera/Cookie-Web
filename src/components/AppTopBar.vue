@@ -10,7 +10,7 @@ const route = useRoute()
 
 // These links move with their respective screens during the redesign.
 const places = [
-  { label: 'Today', to: '/ai-today', routes: ['ai-inbox', 'commitments'] },
+  { label: 'Today', to: '/today', routes: ['ai-inbox', 'daily-briefing', 'commitments'] },
   { label: 'Mail', to: '/inbox', routes: ['traditional-inbox', 'drafts', 'scheduled-sends'] },
   { label: 'Plan', to: '/calendar', routes: ['calendar', 'tasks', 'task-habits'] },
   { label: 'Automations', to: '/automations', routes: ['automations'] },
@@ -90,7 +90,7 @@ onUnmounted(() => {
 
 <template>
   <header class="app-header">
-    <RouterLink class="home" to="/ai-today" aria-label="Cookie home">
+    <RouterLink class="home" to="/today" aria-label="Cookie home">
       <svg viewBox="0 0 36 36" width="36" height="36" aria-hidden="true">
         <rect width="36" height="36" rx="8" fill="var(--cookie-ink)" />
         <g fill="none" stroke="currentColor" stroke-linecap="round">

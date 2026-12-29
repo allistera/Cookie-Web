@@ -199,7 +199,7 @@ const mailSections = computed(() => [
         id: 'ai',
         label: 'AI Today',
         icon: 'auto_awesome',
-        to: '/ai-today',
+        to: '/today',
         active: route.name === 'ai-inbox',
       },
       {
@@ -952,7 +952,10 @@ onUnmounted(() => {
 
         <div
           class="app-body"
-          :class="{ 'navigation-open': navigationOpen }"
+          :class="{
+            'navigation-open': navigationOpen,
+            'today-layout': route.meta.layout === 'today',
+          }"
           :style="sidebarWidthStyle"
         >
           <!-- Keep secondary tools with the existing sidebars until Search takes over. -->
@@ -1088,7 +1091,11 @@ onUnmounted(() => {
             </div>
           </div>
           <!-- LEFT SIDEBAR -->
-          <aside v-if="activeApp === 'email'" id="app-navigation" class="left-sidebar">
+          <aside
+            v-if="activeApp === 'email' && route.meta.layout !== 'today'"
+            id="app-navigation"
+            class="left-sidebar"
+          >
             <button class="compose-btn" @click="store.composeNew()">
               <span class="material-symbols-outlined">edit_square</span>
               <span>Compose</span>
@@ -1221,7 +1228,7 @@ onUnmounted(() => {
           <!-- Automations: its pages are listed in its own sidebar -->
           <AutomationsSidebar v-else-if="activeApp === 'automations'" id="app-navigation" />
 
-          <SidebarResizer v-if="activeApp !== 'calendar'" />
+          <SidebarResizer v-if="activeApp !== 'calendar' && route.meta.layout !== 'today'" />
 
           <!-- MAIN CONTENT PANEL -->
           <main class="main-content">
@@ -1247,7 +1254,7 @@ onUnmounted(() => {
           <ChatDrawer v-if="chatDrawerLoaded" />
         </div>
 
-        <!-- Command palette (Cmd+K) -->
+        <!-- Command palette -->
         <CommandPalette v-if="commandPaletteLoaded" />
         <KeyboardShortcutsDialog v-if="shortcutsHelpLoaded" />
         <SavedViewEditor v-if="savedViewsStore.editor" />
@@ -1311,6 +1318,20 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.today-layout {
+  padding: 0;
+}
+/* Desktop's existing app shortcuts still activate these links. */
+.today-layout .sidebar-tools {
+  display: none;
+}
+.today-layout > .main-content {
+  background: var(--bg-app);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
 /* The bucket button: a raised white pill holding a round tile
    that shows the bucket's icon and fills while its panel is open. */
 .bucket-trigger {

@@ -4,7 +4,7 @@ import { SEARCH_API_URL } from '../src/lib/apiWorkers.js'
 test('Automations opens from the app switcher on the dashboard and reaches each page', async ({
   page,
 }) => {
-  await page.goto('/')
+  await page.goto('/inbox')
   await page.getByRole('button', { name: 'Switch Cookie app' }).hover()
   await page.getByRole('menuitem', { name: 'Automations' }).click()
 

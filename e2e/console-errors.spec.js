@@ -18,7 +18,8 @@ const test = base.extend({
 })
 
 const routes = [
-  ['Today', '/ai-today', '.ai-today-view', '[data-testid="todo-card"]'],
+  ['Today', '/', '.today-view', '.action-list li'],
+  ['Daily briefing', '/today/briefing', '.ai-today-view', '[data-testid="todo-card"]'],
   ['Inbox', '/inbox', '#traditionalInboxView', '.ni-row'],
   ['Calendar', '/calendar', '.calendar-view', '.calendar-list-item'],
   ['Documents', '/documents', '.documents-view', '.browser-item'],

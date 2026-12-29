@@ -39,7 +39,7 @@ test('the four places stay reachable from Settings and wrap on small screens', a
   }
   await page.setViewportSize({ width: 1280, height: 800 })
   await places.getByRole('link', { name: 'Today' }).click()
-  await expect(page).toHaveURL(/\/ai-today$/)
+  await expect(page).toHaveURL(/\/today$/)
   await expect(places.getByRole('link', { name: 'Today' })).toHaveAttribute('aria-current', 'page')
   await page.mouse.move(0, 0)
   await testInfo.attach('today-header', {

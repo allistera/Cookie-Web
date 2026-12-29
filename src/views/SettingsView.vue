@@ -805,7 +805,7 @@ function toggleRuleEnabled(rule) {
 <template>
   <div class="settings-page">
     <aside class="settings-sidebar">
-      <router-link class="settings-back-link" to="/">
+      <router-link class="settings-back-link" to="/inbox">
         <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>
         <span>Back to app</span>
       </router-link>

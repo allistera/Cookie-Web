@@ -111,7 +111,7 @@ test('The header app switcher opens the interactive Calendar views and returns t
   page,
 }) => {
   await freezeCalendarClock(page)
-  await page.goto('/')
+  await page.goto('/inbox')
   await expect(page.locator('#traditionalInboxView')).toBeVisible()
 
   const trigger = page.getByRole('button', { name: 'Switch Cookie app' })
@@ -612,9 +612,11 @@ test('Calendar uses the saved dark theme across the canvas, sidebar, and dialog'
 })
 
 test('The AI Today sidebar link opens to-dos, email triage, and news', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/inbox')
   await page.getByRole('link', { name: /AI Today/ }).click()
-  await expect(page).toHaveURL(/\/ai-today$/)
+  await expect(page).toHaveURL(/\/today$/)
+  await page.getByRole('link', { name: 'Daily briefing' }).click()
+  await expect(page).toHaveURL(/\/today\/briefing$/)
   // Two built-in tasks and one email follow-up, all really gathered.
   await expect(page.getByRole('heading', { name: /Hi Allister/ })).toContainText('3 to-dos')
 
@@ -773,7 +775,7 @@ test('Settings Spam pane changes how long spam and blocked mail are kept, and th
 })
 
 test('AI Inbox: a triage row links through to its own email', async ({ page }) => {
-  await page.goto('/ai-today')
+  await page.goto('/today/briefing')
 
   const firstRow = page.getByTestId('topic-sections').locator('.topic-email-row').first()
   await firstRow.locator('.email-link').click()
@@ -797,7 +799,7 @@ test('Marking a triage group Done archives its emails and removes the group', as
     await route.fallback()
   })
 
-  await page.goto('/ai-today')
+  await page.goto('/today/briefing')
   const replyNeeded = page.getByTestId('topic-sections').locator('.topic-section').first()
   await expect(replyNeeded.locator('.unread-dot')).toHaveCount(2)
 
@@ -876,7 +878,7 @@ test('Evening Edition opens on demand and keeps counts when the calendar is inco
     route.fulfill({ json: { events: [], truncated: true } }),
   )
   await page.goto('/ai-today')
-  const toggle = page.getByRole('button', { name: 'Evening Edition' })
+  const toggle = page.getByRole('button', { name: 'Evening edition' })
   await expect(toggle).toHaveAttribute('aria-expanded', 'false')
   await toggle.click()
   const card = page.getByRole('region', { name: 'Your day in review' })
@@ -901,7 +903,7 @@ test('Marking a built-in task done removes it from AI Today and confirms with a 
     await route.fallback()
   })
 
-  await page.goto('/ai-today')
+  await page.goto('/today/briefing')
   const todos = page.getByTestId('task-rows')
   const firstTask = todos.locator('.todo-row').first()
   await expect(firstTask.locator('strong')).toHaveText('Renew car insurance')
@@ -933,7 +935,7 @@ test('AI Today reschedules a to-do through its day menu', async ({ page }) => {
     await route.fallback()
   })
 
-  await page.goto('/ai-today')
+  await page.goto('/today/briefing')
   const todos = page.getByTestId('task-rows')
   // Wait for the evening review to take up its space before opening the
   // lowest menu. Tomorrow must be clickable without scrolling.
@@ -976,7 +978,7 @@ test('Profile dropdown contains Settings and Log out, and opens the settings pag
   const pageErrors = []
   page.on('pageerror', (err) => pageErrors.push(err.message))
 
-  await page.goto('/')
+  await page.goto('/inbox')
 
   const sidebarTextStyle = async (locator) =>
     locator.evaluate((element) => {
@@ -1086,7 +1088,7 @@ test('Browser notifications can be enabled from Notifications settings', async (
       value: TestNotification,
     })
   })
-  await page.goto('/')
+  await page.goto('/inbox')
   await expect(page.locator('#traditionalInboxView')).toBeVisible()
   await page.locator('.profile-container').click()
   await page.locator('.dropdown-menu-btn', { hasText: 'Settings' }).click()
@@ -1143,7 +1145,7 @@ test('Composer disables Send while an email is being sent', async ({ page }) => 
     })
   })
 
-  await page.goto('/')
+  await page.goto('/inbox')
   await page.locator('.compose-btn').click()
 
   const composer = page.locator('#composerToast')
@@ -1172,7 +1174,7 @@ test('Composer offers Cc and Bcc from its header and sends both lines', async ({
     })
   })
 
-  await page.goto('/')
+  await page.goto('/inbox')
   await page.locator('.compose-btn').click()
 
   const composer = page.locator('#composerToast')
@@ -1257,7 +1259,7 @@ test('Composer "Send Later" queues a scheduled send instead of sending immediate
     })
   })
 
-  await page.goto('/')
+  await page.goto('/inbox')
   await page.locator('.compose-btn').click()
 
   const composer = page.locator('#composerToast')
@@ -1916,7 +1918,7 @@ test("The Feed sits under Paper Trail and shows today's newsletters as open post
   ).toBeVisible()
 })
 
-test('A due scheduled email appears at the top in the conditional Due Today group', async ({
+test('A due scheduled email appears at the top in the conditional Due today group', async ({
   page,
 }) => {
   await page.route(`${EMAILS_API_URL}/emails?limit=50`, async (route) => {
@@ -1950,7 +1952,7 @@ test('A due scheduled email appears at the top in the conditional Due Today grou
 
   const headers = page.locator('.ni-group-header')
   await expect(headers).toHaveCount(1)
-  await expect(headers.first()).toContainText('Due Today')
+  await expect(headers.first()).toContainText('Due today')
   await expect(page.locator('.ni-row', { hasText: 'Scheduled follow-up' })).toBeVisible()
 })
 
@@ -1992,7 +1994,7 @@ test('Smart Snooze links an open task and returns the mail on completion', async
   await expect(page.locator('.ni-group-header')).toContainText('Check measurements')
   await page.request.patch(api, { data: { id: item.id, completed: true } })
   await page.goto('/inbox')
-  await expect(page.locator('.ni-group-header').first()).toContainText('Due Today')
+  await expect(page.locator('.ni-group-header').first()).toContainText('Due today')
   await expect(page.locator('.ni-row', { hasText: 'City Construction' })).toBeVisible()
 })
 
@@ -2911,7 +2913,7 @@ test("Pressing 'u' cancels a queued send and restores its draft", async ({ page 
     sendRequests += 1
     await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ id: 'sent' }) })
   })
-  await page.goto('/')
+  await page.goto('/inbox')
   await page.locator('.compose-btn').click()
 
   const composer = page.locator('#composerToast')
@@ -2932,7 +2934,7 @@ test("Pressing 'u' cancels a queued send and restores its draft", async ({ page 
 })
 
 test('Drafts folder sits under Sent only while a draft exists', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/inbox')
   const navItems = page.locator('.sidebar-nav .nav-item')
   await navItems.filter({ hasText: 'More' }).click()
   await expect(navItems.filter({ hasText: 'Sent' })).toBeVisible()
@@ -2992,7 +2994,7 @@ test('A local recovery survives a failed draft save and reload until explicitly 
     if (route.request().method() !== 'POST') return route.fallback()
     await route.fulfill({ status: 503, json: { error: 'Draft storage unavailable' } })
   })
-  await page.goto('/')
+  await page.goto('/inbox')
   await page.locator('.compose-btn').click()
   const composer = page.locator('#composerToast')
   const failedSave = page.waitForResponse(

@@ -76,7 +76,7 @@ test('new mail reviews, edits and inserts proposed times while protecting the ex
   page,
 }) => {
   await calendarFixtures(page)
-  await page.goto('/')
+  await page.goto('/inbox')
   await page.locator('.compose-btn').click()
   const composer = page.locator('#composerToast')
   await composer.locator('.composer-editor').fill('Existing draft')
@@ -155,7 +155,7 @@ test('failed or incomplete checks cannot produce slots and Escape preserves the 
   page,
 }) => {
   await calendarFixtures(page, { incomplete: true })
-  await page.goto('/')
+  await page.goto('/inbox')
   await page.locator('.compose-btn').click()
   const composer = page.locator('#composerToast')
   await composer.locator('.composer-editor').fill('Keep this draft')

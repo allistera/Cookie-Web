@@ -49,7 +49,7 @@ test('The composer attaches a file, an email attachment and a document from Cook
     }
   })
 
-  await page.goto('/')
+  await page.goto('/inbox')
   await page.locator('.compose-btn').click()
   const composer = page.locator('#composerToast')
   const dialog = await openPicker(composer, page)
@@ -149,7 +149,7 @@ test('The composer attaches a file, an email attachment and a document from Cook
 })
 
 test('A reply attaches from Cookie without closing the email it answers', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/inbox')
   await page.locator('.ni-row').first().click()
   await page.locator('.ni-email-card [title="Reply"]').click()
   const reply = page.locator('.ni-reply-box')

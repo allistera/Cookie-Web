@@ -7,7 +7,7 @@ import { SEND_API_URL } from '../src/lib/apiWorkers.js'
 // with " your email." and offers nothing for any other text.
 
 async function openComposer(page) {
-  await page.goto('/')
+  await page.goto('/inbox')
   await page.locator('.compose-btn').click()
   const composer = page.locator('#composerToast')
   await composer.locator('.composer-to-inline').fill('person@example.com')

@@ -3348,6 +3348,31 @@ button.ni-attachment:hover {
   background: var(--bg-hover);
 }
 
+.toast-action,
+.toast-close {
+  min-width: var(--target-size);
+  min-height: var(--target-size);
+  justify-content: center;
+}
+
+.toast :focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+@media (max-width: 500px) {
+  .toast-container {
+    inset-inline: var(--space-2);
+    bottom: var(--space-2);
+  }
+  .toast {
+    min-width: 0;
+    gap: var(--space-1);
+    padding: var(--space-1) var(--space-2);
+    overflow-wrap: anywhere;
+  }
+}
+
 .toast-message {
   flex-grow: 1;
   font-size: 17px;

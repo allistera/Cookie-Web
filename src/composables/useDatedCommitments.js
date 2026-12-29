@@ -15,7 +15,10 @@ export function commitmentsChanged() {
 // Read saved promises only. Scanning mail stays with Commitments and AI Today.
 export function useDatedCommitments({ enabled = () => true, refreshOnFocus = true } = {}) {
   const tasks = useTaskItemsStore()
-  const rows = ref([])
+  const open = ref([])
+  const rows = computed(() => open.value.filter((item) => item.dueOn))
+  const loading = ref(false)
+  const failed = ref(false)
   let controller
 
   async function refresh() {
@@ -23,6 +26,7 @@ export function useDatedCommitments({ enabled = () => true, refreshOnFocus = tru
     controller?.abort()
     controller = new AbortController()
     const { signal } = controller
+    loading.value = true
     try {
       const headers = await tasks.authHeaders()
       if (signal.aborted) return
@@ -31,13 +35,16 @@ export function useDatedCommitments({ enabled = () => true, refreshOnFocus = tru
         headers,
         signal,
       })
-      if (signal.aborted || !Array.isArray(data?.commitments)) return
-      rows.value = data.commitments.filter(
-        (item) => item.status === 'open' && item.dueOn && !item.taskId,
-      )
+      if (signal.aborted) return
+      if (!Array.isArray(data?.commitments)) throw new Error('Invalid commitments response')
+      open.value = data.commitments.filter((item) => item.status === 'open' && !item.taskId)
+      failed.value = false
     } catch {
       // Mail can be unavailable while tasks and events still work. Keep the
       // last successful read and retry when the window regains focus.
+      if (!signal.aborted) failed.value = true
+    } finally {
+      if (!signal.aborted) loading.value = false
     }
   }
 
@@ -45,7 +52,9 @@ export function useDatedCommitments({ enabled = () => true, refreshOnFocus = tru
     [enabled, calendarOwnerSession],
     () => {
       controller?.abort()
-      rows.value = []
+      open.value = []
+      loading.value = false
+      failed.value = false
       void refresh()
     },
     { immediate: true, flush: 'sync' },
@@ -87,8 +96,8 @@ export function useDatedCommitments({ enabled = () => true, refreshOnFocus = tru
   )
 
   function removeLinked(id) {
-    rows.value = rows.value.filter((item) => item.id !== id)
+    open.value = open.value.filter((item) => item.id !== id)
   }
 
-  return { byDay, calendarCommitments, refresh, removeLinked }
+  return { open, loading, failed, byDay, calendarCommitments, refresh, removeLinked }
 }

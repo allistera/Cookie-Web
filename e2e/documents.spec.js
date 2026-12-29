@@ -64,7 +64,7 @@ function blockBuilders(page) {
 test('The app switcher opens Documents: tree, editor with autosave, and starring all work', async ({
   page,
 }) => {
-  await page.goto('/')
+  await page.goto('/inbox')
 
   // Documents joins Email and Calendar in the header app switcher.
   const trigger = page.getByRole('button', { name: 'Switch Cookie app' })

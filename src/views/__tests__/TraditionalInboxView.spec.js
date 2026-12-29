@@ -126,7 +126,7 @@ describe('TraditionalInboxView day accordion', () => {
     expect(readerSubject.text()).toContain('auto_awesomeSubject today-1')
   })
 
-  it('shows due scheduled emails in an expanded Due Today group above Today', () => {
+  it('shows due scheduled emails in an expanded Due today group above Today', () => {
     const due = makeEmail('due-1', Date.now() - 5 * DAY)
     due.scheduledFor = new Date(Date.now() - HOUR).toISOString()
     store.traditionalEmails.unshift(due)
@@ -136,13 +136,13 @@ describe('TraditionalInboxView day accordion', () => {
     const wrapper = mountView()
     const headers = wrapper.findAll('.ni-group-header').map((header) => header.text())
 
-    expect(headers[0]).toContain('Due Today')
+    expect(headers[0]).toContain('Due today')
     expect(headers[1]).toContain('Today')
-    expect(groupHeader(wrapper, 'Due Today').attributes('aria-expanded')).toBe('true')
+    expect(groupHeader(wrapper, 'Due today').attributes('aria-expanded')).toBe('true')
     expect(wrapper.findAll('.ni-row')[0].text()).toContain('Subject due-1')
   })
 
-  it('shows due sent follow-ups in Due Today with a visible reminder badge', () => {
+  it('shows due sent follow-ups in Due today with a visible reminder badge', () => {
     const followUp = makeEmail('follow-up-1', Date.now() - 5 * DAY)
     followUp.isSent = true
     followUp.unread = false
@@ -151,17 +151,17 @@ describe('TraditionalInboxView day accordion', () => {
 
     const wrapper = mountView()
 
-    expect(groupHeader(wrapper, 'Due Today').attributes('aria-expanded')).toBe('true')
+    expect(groupHeader(wrapper, 'Due today').attributes('aria-expanded')).toBe('true')
     const row = wrapper
       .findAll('.ni-row')
       .find((item) => item.text().includes('Subject follow-up-1'))
     expect(row.get('.ni-follow-up-status').text()).toContain('Follow up')
   })
 
-  it('does not render Due Today when no scheduled emails are due', () => {
+  it('does not render Due today when no scheduled emails are due', () => {
     const wrapper = mountView()
 
-    expect(groupHeader(wrapper, 'Due Today')).toBeUndefined()
+    expect(groupHeader(wrapper, 'Due today')).toBeUndefined()
   })
 
   it('expands a closed group on header click', async () => {
@@ -1008,14 +1008,18 @@ describe('TraditionalInboxView inbox tabs', () => {
 
     expect(tabTexts(wrapper)).toEqual(['Important 3', 'Docs 1', 'Team 1', 'Other 3'])
     expect(rowSubjects(wrapper)).toEqual(['Subject due-1', 'Subject follow-1', 'Subject urgent-1'])
-    expect(wrapper.find('.ni-group-header').text()).toContain('Due Today')
+    expect(wrapper.find('.ni-group-header').text()).toContain('Due today')
+
+    expect(wrapper.findAll('.ni-group-header')[1].text()).toContain('Due Wednesday, 15 July')
+    await wrapper.find('.ni-group-header').trigger('click')
+    expect(rowSubjects(wrapper)).toEqual(['Subject follow-1', 'Subject urgent-1'])
 
     // The due email carries the Team category, yet Team shows neither it nor a
-    // Due Today group.
+    // Due today group.
     await clickTab(wrapper, 'Team')
     expect(rowSubjects(wrapper)).toEqual(['Subject team-1'])
     expect(wrapper.findAll('.ni-group-header').map((h) => h.text())).not.toContainEqual(
-      expect.stringContaining('Due Today'),
+      expect.stringContaining('Due today'),
     )
   })
 

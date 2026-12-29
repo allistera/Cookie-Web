@@ -6,7 +6,11 @@ System-wide architecture, component, data-model, AI, and operations guides live 
 
 ![Cookie’s AI Today dashboard with suggested to-dos, email triage, and daily news](docs/images/ai-today.png)
 
-The shared top bar opens **Today** (AI Today), **Mail** (Inbox), **Plan** (Calendar) and **Automations**. Use the account initial for Settings and logout. The app switcher and quick tools sit above the sidebar. On narrow screens choose **Show navigation** to reach them.
+The shared top bar opens **Today**, **Mail** (Inbox), **Plan** (Calendar) and **Automations**. Use the account initial for Settings and logout. In views with a sidebar, the app switcher and quick tools sit above it. On narrow screens choose **Show navigation** to reach them.
+
+Cookie opens on **Today** (`/today`). Old `/ai-today` links go there too. The list combines gathered tasks, actionable mail and open commitments. Select a title for details and actions. The circle marks the item done. You have six seconds to choose **Undo** before Cookie saves the change. The timeline shows today's remaining events and the gaps between them.
+
+**Daily briefing** opens grouped mail, full scheduling options, the day's events and news. **Commitments** opens the full list, including completed and dismissed promises.
 
 The four-square **Spaces** button lists your saved spaces. Choose **New space**, enter a name and select **Create space** to start empty. You can also turn a Bucket into a space. Escape, clicking outside or choosing a link closes the menu.
 
@@ -167,7 +171,7 @@ Cookie-Worker lives in the separate [Cookie-Worker repository](https://github.co
   Google secrets (Cookie-Worker README, "Google Calendar") before deploying.
 - Auth0 authentication and per-user mailbox queries.
 - The email list opens its first available date group by default, including
-  Yesterday when there is no mail from Today. Due Today and Today also default
+  Yesterday when there is no mail from Today. Dated reminder groups and Today also default
   to open. Click a group header to expand or collapse it.
 - Press `?` (or pick Keyboard Shortcuts in the `/` command palette) for a list of
   every keyboard shortcut.
@@ -206,7 +210,7 @@ Cookie-Worker lives in the separate [Cookie-Worker repository](https://github.co
 - Debounced hybrid search over stored mail, served by Meilisearch, with filters such as
   `tag:Personal`, `sender:foo@bar.com`, `to:`, `has:attachment`, `before:`, and `after:`.
 - Mailbox Q&A with retrieved email sources.
-- AI Today: gathered to-dos (built-in Tasks due today or overdue plus action items
+- The daily briefing includes gathered to-dos (built-in Tasks due today or overdue plus action items
   extracted from important mail), Reply Needed/Review/Noise triage over the last 24 hours
   of Inbox mail excluding Done emails, and a personalised news round-up.
   Reply Needed and Review are visible priority groups. Mark all emails as Done
@@ -215,7 +219,7 @@ Cookie-Worker lives in the separate [Cookie-Worker repository](https://github.co
   deleting anything. The `data-enricher` Worker produces these records and
   Cookie-Web's browser SPA reads them directly from the `cookie-web-tasks`
   Cloudflare Worker (Cookie-Worker repo), not this app's own API.
-- **Evening Edition** opens on AI Today at 17:00 local time or on demand.
+- **Evening edition** opens on Today at 17:00 local time or on demand.
   It reviews task completions, mail marked Done, meetings that ended and open
   commitments, and surfaces one upcoming deadline. **Plan Tomorrow** previews
   free slots from 09:00 to 17:00 around events, travel, preparation and timed

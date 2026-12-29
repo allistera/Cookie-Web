@@ -47,7 +47,7 @@ beforeEach(() => {
     history: createMemoryHistory(),
     routes: [
       { path: '/', redirect: '/inbox' },
-      { path: '/ai-today', name: 'ai-inbox', component: { template: '<div />' } },
+      { path: '/today', name: 'ai-inbox', component: { template: '<div />' } },
       { path: '/inbox', name: 'traditional-inbox', component: { template: '<div />' } },
       { path: '/spaces/:spaceId?', name: 'spaces', component: { template: '<div />' } },
       { path: '/search', name: 'search', component: { template: '<div />' } },
@@ -280,7 +280,7 @@ describe('application shell', () => {
   })
 
   it.each([
-    ['/ai-today', 'Today'],
+    ['/today', 'Today'],
     ['/inbox?filter=starred', 'Mail'],
     ['/tasks?project=work', 'Plan'],
     ['/calendar', 'Plan'],
