@@ -1,3 +1,12 @@
+export const SAVED_VIEW_SCOPES = [
+  { value: 'all', label: 'All', icon: 'search' },
+  { value: 'mail', label: 'Mail', icon: 'filter_alt' },
+  { value: 'documents', label: 'Docs', icon: 'description' },
+  { value: 'tasks', label: 'Tasks', icon: 'task_alt' },
+  { value: 'events', label: 'Events', icon: 'calendar_month' },
+  { value: 'files', label: 'Files', icon: 'attach_file' },
+]
+
 export const SAVED_VIEW_FOLDERS = [
   { value: 'all', label: 'All mail' },
   { value: 'inbox', label: 'Inbox' },
@@ -6,6 +15,19 @@ export const SAVED_VIEW_FOLDERS = [
   { value: 'snoozed', label: 'Snoozed' },
   { value: 'done', label: 'Done' },
 ]
+
+export function savedViewScope(view) {
+  return SAVED_VIEW_SCOPES.some((option) => option.value === view?.scope) ? view.scope : 'mail'
+}
+
+export function savedViewScopeLabel(scope) {
+  return SAVED_VIEW_SCOPES.find((option) => option.value === scope)?.label ?? 'Mail'
+}
+
+export function savedViewIcon(view) {
+  const scope = savedViewScope(view)
+  return SAVED_VIEW_SCOPES.find((option) => option.value === scope)?.icon ?? 'filter_alt'
+}
 
 // A view runs as its query plus the folder. OR binds loosest in mail search,
 // so `a OR b in:inbox` would mean `a OR (b in:inbox)`: a query with OR (or |)
@@ -19,12 +41,23 @@ export function savedViewSearchQuery(query, folder) {
 }
 
 export function savedViewRoute(view) {
+  const scope = savedViewScope(view)
+  if (scope === 'mail') {
+    return {
+      name: 'search',
+      query: {
+        q: savedViewSearchQuery(view.query, view.folder ?? 'all'),
+        scope: 'mail',
+        mode: 'keyword',
+        view: view.id,
+      },
+    }
+  }
   return {
     name: 'search',
     query: {
-      q: savedViewSearchQuery(view.query, view.folder),
-      scope: 'mail',
-      mode: 'keyword',
+      q: view.query.trim(),
+      scope,
       view: view.id,
     },
   }
@@ -32,10 +65,62 @@ export function savedViewRoute(view) {
 
 export function savedViewMatchesRoute(view, route) {
   if (!view || route.query.view !== view.id) return false
+  const scope = savedViewScope(view)
   const target = savedViewRoute(view).query
-  return (
-    route.query.q === target.q && route.query.scope === 'mail' && route.query.mode === 'keyword'
-  )
+  if (scope === 'mail') {
+    return (
+      route.query.q === target.q && route.query.scope === 'mail' && route.query.mode === 'keyword'
+    )
+  }
+  const routeScope = SAVED_VIEW_SCOPES.some((option) => option.value === route.query.scope)
+    ? route.query.scope
+    : 'all'
+  return route.query.q === target.q && routeScope === scope && route.query.mode !== 'keyword'
+}
+
+export function savedViewMatchesSearch(view, query, scope = 'all') {
+  if (!view) return false
+  const trimmed = String(query ?? '').trim()
+  if (!trimmed) return false
+  const viewScope = savedViewScope(view)
+  if (viewScope !== scope) return false
+  if (viewScope === 'mail') {
+    const draft = savedViewDraftFromQuery(trimmed)
+    return (
+      savedViewSearchQuery(view.query, view.folder ?? 'all') ===
+      savedViewSearchQuery(draft.query, draft.folder)
+    )
+  }
+  return view.query.trim() === trimmed
+}
+
+const MAX_NAME_LENGTH = 60
+
+function sanitizeName(text) {
+  return [...String(text ?? '')]
+    .filter((char) => {
+      const code = char.codePointAt(0)
+      return code >= 32 && code !== 127
+    })
+    .join('')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+export function pinnedSearchName(query, scope, existingViews = []) {
+  const taken = new Set(existingViews.map((view) => String(view.name ?? '').toLocaleLowerCase()))
+  const base = sanitizeName(query) || savedViewScopeLabel(scope)
+  const direct = base.slice(0, MAX_NAME_LENGTH).trim()
+  if (!taken.has(direct.toLocaleLowerCase())) return direct
+  const suffix = ` (${savedViewScopeLabel(scope)})`
+  const scoped = `${base.slice(0, MAX_NAME_LENGTH - suffix.length).trim()}${suffix}`
+  if (!taken.has(scoped.toLocaleLowerCase())) return scoped
+  for (let n = 2; n <= 99; n++) {
+    const numSuffix = ` ${n}`
+    const candidate = `${base.slice(0, MAX_NAME_LENGTH - numSuffix.length).trim()}${numSuffix}`
+    if (!taken.has(candidate.toLocaleLowerCase())) return candidate
+  }
+  return direct
 }
 
 // Ad-hoc search can contain in: directly. Move a recognized folder into the

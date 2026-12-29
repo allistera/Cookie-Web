@@ -7,6 +7,7 @@ import { authHeaders } from '../lib/authHeaders'
 import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import {
   SAVED_VIEW_FOLDERS,
+  SAVED_VIEW_SCOPES,
   savedViewRoute,
   savedViewSearchQuery,
 } from '../features/mail/savedViews'
@@ -27,8 +28,24 @@ const nameInput = ref(null)
 const preview = ref(null)
 let previewSeq = 0
 
+const SCOPE_HINTS = {
+  all: 'Searches mail, documents, open tasks, events and files together.',
+  mail: 'Words, "phrases", from:, to:, tag:, has:attachment, is:starred, is:unread, is:read, before:/after:YYYY-MM-DD, larger:/smaller:5M and filename:pdf. Combine them with OR, NOT (or -) and brackets.',
+  documents: 'Searches document titles and contents. Supports tag: and is:starred.',
+  tasks: 'Searches open task titles and descriptions.',
+  events:
+    'Searches event titles, locations and descriptions. Supports before: and after:YYYY-MM-DD.',
+  files: 'Searches text inside uploaded files and email attachments.',
+}
+
 const editor = computed(() => store.editor)
 const isEdit = computed(() => editor.value?.mode === 'edit')
+const isMail = computed(() => (editor.value?.scope ?? 'mail') === 'mail')
+const dialogTitle = computed(() => {
+  if (isEdit.value) return 'Edit saved view'
+  return isMail.value ? 'Save mail view' : 'Pin search'
+})
+const scopeHint = computed(() => SCOPE_HINTS[editor.value?.scope ?? 'mail'] ?? SCOPE_HINTS.mail)
 
 watch(
   () => Boolean(store.editor),
@@ -46,9 +63,9 @@ watch(
   { immediate: true },
 )
 
-// The query and folder feed the preview, so an edit makes it stale.
+// The query, scope and folder feed the preview, so an edit makes it stale.
 watch(
-  () => [editor.value?.query, editor.value?.folder],
+  () => [editor.value?.query, editor.value?.scope, editor.value?.folder],
   () => {
     preview.value = null
     previewSeq++
@@ -59,28 +76,51 @@ function close() {
   store.closeEditor()
 }
 
+function previewRowLabel(row) {
+  if (row.type === 'email') return row.subject || '(no subject)'
+  if (row.type === 'task') return row.content || '(untitled task)'
+  return row.title || '(untitled)'
+}
+
 async function runPreview() {
   const fields = editor.value
   if (!fields?.query.trim()) return
   const seq = ++previewSeq
-  preview.value = { loading: true, rows: [], error: '' }
+  const scope = fields.scope ?? 'mail'
+  preview.value = { loading: true, rows: [], error: '', scope }
   try {
-    const params = new URLSearchParams({
-      q: savedViewSearchQuery(fields.query, fields.folder),
-      scope: 'mail',
-      mode: 'keyword',
-      limit: String(PREVIEW_LIMIT),
-      offset: '0',
-    })
+    const params =
+      scope === 'mail'
+        ? new URLSearchParams({
+            q: savedViewSearchQuery(fields.query, fields.folder),
+            scope: 'mail',
+            mode: 'keyword',
+            limit: String(PREVIEW_LIMIT),
+            offset: '0',
+          })
+        : new URLSearchParams({
+            q: fields.query.trim(),
+            scope,
+            limit: String(PREVIEW_LIMIT),
+            offset: '0',
+          })
+    if (scope === 'all' || scope === 'events') {
+      params.set('timeZone', Intl.DateTimeFormat().resolvedOptions().timeZone)
+    }
     const data = await jsonRequest(`${SEARCH_API_URL}/search?${params}`, {
       ...UNTRACKED,
       headers: await authHeaders(),
     })
     if (seq !== previewSeq) return
+    const results = data.results ?? []
     preview.value = {
       loading: false,
       error: '',
-      rows: (data.results ?? []).filter((row) => row.type === 'email').slice(0, PREVIEW_LIMIT),
+      scope,
+      rows: (scope === 'mail' ? results.filter((row) => row.type === 'email') : results).slice(
+        0,
+        PREVIEW_LIMIT,
+      ),
       total: data.estimatedTotalHits ?? 0,
     }
   } catch (error) {
@@ -90,6 +130,7 @@ async function runPreview() {
     preview.value = {
       loading: false,
       rows: [],
+      scope,
       error: queryError ?? 'Could not preview this search.',
     }
   }
@@ -98,12 +139,13 @@ async function runPreview() {
 async function save({ asNew = false } = {}) {
   const fields = editor.value
   if (!fields) return
-  const { name, query, folder } = fields
+  const { name, query, scope, folder } = fields
+  const payload = scope === 'mail' ? { name, query, folder } : { name, query, scope }
   const editing = isEdit.value && !asNew
   const wasOpen = editing && route.query.view === fields.id
   const view = editing
-    ? await store.updateView(fields.id, { name, query, folder }, fields.base)
-    : await store.createView({ name, query, folder })
+    ? await store.updateView(fields.id, payload, fields.base)
+    : await store.createView(payload)
   if (!view) return
   store.closeEditor()
   // A new view opens straight away; an edited one only refreshes if it is
@@ -117,14 +159,20 @@ async function save({ asNew = false } = {}) {
   <dialog
     ref="dialog"
     class="saved-view-editor"
-    :aria-label="isEdit ? 'Edit saved view' : 'Save mail view'"
+    :aria-label="dialogTitle"
     @cancel.prevent="close"
     @click.stop
     @keydown.stop
   >
     <form v-if="editor" method="dialog" @submit.prevent="save()">
-      <h2>{{ isEdit ? 'Edit saved view' : 'Save mail view' }}</h2>
-      <p>Saved views use keyword search. Choose the folder explicitly.</p>
+      <h2>{{ dialogTitle }}</h2>
+      <p>
+        {{
+          isMail
+            ? 'Saved mail views use keyword search. Choose the folder explicitly.'
+            : 'Pinned searches stay in the sidebar and open straight to matching results.'
+        }}
+      </p>
       <label>
         Name
         <input ref="nameInput" v-model="editor.name" type="text" maxlength="60" required />
@@ -134,6 +182,14 @@ async function save({ asNew = false } = {}) {
         <input v-model="editor.query" type="text" maxlength="470" required />
       </label>
       <label>
+        Search in
+        <select v-model="editor.scope">
+          <option v-for="scope in SAVED_VIEW_SCOPES" :key="scope.value" :value="scope.value">
+            {{ scope.label }}
+          </option>
+        </select>
+      </label>
+      <label v-if="isMail">
         Folder
         <select v-model="editor.folder">
           <option v-for="folder in SAVED_VIEW_FOLDERS" :key="folder.value" :value="folder.value">
@@ -141,11 +197,7 @@ async function save({ asNew = false } = {}) {
           </option>
         </select>
       </label>
-      <p class="saved-view-editor-hint">
-        Words, "phrases", from:, to:, tag:, has:attachment, is:starred, is:unread, is:read,
-        before:/after:YYYY-MM-DD, larger:/smaller:5M and filename:pdf. Combine them with OR, NOT (or
-        -) and brackets.
-      </p>
+      <p class="saved-view-editor-hint">{{ scopeHint }}</p>
 
       <div class="saved-view-preview">
         <button
@@ -163,13 +215,13 @@ async function save({ asNew = false } = {}) {
           <p class="saved-view-preview-status" role="status">
             {{
               preview.rows.length
-                ? `About ${preview.total} matching emails. First ${preview.rows.length}:`
-                : 'No matching emails.'
+                ? `About ${preview.total} matching ${preview.scope === 'mail' ? 'emails' : 'items'}. First ${preview.rows.length}:`
+                : `No matching ${preview.scope === 'mail' ? 'emails' : 'items'}.`
             }}
           </p>
           <ul v-if="preview.rows.length" class="saved-view-preview-list">
-            <li v-for="row in preview.rows" :key="row.id">
-              {{ row.subject || '(no subject)' }}
+            <li v-for="row in preview.rows" :key="`${row.type ?? 'row'}-${row.id}`">
+              {{ previewRowLabel(row) }}
             </li>
           </ul>
         </template>

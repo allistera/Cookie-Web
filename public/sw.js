@@ -74,6 +74,43 @@ self.addEventListener('message', (event) => {
   }
 })
 
+const EMAIL_NOTIFICATION_ACTIONS = new Set(['done', 'snooze', 'reply'])
+
+self.addEventListener('notificationclick', (event) => {
+  const data = event.notification?.data ?? {}
+  event.notification?.close?.()
+  const messageId = String(data.messageId ?? '').trim()
+  if (data.type !== 'email' || !messageId) return
+
+  const action = EMAIL_NOTIFICATION_ACTIONS.has(event.action) ? event.action : 'open'
+  const focusWindow = action === 'open' || action === 'reply'
+  const targetPath =
+    action === 'open'
+      ? `/inbox?open=${encodeURIComponent(messageId)}`
+      : `/inbox?open=${encodeURIComponent(messageId)}&action=${encodeURIComponent(action)}`
+
+  event.waitUntil(
+    deliverEmailNotificationAction({
+      action,
+      messageId,
+      targetPath,
+      focusWindow,
+    }),
+  )
+})
+
+async function deliverEmailNotificationAction({ action, messageId, targetPath, focusWindow }) {
+  const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+  const originClients = clients.filter((client) => client.url?.startsWith(self.location.origin))
+  const appClient = originClients.find((client) => client.focused) ?? originClients[0]
+  if (appClient) {
+    if (focusWindow) await appClient.focus?.().catch(() => {})
+    appClient.postMessage({ type: 'NOTIFICATION_ACTION', action, messageId })
+    return
+  }
+  await self.clients.openWindow?.(targetPath)
+}
+
 self.addEventListener('fetch', (event) => {
   const { request } = event
   if (request.method !== 'GET') return

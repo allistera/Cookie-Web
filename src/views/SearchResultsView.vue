@@ -5,16 +5,22 @@ import { useRoute, useRouter } from 'vue-router'
 import { useSearchStore, DEFAULT_SEARCH_LIMIT } from '../stores/search'
 import { useInboxStore, mapEmailRow } from '../stores/inbox'
 import { useSavedViewsStore } from '../stores/savedViews'
+import { useToastStore } from '../stores/toasts'
 import { fileRoute, fileOrigin } from '../features/documents/fileSearch'
 import { eventRoute, eventWhen } from '../features/calendar/eventSearch'
 import { isSomeday } from '../features/tasks/taskSomeday'
 import {
   SAVED_VIEW_FOLDERS,
+  pinnedSearchName,
   savedViewDraftFromQuery,
   savedViewMatchesRoute,
+  savedViewMatchesSearch,
   savedViewNextPageQuery,
   savedViewPageState,
   savedViewPreviousPageQuery,
+  savedViewRoute,
+  savedViewScope,
+  savedViewScopeLabel,
 } from '../features/mail/savedViews'
 import EmailRow from '../components/EmailRow.vue'
 import { lazyComponent } from '../router/chunkReload'
@@ -28,6 +34,7 @@ const router = useRouter()
 const store = useSearchStore()
 const inboxStore = useInboxStore()
 const savedViews = useSavedViewsStore()
+const toasts = useToastStore()
 
 const SCOPES = [
   { key: 'all', label: 'All' },
@@ -49,7 +56,19 @@ const currentMode = computed(() => (route.query.mode === 'keyword' ? 'keyword' :
 const activeSavedView = computed(() =>
   savedViews.views.find((view) => savedViewMatchesRoute(view, route)),
 )
-const verifiedPagination = computed(() => Boolean(activeSavedView.value))
+const activeSavedScope = computed(() =>
+  activeSavedView.value ? savedViewScope(activeSavedView.value) : null,
+)
+const matchingPinnedView = computed(
+  () =>
+    activeSavedView.value ??
+    savedViews.views.find((view) =>
+      savedViewMatchesSearch(view, currentQuery.value, currentScope.value),
+    ),
+)
+const verifiedPagination = computed(
+  () => Boolean(activeSavedView.value) && activeSavedScope.value === 'mail',
+)
 const savedPage = computed(() => savedViewPageState(route.query))
 const currentPage = computed(() => {
   if (verifiedPagination.value) return savedPage.value.trail.length
@@ -64,6 +83,9 @@ const canGoPrevious = computed(() =>
 )
 const activeFolder = computed(() =>
   SAVED_VIEW_FOLDERS.find((option) => option.value === activeSavedView.value?.folder),
+)
+const activeScopeLabel = computed(() =>
+  activeSavedScope.value ? savedViewScopeLabel(activeSavedScope.value) : '',
 )
 
 // The route is the source of truth (shareable, back-button friendly): any
@@ -146,11 +168,72 @@ function goToPreviousPage() {
 
 // Both open the shared saved-view form (SavedViewEditor in App.vue).
 function openSaveDialog() {
-  savedViews.openEditor({ draft: savedViewDraftFromQuery(currentQuery.value) })
+  savedViews.openEditor({
+    draft: { ...savedViewDraftFromQuery(currentQuery.value), scope: 'mail' },
+  })
 }
 
 function editActiveView() {
   if (activeSavedView.value) savedViews.openEditor({ view: activeSavedView.value })
+}
+
+async function togglePinSearch() {
+  if (!currentQuery.value || savedViews.saving) return
+  if (!savedViews.loaded) {
+    await savedViews.load()
+    if (!savedViews.loaded) {
+      toasts.notify(savedViews.error || 'Could not load saved views. Try again.', 'error')
+      return
+    }
+  }
+  const existing = matchingPinnedView.value
+  if (existing) {
+    const removed = await savedViews.deleteView(existing.id)
+    if (!removed) {
+      toasts.notify(savedViews.error || 'Could not unpin the search. Please try again.', 'error')
+      return
+    }
+    if (route.query.view === existing.id) {
+      await router.replace({
+        name: 'search',
+        query: { ...route.query, view: undefined, cursor: undefined, trail: undefined },
+      })
+    }
+    toasts.notify(`Unpinned "${existing.name}" from the sidebar.`, 'info', {
+      label: 'Undo',
+      run: async () => {
+        const restored = await savedViews.restoreView(removed.view, removed.index)
+        if (!restored) {
+          toasts.notify(savedViews.error || 'Could not restore the pinned search.', 'error')
+        }
+      },
+    })
+    return
+  }
+
+  const fields =
+    currentScope.value === 'mail'
+      ? (() => {
+          const draft = savedViewDraftFromQuery(currentQuery.value)
+          return {
+            name: pinnedSearchName(draft.query, 'mail', savedViews.views),
+            query: draft.query,
+            folder: draft.folder,
+          }
+        })()
+      : {
+          name: pinnedSearchName(currentQuery.value, currentScope.value, savedViews.views),
+          query: currentQuery.value,
+          scope: currentScope.value,
+        }
+
+  const created = await savedViews.createView(fields)
+  if (!created) {
+    toasts.notify(savedViews.error || 'Could not pin this search. Please try again.', 'error')
+    return
+  }
+  await router.replace(savedViewRoute(created))
+  toasts.notify(`Pinned "${created.name}" to the sidebar.`, 'info')
 }
 
 function askAssistant() {
@@ -240,30 +323,59 @@ const errorMessage = computed(() => {
     <header class="search-results-header">
       <div class="search-results-title-row">
         <h1 class="page-title">{{ activeSavedView?.name || 'Search results' }}</h1>
-        <button
-          v-if="currentQuery && currentScope === 'mail' && !activeSavedView"
-          type="button"
-          class="btn btn-secondary search-save-view"
-          @click="openSaveDialog"
-        >
-          Save as view
-        </button>
-        <button
-          v-if="activeSavedView"
-          type="button"
-          class="btn btn-secondary search-save-view"
-          @click="editActiveView"
-        >
-          Edit view
-        </button>
+        <div v-if="currentQuery" class="search-results-actions">
+          <button
+            type="button"
+            class="btn btn-secondary search-pin-btn"
+            :class="{ pinned: Boolean(matchingPinnedView) }"
+            :aria-pressed="Boolean(matchingPinnedView)"
+            :disabled="savedViews.saving"
+            :title="matchingPinnedView ? 'Unpin from sidebar' : 'Pin search to sidebar'"
+            @click="togglePinSearch"
+          >
+            <span
+              class="material-symbols-outlined"
+              :class="{ 'fill-icon': Boolean(matchingPinnedView) }"
+              aria-hidden="true"
+            >
+              push_pin
+            </span>
+            <span>{{ matchingPinnedView ? 'Pinned' : 'Pin search' }}</span>
+          </button>
+          <button
+            v-if="currentScope === 'mail' && !activeSavedView"
+            type="button"
+            class="btn btn-secondary search-save-view"
+            @click="openSaveDialog"
+          >
+            Save as view
+          </button>
+          <button
+            v-if="activeSavedView"
+            type="button"
+            class="btn btn-secondary search-save-view"
+            @click="editActiveView"
+          >
+            Edit view
+          </button>
+        </div>
       </div>
-      <p v-if="activeSavedView" class="page-subtitle search-results-subtitle">
+      <p
+        v-if="activeSavedView && activeSavedScope === 'mail'"
+        class="page-subtitle search-results-subtitle"
+      >
         Saved mail view · {{ activeFolder?.label }} · Keyword search
+      </p>
+      <p v-else-if="activeSavedView" class="page-subtitle search-results-subtitle">
+        Pinned search · {{ activeScopeLabel }}
       </p>
       <p v-if="currentQuery" class="page-subtitle search-results-subtitle">
         Showing results for <strong>&ldquo;{{ currentQuery }}&rdquo;</strong>
       </p>
-      <p v-if="activeSavedView" class="page-subtitle search-results-subtitle">
+      <p
+        v-if="activeSavedView && activeSavedScope === 'mail'"
+        class="page-subtitle search-results-subtitle"
+      >
         Views can overlap. Saving or deleting a view does not move messages.
       </p>
       <p
@@ -457,9 +569,23 @@ const errorMessage = computed(() => {
 
 .search-results-title-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+}
+
+.search-results-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.search-pin-btn.pinned {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--text-blue);
 }
 
 .search-results-tabs {

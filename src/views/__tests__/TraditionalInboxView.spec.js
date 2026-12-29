@@ -1108,6 +1108,36 @@ describe('TraditionalInboxView inbox tabs', () => {
     expect(rowSubjects(wrapper)).toEqual(['Subject plain-1', 'Subject system-1'])
   })
 
+  it('applies Done, Snooze and Reply notification actions arriving in the route query', async () => {
+    const archive = vi.spyOn(store, 'archiveEmail').mockReturnValue(() => {})
+    await router.replace({ path: '/inbox', query: { open: 'plain-1', action: 'done' } })
+    const wrapper = mountView()
+    await flushPromises()
+    expect(archive).toHaveBeenCalledWith(expect.objectContaining({ id: 'plain-1' }))
+    expect(store.openEmailId).toBeNull()
+    expect(router.currentRoute.value.query.action).toBeUndefined()
+    expect(router.currentRoute.value.query.open).toBeUndefined()
+
+    const update = vi.spyOn(store, 'updateMessage').mockResolvedValue({})
+    await router.replace({ path: '/inbox', query: { open: 'urgent-1', action: 'snooze' } })
+    await flushPromises()
+    expect(update).toHaveBeenCalledWith(
+      'urgent-1',
+      expect.objectContaining({ scheduled_for: expect.any(String) }),
+      false,
+    )
+    expect(router.currentRoute.value.query.action).toBeUndefined()
+
+    const appBus = useAppBusStore()
+    const requestAction = vi.spyOn(appBus, 'requestReaderAction')
+    await router.replace({ path: '/inbox', query: { open: 'team-1', action: 'reply' } })
+    await flushPromises()
+    expect(store.openEmailId).toBe('team-1')
+    expect(requestAction).toHaveBeenCalledWith('reply')
+    expect(router.currentRoute.value.query.action).toBeUndefined()
+    wrapper.unmount()
+  })
+
   it('keeps the selected category active when its name changes', async () => {
     store.inboxTab = 'category:c-team'
     const wrapper = mountView()

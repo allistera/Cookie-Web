@@ -88,7 +88,7 @@ describe('useCommands', () => {
     expect(ids).toContain('open-settings')
   })
 
-  it('navigates to each saved mail view through the command palette', async () => {
+  it('navigates to each saved view and pinned search through the command palette', async () => {
     const savedViews = useSavedViewsStore()
     savedViews.views = [
       {
@@ -97,12 +97,21 @@ describe('useCommands', () => {
         query: 'from:client@example.com',
         folder: 'inbox',
       },
+      {
+        id: '22222222-2222-4222-8222-222222222222',
+        name: 'Dentist visits',
+        query: 'dentist',
+        scope: 'events',
+      },
     ]
     const { commands, push } = await setupCommands()
-    const command = commands.value.find((item) => item.title === 'Go to saved view Client mail')
+    const mailCommand = commands.value.find((item) => item.title === 'Go to saved view Client mail')
+    const pinnedCommand = commands.value.find(
+      (item) => item.title === 'Go to saved view Dentist visits',
+    )
 
-    expect(command).toBeDefined()
-    command.run()
+    expect(mailCommand?.icon).toBe('filter_alt')
+    mailCommand.run()
     expect(push).toHaveBeenCalledWith({
       name: 'search',
       query: {
@@ -110,6 +119,17 @@ describe('useCommands', () => {
         scope: 'mail',
         mode: 'keyword',
         view: savedViews.views[0].id,
+      },
+    })
+
+    expect(pinnedCommand?.icon).toBe('calendar_month')
+    pinnedCommand.run()
+    expect(push).toHaveBeenCalledWith({
+      name: 'search',
+      query: {
+        q: 'dentist',
+        scope: 'events',
+        view: savedViews.views[1].id,
       },
     })
   })
@@ -535,6 +555,9 @@ describe('useCommands', () => {
 
     byId['go-automations'].run()
     expect(push).toHaveBeenCalledWith({ name: 'automations' })
+
+    byId['go-recycle-bin'].run()
+    expect(push).toHaveBeenCalledWith({ name: 'recycle-bin' })
 
     byId['go-drafts'].run()
     expect(push).toHaveBeenCalledWith({ name: 'drafts' })

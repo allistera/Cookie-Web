@@ -173,7 +173,7 @@ export function useRealtimeInbox(store, realtimeRef, isAuthenticated, router) {
           ? showReminderNotification(claimed, openPath)
           : kind === 'push'
             ? showPushNotification(claimed, openPath)
-            : showNewEmailNotification(claimed.message)
+            : await showNewEmailNotification(claimed.message, openPath)
       if (!notification) return
 
       // A refused ack is left alone; only a lost connection is reported.

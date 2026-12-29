@@ -314,19 +314,22 @@ export function planMailQuery(raw) {
 }
 
 /**
- * The saved-view rules of Cookie-Worker's savedViews.js savedQueryError: the
- * mail search language, minus in: (the folder selector owns it) and unknown
- * key: operators (search would keep them as words). Returns the error, or
- * null when the query is a valid saved view.
+ * The saved-view rules of Cookie-Worker's savedViews.js savedQueryError: for
+ * mail views, the mail search language minus in: (the folder selector owns it)
+ * and unknown key: operators; for other scopes, any query the search route
+ * accepts. Returns the error, or null when the query is valid.
  * @param {string} query
+ * @param {string} [scope]
  */
-export function savedQueryError(query) {
+export function savedQueryError(query, scope = 'mail') {
   if (!query || query.length > 470) return 'Enter a search query of 1–470 characters.'
   const parsed = parseMailQuery(query)
   if (!parsed.ok) return parsed.error
   if (!parsed.ast) return 'Enter search words or a supported filter.'
-  if (parsed.unknownOperators.length)
-    return `${parsed.unknownOperators[0]} is not a supported saved-view operator.`
-  if (usesFolder(parsed.ast)) return 'Choose the folder with the folder selector, not in:.'
+  if (scope === 'mail') {
+    if (parsed.unknownOperators.length)
+      return `${parsed.unknownOperators[0]} is not a supported saved-view operator.`
+    if (usesFolder(parsed.ast)) return 'Choose the folder with the folder selector, not in:.'
+  }
   return null
 }

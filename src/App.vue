@@ -289,6 +289,13 @@ const mailSections = computed(() => [
         'visibility_off',
         !store.blockedCount && route.query.filter !== 'blocked',
       ),
+      {
+        id: 'recycle-bin',
+        label: 'Recycle Bin',
+        icon: 'delete',
+        to: '/recycle-bin',
+        active: route.name === 'recycle-bin',
+      },
     ],
   },
   { id: 'saved', label: 'Saved views' },
@@ -792,6 +799,46 @@ watch(isAuthenticated, (authenticated) => {
   store.openMailto(href)
 })
 
+// Notification actions (Done, Snooze, Reply, Open) arrive either from the
+// service worker (browser notifications) or from Cookie Desktop's native
+// macOS notifications. Kept lazy so the startup bundle pays nothing until an
+// action is clicked.
+const pendingNotificationActions = []
+async function handleNotificationAction(payload) {
+  const action = payload?.action
+  const messageId = String(payload?.messageId ?? '').trim()
+  if (!messageId || !['open', 'done', 'snooze', 'reply'].includes(action)) return
+  if (!isAuthenticated.value || !store.userId) {
+    pendingNotificationActions.push({ action, messageId })
+    return
+  }
+  const [{ runEmailNotificationAction }, { useAppBusStore }] = await Promise.all([
+    import('./features/mail/notificationActions'),
+    import('./stores/appBus'),
+  ])
+  await runEmailNotificationAction({
+    action,
+    messageId,
+    store,
+    router,
+    appBus: useAppBusStore(),
+  })
+}
+function onServiceWorkerMessage(event) {
+  if (event.data?.type === 'NOTIFICATION_ACTION') void handleNotificationAction(event.data)
+}
+watch(
+  () => [isAuthenticated.value, store.userId],
+  ([authenticated, userId]) => {
+    if (!authenticated) {
+      pendingNotificationActions.length = 0
+      return
+    }
+    if (!userId || !pendingNotificationActions.length) return
+    for (const next of pendingNotificationActions.splice(0)) void handleNotificationAction(next)
+  },
+)
+
 // Document level click listener to close the profile menu
 function onDocumentClick(e) {
   // Close profile dropdown when clicking outside
@@ -859,7 +906,9 @@ onMounted(() => {
   })
   document.addEventListener('keydown', onGlobalKeydown)
   document.addEventListener('click', onDocumentClick)
+  globalThis.navigator?.serviceWorker?.addEventListener?.('message', onServiceWorkerMessage)
   globalThis.__cookieDesktop?.onOpenMailto?.(openMailto)
+  globalThis.__cookieDesktop?.onNotificationAction?.(handleNotificationAction)
 })
 
 onUnmounted(() => {
@@ -867,6 +916,7 @@ onUnmounted(() => {
   cancelScheduledSearch()
   document.removeEventListener('keydown', onGlobalKeydown)
   document.removeEventListener('click', onDocumentClick)
+  globalThis.navigator?.serviceWorker?.removeEventListener?.('message', onServiceWorkerMessage)
 })
 </script>
 

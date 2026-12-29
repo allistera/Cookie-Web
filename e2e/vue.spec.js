@@ -2310,7 +2310,7 @@ test('saved mail views persist, overlap, reorder, rename, delete, and open from 
   await page.goto('/search?q=floor+plan&scope=mail')
 
   // The sidebar section only appears once a view exists.
-  const savedSection = page.getByRole('region', { name: 'Saved mail views' })
+  const savedSection = page.getByRole('region', { name: 'Saved views' })
   await expect(page.getByRole('button', { name: 'Save as view' })).toBeVisible()
   await expect(savedSection).toHaveCount(0)
 
@@ -2329,7 +2329,7 @@ test('saved mail views persist, overlap, reorder, rename, delete, and open from 
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Plans' })).toBeVisible()
   await expect(
-    page.getByRole('navigation', { name: 'Saved mail views' }).getByText('Plans'),
+    page.getByRole('navigation', { name: 'Saved views' }).getByText('Plans'),
   ).toBeVisible()
 
   // The sidebar manager must not dismiss an open reader or pass modal keys
@@ -2375,7 +2375,7 @@ test('saved mail views persist, overlap, reorder, rename, delete, and open from 
   await expect(rows.nth(1).getByLabel('View name')).toHaveValue('Renamed plans')
   await manager.getByRole('button', { name: 'Save changes' }).click()
 
-  const nav = page.getByRole('navigation', { name: 'Saved mail views' })
+  const nav = page.getByRole('navigation', { name: 'Saved views' })
   await expect(nav.locator('.nav-text')).toHaveText(['Client plans', 'Renamed plans'])
 
   // Deleting from a view's menu is immediate and can be undone; Undo puts
@@ -2399,7 +2399,7 @@ test('a saved view can be created from the command palette and edited, with a pr
   page,
 }) => {
   await page.goto('/inbox')
-  await expect(page.getByRole('region', { name: 'Saved mail views' })).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Saved views' })).toHaveCount(0)
 
   // The palette opens the form even while the empty sidebar section is hidden.
   await page.locator('body').press('/')
@@ -2415,7 +2415,7 @@ test('a saved view can be created from the command palette and edited, with a pr
   await expect(page.getByRole('heading', { name: 'Floor plans', exact: true })).toBeVisible()
 
   // Edit from the sidebar menu: the open view updates to the new definition.
-  const nav = page.getByRole('navigation', { name: 'Saved mail views' })
+  const nav = page.getByRole('navigation', { name: 'Saved views' })
   await nav.getByRole('button', { name: 'Actions for Floor plans' }).click()
   await nav.getByRole('menuitem', { name: 'Edit' }).click()
   editor = page.getByRole('dialog', { name: 'Edit saved view' })
@@ -2445,6 +2445,35 @@ test('a saved view can be created from the command palette and edited, with a pr
   await expect(editor.getByRole('alert')).toHaveText('OR needs a search term on both sides.')
   await editor.getByRole('button', { name: 'Cancel' }).click()
   await expect(editor).toBeHidden()
+})
+
+test('a favourite search can be pinned to the sidebar from any scope and unpinned with Undo', async ({
+  page,
+}) => {
+  await page.goto('/search?q=floor+plan')
+  const pinButton = page.locator('.search-pin-btn')
+  await expect(pinButton).toContainText('Pin search')
+  await expect(page.getByRole('region', { name: 'Saved views' })).toHaveCount(0)
+
+  await pinButton.click()
+  const nav = page.getByRole('navigation', { name: 'Saved views' })
+  await expect(nav.getByText('floor plan')).toBeVisible()
+  await expect(pinButton).toContainText('Pinned')
+  await expect(page.getByRole('heading', { name: 'floor plan', exact: true })).toBeVisible()
+  await expect(page.getByText('Pinned search · All')).toBeVisible()
+
+  await page.reload()
+  await expect(nav.getByText('floor plan')).toBeVisible()
+  await expect(pinButton).toContainText('Pinned')
+
+  // Unpinning removes it from the sidebar and offers Undo.
+  await pinButton.click()
+  await expect(page.getByRole('region', { name: 'Saved views' })).toHaveCount(0)
+  await expect(pinButton).toContainText('Pin search')
+  const toast = page.locator('.toast', { hasText: 'Unpinned "floor plan" from the sidebar.' })
+  await toast.getByRole('button', { name: 'Undo' }).click()
+  await expect(nav.getByText('floor plan')).toBeVisible()
+  await expect(pinButton).toContainText('Pinned')
 })
 
 test('saved mail view pages follow verified cursors despite misleading estimates, and navigate back', async ({

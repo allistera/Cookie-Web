@@ -19,7 +19,12 @@ import { useDocumentTemplatesStore } from '../stores/documentTemplates'
 import { useSavedViewsStore } from '../stores/savedViews'
 import { useBucketsStore } from '../stores/buckets'
 import { useBucketPin } from './useBucketCandidate'
-import { savedViewDraftFromQuery, savedViewRoute } from '../features/mail/savedViews'
+import {
+  SAVED_VIEW_SCOPES,
+  savedViewDraftFromQuery,
+  savedViewIcon,
+  savedViewRoute,
+} from '../features/mail/savedViews'
 import { scheduleChoices } from '../utils/schedule'
 
 // Snooze presets offered as palette entries. Filtered against the live
@@ -376,19 +381,28 @@ export function useCommands() {
         id: 'new-saved-view',
         title: 'New saved view',
         icon: 'filter_alt',
-        // On a search, start from that search.
-        run: () =>
-          savedViews.openEditor({
-            draft:
-              route.name === 'search' && route.query.q
-                ? savedViewDraftFromQuery(String(route.query.q))
-                : {},
-          }),
+        // On a search, start from that search and its active scope.
+        run: () => {
+          if (route.name === 'search' && route.query.q) {
+            const query = String(route.query.q)
+            const scope = SAVED_VIEW_SCOPES.some((option) => option.value === route.query.scope)
+              ? route.query.scope
+              : 'all'
+            savedViews.openEditor({
+              draft:
+                scope === 'mail'
+                  ? { ...savedViewDraftFromQuery(query), scope: 'mail' }
+                  : { query: query.trim(), scope },
+            })
+            return
+          }
+          savedViews.openEditor()
+        },
       },
       ...savedViews.views.map((view) => ({
         id: `go-saved-view-${view.id}`,
         title: `Go to saved view ${view.name}`,
-        icon: 'filter_alt',
+        icon: savedViewIcon(view),
         run: () => router.push(savedViewRoute(view)),
       })),
       {
@@ -414,6 +428,12 @@ export function useCommands() {
         title: 'Go to Automations',
         icon: 'bolt',
         run: () => router.push({ name: 'automations' }),
+      },
+      {
+        id: 'go-recycle-bin',
+        title: 'Go to Recycle Bin',
+        icon: 'delete',
+        run: () => router.push({ name: 'recycle-bin' }),
       },
       {
         id: 'go-starred',

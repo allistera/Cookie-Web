@@ -50,4 +50,87 @@ describe('service worker shell', () => {
     expect(runtime.put).toHaveBeenCalledExactlyOnceWith(request, 'copy')
     expect(runtime.delete).not.toHaveBeenCalled()
   })
+
+  it('routes Done and Snooze notification clicks to an open tab without stealing focus', async () => {
+    const listeners = {}
+    const origin = 'https://cookie.example'
+    const appClient = {
+      url: `${origin}/tasks`,
+      focused: false,
+      focus: vi.fn(async () => {}),
+      postMessage: vi.fn(),
+    }
+    const openWindow = vi.fn(async () => {})
+    runInNewContext(readFileSync(join(ROOT, 'public/sw.js'), 'utf8'), {
+      URL,
+      encodeURIComponent,
+      self: {
+        location: new URL(origin),
+        clients: {
+          matchAll: vi.fn(async () => [appClient]),
+          openWindow,
+        },
+        addEventListener: (type, listener) => (listeners[type] = listener),
+      },
+    })
+
+    const close = vi.fn()
+    const pending = []
+    listeners.notificationclick({
+      action: 'done',
+      notification: { data: { type: 'email', messageId: 'm1' }, close },
+      waitUntil: (promise) => pending.push(promise),
+    })
+    await Promise.all(pending)
+    expect(close).toHaveBeenCalledOnce()
+    expect(appClient.focus).not.toHaveBeenCalled()
+    expect(appClient.postMessage).toHaveBeenCalledWith({
+      type: 'NOTIFICATION_ACTION',
+      action: 'done',
+      messageId: 'm1',
+    })
+    expect(openWindow).not.toHaveBeenCalled()
+
+    // Reply focuses the window before delivering the action.
+    const replyPending = []
+    listeners.notificationclick({
+      action: 'reply',
+      notification: { data: { type: 'email', messageId: 'm1' }, close },
+      waitUntil: (promise) => replyPending.push(promise),
+    })
+    await Promise.all(replyPending)
+    expect(appClient.focus).toHaveBeenCalledOnce()
+    expect(appClient.postMessage).toHaveBeenLastCalledWith({
+      type: 'NOTIFICATION_ACTION',
+      action: 'reply',
+      messageId: 'm1',
+    })
+  })
+
+  it('opens the inbox with the notification action query when no app window is open', async () => {
+    const listeners = {}
+    const origin = 'https://cookie.example'
+    const openWindow = vi.fn(async () => {})
+    runInNewContext(readFileSync(join(ROOT, 'public/sw.js'), 'utf8'), {
+      URL,
+      encodeURIComponent,
+      self: {
+        location: new URL(origin),
+        clients: {
+          matchAll: vi.fn(async () => []),
+          openWindow,
+        },
+        addEventListener: (type, listener) => (listeners[type] = listener),
+      },
+    })
+
+    const pending = []
+    listeners.notificationclick({
+      action: 'snooze',
+      notification: { data: { type: 'email', messageId: 'm2' }, close: vi.fn() },
+      waitUntil: (promise) => pending.push(promise),
+    })
+    await Promise.all(pending)
+    expect(openWindow).toHaveBeenCalledWith('/inbox?open=m2&action=snooze')
+  })
 })

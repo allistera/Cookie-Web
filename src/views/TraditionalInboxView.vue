@@ -17,6 +17,7 @@ import {
 } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { FEED_ROUTE } from '../features/mail/theFeed'
+import { scheduleChoices } from '../utils/schedule'
 import { markRead } from '../stores/bulkRead'
 import { useInboxStore, mapEmailRow } from '../stores/inbox'
 import { useAppBusStore } from '../stores/appBus'
@@ -209,11 +210,51 @@ const { decidingSenders, decidingOpenSender, decideOpenSender } = screening
 // closing the reader does not immediately reopen it; a tab in the window dock
 // asks again (emailOpenRequests) to bring its email back.
 const requestedEmailId = computed(() => (route.query.open ? String(route.query.open) : ''))
+const requestedAction = computed(() =>
+  ['done', 'snooze', 'reply'].includes(String(route.query.action ?? ''))
+    ? String(route.query.action)
+    : '',
+)
 const linkedRequest = computed(() => route.query.linked === '1' && !!requestedEmailId.value)
 const dockedLink = computed(() =>
   store.dockTabs.find((tab) => tab.item?.meta?.linked && tab.item.id === requestedEmailId.value),
 )
 let openedFromRoute = ''
+
+function clearRouteAction(dropOpen = false) {
+  const query = { ...route.query }
+  delete query.action
+  if (dropOpen) delete query.open
+  router.replace({ query })
+}
+
+function applyRequestedAction(email, action, { linked = false } = {}) {
+  if (action === 'done') {
+    clearRouteAction(true)
+    if (!email.isArchived) store.archiveEmail(email)
+    return
+  }
+  if (action === 'snooze') {
+    clearRouteAction(true)
+    const choice = scheduleChoices()[0]
+    if (choice) void scheduleEmail(store, email, choice.date.toISOString(), choice.label)
+    return
+  }
+  openedFromRoute = email.id
+  if (linked) {
+    store.openReader(email, { linked: true })
+  } else {
+    if (activeTab.value && !emailInTab(email, activeTab.value)) {
+      const home = inboxTabs.value.find((tab) => emailInTab(email, tab.id))
+      if (home) store.setInboxTab(home.id)
+    }
+    store.openReader(email)
+  }
+  if (action === 'reply') {
+    clearRouteAction(false)
+    appBus.requestReaderAction('reply')
+  }
+}
 
 // Clear a dismissed or unavailable citation so clicking it again navigates
 // even when we are still on the same inbox page.
@@ -222,12 +263,14 @@ function clearLinkedRequest(id) {
   const query = { ...route.query }
   delete query.open
   delete query.linked
+  delete query.action
   router.replace({ query })
 }
 
-// File search and restored dock tabs may link to sent, archived or older
-// messages outside every loaded list. Hydrate by id without adding a list row.
-async function restoreLinkedEmail(id, tab) {
+// File search, restored dock tabs, and cold-started notification actions may
+// link to sent, archived or older messages outside every loaded list. Hydrate
+// by id without adding a list row.
+async function restoreLinkedEmail(id, tab, action = '') {
   const controller = new AbortController()
   onWatcherCleanup(() => controller.abort())
   const { signal } = controller
@@ -245,13 +288,11 @@ async function restoreLinkedEmail(id, tab) {
     if (!current()) return
     if (row?.id !== id) throw new Error('Missing linked message')
     if (tab) tab.linkedEmail = mapEmailRow(row)
-    else {
-      openedFromRoute = id
-      store.openReader(mapEmailRow(row), { linked: true })
-    }
+    else applyRequestedAction(mapEmailRow(row), action, { linked: true })
   } catch {
     if (current()) {
-      clearLinkedRequest(id)
+      if (action) clearRouteAction(true)
+      else clearLinkedRequest(id)
       store.notify('Could not reopen this message. Try again.', 'error')
     }
   }
@@ -260,33 +301,24 @@ async function restoreLinkedEmail(id, tab) {
 watch(
   [
     requestedEmailId,
+    requestedAction,
     () => store.emailById(requestedEmailId.value) ?? dockedLink.value?.linkedEmail,
     () => appBus.emailOpenRequests,
+    () => store.isInboxLoaded,
     dockedLink,
     linkedRequest,
   ],
-  ([id, email, requests, tab, linked], [, , previousRequests] = []) => {
+  ([id, action, email, requests, inboxLoaded, tab, linked], [, , , previousRequests] = []) => {
     if (!id || requests !== previousRequests) openedFromRoute = ''
-    if (!id || openedFromRoute === id) return
+    if (!id || (openedFromRoute === id && !action)) return
     if (!email) {
       // Close the displaced reader before the async lookup captures its
       // state. A subsequent choice of a different message still wins.
       if (linked && store.openEmailId && store.openEmailId !== id) store.closeReader()
-      if (tab || linked) void restoreLinkedEmail(id, tab)
+      if (tab || linked || (action && inboxLoaded)) void restoreLinkedEmail(id, tab, action)
       return
     }
-    openedFromRoute = id
-    if (tab || linked) {
-      store.openReader(email, { linked: true })
-      return
-    }
-    // A linked email outside the saved tab would be closed again as soon as
-    // the list settles, so move to a tab that holds it first.
-    if (activeTab.value && !emailInTab(email, activeTab.value)) {
-      const home = inboxTabs.value.find((tab) => emailInTab(email, tab.id))
-      if (home) store.setInboxTab(home.id)
-    }
-    store.openReader(email)
+    applyRequestedAction(email, action, { linked: Boolean(tab || linked) })
   },
   { immediate: true },
 )
