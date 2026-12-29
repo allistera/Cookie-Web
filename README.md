@@ -28,9 +28,11 @@ When you return to the tab, Today keeps the previous list and calendar visible w
 
 **Find a time** checks the displayed week and the next one, on weekdays from 09:00 to 17:00 local time. It uses the task estimate, or 30 minutes, and leaves room for timed tasks, events, preparation and travel. Days with all-day appointments are skipped. It adds an event with a link to the task on the usual calendar for new events. The task keeps its deadline. Choose **Undo** within ten seconds to remove the new event.
 
-**Automations** (`/automations`) lists your personal automations and email rules. Use a switch to turn one on or off. Select the text for its details, settings and available actions. **More automation options** opens recent activity, advanced setup, email rules, templates, connections, the MCP server, Chat and ChatGPT.
+**Automations** (`/automations`) lists personal automations. Use a switch to turn one on or off. Select the text for its details, settings and available actions. **More automation options** opens recent activity, advanced setup, templates, connections, the MCP server, Chat and ChatGPT.
 
-Describe an email rule, or start with a schedule followed by a comma and an instruction. **Create automation** opens a preview. Check the trigger and action, choose any missing label and select **Confirm and turn on** to save. If an email rule cannot express the request, **Review with an email trigger** offers a separate preview. This option runs the instruction for every new email that passes screening. Use **Advanced setup** for narrower sender, subject or label filters and external connections.
+Start with a schedule followed by a comma and an instruction. **Create automation** opens a preview. Check the trigger and action, then select **Confirm and turn on** to save. For an instruction without a schedule, **Review with an email trigger** previews an automation that runs for every new email that passes screening. Use **Advanced setup** for narrower sender, subject or label filters and external connections.
+
+Create and manage email rules in **Settings → Rules** (`/settings/rules`). They are separate from the Automations list and its running count.
 
 The four-square **Spaces** button lists your saved spaces. Choose **New space**, enter a name and select **Create space** to start empty. You can also turn a Bucket into a space. Escape, clicking outside or choosing a link closes the menu.
 

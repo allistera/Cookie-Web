@@ -774,12 +774,21 @@ test('Automation switches, review and keyboard controls work across widths', asy
     })
     expect(res.ok()).toBe(true)
   }
+  const ruleRequests = []
+  const saves = []
+  page.on('request', (req) => {
+    const { pathname } = new URL(req.url())
+    if (pathname.endsWith('/labels/rules') || pathname.endsWith('/rule-draft'))
+      ruleRequests.push(pathname)
+    if (pathname.endsWith('/automations') && req.method() === 'POST') saves.push(req.postDataJSON())
+  })
   await page.goto('/automations/dashboard')
   await expect(page).toHaveURL(/\/automations$/)
   const dashboard = page.getByTestId('automations-dashboard')
   const heading = dashboard.getByRole('heading', { level: 1 })
-  await expect(heading).toContainText('4 running.')
-  await expect(dashboard.getByRole('switch')).toHaveCount(5)
+  await expect(heading).toContainText('2 running.')
+  await expect(dashboard.getByRole('switch')).toHaveCount(2)
+  await expect(dashboard.locator('a[href="/settings/rules"]')).toHaveCount(0)
   await page.mouse.move(0, 0)
   for (const width of [1280, 375, 1600]) {
     await page.setViewportSize({ width, height: width === 375 ? 812 : 800 })
@@ -797,12 +806,12 @@ test('Automation switches, review and keyboard controls work across widths', asy
       contentType: 'image/png',
     })
   }
-  const offer = dashboard.getByRole('switch', { name: 'offers' })
-  await offer.press('Space')
-  await expect(heading).toContainText('5 running.')
-  await expect(offer).toBeEnabled()
+  const weekly = dashboard.getByRole('switch', { name: 'Weekly summary' })
+  await weekly.press('Space')
+  await expect(heading).toContainText('1 running.')
+  await expect(weekly).toBeEnabled()
   await page.reload()
-  await expect(offer).toBeChecked()
+  await expect(weekly).not.toBeChecked()
   const menu = dashboard.locator('summary')
   await menu.press('Enter')
   const advanced = dashboard.getByRole('link', { name: 'Advanced setup' })
@@ -810,40 +819,30 @@ test('Automation switches, review and keyboard controls work across widths', asy
   await expect(advanced).toBeHidden()
   await expect(menu).toBeFocused()
 
-  await page.route('**/rule-draft', (route) =>
-    route.fulfill({
-      json: {
-        draft: {
-          name: 'Questions',
-          kind: 'conditions',
-          conditions: [{ field: 'subject', operator: 'contains', value: 'question' }],
-          match_type: 'all',
-          actions: [{ type: 'star' }],
-        },
-      },
-    }),
-  )
-  const saves = []
-  page.on('request', (req) => {
-    if (req.url().endsWith('/labels/rules') && req.method() === 'POST')
-      saves.push(req.postDataJSON())
-  })
   const field = dashboard.getByRole('textbox')
-  await field.fill('Star questions')
+  const description = 'Every weekday at 9am, Review my notes'
+  await field.fill(description)
   await dashboard.getByRole('button', { name: 'Create automation' }).click()
-  await expect(dashboard.locator('aside')).toContainText('When the subject contains “question”')
-  await expect(dashboard.locator('aside')).toContainText('Star the email')
+  await expect(dashboard.locator('aside')).toContainText('Weekdays at 09:00')
+  await expect(dashboard.locator('aside')).toContainText('Review my notes')
   expect(saves).toHaveLength(0)
   await testInfo.attach('automations-review', {
     body: await page.screenshot({ animations: 'disabled' }),
     contentType: 'image/png',
   })
   await dashboard.getByRole('button', { name: 'Edit', exact: true }).click()
-  await expect(field).toHaveValue('Star questions')
+  await expect(field).toHaveValue(description)
   await dashboard.getByRole('button', { name: 'Create automation' }).click()
   await dashboard.getByRole('button', { name: 'Confirm and turn on' }).click()
-  await expect(heading).toContainText('6 running.')
+  await expect(heading).toContainText('2 running.')
   expect(saves).toHaveLength(1)
   await page.reload()
-  await expect(dashboard.getByRole('switch', { name: 'Questions' })).toBeChecked()
+  await expect(dashboard.getByRole('switch', { name: 'Review my notes' })).toBeChecked()
+  await expect(dashboard.getByRole('switch')).toHaveCount(3)
+  expect(ruleRequests).toHaveLength(0)
+
+  await page.goto('/settings/rules')
+  await expect(page.locator('.rule-row')).toHaveCount(3)
+  await expect(page.getByLabel('Enable expense')).toBeChecked()
+  await expect(page.getByLabel('Enable offers')).not.toBeChecked()
 })

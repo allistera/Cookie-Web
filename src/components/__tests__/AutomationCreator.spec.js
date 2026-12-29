@@ -5,26 +5,13 @@ import AutomationCreator from '../AutomationCreator.vue'
 import { useAutomationsStore } from '../../stores/automations'
 import { useInboxStore } from '../../stores/inbox'
 
-const draft = {
-  name: 'Confirmations',
-  kind: 'conditions',
-  match_type: 'any',
-  conditions: [
-    { field: 'from', operator: 'ends_with', value: 'example.org' },
-    { field: 'subject', operator: 'contains', value: 'booking' },
-  ],
-  actions: [
-    { type: 'apply_label', label_id: null },
-    { type: 'create_task', task_due: 'today' },
-  ],
-}
 let inbox, jobs, wrapper
 
 beforeEach(() => {
   setActivePinia(createPinia())
   inbox = useInboxStore()
   jobs = useAutomationsStore()
-  vi.spyOn(inbox, 'requestAiRuleDraft').mockResolvedValue(draft)
+  vi.spyOn(inbox, 'requestAiRuleDraft').mockResolvedValue(null)
   vi.spyOn(inbox, 'createRule').mockResolvedValue({ id: 'saved' })
   vi.spyOn(jobs, 'create').mockResolvedValue({ id: 'saved' })
   wrapper = mount(AutomationCreator, { global: { stubs: { RouterLink: true } } })
@@ -37,25 +24,13 @@ async function preview(text) {
 }
 
 describe('creating automations', () => {
-  it('shows the exact conditions and waits for a valid label and confirmation', async () => {
-    inbox.labels = [{ id: 'known', kind: 'user', name: 'Bookings' }]
+  it('never drafts or saves an email rule from the automation form', async () => {
     await preview('Label my booking messages and make a task')
-    expect(wrapper.text()).toContain(
-      'When the sender ends with “example.org” or the subject contains “booking”',
-    )
-    expect(wrapper.text()).toContain('Create a task due today')
-    expect(wrapper.get('.primary').element.disabled).toBe(true)
-    await wrapper.get('select').setValue('known')
-    expect(wrapper.text()).toContain('Add the label “Bookings”')
+    expect(wrapper.text()).toContain('Start with a schedule or choose a trigger.')
+    expect(wrapper.find('.review').exists()).toBe(false)
+    expect(inbox.requestAiRuleDraft).not.toHaveBeenCalled()
     expect(inbox.createRule).not.toHaveBeenCalled()
-    await wrapper.get('.primary').trigger('click')
-    await flushPromises()
-    expect(inbox.createRule).toHaveBeenCalledExactlyOnceWith({
-      ...draft,
-      actions: [{ type: 'apply_label', label_id: 'known' }, draft.actions[1]],
-    })
     expect(jobs.create).not.toHaveBeenCalled()
-    expect(wrapper.get('textarea').element.value).toBe('')
   })
 
   it('reviews a schedule, allows editing and cancelling and respects optional Cookie access', async () => {
@@ -90,15 +65,15 @@ describe('creating automations', () => {
     expect(jobs.create).not.toHaveBeenCalled()
   })
 
-  it('offers a separate, explicit email trigger preview when interpretation fails', async () => {
-    inbox.requestAiRuleDraft.mockRejectedValueOnce(new Error('Unsupported action'))
+  it('requires an explicit email trigger preview and saves a personal automation', async () => {
     await preview('When a reservation arrives, add it to the calendar')
-    expect(wrapper.get('[role=alert]').text()).toBe('Unsupported action')
+    expect(wrapper.find('.review').exists()).toBe(false)
     await wrapper.get('.problem button').trigger('click')
     expect(wrapper.text()).toContain('Every new email that passes screening')
     expect(wrapper.text()).toContain('When a reservation arrives, add it to the calendar')
     expect(jobs.create).not.toHaveBeenCalled()
     await wrapper.get('.primary').trigger('click')
+    expect(inbox.createRule).not.toHaveBeenCalled()
     expect(jobs.create).toHaveBeenCalledWith(
       expect.objectContaining({ trigger: expect.objectContaining({ event: 'email_received' }) }),
     )

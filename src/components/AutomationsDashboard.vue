@@ -10,14 +10,13 @@ import {
   formatMoment,
   isChainTrigger,
 } from '../features/automations/automationJobs'
-import { jobTrigger, mailTrigger, mailResult } from '../features/automations/automationRules'
+import { jobTrigger } from '../features/automations/automationRules'
 import {
   AUTOMATION_SECTIONS,
   NEW_AUTOMATION_SECTION,
   automationRoute,
   automationSettingsRoute,
 } from '../features/automations/automations'
-import { useInboxStore } from '../stores/inbox'
 import { useAutomationsStore } from '../stores/automations'
 
 const EXAMPLE = 'Every Friday, add a task to review what I completed this week'
@@ -30,47 +29,25 @@ const dryRunResult = ref(null)
 const preview = ref(null)
 const dryRunningId = ref(null)
 
-const inbox = useInboxStore()
 const loading = ref(true)
-const mailFailed = ref(false)
-const updating = ref(new Set())
 const expanded = ref(null)
 const menu = ref(null)
 const history = ref(null)
 const showActivity = ref(false)
-const failed = computed(() => mailFailed.value || store.loadFailed)
-const rows = computed(() => [
-  ...(store.loadFailed
-    ? []
-    : store.personalAutomations.map((item) => ({
-        key: 'job-' + item.id,
-        item,
-        trigger: jobTrigger(item, store.automations),
-        result: item.instruction?.length <= 120 ? item.instruction : item.name,
-        busy: store.busy.includes(item.id),
-      }))),
-  ...(mailFailed.value
-    ? []
-    : inbox.rules.map((item) => ({
-        key: 'mail-' + item.id,
-        item,
-        mail: true,
-        trigger: mailTrigger(item),
-        result: mailResult(item, inbox),
-        busy: updating.value.has(item.id),
-      }))),
-])
+const rows = computed(() =>
+  store.personalAutomations.map((item) => ({
+    key: 'job-' + item.id,
+    item,
+    trigger: jobTrigger(item, store.automations),
+    result: item.instruction?.length <= 120 ? item.instruction : item.name,
+    busy: store.busy.includes(item.id),
+  })),
+)
 const count = computed(() => rows.value.filter((row) => row.item.enabled).length)
 
 async function load() {
   loading.value = true
-  const [, rules] = await Promise.all([
-    store.load(),
-    inbox.loadRules().catch(() => false),
-    inbox.loadLabels(),
-    inbox.loadCategories(),
-  ])
-  mailFailed.value = rules === false
+  await store.load()
   loading.value = false
 }
 
@@ -137,19 +114,11 @@ async function runFromPreview() {
   else await store.runNow(automationId)
 }
 
-async function toggle(row, event) {
+async function toggle(item, event) {
   const box = event.target
-  const { item, mail } = row
-  if (mail) updating.value.add(item.id)
-  try {
-    const changed = mail
-      ? await inbox.updateRule(item, { enabled: box.checked })
-      : await store.setEnabled(item.id, box.checked)
-    // Restore the native checkbox when the server refuses the change.
-    if (!changed) box.checked = item.enabled
-  } finally {
-    if (mail) updating.value.delete(item.id)
-  }
+  const changed = await store.setEnabled(item.id, box.checked)
+  // Restore the native checkbox when the server refuses the change.
+  if (!changed) box.checked = item.enabled
 }
 
 function remove(automation) {
@@ -165,7 +134,11 @@ function remove(automation) {
       <header>
         <h1 id="dashboard-list-title">
           What Cookie handles.<span aria-live="polite">{{
-            loading ? 'Loading…' : failed ? 'Some rules unavailable.' : count + ' running.'
+            loading
+              ? 'Loading…'
+              : store.loadFailed
+                ? 'Automations unavailable.'
+                : count + ' running.'
           }}</span>
         </h1>
         <details ref="menu" @keydown.esc.prevent="escape">
@@ -185,7 +158,6 @@ function remove(automation) {
           <div class="options" @click="closeMenu">
             <button type="button" @click="openHistory">Recent activity</button>
             <RouterLink :to="createRoute">Advanced setup</RouterLink>
-            <RouterLink to="/settings/rules">Email rules</RouterLink>
             <RouterLink
               v-for="section in AUTOMATION_SECTIONS.slice(1)"
               :key="section.id"
@@ -198,21 +170,16 @@ function remove(automation) {
           </div>
         </details>
       </header>
-      <p v-if="!loading && failed" class="dashboard-note" role="alert">
-        <span v-if="store.loadFailed">Could not load your automations.</span>
-        <span v-if="mailFailed">Could not load your email rules.</span>
+      <p v-if="!loading && store.loadFailed" class="dashboard-note" role="alert">
+        Could not load your automations.
         <button type="button" @click="load">Try again</button>
       </p>
       <p v-else-if="!loading && !rows.length" class="dashboard-note">
         You have no automations yet.
         <RouterLink :to="createRoute">Create one</RouterLink>
       </p>
-      <ul v-if="!loading" class="dashboard-automations">
-        <li
-          v-for="row in rows"
-          :key="row.key"
-          :data-testid="row.mail ? 'dashboard-mail-rule' : 'dashboard-automation'"
-        >
+      <ul v-else-if="!loading" class="dashboard-automations">
+        <li v-for="row in rows" :key="row.key" data-testid="dashboard-automation">
           <div class="rule">
             <button
               type="button"
@@ -232,7 +199,7 @@ function remove(automation) {
                 :checked="row.item.enabled"
                 :disabled="row.busy"
                 :aria-label="row.item.name || row.trigger + ', ' + row.result"
-                @change="toggle(row, $event)"
+                @change="toggle(row.item, $event)"
               />
               <span aria-hidden="true"></span>
             </label>
@@ -241,46 +208,43 @@ function remove(automation) {
             <strong v-if="row.item.name" class="dashboard-automation-name">{{
               row.item.name
             }}</strong>
-            <RouterLink v-if="row.mail" to="/settings/rules">Manage email rules</RouterLink>
-            <template v-else>
-              <p v-if="row.item.instruction !== row.result">{{ row.item.instruction }}</p>
-              <p class="dashboard-automation-when">
-                {{ automationWhen(row.item, undefined, store.automations) }}
-              </p>
-              <div class="actions">
-                <RouterLink
-                  class="dashboard-settings"
-                  :to="automationSettingsRoute(row.item.id)"
-                  :aria-label="'Settings for ' + row.item.name"
-                  >Settings</RouterLink
-                >
-                <button
-                  type="button"
-                  :disabled="row.busy"
-                  :aria-label="'Dry run ' + row.item.name"
-                  @click="dryRun(row.item)"
-                >
-                  {{ dryRunningId === row.item.id ? 'Dry running…' : 'Dry run' }}
-                </button>
-                <button
-                  type="button"
-                  :disabled="row.busy"
-                  :aria-label="'Run ' + row.item.name + ' now'"
-                  @click="runNow(row.item)"
-                >
-                  Run now
-                </button>
-                <button
-                  type="button"
-                  class="dashboard-delete"
-                  :disabled="row.busy"
-                  :aria-label="'Delete ' + row.item.name"
-                  @click="remove(row.item)"
-                >
-                  Delete
-                </button>
-              </div>
-            </template>
+            <p v-if="row.item.instruction !== row.result">{{ row.item.instruction }}</p>
+            <p class="dashboard-automation-when">
+              {{ automationWhen(row.item, undefined, store.automations) }}
+            </p>
+            <div class="actions">
+              <RouterLink
+                class="dashboard-settings"
+                :to="automationSettingsRoute(row.item.id)"
+                :aria-label="'Settings for ' + row.item.name"
+                >Settings</RouterLink
+              >
+              <button
+                type="button"
+                :disabled="row.busy"
+                :aria-label="'Dry run ' + row.item.name"
+                @click="dryRun(row.item)"
+              >
+                {{ dryRunningId === row.item.id ? 'Dry running…' : 'Dry run' }}
+              </button>
+              <button
+                type="button"
+                :disabled="row.busy"
+                :aria-label="'Run ' + row.item.name + ' now'"
+                @click="runNow(row.item)"
+              >
+                Run now
+              </button>
+              <button
+                type="button"
+                class="dashboard-delete"
+                :disabled="row.busy"
+                :aria-label="'Delete ' + row.item.name"
+                @click="remove(row.item)"
+              >
+                Delete
+              </button>
+            </div>
           </div>
         </li>
       </ul>
