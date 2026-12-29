@@ -2,7 +2,6 @@
 import { computed, reactive, ref } from 'vue'
 
 defineProps({
-  address: { type: String, required: true },
   dates: { type: Array, default: () => [] },
   busy: { type: Boolean, default: false },
 })

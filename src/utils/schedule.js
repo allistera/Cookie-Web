@@ -7,7 +7,6 @@ function atMorning(date) {
   return result
 }
 
-/** @internal */
 export function tomorrowMorning(now = new Date()) {
   const result = atMorning(now)
   result.setDate(result.getDate() + 1)

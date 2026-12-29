@@ -904,7 +904,6 @@ async function clearKeepInTouch(address) {
             </section>
 
             <PersonDatesSection
-              :address="person.address"
               :dates="peopleStore.detail.dates"
               :busy="peopleStore.mutatingKey.startsWith('date-')"
               @add="handleAddDate"

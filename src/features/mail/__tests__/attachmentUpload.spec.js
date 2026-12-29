@@ -2,11 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { SEND_API_URL } from '../../../lib/apiWorkers'
 import { MAX_ATTACHMENT_BYTES } from '../attachmentLimits'
-import { ATTACHMENTS_URL, attachmentSizeError, uploadAttachment } from '../attachmentUpload'
-
-function fakeFile(name, size, type = 'application/pdf') {
-  return { name, size, type }
-}
+import { uploadAttachment } from '../attachmentUpload'
 
 function realFile(name, type = 'application/pdf') {
   return new File(['%PDF-1.4 fixture'], name, { type })
@@ -21,28 +17,6 @@ function responding(status, payload) {
     json: async () => payload,
   }))
 }
-
-describe('ATTACHMENTS_URL', () => {
-  it('is the send Worker route the iOS composer also uploads to', () => {
-    expect(ATTACHMENTS_URL).toBe(`${SEND_API_URL}/send/attachments`)
-  })
-})
-
-describe('attachmentSizeError', () => {
-  it('accepts an ordinary file', () => {
-    expect(attachmentSizeError(fakeFile('plan.pdf', 1024))).toBeNull()
-  })
-
-  it('rejects an empty file and one past the ceiling', () => {
-    expect(attachmentSizeError(fakeFile('empty.pdf', 0))).toMatch(/empty/i)
-    expect(attachmentSizeError(fakeFile('big.pdf', MAX_ATTACHMENT_BYTES + 1))).toMatch(/17MB/)
-  })
-
-  it('rejects a pick whose size cannot be read', () => {
-    expect(attachmentSizeError({ name: 'odd.pdf' })).toMatch(/could not be read/i)
-    expect(attachmentSizeError(fakeFile('odd.pdf', 'NaN'))).toMatch(/could not be read/i)
-  })
-})
 
 describe('uploadAttachment', () => {
   const stored = { id: 'attachment-1', filename: 'plan.pdf' }
@@ -67,12 +41,15 @@ describe('uploadAttachment', () => {
     expect([...options.body.keys()]).toEqual(['file'])
   })
 
-  it('refuses an oversized file before spending an upload', async () => {
-    const fetchImpl = responding(201, { attachment: stored })
-
-    await expect(
-      uploadAttachment(fakeFile('big.pdf', MAX_ATTACHMENT_BYTES + 1), { authHeaders, fetchImpl }),
-    ).rejects.toThrow(/17MB/)
+  it.each([
+    ['empty', { size: 0 }, /empty/i],
+    ['oversized', { size: MAX_ATTACHMENT_BYTES + 1 }, /17MB/],
+    ['missing size', {}, /could not be read/i],
+    ['invalid size', { size: 'NaN' }, /could not be read/i],
+    ['negative size', { size: -1 }, /could not be read/i],
+  ])('rejects a file before upload (%s)', async (_reason, file, message) => {
+    const fetchImpl = vi.fn()
+    await expect(uploadAttachment(file, { authHeaders, fetchImpl })).rejects.toThrow(message)
     expect(fetchImpl).not.toHaveBeenCalled()
   })
 

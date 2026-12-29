@@ -760,16 +760,6 @@ export const useInboxStore = defineStore('inbox', {
       this.spamRetentionLoaded = true
     },
 
-    // Digest rows can precede their mailbox page. Use the same write queue
-    // as the reader so an earlier toggle cannot overtake the digest read.
-    async markTopicItemRead(item) {
-      if (!item?.unread) return
-      const generation = this.composeGeneration
-      const email = this.emailById(item.message_id) ?? { id: item.message_id, unread: true }
-      await this.setUnread(email, false, { digest: true })
-      if (generation === this.composeGeneration) item.unread = email.unread
-    },
-
     // Mark the referenced email Done. Apply local state after persistence so
     // failed updates can restore the view without repairing cached mail.
     async completeTopicItem(item) {

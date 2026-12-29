@@ -49,10 +49,10 @@ describe('pinning', () => {
   })
 
   it('pins whatever the showing view registered', () => {
-    expect(store.pinCandidate()).toBeNull()
+    expect(store.togglePin(store.candidate)).toBeNull()
     store.setCandidate('view-1', email)
     expect(store.isCandidatePinned).toBe(false)
-    expect(store.pinCandidate()).toBe('pinned')
+    expect(store.togglePin(store.candidate)).toBe('pinned')
     expect(store.isCandidatePinned).toBe(true)
   })
 

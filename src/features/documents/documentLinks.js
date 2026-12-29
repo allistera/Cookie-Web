@@ -3,7 +3,6 @@
 // pasted `//evil.com/...` or a hostile query never counts as a Cookie link.
 // The Worker has a twin parser (shared/documentLinks.js) with the same rules.
 
-/** @internal */
 export const LINK_TYPES = ['document', 'email', 'task', 'event', 'file']
 
 const UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'

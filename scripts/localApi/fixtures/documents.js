@@ -8,7 +8,6 @@ import { fixtureDocumentId, fixtureFolderId } from './ids.js'
 export const FIXTURE_PROJECTS_FOLDER_ID = fixtureFolderId(1)
 /** @internal */
 export const FIXTURE_KITCHEN_FOLDER_ID = fixtureFolderId(2)
-/** @internal */
 export const FIXTURE_FLOOR_PLAN_DOCUMENT_ID = fixtureDocumentId(1)
 /** @internal */
 export const FIXTURE_SCRATCHPAD_DOCUMENT_ID = fixtureDocumentId(2)

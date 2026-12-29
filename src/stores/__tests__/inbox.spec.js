@@ -6650,8 +6650,8 @@ describe('Inbox Store', () => {
     })
   })
 
-  describe('markTopicItemRead', () => {
-    it('keeps a digest read newer than a mark-unread overlapping an inbox load', async () => {
+  describe('read state across inbox and reader copies', () => {
+    it('keeps a reader update newer than a mark-unread overlapping an inbox load', async () => {
       const store = useInboxStore()
       const row = { id: 'm1', sent_at: new Date().toISOString(), is_unread: false }
       store.traditionalEmails = [mapEmailRow(row)]
@@ -6660,8 +6660,8 @@ describe('Inbox Store', () => {
       const write = vi.spyOn(store, 'updateMessage').mockResolvedValue({})
       const loading = store.loadEmails()
       const unread = store.setUnread(store.traditionalEmails[0], true)
-      const item = { message_id: row.id, unread: true }
-      await Promise.all([unread, store.markTopicItemRead(item)])
+      const item = { id: row.id, unread: true }
+      await Promise.all([unread, store.setUnread(item, false)])
       page.resolve({ emails: [row], unreadCount: 5 })
       await loading
       expect(write).toHaveBeenLastCalledWith('m1', { is_unread: false })
@@ -6676,8 +6676,8 @@ describe('Inbox Store', () => {
       store.unreadInboxCount = 5
       const updateMessage = vi.spyOn(store, 'updateMessage').mockResolvedValue({ ok: true })
 
-      const item = { message_id: 'msg-1', unread: true }
-      await store.markTopicItemRead(item)
+      const item = { id: 'msg-1', unread: true }
+      await store.setUnread(item, false)
 
       expect(updateMessage).toHaveBeenCalledWith('msg-1', { is_unread: false })
       expect(item.unread).toBe(false)
@@ -6688,17 +6688,25 @@ describe('Inbox Store', () => {
     it('does nothing for an item that is already read', async () => {
       const store = useInboxStore()
       const updateMessage = vi.spyOn(store, 'updateMessage')
-      await store.markTopicItemRead({ message_id: 'msg-1', unread: false })
+      await store.setUnread({ id: 'msg-1', unread: false }, false)
       expect(updateMessage).not.toHaveBeenCalled()
     })
 
-    it('leaves the dot and the count when the update fails, and rejects', async () => {
+    it('restores the reader, inbox row and count and reports a failed update', async () => {
       const store = useInboxStore()
       store.unreadInboxCount = 5
       vi.spyOn(store, 'updateMessage').mockRejectedValue(new Error('boom'))
 
-      const item = { message_id: 'msg-1', unread: true }
-      await expect(store.markTopicItemRead(item)).rejects.toThrow('boom')
+      const item = { id: 'msg-1', unread: true }
+      store.traditionalEmails = [{ ...item }]
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      await store.setUnread(item, false)
+
+      expect(useToastStore().toasts.at(-1)).toMatchObject({
+        kind: 'error',
+        message: 'Failed to update read state.',
+      })
+      expect(store.traditionalEmails[0].unread).toBe(true)
 
       expect(item.unread).toBe(true)
       expect(store.unreadInboxCount).toBe(5)
