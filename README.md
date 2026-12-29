@@ -6,7 +6,11 @@ System-wide architecture, component, data-model, AI, and operations guides live 
 
 ![Cookie’s AI Today dashboard with suggested to-dos, email triage, and daily news](docs/images/ai-today.png)
 
-Header search combines mail, documents, open tasks, stored calendar events and files.
+The shared top bar opens **Today** (AI Today), **Mail** (Inbox), **Plan** (Calendar) and **Automations**. Use the account initial for Settings and logout. The app switcher and quick tools sit above the sidebar. On narrow screens choose **Show navigation** to reach them.
+
+The four-square **Spaces** button lists your saved spaces. Choose **New space**, enter a name and select **Create space** to start empty. You can also turn a Bucket into a space. Escape, clicking outside or choosing a link closes the menu.
+
+Press **Cmd+K** on Mac or **Ctrl+K** on Windows to focus search. Header search combines mail, documents, open tasks, stored calendar events and files.
 Choose **Files** to search the text of PDF and Word uploads and email attachments.
 A result opens the original message or uploaded file. The assistant can also
 cite a matching passage. Indexing runs in the background, including English
@@ -173,7 +177,7 @@ Cookie-Worker lives in the separate [Cookie-Worker repository](https://github.co
 - The bucket collects emails, documents, tasks and calendar events for a piece
   of work in hand. Press `b` on an open email, document, task or event (or pick
   Pin to Bucket in the `/` palette) to pin it; the first pin makes the bucket and
-  its button at the top right of the header. The button opens a panel listing
+  its button above the sidebar. The button opens a panel listing
   the pinned items, each of which opens where it lives (an email goes back to
   the folder it was pinned from, so it must still be listed there); typing on
   the panel's title names the bucket and clicking its icon changes it. Pressing `b` on an

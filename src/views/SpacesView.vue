@@ -1,9 +1,10 @@
 <script setup>
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import DocumentIcon from '../components/DocumentIcon.vue'
 import SpaceWorkspace from '../components/SpaceWorkspace.vue'
-import { spaceRequest } from '../lib/spaces'
+import { BUCKET_DEFAULT_ICON } from '../lib/bucketStorage'
+import { spaceBody, spaceRequest } from '../lib/spaces'
 import { useBucketsStore } from '../stores/buckets'
 
 const route = useRoute()
@@ -14,10 +15,40 @@ const space = ref(null)
 const loading = ref(false)
 const error = ref('')
 const retry = ref(0)
+const creating = computed(() => !route.params.spaceId && route.query.new === '1')
+const name = ref('')
+const saving = ref(false)
+const createError = ref('')
+
+async function createSpace() {
+  if (!name.value.trim() || saving.value) return
+  saving.value = true
+  createError.value = ''
+  const from = router.currentRoute.value
+  try {
+    const result = await spaceRequest('', {
+      method: 'POST',
+      body: spaceBody({ title: name.value, icon: BUCKET_DEFAULT_ICON, items: [] }),
+    })
+    if (router.currentRoute.value === from)
+      await router.replace({ name: 'spaces', params: { spaceId: result.id } })
+  } catch (err) {
+    if (router.currentRoute.value === from)
+      createError.value = err.userMessage || 'Couldn’t create the space. Try again.'
+  } finally {
+    saving.value = false
+  }
+}
+
+watch(creating, () => {
+  name.value = ''
+  createError.value = ''
+})
 
 watch(
-  [() => route.params.spaceId, retry],
+  [() => route.params.spaceId, retry, creating],
   async ([id], _, onCleanup) => {
+    if (creating.value) return
     const controller = new AbortController()
     const { signal } = controller
     onCleanup(() => controller.abort())
@@ -46,7 +77,19 @@ watch(
       <router-link v-if="route.params.spaceId" class="back" to="/spaces">
         <span aria-hidden="true" class="material-symbols-outlined">arrow_back</span>All Spaces
       </router-link>
-      <p v-if="loading" role="status" class="page-subtitle">Loading…</p>
+      <form v-if="creating" class="new-space-form" @submit.prevent="createSpace">
+        <h1 class="page-title">New space</h1>
+        <label for="space-name">Space name</label>
+        <input id="space-name" v-model="name" required maxlength="120" :disabled="saving" />
+        <p v-if="createError" role="alert">{{ createError }}</p>
+        <div>
+          <button class="btn btn-primary" :disabled="saving || !name.trim()" type="submit">
+            {{ saving ? 'Creating…' : 'Create space' }}
+          </button>
+          <RouterLink v-if="!saving" class="btn btn-text" to="/spaces">Cancel</RouterLink>
+        </div>
+      </form>
+      <p v-else-if="loading" role="status" class="page-subtitle">Loading…</p>
       <div v-else-if="error" role="alert">
         {{ error }} <button class="btn btn-secondary" @click="retry++">Try again</button>
       </div>
@@ -102,6 +145,32 @@ watch(
 </template>
 
 <style scoped>
+.new-space-form {
+  display: grid;
+  gap: var(--space-2);
+  max-width: 440px;
+  margin: var(--space-4) auto;
+}
+
+.new-space-form input {
+  min-width: 0;
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--font-body);
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-color);
+  background: var(--bg-card);
+  color: var(--text-primary);
+}
+
+.new-space-form :is(input, .btn) {
+  min-height: var(--target-size);
+}
+
+.new-space-form :focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
 .spaces-view {
   height: 100%;
   overflow: auto;

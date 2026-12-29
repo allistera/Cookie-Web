@@ -5,6 +5,8 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { AUTH0_INJECTION_KEY } from '@auth0/auth0-vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App.vue'
+import * as spacesApi from '../lib/spaces'
+import AppTopBar from '../components/AppTopBar.vue'
 import { useInboxStore } from '../stores/inbox'
 import { useToastStore } from '../stores/toasts'
 import { pauseInbox, resumeInbox } from '../features/mail/inboxPause'
@@ -47,6 +49,7 @@ beforeEach(() => {
       { path: '/', redirect: '/inbox' },
       { path: '/ai-today', name: 'ai-inbox', component: { template: '<div />' } },
       { path: '/inbox', name: 'traditional-inbox', component: { template: '<div />' } },
+      { path: '/spaces/:spaceId?', name: 'spaces', component: { template: '<div />' } },
       { path: '/search', name: 'search', component: { template: '<div />' } },
       { path: '/calendar', name: 'calendar', component: { template: '<div />' } },
       { path: '/documents', name: 'documents', component: { template: '<div />' } },
@@ -83,7 +86,7 @@ async function render(path = '/') {
     global: {
       plugins: [router],
       provide: { [AUTH0_INJECTION_KEY]: auth },
-      stubs: { RouterLink: false, SidebarLayout: false },
+      stubs: { RouterLink: false, SidebarLayout: false, AppTopBar },
     },
   })
   await flushPromises()
@@ -276,6 +279,57 @@ describe('application shell', () => {
     expect(current[0].text()).toContain(label)
   })
 
+  it.each([
+    ['/ai-today', 'Today'],
+    ['/inbox?filter=starred', 'Mail'],
+    ['/tasks?project=work', 'Plan'],
+    ['/calendar', 'Plan'],
+    ['/automations/templates', 'Automations'],
+  ])('marks the primary place for %s', async (path, label) => {
+    await render(path)
+    const nav = wrapper.get('nav[aria-label="Primary"]')
+    expect(nav.findAll('a').map((link) => link.text())).toEqual([
+      'Today',
+      'Mail',
+      'Plan',
+      'Automations',
+    ])
+    expect(nav.findAll('[aria-current="page"]').map((link) => link.text())).toEqual([label])
+  })
+
+  it('aborts stale Spaces requests and lets the user retry a failed list', async () => {
+    let pending
+    const load = vi
+      .spyOn(spacesApi, 'spaceRequest')
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            pending = resolve
+          }),
+      )
+      .mockRejectedValueOnce(new Error('Offline'))
+      .mockResolvedValueOnce({ spaces: [] })
+    await render()
+    const button = wrapper.get('.spaces-trigger')
+    await button.trigger('click')
+    expect(wrapper.get('.spaces [role=status]').text()).toContain('Loading')
+    await key('Escape')
+    expect(load.mock.calls[0][1].signal.aborted).toBe(true)
+    expect(document.activeElement).toBe(button.element)
+    await button.trigger('click')
+    await flushPromises()
+    pending({ spaces: [{ id: 'old', title: 'Old space' }] })
+    await flushPromises()
+    expect(wrapper.get('.spaces [role=alert]').text()).toContain('Couldn’t load spaces')
+    await wrapper.get('.spaces .dropdown button').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.spaces .dropdown').text()).toContain('No spaces yet.')
+    expect(wrapper.get('.spaces .dropdown a').text()).toBe('New space')
+    document.body.click()
+    await nextTick()
+    expect(button.attributes('aria-expanded')).toBe('false')
+  })
+
   it('lists the apps in switcher order', async () => {
     await render('/')
     // Icon ligatures share the item's text, so read only the label spans.
@@ -293,7 +347,7 @@ describe('application shell', () => {
     expect(wrapper.get('.navigation-toggle').attributes('aria-expanded')).toBe('false')
   })
 
-  it('opens profile settings and uses the standalone settings layout', async () => {
+  it('keeps the shared top bar above the settings layout', async () => {
     auth.user.value = { name: 'Example User', email: 'user@example.com', picture: '/avatar.png' }
     await render()
     await wrapper.get('.profile-trigger').trigger('click')
@@ -305,6 +359,8 @@ describe('application shell', () => {
     await wrapper.get('.dropdown-menu-btn').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.path).toBe('/settings/account')
+    expect(wrapper.get('.app-header').exists()).toBe(true)
+    expect(wrapper.find('.profile-dropdown').exists()).toBe(false)
     expect(wrapper.find('.app-container').exists()).toBe(false)
   })
 

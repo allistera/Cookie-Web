@@ -1,3 +1,4 @@
+import '@fontsource-variable/figtree'
 import './assets/main.css'
 
 import { createApp } from 'vue'
