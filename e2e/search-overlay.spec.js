@@ -6,6 +6,7 @@ const shortcuts = [
   'Task',
   'Event',
   'Automation',
+  'Documents',
   'Starred',
   'Commitments',
   'People',
@@ -14,6 +15,7 @@ const shortcuts = [
   'Labels',
   'Sent',
   'All mail',
+  'Documents',
   'Pause inbox',
   'Settings',
 ]
@@ -74,6 +76,37 @@ test('Search opens above Settings and keeps the keyboard inside until dismissed'
   await input.press('ArrowDown')
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/\/mail\/inbox\?filter=starred$/)
+})
+
+test('Search opens the document picker and the library separately by keyboard', async ({
+  page,
+}) => {
+  await page.goto('/today')
+  const dialog = await openSearch(page)
+  const create = dialog.getByRole('button', { name: 'Create Documents', exact: true })
+  const library = dialog.getByRole('button', { name: 'Go to Documents', exact: true })
+  await expect(create).toBeVisible()
+  await expect(library).toBeVisible()
+  await create.press('Enter')
+  const picker = page.getByRole('dialog', { name: 'New document' })
+  await expect(picker.getByRole('button', { name: /Blank document/ })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(picker).toBeHidden()
+
+  await page.goto('/today')
+  await openSearch(page)
+  const input = dialog.getByRole('searchbox')
+  await input.fill('documents')
+  await expect(create).toHaveText('Create Documents')
+  await expect(library).toHaveText('Go to Documents')
+  await input.press('ArrowDown')
+  await expect(create).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(library).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/\/documents$/)
+  await expect(page.getByRole('heading', { name: 'Documents', exact: true })).toBeVisible()
+  await expect(picker).toBeHidden()
 })
 
 test('matches mail, tasks and events, and keeps the full results page available', async ({

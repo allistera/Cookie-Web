@@ -23,15 +23,6 @@ const AUTOMATION = {
   nextRunAt: '2026-11-29T12:00:00.000Z',
   system: false,
 }
-const mailRule = {
-  id: AUTOMATION.id,
-  enabled: true,
-  name: 'Orders',
-  kind: 'conditions',
-  match_type: 'all',
-  conditions: [{ field: 'subject', operator: 'contains', value: 'order' }],
-  actions: [{ type: 'star' }],
-}
 const RUN = {
   id: 'run-1',
   automationId: 'automation-1',
@@ -42,17 +33,12 @@ const RUN = {
 }
 
 let store
-let inbox
 // What the page's read on arrival brings back.
 let loaded
 
 beforeEach(() => {
   setActivePinia(createPinia())
   store = useAutomationsStore()
-  inbox = useInboxStore()
-  vi.spyOn(inbox, 'loadRules').mockResolvedValue(true)
-  vi.spyOn(inbox, 'loadLabels').mockResolvedValue()
-  vi.spyOn(inbox, 'loadCategories').mockResolvedValue()
   loaded = { automations: [], runs: [] }
   vi.spyOn(store, 'load').mockImplementation(async () => {
     store.automations = loaded.automations
@@ -90,29 +76,21 @@ describe('AutomationsDashboard', () => {
     vi.restoreAllMocks()
   })
 
-  it('waits for both sources before counting enabled, personal rules', async () => {
-    let finish
-    inbox.loadRules.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          finish = resolve
-        }),
-    )
-    loaded.automations = [AUTOMATION, { ...AUTOMATION, id: 'hidden', system: true }]
-    inbox.rules = [mailRule, { ...mailRule, id: 'off', enabled: false }]
+  it('shows only personal automations and counts only those that are enabled', async () => {
+    loaded.automations = [
+      AUTOMATION,
+      { ...AUTOMATION, id: 'off', enabled: false },
+      { ...AUTOMATION, id: 'hidden', system: true },
+    ]
     const wrapper = mountDashboard()
-    await flushPromises()
     expect(wrapper.get('h1').text()).toContain('Loading…')
     expect(wrapper.text()).not.toContain('You have no automations yet.')
-    finish(true)
     await flushPromises()
-    expect(wrapper.get('h1 span').text()).toBe('2 running.')
-    expect(wrapper.findAll('[role=switch]')).toHaveLength(3)
+    expect(wrapper.get('h1 span').text()).toBe('1 running.')
+    expect(wrapper.findAll('[role=switch]')).toHaveLength(2)
     const rows = wrapper.findAll('.rule-summary')
     expect(rows[0].get('strong').text()).toBe('Every day at 00:00')
     expect(rows[0].get('span').text()).toBe(AUTOMATION.instruction)
-    expect(rows[1].get('strong').text()).toBe('When the subject contains “order”')
-    expect(rows[1].get('span').text()).toBe('Star the email')
     await rows[0].trigger('click')
     expect(rows[0].attributes('aria-expanded')).toBe('true')
     await rows[1].trigger('click')
@@ -120,27 +98,17 @@ describe('AutomationsDashboard', () => {
     expect(rows[1].attributes('aria-expanded')).toBe('true')
   })
 
-  it('keeps jobs available when mail rules fail and retries without a misleading count', async () => {
-    inbox.loadRules.mockResolvedValueOnce(false)
-    const wrapper = await mountLoaded()
-    expect(wrapper.get('h1').text()).not.toContain('running.')
-    expect(wrapper.get('[role=alert]').text()).toContain('Could not load your email rules.')
-    expect(wrapper.get('.rule-summary').text()).toContain(AUTOMATION.instruction)
-    await wrapper.get('[role=alert] button').trigger('click')
-    await flushPromises()
-    expect(wrapper.get('h1 span').text()).toBe('1 running.')
-  })
-
-  it('restores a refused mail switch even when job and rule ids overlap', async () => {
-    inbox.rules = [mailRule]
-    vi.spyOn(inbox, 'updateRule').mockResolvedValue(false)
-    const wrapper = await mountLoaded()
-    const toggle = wrapper.get('[data-testid="dashboard-mail-rule"] input')
-    await toggle.setValue(false)
-    await flushPromises()
-    expect(inbox.updateRule).toHaveBeenCalledWith(inbox.rules[0], { enabled: false })
-    expect(toggle.element.checked).toBe(true)
-    expect(wrapper.get('h1 span').text()).toBe('2 running.')
+  it('does not fetch or display email rules, even after visiting Settings', async () => {
+    const inbox = useInboxStore()
+    inbox.rules = [{ id: 'saved', name: 'Orders', enabled: true }]
+    const loadRules = vi.spyOn(inbox, 'loadRules').mockResolvedValue(true)
+    const wrapper = await mountLoaded([], [])
+    expect(loadRules).not.toHaveBeenCalled()
+    expect(wrapper.get('h1 span').text()).toBe('0 running.')
+    expect(wrapper.text()).toContain('You have no automations yet.')
+    expect(wrapper.find('[role=switch]').exists()).toBe(false)
+    expect(wrapper.find('a[href="/settings/rules"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('Email rules')
   })
 
   it('opens ChatGPT with the original suggestion and keeps advanced tools accessible', async () => {
@@ -155,7 +123,6 @@ describe('AutomationsDashboard', () => {
         '/automations/chat',
         '/automations/mcp-server',
         '/automations/connections',
-        '/settings/rules',
       ]),
     )
     expect(url.origin).toBe('https://chatgpt.com')

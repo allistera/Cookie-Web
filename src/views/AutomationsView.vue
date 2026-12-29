@@ -20,7 +20,7 @@ const section = computed(() => automationSection(route.params.section))
 </script>
 
 <template>
-  <!-- Dashboard lists automations, email rules and recent activity,
+  <!-- Dashboard lists automations and recent activity,
        Connections is a directory of the services Cookie connects to, with a
        page of details for each (keyed like the form, so that coming back
        from a sign-in starts it afresh), MCP

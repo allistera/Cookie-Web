@@ -29,6 +29,7 @@ const groups = [
       ['new-task', 'Task'],
       ['calendar-create-event', 'Event'],
       ['create-automation', 'Automation'],
+      ['new-document', 'Documents', 'Create Documents'],
     ],
   },
   {
@@ -42,6 +43,7 @@ const groups = [
       ['settings-labels', 'Labels'],
       ['go-sent', 'Sent'],
       ['go-all-mail', 'All mail'],
+      ['go-documents', 'Documents', 'Go to Documents'],
     ],
   },
   { title: 'Do', items: [['pause-inbox'], ['open-settings', 'Settings']] },
@@ -50,9 +52,9 @@ const menu = computed(() => {
   const byId = new Map(commands.value.map((cmd) => [cmd.id, cmd]))
   return groups.map((group) => ({
     title: group.title,
-    items: group.items.flatMap(([id, label]) => {
+    items: group.items.flatMap(([id, label, actionLabel]) => {
       const cmd = byId.get(id)
-      return cmd ? [{ ...cmd, label: label ?? cmd.title, group: group.title }] : []
+      return cmd ? [{ ...cmd, label: label ?? cmd.title, actionLabel, group: group.title }] : []
     }),
   }))
 })
@@ -144,9 +146,12 @@ function run(cmd) {
 function submit() {
   // An unambiguous navigation or creation shortcut works directly. Never
   // guess at a message action or pause the inbox from a search submission.
-  const exact = matches.value.find(
-    (item) => item.label?.toLowerCase() === query.value.toLowerCase(),
-  )
+  const term = query.value.toLowerCase()
+  const exact = matches.value.find((item) => {
+    // "Documents" opens the library. Creation needs an explicit verb.
+    if (item.id === 'new-document') return /^(create|new) documents?$/.test(term)
+    return item.label?.toLowerCase() === term || item.actionLabel?.toLowerCase() === term
+  })
   if (exact && exact.id !== 'pause-inbox') return run(exact)
   if (!canSearch.value) return
   if (route.name === 'search') router.replace(resultsPage.value)
@@ -218,7 +223,13 @@ onMounted(() => {
         <section v-for="group in menu" :key="group.title" :aria-label="group.title">
           <h2>{{ group.title }}</h2>
           <div class="links">
-            <button v-for="item in group.items" :key="item.id" type="button" @click="run(item)">
+            <button
+              v-for="item in group.items"
+              :key="item.id"
+              type="button"
+              :aria-label="item.actionLabel"
+              @click="run(item)"
+            >
               {{ item.label }}
             </button>
           </div>
@@ -229,7 +240,7 @@ onMounted(() => {
           <h2>Actions</h2>
           <div class="links">
             <button v-for="item in matches" :key="item.id" type="button" @click="run(item)">
-              {{ item.label || item.title }}
+              {{ item.actionLabel || item.label || item.title }}
             </button>
           </div>
         </section>
