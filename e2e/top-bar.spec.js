@@ -153,18 +153,22 @@ test('Desktop shortcut links work without a visible switcher', async ({ page }) 
   })
   await page.goto('/today')
   const shortcuts = page.locator('a.app-switcher-menu-item')
-  await expect(shortcuts).toHaveCount(5)
+  await expect(shortcuts).toHaveCount(4)
   for (const [path, target] of [
-    ['/inbox', '/mail/inbox'],
-    ['/tasks', '/plan/tasks'],
-    ['/calendar', '/plan/calendar'],
-    ['/documents', '/documents'],
-    ['/automations', '/automations'],
+    ['/inbox', '/today'],
+    ['/tasks', '/mail'],
+    ['/calendar', '/plan'],
+    ['/documents', '/automations'],
   ]) {
     const shortcut = page.locator('a.app-switcher-menu-item[href="' + path + '"]')
     await expect(shortcut).toBeHidden()
     // Same click as the released Desktop preload script.
     await shortcut.evaluate((link) => link.click())
+    await expect(page).toHaveURL(target)
+  }
+  for (const target of ['/today', '/mail', '/plan', '/automations']) {
+    const navLink = page.locator('.app-header nav a[href="' + target + '"]')
+    await navLink.evaluate((link) => link.click())
     await expect(page).toHaveURL(target)
   }
 })

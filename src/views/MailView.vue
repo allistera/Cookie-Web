@@ -10,7 +10,7 @@ import { useReplyDraft } from '../composables/useReplyDraft'
 import { useRssFeedItems } from '../features/mail/useRssFeedItems'
 import { safeFeedLink } from '../features/mail/rssFeeds'
 import { FEED_ROUTE } from '../features/mail/theFeed'
-import { allMail, mailDate, mailPoints, mailTabs } from '../features/mail/mailView'
+import { mailDate, mailPoints, mailTabs } from '../features/mail/mailView'
 import EmailBody from '../components/EmailBody.vue'
 import MailReply from '../components/MailReply.vue'
 
@@ -208,6 +208,7 @@ onBeforeUnmount(() => {
             :aria-current="tab.id === item.id ? 'page' : undefined"
             >{{ item.label }}</RouterLink
           >
+          <RouterLink to="/mail/inbox">Inbox</RouterLink>
         </nav>
         <details ref="menu" @keydown.esc.prevent="escape">
           <summary ref="menuButton" aria-label="More mail options" title="More mail options">
@@ -225,7 +226,6 @@ onBeforeUnmount(() => {
           </summary>
           <div class="mail-options" @click="closeMenu">
             <button type="button" @click="store.composeNew()">New email</button>
-            <RouterLink :to="allMail">All mail</RouterLink>
             <RouterLink to="/mail/inbox">Inbox by category</RouterLink>
             <RouterLink to="/drafts">Drafts</RouterLink>
             <RouterLink :to="FEED_ROUTE">Feed as posts</RouterLink>
@@ -387,7 +387,7 @@ onBeforeUnmount(() => {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(292px, 28%) minmax(0, 1fr);
+  grid-template-columns: minmax(328px, 28%) minmax(0, 1fr);
   gap: var(--space-4);
   padding: var(--space-3) var(--space-4);
   width: min(100%, 1552px);
@@ -408,7 +408,7 @@ nav {
   justify-content: space-between;
 }
 nav {
-  gap: clamp(12px, 1.9vw, 24px);
+  gap: clamp(10px, 1vw, 20px);
 }
 a,
 button,
