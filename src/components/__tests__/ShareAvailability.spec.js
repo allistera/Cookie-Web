@@ -46,13 +46,33 @@ afterEach(() => {
 })
 
 async function openDialog() {
-  wrapper = mount(ShareAvailability, { attachTo: document.body })
+  wrapper = mount(ShareAvailability, {
+    attachTo: document.body,
+    global: { stubs: { RouterLink: { template: '<a><slot /></a>' } } },
+  })
   await wrapper.get('button').trigger('click')
   await flushPromises()
   return new DOMWrapper(document.querySelector('dialog'))
 }
 
 describe('Share availability review', () => {
+  it('uses saved working hours from Calendar settings without asking every time', async () => {
+    fetchMock.mockReset().mockResolvedValueOnce(
+      json({
+        calendars: [calendar],
+        workingHours: { days: [1, 2, 3, 4], start: '08:30', end: '16:00' },
+      }),
+    )
+    const dialog = await openDialog()
+    expect(dialog.text()).toContain('Working hours: Mon–Thu, 08:30–16:00')
+    expect(dialog.find('input[type="time"]').exists()).toBe(false)
+    await dialog.get('.availability-link-btn').trigger('click')
+    const times = dialog.findAll('input[type="time"]')
+    expect(times).toHaveLength(2)
+    expect(times[0].element.value).toBe('08:30')
+    expect(times[1].element.value).toBe('16:00')
+  })
+
   it('requires a selected calendar and explicit interpretation consent', async () => {
     const dialog = await openDialog()
     expect(dialog.get('button[type="submit"]').attributes()).toHaveProperty('disabled')

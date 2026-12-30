@@ -5,6 +5,7 @@ import {
   calendarEventsUrl,
   calendarSession,
   isCalendarSessionCurrent,
+  useCalendars,
 } from '../composables/useCalendars'
 import { eveningPlan, freeTime } from '../features/mail/eveningReview'
 import { addDays, toIso } from '../features/tasks/taskSchedule'
@@ -17,12 +18,19 @@ const props = defineProps({
   version: { type: Number, required: true },
 })
 const store = useInboxStore()
+const { workingHours, loadCalendars } = useCalendars(
+  (init) => store.authHeaders(init),
+  () => {},
+)
 const day = toIso(props.now)
 const generation = store.composeGeneration
 const review = ref(null)
 const events = ref(null)
 const plan = computed(
-  () => review.value && events.value && eveningPlan(review.value, events.value, props.now),
+  () =>
+    review.value &&
+    events.value &&
+    eveningPlan(review.value, events.value, props.now, workingHours.value),
 )
 const expanded = ref(false)
 const failed = ref(false)
@@ -83,6 +91,7 @@ function reload() {
 }
 watch([() => props.version, () => Math.floor(props.now.getTime() / 300000)], reload)
 onMounted(() => {
+  void loadCalendars()
   reload()
   window.addEventListener('focus', reload)
 })
@@ -171,8 +180,8 @@ async function schedule(task) {
           {{ review.outstanding === 1 ? 'remains' : 'remain' }} outstanding.
           <template v-if="plan"
             >Tomorrow has <strong>{{ count(plan.meetings, 'meeting') }}</strong> and approximately
-            <strong>{{ freeTime(plan.free) }}</strong> of free time between 09:00 and
-            17:00.</template
+            <strong>{{ freeTime(plan.free) }}</strong> of free time between
+            {{ workingHours.start }} and {{ workingHours.end }}.</template
           >
         </p>
         <p v-if="review.reminder" class="reminder">

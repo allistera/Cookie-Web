@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { taskSlotOnDay, weekAxis } from '../features/calendar/plan'
+import { DEFAULT_WORKING_HOURS } from '../features/calendar/workingHours'
 import { minutesToTimeString, timeStringToMinutes } from '../utils/calendarTime'
 
 const props = defineProps({
@@ -8,10 +9,13 @@ const props = defineProps({
   now: { type: Date, required: true },
   today: { type: String, required: true },
   dragging: Object,
+  workingHours: { type: Object, default: () => DEFAULT_WORKING_HOURS },
 })
 const emit = defineEmits(['place'])
 const minute = computed(() => props.now.getHours() * 60 + props.now.getMinutes())
-const axis = computed(() => weekAxis(props.week.days, props.today, minute.value))
+const axis = computed(() =>
+  weekAxis(props.week.days, props.today, minute.value, props.workingHours),
+)
 const details = (item) => {
   if (item.taskId) return { name: 'tasks', query: { project: item.projectId, task: item.taskId } }
   const event = item.segmentOf ?? item
@@ -47,6 +51,7 @@ function dragOver(event, day) {
     day.date,
     props.now,
     point?.minute,
+    props.workingHours,
   )
   event.dataTransfer.dropEffect = slot ? 'move' : 'none'
   const minute = slot ? timeStringToMinutes(slot.start) : null

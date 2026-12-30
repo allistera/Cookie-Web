@@ -3,9 +3,8 @@
 // Everything here is arithmetic on what the Tasks app and the calendar already
 // hold; nothing is stored and nothing leaves the browser.
 
-// The working day the free time is counted in, as minutes from midnight.
-const WORK_START = 9 * 60
-const WORK_END = 17 * 60
+import { DEFAULT_WORKING_HOURS, isWorkingDay, workingHoursMinutes } from '../calendar/workingHours'
+
 // A task with no estimate is taken to need this long, as it is given on the
 // calendar (TIMED_TASK_MINUTES in taskCalendarItems.js).
 export const UNESTIMATED_MINUTES = 30
@@ -55,7 +54,15 @@ export function freeMinutes(events, from, to) {
  * for then and is left out. One set for a time that has passed still needs
  * doing, as does one left over from an earlier day (`date` tells them apart).
  */
-export function dayCapacity({ tasks, events, nowMinutes = null, date = null }) {
+export function dayCapacity({
+  tasks,
+  events,
+  nowMinutes = null,
+  date = null,
+  workingHours = DEFAULT_WORKING_HOURS,
+}) {
+  const { start: workStart, end: workEnd } = workingHoursMinutes(workingHours)
+  const workingDay = date ? isWorkingDay(date, workingHours) : true
   let taskMinutes = 0
   let unestimated = 0
   for (const task of tasks) {
@@ -63,20 +70,31 @@ export function dayCapacity({ tasks, events, nowMinutes = null, date = null }) {
     if (task.blockedBy?.length) continue
     const estimate = Number(task.durationMinutes)
     const minutes = estimate > 0 ? estimate : UNESTIMATED_MINUTES
-    const late = Boolean(date && task.dueDate && task.dueDate !== date)
-    const at = late ? null : minutesOf(task.dueTime)
-    if (at !== null && (at >= WORK_END || at + minutes <= WORK_START)) continue
+    if (workingDay) {
+      const late = Boolean(date && task.dueDate && task.dueDate !== date)
+      const at = late ? null : minutesOf(task.dueTime)
+      if (at !== null && (at >= workEnd || at + minutes <= workStart)) continue
+    }
     if (!(estimate > 0)) unestimated += 1
     taskMinutes += minutes
   }
-  const from =
-    nowMinutes === null ? WORK_START : Math.min(Math.max(nowMinutes, WORK_START), WORK_END)
-  const free = freeMinutes(events, from, WORK_END)
+  if (!workingDay) {
+    return {
+      taskMinutes,
+      freeMinutes: 0,
+      overMinutes: 0,
+      unestimated,
+      workingDay: false,
+    }
+  }
+  const from = nowMinutes === null ? workStart : Math.min(Math.max(nowMinutes, workStart), workEnd)
+  const free = freeMinutes(events, from, workEnd)
   return {
     taskMinutes,
     freeMinutes: free,
     overMinutes: Math.max(0, taskMinutes - free),
     unestimated,
+    workingDay: true,
   }
 }
 
@@ -94,12 +112,16 @@ export function formatMinutes(total) {
  * calendar is known (`calendarKnown` false) only the tasks are stated.
  */
 export function capacityLine(
-  { taskMinutes, freeMinutes: free, overMinutes },
+  { taskMinutes, freeMinutes: free, overMinutes, workingDay = true },
   calendarKnown = true,
 ) {
   if (!taskMinutes) return ''
   const parts = [`${formatMinutes(taskMinutes)} of tasks`]
   if (!calendarKnown) return parts[0]
+  if (!workingDay) {
+    parts.push('Not a working day')
+    return parts.join(' · ')
+  }
   parts.push(`${formatMinutes(free)} free`)
   if (overMinutes) parts.push(`${formatMinutes(overMinutes)} over`)
   return parts.join(' · ')

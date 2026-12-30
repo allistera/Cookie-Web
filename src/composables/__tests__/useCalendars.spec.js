@@ -354,4 +354,32 @@ describe('useCalendars with Google calendars', () => {
     expect(isGoogleCalendarId('work')).toBe(false)
     expect(isGoogleCalendarId(null)).toBe(false)
   })
+
+  it('loads and persists workingHours through /calendars', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          calendars: [{ id: 'work', name: 'Work' }],
+          defaultCalendarId: null,
+          workingHours: { days: [1, 2, 3, 4], start: '08:00', end: '16:00' },
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          workingHours: { days: [1, 2, 3, 4, 5], start: '08:30', end: '16:30' },
+        }),
+      })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const { workingHours, loadCalendars, setWorkingHours } = useCalendars(authHeaders, notify)
+    await loadCalendars()
+    expect(workingHours.value).toEqual({ days: [1, 2, 3, 4], start: '08:00', end: '16:00' })
+
+    const ok = await setWorkingHours({ days: [1, 2, 3, 4, 5], start: '08:30', end: '16:30' })
+    expect(ok).toBe(true)
+    expect(workingHours.value).toEqual({ days: [1, 2, 3, 4, 5], start: '08:30', end: '16:30' })
+  })
 })

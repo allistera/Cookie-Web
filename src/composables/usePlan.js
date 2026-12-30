@@ -32,7 +32,7 @@ export function usePlan() {
   const items = useTaskItemsStore()
   const calendar = useCalendarStore()
   const toasts = useToastStore()
-  const { defaultCalendarId, writableCalendars, loadCalendars } = useCalendars(
+  const { defaultCalendarId, workingHours, writableCalendars, loadCalendars } = useCalendars(
     (init) => inbox.authHeaders(init),
     toasts.notify,
   )
@@ -65,7 +65,9 @@ export function usePlan() {
     () => calendarFailed.value || calendar.eventsTruncated || !!calendar.lastGoogleError,
   )
   const plan = computed(() => planItems(tasks.value, calendar.events, today.value))
-  const week = computed(() => planWeek(monday.value, plan.value.pieces, today.value))
+  const week = computed(() =>
+    planWeek(monday.value, plan.value.pieces, today.value, workingHours.value),
+  )
   const session = calendarSession()
   let disposed = false
   let sequence = 0
@@ -186,8 +188,15 @@ export function usePlan() {
       }
       now.value = new Date()
       const slot = target
-        ? taskSlotOnDay(task, plan.value.pieces, target.date, now.value, target.minute)
-        : findTaskSlot(task, plan.value.pieces, monday.value, now.value)
+        ? taskSlotOnDay(
+            task,
+            plan.value.pieces,
+            target.date,
+            now.value,
+            target.minute,
+            workingHours.value,
+          )
+        : findTaskSlot(task, plan.value.pieces, monday.value, now.value, workingHours.value)
       if (!slot) {
         toasts.notify(
           target
@@ -241,6 +250,7 @@ export function usePlan() {
     currentWeek,
     monday,
     week,
+    workingHours,
     tasks,
     plan,
     destination,

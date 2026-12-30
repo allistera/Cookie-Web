@@ -1,5 +1,5 @@
 <script setup>
-import { computed, inject, nextTick, onMounted, ref } from 'vue'
+import { computed, inject, nextTick, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useInboxStore } from '../stores/inbox'
 import { useToastStore } from '../stores/toasts'
@@ -17,6 +17,11 @@ import {
   pendingGoogleAuthorization,
   rememberGoogleAuthorization,
 } from '../features/calendar/googleCalendarAuth'
+import {
+  formatWorkingHoursSummary,
+  parseWorkingHours,
+  WORKING_DAY_OPTIONS,
+} from '../features/calendar/workingHours'
 import CalendarFeeds from './CalendarFeeds.vue'
 
 const store = useInboxStore()
@@ -28,11 +33,13 @@ const navigateTo = inject(NAVIGATE_TO, leaveTo)
 const {
   calendars,
   defaultCalendarId,
+  workingHours,
   localCalendars,
   subscribedCalendars,
   writableCalendars,
   loadCalendars: fetchCalendars,
   setDefaultCalendar,
+  setWorkingHours,
   syncCalendar,
 } = useCalendars(
   (init) => store.authHeaders(init),
@@ -55,6 +62,22 @@ const CALENDAR_PALETTE = [
 const isLoading = ref(true)
 const defaultSaving = ref(false)
 const defaultError = ref('')
+const workingDays = ref([...workingHours.value.days])
+const workingStart = ref(workingHours.value.start)
+const workingEnd = ref(workingHours.value.end)
+const workingSaving = ref(false)
+const workingError = ref('')
+const workingSummary = computed(() => formatWorkingHoursSummary(workingHours.value))
+
+watch(
+  workingHours,
+  (next) => {
+    workingDays.value = [...next.days]
+    workingStart.value = next.start
+    workingEnd.value = next.end
+  },
+  { deep: true },
+)
 const createMode = ref(null)
 const newCalendarName = ref('')
 const newCalendarSubscriptionUrl = ref('')
@@ -127,6 +150,51 @@ async function chooseDefaultCalendar(event) {
   } finally {
     defaultSaving.value = false
   }
+}
+
+// --- Working hours ---------------------------------------------------------
+
+async function saveWorkingHours(days, start, end) {
+  const next = parseWorkingHours({ days, start, end })
+  if (!next) {
+    workingError.value =
+      days.length === 0 ? 'Choose at least one working day.' : 'End time must be after start time.'
+    return
+  }
+  const previous = {
+    days: [...workingHours.value.days],
+    start: workingHours.value.start,
+    end: workingHours.value.end,
+  }
+  workingSaving.value = true
+  workingError.value = ''
+  try {
+    if (!(await setWorkingHours(next))) throw new Error('PATCH calendars rejected workingHours')
+  } catch (error) {
+    console.error('Failed to save working hours:', error)
+    workingError.value = 'Working hours could not be saved.'
+    workingDays.value = previous.days
+    workingStart.value = previous.start
+    workingEnd.value = previous.end
+  } finally {
+    workingSaving.value = false
+  }
+}
+
+function toggleWorkingDay(day) {
+  if (workingSaving.value || isLoading.value) return
+  const active = workingDays.value.includes(day)
+  if (active && workingDays.value.length === 1) return
+  const nextDays = active
+    ? workingDays.value.filter((item) => item !== day)
+    : [...workingDays.value, day].sort((a, b) => a - b)
+  workingDays.value = nextDays
+  void saveWorkingHours(nextDays, workingStart.value, workingEnd.value)
+}
+
+function changeWorkingTime() {
+  if (workingSaving.value || isLoading.value) return
+  void saveWorkingHours(workingDays.value, workingStart.value, workingEnd.value)
 }
 
 function openCreate(mode) {
@@ -648,6 +716,65 @@ onMounted(async () => {
         </select>
       </div>
       <p v-if="defaultError" class="calendar-settings-error" role="alert">{{ defaultError }}</p>
+    </section>
+
+    <section class="calendar-settings-group" aria-labelledby="working-hours-heading">
+      <div class="calendar-settings-group-header">
+        <div>
+          <h3 id="working-hours-heading" class="settings-section-title">Working hours</h3>
+          <p>
+            Used by Daily Capacity, Share availability, Plan and Evening edition ({{
+              workingSummary
+            }}).
+          </p>
+        </div>
+      </div>
+      <div class="calendar-settings-working-hours">
+        <div class="working-days-group" role="group" aria-label="Working days">
+          <button
+            v-for="day in WORKING_DAY_OPTIONS"
+            :key="day.value"
+            type="button"
+            class="working-day-toggle"
+            :class="{ active: workingDays.includes(day.value) }"
+            :aria-label="day.full"
+            :aria-pressed="workingDays.includes(day.value)"
+            :disabled="
+              isLoading ||
+              workingSaving ||
+              (workingDays.length === 1 && workingDays.includes(day.value))
+            "
+            @click="toggleWorkingDay(day.value)"
+          >
+            {{ day.short }}
+          </button>
+        </div>
+        <div class="working-hours-times">
+          <label>
+            <span>Start</span>
+            <input
+              v-model="workingStart"
+              type="time"
+              step="900"
+              class="settings-select"
+              :disabled="isLoading || workingSaving"
+              @change="changeWorkingTime"
+            />
+          </label>
+          <label>
+            <span>End</span>
+            <input
+              v-model="workingEnd"
+              type="time"
+              step="900"
+              class="settings-select"
+              :disabled="isLoading || workingSaving"
+              @change="changeWorkingTime"
+            />
+          </label>
+        </div>
+      </div>
+      <p v-if="workingError" class="calendar-settings-error" role="alert">{{ workingError }}</p>
     </section>
 
     <section

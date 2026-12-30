@@ -5245,6 +5245,84 @@ body:has(.window-dock) .ni-reader {
   cursor: default;
 }
 
+.calendar-settings-working-hours {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.working-days-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.working-day-toggle {
+  min-width: var(--target-size);
+  min-height: var(--target-size);
+  padding: 0 12px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-pill);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast),
+    border-color var(--transition-fast);
+}
+
+.working-day-toggle:hover:not(:disabled) {
+  background: var(--light-sage);
+  color: var(--text-primary);
+}
+
+.working-day-toggle.active {
+  background: var(--cookie-ink);
+  border-color: var(--cookie-ink);
+  color: var(--cookie-paper);
+}
+
+.working-day-toggle.active:hover:not(:disabled) {
+  background: var(--cookie-forest);
+  border-color: var(--cookie-forest);
+}
+
+.working-day-toggle:disabled {
+  opacity: 0.7;
+  cursor: default;
+}
+
+.working-day-toggle:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.working-hours-times {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.working-hours-times label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.working-hours-times input[type='time'] {
+  min-height: var(--target-size);
+  min-width: 112px;
+}
+
 .settings-account-row {
   display: flex;
   align-items: center;

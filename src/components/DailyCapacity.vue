@@ -1,8 +1,11 @@
 <script setup>
-import { computed, toRef } from 'vue'
+import { computed, onMounted, toRef } from 'vue'
 
+import { useCalendars } from '../composables/useCalendars'
 import { useCapacityEvents } from '../composables/useCapacityEvents'
+import { formatDisplayTime, weekdayNameOf } from '../features/calendar/workingHours'
 import { UNESTIMATED_MINUTES, capacityLine, dayCapacity } from '../features/tasks/dailyCapacity'
+import { useInboxStore } from '../stores/inbox'
 
 // One day's tasks against the time its calendar leaves free, shown above
 // Today and under each day of Upcoming. It turns amber when the tasks do not
@@ -17,6 +20,14 @@ const props = defineProps({
   more: Boolean,
 })
 
+const inbox = useInboxStore()
+const { workingHours, loadCalendars } = useCalendars(
+  (init) => inbox.authHeaders(init),
+  () => {},
+)
+onMounted(() => {
+  void loadCalendars()
+})
 const { eventsByDay, nowMinutes, isLoaded, isPartial } = useCapacityEvents(toRef(props, 'today'))
 
 const capacity = computed(() =>
@@ -25,6 +36,7 @@ const capacity = computed(() =>
     events: eventsByDay.value.get(props.date) ?? [],
     nowMinutes: props.date === props.today ? nowMinutes.value : null,
     date: props.date,
+    workingHours: workingHours.value,
   }),
 )
 const isOver = computed(() => isLoaded.value && capacity.value.overMinutes > 0)
@@ -35,7 +47,11 @@ const line = computed(() => {
 // How the line was arrived at: shown on hover, and read out after it.
 const note = computed(() => {
   const count = capacity.value.unestimated
-  const parts = ['Free time is 9:00 to 17:00, less your calendar events.']
+  const parts = [
+    capacity.value.workingDay
+      ? `Free time is ${formatDisplayTime(workingHours.value.start)} to ${formatDisplayTime(workingHours.value.end)}, less your calendar events.`
+      : `${weekdayNameOf(props.date) || 'This day'} is outside your working days.`,
+  ]
   if (count) {
     parts.push(
       `${count} ${count === 1 ? 'task has' : 'tasks have'} no estimate and ${

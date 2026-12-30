@@ -1,3 +1,5 @@
+import { isoWeekdayOf } from './workingHours'
+
 const MINUTE = 60_000
 const SLOT_STEP_MINUTES = 15
 const dateFormatters = new Map()
@@ -56,10 +58,12 @@ export function availabilityDate(instant, timeZone) {
 // exclude slots crossing an offset change so their displayed duration is clear.
 export function suggestAvailability(
   data,
-  { timeZone, duration, workStart, workEnd },
+  { timeZone, duration, workStart, workEnd, workDays },
   now = Date.now(),
 ) {
   if (!data?.complete || !Array.isArray(data.busy) || !validAvailabilityZone(timeZone)) return []
+  const allowedDays = Array.isArray(workDays) ? new Set(workDays) : null
+  if (allowedDays && allowedDays.size === 0) return []
   const start = data.window?.start
   const end = data.window?.end
   if (
@@ -124,6 +128,7 @@ export function suggestAvailability(
     if (candidate.instant < now || candidate.instant < previousEnd || slotEnd > end) continue
     const last = candidates[i + stepSlots] ?? wall(slotEnd)
     if (candidate.date !== last.date || candidate.time < workStart || last.time > workEnd) continue
+    if (allowedDays && !allowedDays.has(isoWeekdayOf(candidate.date))) continue
     if (
       occurrences.get(`${candidate.date}T${candidate.time}`) !== 1 ||
       occurrences.get(`${last.date}T${last.time}`) !== 1

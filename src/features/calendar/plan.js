@@ -10,6 +10,7 @@ import {
 } from '../../utils/calendarTime'
 import { taskToCalendarItems, TIMED_TASK_MINUTES } from './taskCalendarItems'
 import { timelineSegments } from './travelTime'
+import { DEFAULT_WORKING_HOURS, isWorkingDay, workingHoursMinutes } from './workingHours'
 
 export const mondayOf = (date) => toIso(startOfWeek(date))
 const dayMonth = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long' })
@@ -83,14 +84,21 @@ export function planItems(tasks, events, today) {
 
 // With no minute, offer the first gap on this day. An explicit drop must
 // still fit at the exact time shown in the preview after we refresh.
-export function taskSlotOnDay(task, pieces, date, now, minute = null) {
+export function taskSlotOnDay(
+  task,
+  pieces,
+  date,
+  now,
+  minute = null,
+  workingHours = DEFAULT_WORKING_HOURS,
+) {
   const today = toIso(now)
   if (date < today || (task.dueDate >= today && date > task.dueDate)) return null
   if (pieces.some((piece) => piece.date === date && piece.allDay && !piece.taskId)) return null
   const duration = task.durationMinutes ?? TIMED_TASK_MINUTES
   const minutes =
     now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60 + now.getMilliseconds() / 60000
-  for (const gap of availableSlots(pieces, date, date === today ? minutes : 0)) {
+  for (const gap of availableSlots(pieces, date, date === today ? minutes : 0, workingHours)) {
     const start = minute ?? Math.ceil(gap.start / SNAP_MINUTES) * SNAP_MINUTES
     if (start >= gap.start && start + duration <= gap.end)
       return { date, start: minutesToTimeString(start), duration }
@@ -99,16 +107,17 @@ export function taskSlotOnDay(task, pieces, date, now, minute = null) {
 }
 
 // Check the displayed workweek and the next one.
-export function findTaskSlot(task, pieces, monday, now) {
-  for (let day = 0; day < 12; day++) {
-    if (day % 7 >= 5) continue
-    const slot = taskSlotOnDay(task, pieces, addDays(monday, day), now)
+export function findTaskSlot(task, pieces, monday, now, workingHours = DEFAULT_WORKING_HOURS) {
+  for (let day = 0; day < 14; day++) {
+    const date = addDays(monday, day)
+    if (!isWorkingDay(date, workingHours)) continue
+    const slot = taskSlotOnDay(task, pieces, date, now, null, workingHours)
     if (slot) return slot
   }
   return null
 }
 
-export function planWeek(monday, pieces, today) {
+export function planWeek(monday, pieces, today, workingHours = DEFAULT_WORKING_HOURS) {
   const days = Array.from({ length: 7 }, (_, index) => {
     const date = addDays(monday, index)
     const local = dateFromIso(date)
@@ -121,8 +130,18 @@ export function planWeek(monday, pieces, today) {
       .sort((a, b) => a.minute - b.minute)
     return { date, label, allDay, timed }
   })
-  // Keep a quiet working week compact. Never hide today or a weekend item.
-  if (days.slice(5).every((day) => day.date !== today && !day.allDay.length && !day.timed.length))
+  // Keep a quiet working week compact. Never hide today, a working day, or a weekend item.
+  if (
+    days
+      .slice(5)
+      .every(
+        (day) =>
+          day.date !== today &&
+          !isWorkingDay(day.date, workingHours) &&
+          !day.allDay.length &&
+          !day.timed.length,
+      )
+  )
     days.length = 5
   const range =
     dayMonth.format(dateFromIso(monday)) + ' to ' + dayMonth.format(dateFromIso(days.at(-1).date))
@@ -131,8 +150,9 @@ export function planWeek(monday, pieces, today) {
 
 // A shared time scale. Leave room across the whole week for back-to-back
 // targets, including multiple meetings starting at exactly the same time.
-export function weekAxis(days, today, minute) {
+export function weekAxis(days, today, minute, workingHours = DEFAULT_WORKING_HOURS) {
   const hour = 56
+  const { start: workStart, end: workEnd } = workingHoursMinutes(workingHours)
   const marks = new Map()
   for (const day of days) {
     for (const item of day.timed) {
@@ -141,8 +161,10 @@ export function weekAxis(days, today, minute) {
     }
   }
   const showNow = days.some((day) => day.date === today)
-  const first = Math.floor(Math.min(600, ...marks.keys(), showNow ? minute : 600) / 60) * 60
-  const last = Math.max(17 * 60, ...marks.keys(), showNow ? minute : 0)
+  const anchorStart = workStart < 9 * 60 ? workStart : 600
+  const first =
+    Math.floor(Math.min(anchorStart, ...marks.keys(), showNow ? minute : anchorStart) / 60) * 60
+  const last = Math.max(workEnd, ...marks.keys(), showNow ? minute : 0)
   // Use the same stretched axis for drop targets and calendar entries.
   const levels = []
   const targets = []
