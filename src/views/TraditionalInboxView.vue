@@ -35,12 +35,13 @@ import {
 } from '../composables/useEmailDisplay'
 import EmailRow from '../components/EmailRow.vue'
 import EmptyInboxState from '../components/EmptyInboxState.vue'
-import NextCalendarEvent from '../components/NextCalendarEvent.vue'
 import ReaderPane from '../components/ReaderPane.vue'
 import VirtualList from '../components/VirtualList.vue'
 import { lazyComponent } from '../router/chunkReload'
 import { scheduleIdleTask } from '../lib/scheduleIdleTask'
 
+// The inbox can open without waiting for the next event and its calendar dependencies.
+const NextCalendarEvent = lazyComponent(() => import('../components/NextCalendarEvent.vue'))
 const TheFeed = lazyComponent(() => import('../components/TheFeed.vue'))
 // The bulk bar is its own chunk, kept off the inbox's startup graph. It is
 // fetched once the inbox is idle and then rendered directly, so the first
