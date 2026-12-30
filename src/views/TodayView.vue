@@ -67,9 +67,9 @@ const count = computed(() => {
   return attentionHeading(rows.value.length)
 })
 
-const inEvening = computed(() => now.value.getHours() >= 17)
+const inEvening = computed(() => now.value.getHours() >= 18)
 const editionChoice = ref(null)
-const showReview = computed(() => editionChoice.value ?? inEvening.value)
+const showReview = computed(() => inEvening.value && (editionChoice.value ?? true))
 watch([day, inEvening], () => {
   editionChoice.value = null
 })
@@ -251,7 +251,12 @@ async function draft(row) {
         <div class="more">
           <RouterLink to="/today/briefing">Daily briefing</RouterLink>
           <RouterLink to="/commitments">Commitments</RouterLink>
-          <button type="button" :aria-expanded="showReview" @click="editionChoice = !showReview">
+          <button
+            v-if="inEvening"
+            type="button"
+            :aria-expanded="showReview"
+            @click="editionChoice = !showReview"
+          >
             Evening edition
           </button>
         </div>
@@ -293,8 +298,6 @@ async function draft(row) {
 .date-row a {
   font-size: 15px;
   color: var(--heading-accent);
-  text-decoration: underline;
-  text-underline-offset: 4px;
 }
 .today-date,
 .notice,

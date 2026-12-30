@@ -3,7 +3,6 @@ import {
   DRAFTS_API_URL,
   EMAILS_API_URL,
   MESSAGES_API_URL,
-  SEARCH_API_URL,
   SEND_API_URL,
 } from '../src/lib/apiWorkers.js'
 
@@ -97,7 +96,7 @@ test('Mail previews key points, opens full mail, retains edits and sends only on
   await expect(page).toHaveURL(/\/mail$/)
   await expect(page.locator('#app-navigation')).toHaveCount(0)
   const folders = page.getByRole('navigation', { name: 'Mail folders' })
-  await expect(folders.getByRole('link')).toHaveText(['Needs you', 'Feed', 'Paper trail'])
+  await expect(folders.getByRole('link')).toHaveText(['Needs you', 'Feed', 'Paper trail', 'Inbox'])
   const rows = page.locator('.mail-row')
   await expect(rows).toHaveCount(2)
   await expect(page.getByRole('heading', { name: email.subject })).toBeVisible()
@@ -111,6 +110,9 @@ test('Mail previews key points, opens full mail, retains edits and sends only on
     await page.setViewportSize({ width, height: width === 375 ? 812 : 800 })
     expect(
       await page.locator('.mail-view').evaluate((el) => el.scrollWidth <= el.clientWidth),
+    ).toBe(true)
+    expect(
+      await page.locator('.mail-header').evaluate((el) => el.scrollWidth <= el.clientWidth),
     ).toBe(true)
     await testInfo.attach('mail-' + width, {
       body: await page.screenshot({ animations: 'disabled' }),
@@ -144,7 +146,7 @@ test('Mail previews key points, opens full mail, retains edits and sends only on
   await expect(rows).toHaveCount(2)
 })
 
-test('Feed includes today’s newsletters and RSS, Paper trail loads its label, All mail finds the rest', async ({
+test('Feed includes today’s newsletters and RSS, Paper trail loads its label, Inbox opens full inbox', async ({
   page,
 }) => {
   await page.clock.setFixedTime(new Date(2026, 6, 14, 11))
@@ -193,9 +195,6 @@ test('Feed includes today’s newsletters and RSS, Paper trail loads its label, 
       },
     }),
   )
-  await page.route(SEARCH_API_URL + '/search?*', (route) =>
-    route.fulfill({ json: { results: [{ ...quiet, type: 'email' }], estimatedTotalHits: 1 } }),
-  )
   await page.goto('/mail')
   await expect(page.getByText('No emails need you right now.')).toBeVisible()
   await page.getByRole('link', { name: 'Feed', exact: true }).click()
@@ -213,15 +212,14 @@ test('Feed includes today’s newsletters and RSS, Paper trail loads its label, 
   await expect(page.getByRole('heading', { name: 'Studio receipt' })).toBeVisible()
   const options = page.getByLabel('More mail options')
   await options.click()
+  await expect(page.locator('.mail-options').getByRole('link', { name: 'All mail' })).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect(options).toBeFocused()
-  await options.click()
-  await page.getByRole('link', { name: 'All mail' }).click()
-  await expect(page.getByRole('heading', { name: 'All mail' })).toBeVisible()
-  const query = new URL(page.url()).searchParams
-  expect(query.get('q')).toBe('in:all')
-  expect(query.get('scope')).toBe('mail')
-  await expect(page.getByText(quiet.subject, { exact: true })).toBeVisible()
+  await page
+    .getByRole('navigation', { name: 'Mail folders' })
+    .getByRole('link', { name: 'Inbox' })
+    .click()
+  await expect(page).toHaveURL(/\/mail\/inbox$/)
 })
 
 test('Mail distinguishes a slow or unavailable inbox from an empty one and retries', async ({

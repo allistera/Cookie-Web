@@ -795,7 +795,7 @@ test('Marking a triage group Done archives its emails and removes the group', as
 test('Evening Edition previews a plan and rechecks the slot before moving a task', async ({
   page,
 }) => {
-  await page.clock.setFixedTime(new Date(2026, 6, 24, 17, 30))
+  await page.clock.setFixedTime(new Date(2026, 6, 24, 18, 30))
   const api = '/__e2e__/tasks-api/task-items'
   const { item } = await (
     await page.request.post(api, { data: { content: 'Check the report', dueDate: '2026-07-24' } })
@@ -837,10 +837,10 @@ test('Evening Edition previews a plan and rechecks the slot before moving a task
   await expect(card).toContainText('approximately 5½ hours')
 })
 
-test('Evening Edition opens on demand and keeps counts when the calendar is incomplete', async ({
+test('Evening Edition only shows after 18:00 on Today and keeps counts when the calendar is incomplete', async ({
   page,
 }) => {
-  await page.clock.setFixedTime(new Date(2026, 6, 24, 10, 30))
+  await page.clock.setFixedTime(new Date(2026, 6, 24, 17, 30))
   await page.route(`${TASKS_API_URL}/tasks/evening**`, (route) =>
     route.fulfill({
       json: {
@@ -858,8 +858,12 @@ test('Evening Edition opens on demand and keeps counts when the calendar is inco
   )
   await page.goto('/ai-today')
   const toggle = page.getByRole('button', { name: 'Evening edition' })
-  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
-  await toggle.click()
+  await expect(toggle).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Your day in review' })).toHaveCount(0)
+
+  await page.clock.setFixedTime(new Date(2026, 6, 24, 18, 30))
+  await page.goto('/today')
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
   const card = page.getByRole('region', { name: 'Your day in review' })
   await expect(card).toContainText('You completed 8 tasks and cleared 34 emails.')
   await expect(card).toContainText('2 commitments remain outstanding.')
@@ -867,6 +871,9 @@ test('Evening Edition opens on demand and keeps counts when the calendar is inco
   await expect(card.getByRole('button', { name: 'Plan Tomorrow' })).toHaveCount(0)
   await toggle.click()
   await expect(card).toHaveCount(0)
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await toggle.click()
+  await expect(card).toBeVisible()
 })
 
 test('Marking a built-in task done removes it from AI Today and confirms with a toast', async ({

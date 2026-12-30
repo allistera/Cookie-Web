@@ -10,7 +10,7 @@ The shared top bar opens **Today**, **Mail**, **Plan** and **Automations**. The 
 
 A red dot beside the Cookie logo means there is unread mail in your inbox. During Inbox Pause, only unread Important mail lights the dot.
 
-Search for **Documents**, **Tasks**, **Calendar**, **Daily briefing**, **Habits**, **Blocked** or **New senders** to open those views. Existing links to the inbox, tasks, calendar and automation dashboard keep working. Cookie Desktop retains its Cmd+1 to Cmd+5 shortcuts.
+Search for **Documents**, **Tasks**, **Calendar**, **Daily briefing**, **Habits**, **Blocked** or **New senders** to open those views. Existing links to the inbox, tasks, calendar and automation dashboard keep working. Cookie Desktop uses `Cmd+1` to `Cmd+4` to switch between Today, Mail, Plan and Automations.
 
 The full inbox and search results have **Folders and labels** for folders, saved views and labels. Open **Projects and filters** in Tasks or **Folders and tags** in Documents to use the trees, including drag and drop. Use **Calendars** to choose visible calendars and **Automation options** on automation detail pages. These controls expand above the page and can be closed with Escape.
 
@@ -24,9 +24,9 @@ When you return to the tab, Today keeps the previous list and calendar visible w
 
 **Daily briefing** opens grouped mail, full scheduling options, the day's events and news. **Commitments** opens the full list, including completed and dismissed promises.
 
-**Mail** (`/mail`) opens **Needs you**, using the Inbox’s Important items and reminders. **Feed** includes today's newsletters and followed posts. **Paper trail** lists receipts and confirmations. Choose a message to see key points, then **Read the full email** for the original. Open the conversation for all thread actions and attachments. Saved replies are editable. Only **Send reply** starts the send checks.
+**Mail** (`/mail`) opens **Needs you**, using the Inbox’s Important items and reminders. **Feed** includes today's newsletters and followed posts. **Paper trail** lists receipts and confirmations. **Inbox** opens the full Inbox at `/mail/inbox`. Choose a message to see key points, then **Read the full email** for the original. Open the conversation for all thread actions and attachments. Saved replies are editable. Only **Send reply** starts the send checks.
 
-**More mail options** opens the full Inbox by category, Drafts, Feed as posts and Read later. The old `/inbox` address opens the full Inbox at `/mail/inbox` and keeps message links and folder filters. Choose **All mail** here or in search results to run the existing `in:all` mail search, including archived messages.
+**More mail options** opens the full Inbox by category, Drafts, Feed as posts and Read later. The old `/inbox` address opens the full Inbox at `/mail/inbox` and keeps message links and folder filters. Choose **All mail** in search or search results to run the existing `in:all` mail search, including archived messages.
 
 **Plan** (`/plan`) shows tasks without a time alongside the week. The weekend appears when it contains today, a task or an event. Type a task with an optional date in **Add a task** and press Enter. **All tasks** and **Full calendar** open the detailed views. Existing links to `/tasks`, `/tasks/habits` and `/calendar` keep their destination under `/plan`.
 
@@ -251,7 +251,7 @@ Cookie-Worker lives in the separate [Cookie-Worker repository](https://github.co
   deleting anything. The `data-enricher` Worker produces these records and
   Cookie-Web's browser SPA reads them directly from the `cookie-web-tasks`
   Cloudflare Worker (Cookie-Worker repo), not this app's own API.
-- **Evening edition** opens on Today at 17:00 local time or on demand.
+- **Evening edition** shows on Today from 18:00 local time.
   It reviews task completions, mail marked Done, meetings that ended and open
   commitments, and surfaces one upcoming deadline. **Plan Tomorrow** previews
   free slots from 09:00 to 17:00 around events, travel, preparation and timed

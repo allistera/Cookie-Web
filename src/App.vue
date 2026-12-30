@@ -66,9 +66,16 @@ const router = useRouter()
 const { loginWithRedirect, logout, isAuthenticated, user, isLoading } = useAuth()
 const showMoreNav = ref(false)
 const labelsSection = createCollapsedSection('cookie-mail-labels-collapsed')
-// Released versions of Cookie Desktop dispatch Cmd+1 to Cmd+5 by clicking
-// these exact links. Keep that bridge solely in the desktop wrapper.
-const desktopPaths = ['/inbox', '/tasks', '/calendar', '/documents', '/automations']
+// Released versions of Cookie Desktop dispatch Cmd+1 to Cmd+4 by clicking
+// these legacy switcher links. Map them onto the four top-bar views so older
+// desktop builds follow the new menu bar order; newer builds click the top-bar
+// links directly.
+const desktopLinks = [
+  { href: '/inbox', to: '/today' },
+  { href: '/tasks', to: '/mail' },
+  { href: '/calendar', to: '/plan' },
+  { href: '/documents', to: '/automations' },
+]
 const usesTopBarOnly = computed(
   () =>
     ['today', 'mail', 'plan'].includes(route.meta.layout) ||
@@ -939,12 +946,13 @@ onUnmounted(() => {
         </template>
       </AppTopBar>
       <div v-if="isDesktop" hidden>
-        <RouterLink
-          v-for="path in desktopPaths"
-          :key="path"
+        <a
+          v-for="link in desktopLinks"
+          :key="link.href"
           class="app-switcher-menu-item"
-          :to="path"
-          >{{ path }}</RouterLink
+          :href="link.href"
+          @click.prevent="router.push(link.to)"
+          >{{ link.to }}</a
         >
       </div>
       <SearchOverlay
