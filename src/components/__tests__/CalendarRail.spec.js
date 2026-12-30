@@ -509,17 +509,26 @@ describe('CalendarRail', () => {
   })
 
   // Returning to the tab fires both events; one fetch of the day is enough.
-  it('refreshes once when the tab becomes visible and focused together', async () => {
+  it('refreshes once when the tab becomes visible and focused together after the staleness window', async () => {
     await render()
     const dayRequests = () => fetch.mock.calls.filter(([url]) => url === eventsUrl(TODAY)).length
     const before = dayRequests()
 
+    // Rapid alt-tab within 60s does not refetch.
+    document.dispatchEvent(new Event('visibilitychange'))
+    window.dispatchEvent(new Event('focus'))
+    await flushPromises()
+    expect(dayRequests()).toBe(before)
+
+    // Returning after 60s coalesces visibilitychange + focus into one refresh.
+    vi.advanceTimersByTime(60_000)
     document.dispatchEvent(new Event('visibilitychange'))
     window.dispatchEvent(new Event('focus'))
     await flushPromises()
     expect(dayRequests()).toBe(before + 1)
 
-    // A later return refreshes again.
+    // A later return after another 60s refreshes again.
+    vi.advanceTimersByTime(60_000)
     window.dispatchEvent(new Event('focus'))
     await flushPromises()
     expect(dayRequests()).toBe(before + 2)
