@@ -6,11 +6,11 @@ System-wide architecture, component, data-model, AI, and operations guides live 
 
 ![Cookie’s AI Today dashboard with suggested to-dos, email triage, and daily news](docs/images/ai-today.png)
 
-The shared top bar opens **Today**, **Mail**, **Plan** and **Automations**. The grid button opens Spaces. Use your account initial for Settings and logout. Outside Settings, the same menu shows mail notifications, the current Bucket, AI chat and the optional task and calendar panels where available. The keyboard shortcuts `[` and `]` still toggle the task and calendar panels.
+The shared top bar opens **Today**, **Mail**, **Plan**, **Docs** and **Automations**. The grid button opens Spaces. Use your account initial for Settings and logout. Outside Settings, the same menu shows mail notifications, the current Bucket, AI chat and the optional task and calendar panels where available. The keyboard shortcuts `[` and `]` still toggle the task and calendar panels.
 
 A red dot at the top left of **Mail** means there is unread mail in your inbox. During Inbox Pause, only unread Important mail lights the dot.
 
-Search for **Documents**, **Tasks**, **Calendar**, **Daily briefing**, **Habits**, **Blocked** or **New senders** to open those views. Existing links to the inbox, tasks, calendar and automation dashboard keep working. Cookie Desktop uses `Cmd+1` to `Cmd+4` to switch between Today, Mail, Plan and Automations.
+Search for **Documents**, **Tasks**, **Calendar**, **Daily briefing**, **Habits**, **Blocked** or **New senders** to open those views. Existing links to the inbox, tasks, calendar and automation dashboard keep working. Cookie Desktop uses `Cmd+1` to `Cmd+5` to switch between Today, Mail, Plan, Docs and Automations.
 
 The full inbox and search results have **Folders and labels** for folders, saved views and labels. Open **Projects and filters** in Tasks or **Folders and tags** in Documents to use the trees, including drag and drop. Use **Calendars** to choose visible calendars and **Automation options** on automation detail pages. These controls expand above the page and can be closed with Escape.
 

@@ -19,6 +19,7 @@ const places = [
     routes: ['mail', 'traditional-inbox', 'drafts', 'scheduled-sends'],
   },
   { label: 'Plan', to: '/plan', routes: ['plan', 'calendar', 'tasks', 'task-habits'] },
+  { label: 'Docs', to: '/documents', routes: ['documents', 'document-file'] },
   { label: 'Automations', to: '/automations', routes: ['automations'] },
 ]
 const initial = computed(() =>

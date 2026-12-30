@@ -67,14 +67,14 @@ const { loginWithRedirect, logout, isAuthenticated, user, isLoading } = useAuth(
 const showMoreNav = ref(false)
 const labelsSection = createCollapsedSection('cookie-mail-labels-collapsed')
 // Released versions of Cookie Desktop dispatch Cmd+1 to Cmd+4 by clicking
-// these legacy switcher links. Map them onto the four top-bar views so older
-// desktop builds follow the new menu bar order; newer builds click the top-bar
-// links directly.
+// these legacy switcher links. Map them onto the first four top-bar views so
+// older desktop builds follow the new menu bar order; newer builds click the
+// top-bar links directly for all five views.
 const desktopLinks = [
   { href: '/inbox', to: '/today' },
   { href: '/tasks', to: '/mail' },
   { href: '/calendar', to: '/plan' },
-  { href: '/documents', to: '/automations' },
+  { href: '/documents', to: '/documents' },
 ]
 const usesTopBarOnly = computed(
   () =>
