@@ -1,10 +1,36 @@
 <script setup>
+import { ref, watch } from 'vue'
+
 defineProps({
   schedule: { type: Object, required: true },
   failed: Boolean,
   loading: Boolean,
 })
 defineEmits(['retry'])
+
+const viewport = ref(null)
+const history = ref(null)
+
+// Start at Now, even on a day with no more meetings. Follow it as events
+// finish or wrap onto more lines, but leave a manually scrolled view alone.
+watch(
+  history,
+  (element, _, onCleanup) => {
+    if (!element) return
+    const scroller = viewport.value
+    let previousHeight = 0
+    function alignNow() {
+      const height = element.offsetHeight
+      if (Math.abs(scroller.scrollTop - previousHeight) < 1) scroller.scrollTop = height
+      previousHeight = height
+    }
+    alignNow()
+    const observer = new ResizeObserver(alignNow)
+    observer.observe(element)
+    onCleanup(() => observer.disconnect())
+  },
+  { flush: 'post' },
+)
 
 function calendarLink(event) {
   const { date, id } = event.segmentOf ?? event
@@ -13,7 +39,26 @@ function calendarLink(event) {
 </script>
 
 <template>
-  <aside aria-label="Today's calendar">
+  <aside
+    ref="viewport"
+    aria-label="Today's calendar"
+    :class="{ 'has-history': schedule.past.length }"
+    :tabindex="schedule.past.length ? 0 : undefined"
+  >
+    <div
+      v-if="schedule.past.length"
+      ref="history"
+      class="earlier"
+      role="group"
+      aria-label="Earlier today"
+    >
+      <div v-for="entry in schedule.past" :key="entry.event.id" class="point">
+        <time>{{ entry.start }}</time>
+        <RouterLink :to="calendarLink(entry.event)" :title="`${entry.start} – ${entry.end}`">
+          {{ entry.event.title }}
+        </RouterLink>
+      </div>
+    </div>
     <div class="timeline">
       <div class="point now">
         <time>{{ schedule.time }}</time>
@@ -52,15 +97,29 @@ function calendarLink(event) {
 
 <style scoped>
 aside {
-  padding-top: 28px;
+  margin-top: 28px;
   font-size: 15px;
 }
+aside.has-history {
+  --timeline-height: max(240px, 100dvh - 184px);
+  max-height: var(--timeline-height);
+  overflow-y: auto;
+}
+.earlier,
 .timeline {
   position: relative;
   isolation: isolate;
-  min-height: 456px;
+}
+.earlier {
+  display: flow-root;
+  padding-bottom: var(--space-2);
+  color: var(--text-secondary);
+}
+.timeline {
+  min-height: var(--timeline-height, 456px);
   padding-bottom: var(--space-4);
 }
+.earlier::before,
 .timeline::before {
   content: '';
   position: absolute;
@@ -70,6 +129,9 @@ aside {
   top: 12px;
   bottom: 0;
   z-index: -1;
+}
+.earlier::before {
+  bottom: -12px;
 }
 .point {
   display: grid;
@@ -156,10 +218,13 @@ button {
 }
 @media (max-width: 800px) {
   aside {
-    padding-top: var(--space-2);
+    margin-top: var(--space-2);
+  }
+  aside.has-history {
+    --timeline-height: min(56dvh, 420px);
   }
   .timeline {
-    min-height: 0;
+    min-height: var(--timeline-height, 0px);
   }
   .gap {
     min-height: 64px;

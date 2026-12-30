@@ -14,7 +14,7 @@ Search for **Documents**, **Tasks**, **Calendar**, **Daily briefing**, **Habits*
 
 The full inbox and search results have **Folders and labels** for folders, saved views and labels. Open **Projects and filters** in Tasks or **Folders and tags** in Documents to use the trees, including drag and drop. Use **Calendars** to choose visible calendars and **Automation options** on automation detail pages. These controls expand above the page and can be closed with Escape.
 
-Cookie opens on **Today** (`/today`). Old `/ai-today` links go there too. The list combines gathered tasks, actionable mail and open commitments. Select a title for details and actions. The circle marks the item done. You have six seconds to choose **Undo** before Cookie saves the change. The timeline shows today's remaining events and the gaps between them.
+Cookie opens on **Today** (`/today`). Old `/ai-today` links go there too. The list combines gathered tasks, actionable mail and open commitments. Select a title for details and actions. The circle marks the item done. You have six seconds to choose **Undo** before Cookie saves the change. The timeline opens at **Now** with today's remaining events and the gaps between them. Scroll up in the timeline to see earlier events and open them in the calendar.
 
 **Catch up on time away** opens a personal briefing at `/today/away`. Choose **Since yesterday**, **Since Friday**, **While I was away** or **Choose dates**. Ranges include both dates in your local time. Cookie looks for recent all-day leave entries in the Plan calendar and checks out-of-office dates. If no absence is available, choose your dates.
 
@@ -24,7 +24,9 @@ When you return to the tab, Today keeps the previous list and calendar visible w
 
 **Daily briefing** opens grouped mail, full scheduling options, the day's events and news. **Commitments** opens the full list, including completed and dismissed promises.
 
-**Mail** (`/mail`) opens **Needs you**, using the Inbox’s Important items and reminders. **Feed** includes today's newsletters and followed posts. **Paper trail** lists receipts and confirmations. **Inbox** opens the full Inbox at `/mail/inbox`. Choose a message to see key points, then **Read the full email** for the original. Open the conversation for all thread actions and attachments. Saved replies are editable. Only **Send reply** starts the send checks.
+**Mail** (`/mail`) opens **Needs you**, using the Inbox’s Important items and reminders. **Feed** includes today's newsletters and followed posts. **Paper trail** lists receipts and confirmations. **Inbox** opens the full Inbox at `/mail/inbox`. Each email shows **Key points** above the full message by default. Automatic previews leave unread mail unread and hide remote images. Open the conversation for all thread actions and attachments. Saved replies are editable. Only **Send reply** starts the send checks.
+
+In **Needs you**, press the up or down arrow to move between messages while reading key points or the full email. Press `d` to mark the current message done and move on, or `b` to pin or unpin it in the Bucket. These shortcuts stay inactive while you type a reply.
 
 **More mail options** opens the full Inbox by category, Drafts, Feed as posts and Read later. The old `/inbox` address opens the full Inbox at `/mail/inbox` and keeps message links and folder filters. Choose **All mail** in search or search results to run the existing `in:all` mail search, including archived messages.
 

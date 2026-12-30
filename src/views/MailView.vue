@@ -4,8 +4,10 @@ import { useRoute } from 'vue-router'
 
 import { useInboxStore } from '../stores/inbox'
 import { isWithheld } from '../stores/messageUpdates'
+import { useBucketCandidate } from '../composables/useBucketCandidate'
+import { emailBucketItem } from '../lib/bucketItems'
 import { useInboxTabs } from '../composables/useInboxTabs'
-import { useEmailDisplay } from '../composables/useEmailDisplay'
+import { forwardEmailKeydown, useEmailDisplay } from '../composables/useEmailDisplay'
 import { useReplyDraft } from '../composables/useReplyDraft'
 import { useRssFeedItems } from '../features/mail/useRssFeedItems'
 import { safeFeedLink } from '../features/mail/rssFeeds'
@@ -44,7 +46,7 @@ const {
 const selectedKey = ref('')
 const pane = ref(null)
 const list = ref(null)
-const full = ref(false)
+const fullPost = ref(false)
 const menu = ref(null)
 const menuButton = ref(null)
 
@@ -75,6 +77,7 @@ const entries = computed(() => {
 })
 const selected = computed(() => entries.value.find((item) => item.key === selectedKey.value))
 const email = computed(() => selected.value?.email)
+useBucketCandidate(() => (tab.value.id ? null : emailBucketItem(email.value)))
 const post = computed(() => selected.value?.post)
 const loaded = computed(() => (tab.value.id ? store.isLabelLoaded : store.isInboxLoaded))
 const loading = computed(() => isLoadingMore.value || (isFeed.value && loadingPosts.value))
@@ -120,7 +123,7 @@ watch(
     const changed = folder !== previousFolder
     if (changed) {
       if (list.value) list.value.scrollTop = 0
-      full.value = false
+      fullPost.value = false
       closeMenu()
     } else if (rows.some((row) => row.key === selectedKey.value)) return
     const index = changed ? 0 : previous.findIndex((row) => row.key === selectedKey.value)
@@ -134,7 +137,7 @@ watch(
 watch(
   selectedKey,
   () => {
-    full.value = false
+    fullPost.value = false
     const message = email.value
     if (message) {
       // Previewing the first message is not the same as choosing to read it.
@@ -147,12 +150,69 @@ watch(
   { immediate: true },
 )
 
-function choose(item, event) {
+function focusReader() {
+  const target = pane.value || menuButton.value
+  list.value?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' })
+  target?.focus()
+}
+
+function choose(item, keyboard) {
   selectedKey.value = item.key
   if (item.email) store.openReader(item.email)
-  if (event.detail === 0 || window.matchMedia('(max-width: 760px)').matches) {
-    nextTick(() => pane.value?.focus())
+  if (keyboard || window.matchMedia('(max-width: 760px)').matches) {
+    nextTick(focusReader)
   }
+}
+
+function isMailTarget(target) {
+  // The initial preview can have focus on the page or the active Mail link.
+  if (target === document || target === document.body) return true
+  if (!(target instanceof Element)) return false
+  if (
+    target.closest('input, textarea, select, [contenteditable], [role="textbox"], [role="menu"]')
+  ) {
+    return false
+  }
+  return (
+    pane.value?.contains(target) ||
+    list.value?.contains(target) ||
+    target.matches('a[aria-current="page"]')
+  )
+}
+
+function onKeydown(event) {
+  if (
+    tab.value.id ||
+    !email.value ||
+    !['ArrowUp', 'ArrowDown', 'd'].includes(event.key) ||
+    event.defaultPrevented ||
+    event.isComposing ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.altKey ||
+    event.shiftKey ||
+    !isMailTarget(event.target) ||
+    isCheckingReply.value ||
+    isSendingReply.value ||
+    menu.value?.open ||
+    store.isComposerActive ||
+    store.isCommandPaletteOpen ||
+    store.isShortcutsHelpOpen ||
+    store.isChatDrawerActive ||
+    document.querySelector('dialog[open], [aria-modal="true"], [role="dialog"]:not([inert])')
+  ) {
+    return
+  }
+
+  event.preventDefault()
+  if (event.key === 'd') {
+    // Holding D must never archive the next preview as well.
+    if (!event.repeat && !email.value.isArchived) archive()
+    return
+  }
+  const index = entries.value.indexOf(selected.value)
+  const next = entries.value[index + (event.key === 'ArrowDown' ? 1 : -1)]
+  if (next) choose(next, true)
 }
 
 function focusSelected(event) {
@@ -165,18 +225,13 @@ function focusSelected(event) {
   list.value?.querySelector('[aria-current]')?.focus()
 }
 
-function readFull() {
-  full.value = !full.value
-  if (full.value && email.value) store.openReader(email.value)
-}
-
 function archive() {
   const current = email.value
   if (!current) return
   store.archiveEmail(current)
   // Feed keeps its archived newsletters in place.
   if (isFeed.value) store.openEmailId = current.id
-  nextTick(() => (pane.value || menuButton.value)?.focus())
+  nextTick(focusReader)
 }
 
 function closeMenu() {
@@ -191,10 +246,12 @@ function escape() {
   menuButton.value?.focus()
 }
 onMounted(() => {
+  document.addEventListener('keydown', onKeydown)
   document.addEventListener('click', dismiss)
   document.addEventListener('focusin', dismiss)
 })
 onBeforeUnmount(() => {
+  document.removeEventListener('keydown', onKeydown)
   document.removeEventListener('click', dismiss)
   document.removeEventListener('focusin', dismiss)
   if (store.openEmailId === email.value?.id) store.closeReader()
@@ -260,7 +317,7 @@ onBeforeUnmount(() => {
               class="mail-row"
               type="button"
               :aria-current="item.key === selectedKey ? 'true' : undefined"
-              @click="choose(item, $event)"
+              @click="choose(item, $event.detail === 0)"
             >
               <span>{{ item.sender }}</span>
               <time :datetime="item.date">{{ mailDate(item.date) }}</time>
@@ -288,10 +345,13 @@ onBeforeUnmount(() => {
           <time :datetime="selected.date">{{ mailDate(selected.date) }}</time>
         </p>
         <h1 id="mail-heading">{{ selected.title }}</h1>
-        <template v-if="!full">
-          <ul v-if="points.length" class="points" aria-label="Key points">
-            <li v-for="(point, i) in points" :key="i">{{ point }}</li>
-          </ul>
+        <template v-if="!fullPost">
+          <section v-if="points.length" :class="{ 'key-points': email }">
+            <h2 v-if="email">Key points</h2>
+            <ul class="points" aria-label="Key points">
+              <li v-for="(point, i) in points" :key="i">{{ point }}</li>
+            </ul>
+          </section>
           <p
             v-else-if="email && (store.isOpenBodyLoading || store.isOpenSummaryLoading)"
             role="status"
@@ -305,10 +365,16 @@ onBeforeUnmount(() => {
           <button type="button" @click="store.fetchMessageBody(email.id)">Try again</button>
         </p>
         <template v-else>
-          <button type="button" class="read-full" :aria-expanded="full" @click="readFull">
-            {{ full ? 'Back to key points' : post ? 'Read the full post' : 'Read the full email' }}
+          <button
+            v-if="post"
+            type="button"
+            class="read-full"
+            :aria-expanded="fullPost"
+            @click="fullPost = !fullPost"
+          >
+            {{ fullPost ? 'Back to key points' : 'Read the full post' }}
           </button>
-          <div v-if="full" :key="selected.key" class="mail-body">
+          <div v-if="email || fullPost" :key="selected.key" class="mail-body">
             <EmailBody
               v-if="email"
               :html="store.openEmailHtml"
@@ -318,7 +384,8 @@ onBeforeUnmount(() => {
               :has-html-body="email.hasHtml"
               :loading="store.isOpenBodyLoading"
               :body-resolved="store.isOpenBodyResolved"
-              :show-images="showsRemoteImages(email)"
+              :show-images="!email.unread && showsRemoteImages(email)"
+              @keydown="forwardEmailKeydown"
               @mailto="store.openMailto($event)"
             />
             <EmailBody
@@ -330,11 +397,7 @@ onBeforeUnmount(() => {
           </div>
         </template>
         <template v-if="email">
-          <RouterLink
-            v-if="full || email.hasAttachments || bodyMissing"
-            :to="conversation"
-            class="conversation"
-          >
+          <RouterLink :to="conversation" class="conversation">
             {{ email.hasAttachments ? 'Open conversation and attachments' : 'Open conversation' }}
           </RouterLink>
           <p v-if="loadingReply" role="status">Opening reply…</p>
@@ -563,6 +626,17 @@ h1 {
   line-height: 1.2;
   margin: var(--space-1) 0 var(--space-3);
 }
+.key-points {
+  padding: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-3);
+  border-radius: var(--radius-row);
+  background: var(--light-sage);
+}
+.key-points h2 {
+  margin-bottom: var(--space-1);
+  font-size: var(--font-body);
+  line-height: 1.4;
+}
 .points {
   font-size: 17px;
   line-height: 1.5;
@@ -647,6 +721,9 @@ h1 {
   article {
     padding: var(--space-2);
     overflow-y: visible;
+  }
+  .key-points {
+    padding: var(--space-2);
   }
   nav {
     gap: var(--space-2);
