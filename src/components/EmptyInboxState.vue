@@ -146,7 +146,7 @@ defineProps({
   text-wrap: balance;
 }
 
-:global([data-theme='dark']) .empty-inbox-shadow {
+[data-theme='dark'] .empty-inbox-shadow {
   opacity: 0.18;
 }
 </style>
