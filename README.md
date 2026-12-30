@@ -26,6 +26,8 @@ When you return to the tab, Today keeps the previous list and calendar visible w
 
 **Mail** (`/mail`) opens **Needs you**, using the Inbox’s Important items and reminders. **Feed** includes today's newsletters and followed posts. **Paper trail** lists receipts and confirmations. **Inbox** opens the full Inbox at `/mail/inbox`. Choose a message to see key points, then **Read the full email** for the original. Open the conversation for all thread actions and attachments. Saved replies are editable. Only **Send reply** starts the send checks.
 
+In **Needs you**, press the up or down arrow to move between messages while reading key points or the full email. Press `d` to mark the current message done and move on, or `b` to pin or unpin it in the Bucket. These shortcuts stay inactive while you type a reply.
+
 **More mail options** opens the full Inbox by category, Drafts, Feed as posts and Read later. The old `/inbox` address opens the full Inbox at `/mail/inbox` and keeps message links and folder filters. Choose **All mail** in search or search results to run the existing `in:all` mail search, including archived messages.
 
 **Plan** (`/plan`) shows tasks without a time alongside the week. The weekend appears when it contains today, a task or an event. Type a task with an optional date in **Add a task** and press Enter. **All tasks** and **Full calendar** open the detailed views. Existing links to `/tasks`, `/tasks/habits` and `/calendar` keep their destination under `/plan`.

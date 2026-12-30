@@ -31,6 +31,60 @@ const text =
   'Hi Maya,\n\nBoth afternoons work for us. Please keep the room booked and let me know when the final guest list is due.\n\nThanks'
 const emailsUrl = EMAILS_API_URL + '/emails?*'
 
+test('Needs you moves through visible mail and marks one message done per keypress', async ({
+  page,
+}) => {
+  const archived = []
+  await page.route(emailsUrl, (route) => route.fulfill({ json: { emails: [email, quiet, other] } }))
+  await page.route(MESSAGES_API_URL + '/messages?*', (route) => {
+    const id = new URL(route.request().url()).searchParams.get('id')
+    return route.fulfill({
+      json: { id, body_html: '<p><a href="https://example.org/">View proofs</a></p>' },
+    })
+  })
+  await page.route(MESSAGES_API_URL + '/messages', (route) => {
+    const change = route.request().postDataJSON()
+    if (change.is_archived) archived.push(change.id)
+    return route.fulfill({ json: { ok: true } })
+  })
+  await page.goto('/mail')
+  const rows = page.locator('.mail-row')
+  const heading = page.locator('#mail-heading')
+  await expect(heading).toHaveText(email.subject)
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('Shift+ArrowDown')
+  await expect(heading).toHaveText(email.subject)
+  await page.keyboard.press('ArrowDown')
+  await expect(heading).toHaveText(other.subject)
+  await expect(rows.last()).toHaveAttribute('aria-current', 'true')
+  await page.keyboard.press('ArrowDown')
+  await expect(heading).toHaveText(other.subject)
+  await page.keyboard.press('b')
+  await expect(page.getByText('Pinned to the bucket.')).toBeVisible()
+
+  const full = page.getByRole('button', { name: 'Read the full email' })
+  const link = page
+    .frameLocator('iframe[title="Email content"]')
+    .getByRole('link', { name: 'View proofs' })
+  await full.click()
+  await link.focus()
+  await page.keyboard.press('ArrowUp')
+  await expect(heading).toHaveText(email.subject)
+  await expect(page.getByRole('article')).toBeFocused()
+  await page.keyboard.down('d')
+  await expect(heading).toHaveText(other.subject)
+  await page.keyboard.down('d')
+  await page.keyboard.up('d')
+  await expect(rows).toHaveCount(1)
+  await expect.poll(() => archived).toEqual([email.id])
+
+  await full.click()
+  await link.focus()
+  await page.keyboard.press('d')
+  await expect(page.getByRole('heading', { name: 'No emails in your inbox.' })).toBeVisible()
+  await expect.poll(() => archived).toEqual([email.id, other.id])
+})
+
 test('Mail previews key points, opens full mail, retains edits and sends only on click', async ({
   page,
 }, testInfo) => {
@@ -123,6 +177,12 @@ test('Mail previews key points, opens full mail, retains edits and sends only on
   await expect(page.getByText('This is the original message.')).toBeVisible()
   await page.getByRole('button', { name: 'Back to key points' }).click()
   await editor.fill('Please hold the room for both afternoons.')
+  await editor.press('Control+End')
+  await editor.press('ArrowDown')
+  await editor.press('d')
+  await expect(editor).toContainText('afternoons.d')
+  await expect(rows).toHaveCount(2)
+  await editor.press('Backspace')
   await expect.poll(() => draft.text).toContain('Please hold the room')
   await rows.last().press('Enter')
   await expect(editor).toHaveCount(0)

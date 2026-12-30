@@ -4,8 +4,10 @@ import { useRoute } from 'vue-router'
 
 import { useInboxStore } from '../stores/inbox'
 import { isWithheld } from '../stores/messageUpdates'
+import { useBucketCandidate } from '../composables/useBucketCandidate'
+import { emailBucketItem } from '../lib/bucketItems'
 import { useInboxTabs } from '../composables/useInboxTabs'
-import { useEmailDisplay } from '../composables/useEmailDisplay'
+import { forwardEmailKeydown, useEmailDisplay } from '../composables/useEmailDisplay'
 import { useReplyDraft } from '../composables/useReplyDraft'
 import { useRssFeedItems } from '../features/mail/useRssFeedItems'
 import { safeFeedLink } from '../features/mail/rssFeeds'
@@ -75,6 +77,7 @@ const entries = computed(() => {
 })
 const selected = computed(() => entries.value.find((item) => item.key === selectedKey.value))
 const email = computed(() => selected.value?.email)
+useBucketCandidate(() => (tab.value.id ? null : emailBucketItem(email.value)))
 const post = computed(() => selected.value?.post)
 const loaded = computed(() => (tab.value.id ? store.isLabelLoaded : store.isInboxLoaded))
 const loading = computed(() => isLoadingMore.value || (isFeed.value && loadingPosts.value))
@@ -147,12 +150,69 @@ watch(
   { immediate: true },
 )
 
-function choose(item, event) {
+function focusReader() {
+  const target = pane.value || menuButton.value
+  list.value?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' })
+  target?.focus()
+}
+
+function choose(item, keyboard) {
   selectedKey.value = item.key
   if (item.email) store.openReader(item.email)
-  if (event.detail === 0 || window.matchMedia('(max-width: 760px)').matches) {
-    nextTick(() => pane.value?.focus())
+  if (keyboard || window.matchMedia('(max-width: 760px)').matches) {
+    nextTick(focusReader)
   }
+}
+
+function isMailTarget(target) {
+  // The initial preview can have focus on the page or the active Mail link.
+  if (target === document || target === document.body) return true
+  if (!(target instanceof Element)) return false
+  if (
+    target.closest('input, textarea, select, [contenteditable], [role="textbox"], [role="menu"]')
+  ) {
+    return false
+  }
+  return (
+    pane.value?.contains(target) ||
+    list.value?.contains(target) ||
+    target.matches('a[aria-current="page"]')
+  )
+}
+
+function onKeydown(event) {
+  if (
+    tab.value.id ||
+    !email.value ||
+    !['ArrowUp', 'ArrowDown', 'd'].includes(event.key) ||
+    event.defaultPrevented ||
+    event.isComposing ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.altKey ||
+    event.shiftKey ||
+    !isMailTarget(event.target) ||
+    isCheckingReply.value ||
+    isSendingReply.value ||
+    menu.value?.open ||
+    store.isComposerActive ||
+    store.isCommandPaletteOpen ||
+    store.isShortcutsHelpOpen ||
+    store.isChatDrawerActive ||
+    document.querySelector('dialog[open], [aria-modal="true"], [role="dialog"]:not([inert])')
+  ) {
+    return
+  }
+
+  event.preventDefault()
+  if (event.key === 'd') {
+    // Holding D must never archive the next preview as well.
+    if (!event.repeat && !email.value.isArchived) archive()
+    return
+  }
+  const index = entries.value.indexOf(selected.value)
+  const next = entries.value[index + (event.key === 'ArrowDown' ? 1 : -1)]
+  if (next) choose(next, true)
 }
 
 function focusSelected(event) {
@@ -176,7 +236,7 @@ function archive() {
   store.archiveEmail(current)
   // Feed keeps its archived newsletters in place.
   if (isFeed.value) store.openEmailId = current.id
-  nextTick(() => (pane.value || menuButton.value)?.focus())
+  nextTick(focusReader)
 }
 
 function closeMenu() {
@@ -191,10 +251,12 @@ function escape() {
   menuButton.value?.focus()
 }
 onMounted(() => {
+  document.addEventListener('keydown', onKeydown)
   document.addEventListener('click', dismiss)
   document.addEventListener('focusin', dismiss)
 })
 onBeforeUnmount(() => {
+  document.removeEventListener('keydown', onKeydown)
   document.removeEventListener('click', dismiss)
   document.removeEventListener('focusin', dismiss)
   if (store.openEmailId === email.value?.id) store.closeReader()
@@ -260,7 +322,7 @@ onBeforeUnmount(() => {
               class="mail-row"
               type="button"
               :aria-current="item.key === selectedKey ? 'true' : undefined"
-              @click="choose(item, $event)"
+              @click="choose(item, $event.detail === 0)"
             >
               <span>{{ item.sender }}</span>
               <time :datetime="item.date">{{ mailDate(item.date) }}</time>
@@ -319,6 +381,7 @@ onBeforeUnmount(() => {
               :loading="store.isOpenBodyLoading"
               :body-resolved="store.isOpenBodyResolved"
               :show-images="showsRemoteImages(email)"
+              @keydown="forwardEmailKeydown"
               @mailto="store.openMailto($event)"
             />
             <EmailBody
