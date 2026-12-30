@@ -25,9 +25,25 @@ export function useAppBadge(
   store,
   { set = setAppBadge, clear = clearAppBadge, setLatestMail = setDesktopLatestMail } = {},
 ) {
+  let hasReported = false
   watch(
-    [() => store.visibleUnreadCount, () => newestUnread(store)?.id],
-    ([count]) => {
+    [
+      () => store.isInboxStateLoaded || store.isInboxLoaded,
+      () => store.visibleUnreadCount,
+      () => newestUnread(store)?.id,
+    ],
+    ([ready, count]) => {
+      // Wait for real mailbox state before reporting 0 so Cookie Desktop keeps
+      // its initial baseline as null and never fires a bogus startup notification.
+      if (!ready) {
+        if (hasReported) {
+          hasReported = false
+          setLatestMail(null)
+          clear()
+        }
+        return
+      }
+      hasReported = true
       setLatestMail(newestUnread(store))
       set(count)
     },

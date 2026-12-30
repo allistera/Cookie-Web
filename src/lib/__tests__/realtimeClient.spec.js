@@ -92,13 +92,60 @@ describe('realtimeClient', () => {
     expect(onStatus).not.toHaveBeenCalled()
   })
 
-  it('caps exponential reconnect backoff at reconnectMaxMs', () => {
-    const client = createRealtimeClient({ reconnectBaseMs: 1000, reconnectMaxMs: 5000 })
-    expect(client.reconnectDelayMs(0)).toBe(1000)
-    expect(client.reconnectDelayMs(1)).toBe(2000)
-    expect(client.reconnectDelayMs(2)).toBe(4000)
-    expect(client.reconnectDelayMs(3)).toBe(5000)
-    expect(client.reconnectDelayMs(20)).toBe(5000)
+  it('closes a zombie socket when a ping receives no pong before heartbeatTimeoutMs', () => {
+    vi.useFakeTimers()
+    const ws = makeFakeSocket()
+    const onStatus = vi.fn()
+    const client = createRealtimeClient({
+      WebSocketImpl: () => ws,
+      heartbeatIntervalMs: 1000,
+      heartbeatTimeoutMs: 400,
+    })
+
+    client.connect({ userId: 'user-1', ticket: 't', onStatus })
+    ws.emit('open')
+    vi.advanceTimersByTime(1000)
+    expect(ws.send).toHaveBeenCalledWith('ping')
+
+    // Answering with pong keeps the socket alive.
+    ws.emit('message', { data: 'pong' })
+    vi.advanceTimersByTime(500)
+    expect(ws.close).not.toHaveBeenCalled()
+
+    // Next ping goes unanswered -> closes with 4000 and notifies CLOSED once.
+    vi.advanceTimersByTime(500)
+    expect(ws.send).toHaveBeenCalledTimes(2)
+    vi.advanceTimersByTime(400)
+    expect(ws.close).toHaveBeenCalledWith(4000, 'heartbeat timeout')
+    ws.emit('close')
+    expect(onStatus.mock.calls.filter(([s]) => s === 'CLOSED')).toHaveLength(1)
+  })
+
+  it('caps jittered exponential reconnect backoff at reconnectMaxMs', () => {
+    const mid = createRealtimeClient({
+      reconnectBaseMs: 1000,
+      reconnectMaxMs: 5000,
+      jitter: () => 0.5,
+    })
+    expect(mid.reconnectDelayMs(0)).toBe(1000)
+    expect(mid.reconnectDelayMs(1)).toBe(2000)
+    expect(mid.reconnectDelayMs(2)).toBe(4000)
+    expect(mid.reconnectDelayMs(3)).toBe(5000)
+    expect(mid.reconnectDelayMs(20)).toBe(5000)
+
+    const low = createRealtimeClient({
+      reconnectBaseMs: 1000,
+      reconnectMaxMs: 5000,
+      jitter: () => 0,
+    })
+    const high = createRealtimeClient({
+      reconnectBaseMs: 1000,
+      reconnectMaxMs: 5000,
+      jitter: () => 1,
+    })
+    expect(low.reconnectDelayMs(0)).toBe(750)
+    expect(high.reconnectDelayMs(0)).toBe(1250)
+    expect(high.reconnectDelayMs(2)).toBe(5000)
   })
 
   it('returns null when Auth0 is not configured and memoizes when configured', async () => {

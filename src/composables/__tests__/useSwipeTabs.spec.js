@@ -87,4 +87,50 @@ describe('useSwipeTabs', () => {
     expect(disabled.wheel(80).defaultPrevented).toBe(false)
     expect(disabled.go).not.toHaveBeenCalled()
   })
+
+  it('reattaches the wheel listener when the target element unmounts and remounts', async () => {
+    const go = vi.fn()
+    const visible = ref(false)
+    const wrapper = mount(
+      defineComponent({
+        setup() {
+          const el = ref(null)
+          useSwipeTabs(el, {
+            enabled: () => true,
+            canGo: () => true,
+            go,
+            reducedMotion: () => true,
+          })
+          return () => (visible.value ? h('div', { ref: el, class: 'swipe-list' }) : h('span'))
+        },
+      }),
+      { attachTo: document.body },
+    )
+
+    // Mounts after starting as null (e.g., landing on The Feed first)
+    visible.value = true
+    await wrapper.vm.$nextTick()
+    let targetEl = wrapper.get('.swipe-list').element
+    for (let i = 0; i < 10; i++) {
+      targetEl.dispatchEvent(
+        new WheelEvent('wheel', { deltaX: 20, bubbles: true, cancelable: true }),
+      )
+    }
+    expect(go).toHaveBeenCalledTimes(1)
+
+    // Unmounts and remounts a fresh DOM node
+    vi.advanceTimersByTime(400)
+    visible.value = false
+    await wrapper.vm.$nextTick()
+    visible.value = true
+    await wrapper.vm.$nextTick()
+    targetEl = wrapper.get('.swipe-list').element
+    for (let i = 0; i < 10; i++) {
+      targetEl.dispatchEvent(
+        new WheelEvent('wheel', { deltaX: -20, bubbles: true, cancelable: true }),
+      )
+    }
+    expect(go).toHaveBeenCalledTimes(2)
+    expect(go).toHaveBeenLastCalledWith(-1)
+  })
 })

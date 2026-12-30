@@ -1,8 +1,9 @@
-import { defineStore } from 'pinia'
+import { defineStore, getActivePinia } from 'pinia'
 
 import { TASKS_API_URL } from '../lib/apiWorkers'
 import { authHeaders as buildAuthHeaders } from '../lib/authHeaders'
 import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
+import { onOfflineOwnerChange } from '../lib/offlineCache'
 import { useToastStore } from './toasts'
 
 // The discussion thread under each task: text comments and file attachments
@@ -216,5 +217,14 @@ export const useTaskCommentsStore = defineStore('taskComments', {
     forgetThread(taskId) {
       delete this.threads[taskId]
     },
+
+    resetForAccount() {
+      this.$reset()
+    },
   },
+})
+
+onOfflineOwnerChange(() => {
+  const pinia = getActivePinia()
+  if (pinia?.state.value.taskComments) useTaskCommentsStore(pinia).resetForAccount()
 })

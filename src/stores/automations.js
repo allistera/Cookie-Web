@@ -1,8 +1,9 @@
-import { defineStore } from 'pinia'
+import { defineStore, getActivePinia } from 'pinia'
 
 import { AUTOMATIONS_API_URL } from '../lib/apiWorkers'
 import { authHeaders as buildAuthHeaders } from '../lib/authHeaders'
 import { jsonRequest } from '../lib/jsonRequest'
+import { onOfflineOwnerChange } from '../lib/offlineCache'
 import { useToastStore } from './toasts'
 import { useProjectsStore } from './projects'
 import { useTaskItemsStore } from './taskItems'
@@ -239,5 +240,18 @@ export const useAutomationsStore = defineStore('automations', {
       }
       items.invalidateHistory()
     },
+
+    resetForAccount() {
+      const nextLoadingSeq = this.loadingSeq + 1
+      const nextWriteSeq = this.writeSeq + 1
+      this.$reset()
+      this.loadingSeq = nextLoadingSeq
+      this.writeSeq = nextWriteSeq
+    },
   },
+})
+
+onOfflineOwnerChange(() => {
+  const pinia = getActivePinia()
+  if (pinia?.state.value.automations) useAutomationsStore(pinia).resetForAccount()
 })
