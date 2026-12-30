@@ -677,5 +677,75 @@ describe('DocumentsView', () => {
       expect(panel(wrapper).exists()).toBe(false)
       wrapper.unmount()
     })
+
+    it('preserves multi-tab structure when opening Version history or applying AI proposals on Tab 2', async () => {
+      const tab1Blocks = [{ id: 't1-b', type: 'paragraph', data: { text: 'Tab 1 body' } }]
+      const tab2Blocks = [{ id: 't2-b', type: 'paragraph', data: { text: 'Tab 2 body' } }]
+      const tab2Edited = [{ id: 't2-b', type: 'paragraph', data: { text: 'Tab 2 edited' } }]
+      const tab2Proposed = [{ id: 't2-b', type: 'paragraph', data: { text: 'Tab 2 AI draft' } }]
+      store.openDoc = {
+        id: DOC,
+        title: 'Tabbed',
+        emoji: '🔹',
+        blocks: tab1Blocks,
+        tabs: [
+          { id: 'tab-1', parentId: null, title: 'Overview', blocks: tab1Blocks },
+          { id: 'tab-2', parentId: null, title: 'Details', blocks: tab2Blocks },
+        ],
+      }
+      let currentSnapshot = { title: 'Tabbed', blocks: tab2Blocks }
+      const tabbedEditor = {
+        ...editor,
+        methods: { ...editor.methods, snapshot: async () => currentSnapshot },
+      }
+      const schedule = vi.spyOn(store, 'scheduleContentSave').mockImplementation(() => {})
+      const wrapper = await mountAt(`/documents/${DOC}?tab=tab-2`, tabbedEditor)
+
+      // Opening Version history with no edits on Tab 2 must NOT overwrite Tab 1's blocks.
+      await openPanel(wrapper)
+      expect(schedule).not.toHaveBeenCalled()
+      await wrapper.get('[aria-label="Close version history"]').trigger('click')
+      await flushPromises()
+
+      // Unreported edit on Tab 2 updates Tab 2 inside tabs while keeping Tab 1 mirrored in blocks.
+      currentSnapshot = { title: 'Tabbed', blocks: tab2Edited }
+      await openPanel(wrapper)
+      expect(schedule).toHaveBeenCalledWith(DOC, {
+        blocks: tab1Blocks,
+        tabs: [
+          { id: 'tab-1', parentId: null, title: 'Overview', blocks: tab1Blocks },
+          { id: 'tab-2', parentId: null, title: 'Details', blocks: tab2Edited },
+        ],
+      })
+      await wrapper.get('[aria-label="Close version history"]').trigger('click')
+      await flushPromises()
+
+      // Applying an AI proposal while on Tab 2 saves into Tab 2 inside tabs.
+      schedule.mockClear()
+      fetchMock.mockImplementationOnce(async () =>
+        Response.json({
+          reply: 'Updated details tab',
+          model: 'test-model',
+          proposal: { title: 'Tabbed', blocks: tab2Proposed, preview: 'Tab 2 AI draft' },
+        }),
+      )
+      await wrapper.get('[aria-label="Open document AI"]').trigger('click')
+      wrapper.get('[role=log]').element.scrollTo = vi.fn()
+      await wrapper.get('textarea').setValue('Tighten details')
+      await wrapper.get('[aria-label="Send message"]').trigger('click')
+      await flushPromises()
+      await wrapper.get('.message-assistant button').trigger('click')
+      await flushPromises()
+      expect(schedule).toHaveBeenCalledWith(DOC, {
+        title: 'Tabbed',
+        blocks: tab1Blocks,
+        tabs: [
+          { id: 'tab-1', parentId: null, title: 'Overview', blocks: tab1Blocks },
+          { id: 'tab-2', parentId: null, title: 'Details', blocks: tab2Proposed },
+        ],
+        source: 'ai',
+      })
+      wrapper.unmount()
+    })
   })
 })

@@ -265,6 +265,7 @@ async function sendAiMessage() {
       proposal: result.proposal,
       base: documentContentKey(document),
       documentId: document?.id ?? null,
+      tabId: document ? activeTabId.value : null,
       applied: false,
     })
     aiDraft.value = ''
@@ -300,6 +301,7 @@ async function applyAiProposal(message) {
     if (serial !== aiRequestSerial) return
     if (
       (current?.id ?? null) !== message.documentId ||
+      (current && message.tabId && activeTabId.value !== message.tabId) ||
       documentContentKey(current) !== message.base
     ) {
       throw new Error(
@@ -321,7 +323,7 @@ async function applyAiProposal(message) {
     }
     store.scheduleContentSave(id, {
       title: message.proposal.title,
-      blocks: message.proposal.blocks,
+      ...blocksPayloadForTab(id, message.proposal.blocks),
       source: 'ai',
     })
     if (current && serial === aiRequestSerial) store.editorRevision++
@@ -384,7 +386,11 @@ async function addDecisionsToNotes(decisions) {
   const blocks = withDecisions(latest.blocks, decisions)
   if (blocks === latest.blocks) return
   // Suggested decisions count as an AI change in Version history.
-  store.scheduleContentSave(latest.id, { title: latest.title, blocks, source: 'ai' })
+  store.scheduleContentSave(latest.id, {
+    title: latest.title,
+    ...blocksPayloadForTab(latest.id, blocks),
+    source: 'ai',
+  })
   store.editorRevision++
   if (!(await store.flushPendingSave()))
     throw new Error(
@@ -436,8 +442,8 @@ async function saveEditorNow() {
     try {
       const { blocks } = await editor.snapshot()
       const key = (value) => documentContentKey({ title: '', blocks: value ?? [] })
-      if (store.openDoc?.id === id && key(blocks) !== key(store.openDoc.blocks))
-        store.scheduleContentSave(id, { blocks })
+      if (store.openDoc?.id === id && key(blocks) !== key(activeTabBlocks.value))
+        store.scheduleContentSave(id, blocksPayloadForTab(id, blocks))
     } catch (error) {
       console.error('Reading the editor before saving failed:', error)
     }
@@ -719,21 +725,25 @@ async function deleteFromDashboard(doc) {
   await store.deleteDocument(doc.id)
 }
 
-function onEditorSave(payload) {
-  if (!payload.id) return
-  const { tabId, ...rest } = payload
+function blocksPayloadForTab(id, blocks, tabId = activeTabId.value) {
   if (
-    rest.blocks !== undefined &&
-    store.openDoc?.id === rest.id &&
+    store.openDoc?.id === id &&
     Array.isArray(store.openDoc.tabs) &&
     store.openDoc.tabs.length > 0
   ) {
-    const targetTabId = tabId || activeTabId.value
-    const nextTabs = updateDocumentTabBlocks(docTabs.value, targetTabId, rest.blocks)
+    const nextTabs = updateDocumentTabBlocks(docTabs.value, tabId, blocks)
+    return { blocks: primaryTabBlocks(nextTabs), tabs: nextTabs }
+  }
+  return { blocks }
+}
+
+function onEditorSave(payload) {
+  if (!payload.id) return
+  const { tabId, ...rest } = payload
+  if (rest.blocks !== undefined) {
     store.scheduleContentSave(rest.id, {
       ...rest,
-      blocks: primaryTabBlocks(nextTabs),
-      tabs: nextTabs,
+      ...blocksPayloadForTab(rest.id, rest.blocks, tabId || activeTabId.value),
     })
     return
   }
