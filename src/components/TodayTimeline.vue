@@ -99,6 +99,10 @@ function calendarLink(event) {
 aside {
   margin-top: 28px;
   font-size: 15px;
+  scrollbar-width: none;
+}
+aside::-webkit-scrollbar {
+  display: none;
 }
 aside.has-history {
   --timeline-height: max(240px, 100dvh - 184px);

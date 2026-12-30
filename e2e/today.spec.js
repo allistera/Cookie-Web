@@ -153,6 +153,7 @@ test('Today opens by default, combines real response shapes and lets one row exp
   await expect(review).toBeVisible()
   await expect(page.getByText('4 hr 25 min free')).toBeVisible()
   const calendar = page.getByRole('complementary', { name: "Today's calendar" })
+  expect(await calendar.evaluate((el) => getComputedStyle(el).scrollbarWidth)).toBe('none')
   const breakfast = calendar.getByRole('link', { name: 'Breakfast' })
   await expect(calendar.getByText('Now', { exact: true })).toBeInViewport()
   await expect(breakfast).not.toBeInViewport()
