@@ -18,12 +18,22 @@ import { dateKey } from '../utils/calendarDates'
 import { dailyEventsKey, useDailyNoteEvents } from '../composables/useDailyNote'
 import { useCalendarRail } from '../composables/useCalendarRail'
 import DocumentIcon from '../components/DocumentIcon.vue'
+import DocumentTabsOutline from '../components/DocumentTabsOutline.vue'
 import DocumentsBrowser from '../components/DocumentsBrowser.vue'
 import { useBucketCandidate } from '../composables/useBucketCandidate'
 import { documentBucketItem } from '../lib/bucketItems'
 import { documentContentKey, requestDocumentChat } from '../features/documents/documentAi'
 import { confirmDocumentDelete } from '../features/documents/documentDeleteConfirmation'
 import { hasDraggedFiles } from '../features/documents/documentFiles'
+import {
+  addDocumentTab,
+  DEFAULT_TAB_ID,
+  primaryTabBlocks,
+  removeDocumentTab,
+  renameDocumentTab,
+  resolveDocumentTabs,
+  updateDocumentTabBlocks,
+} from '../features/documents/documentTabs'
 import { withDecisions } from '../features/documents/meetingFollowThrough'
 import { EMAIL_ATTACHMENTS_FOLDER } from '../features/mail/emailAttachments'
 
@@ -63,7 +73,108 @@ const { isOpen: calendarRailOpen } = useCalendarRail()
 const route = useRoute()
 const router = useRouter()
 const editorComponent = ref(null)
+const editorScroller = ref(null)
 const pasteButton = ref(null)
+const tabsMapOpen = ref(
+  !globalThis.matchMedia || !globalThis.matchMedia('(max-width: 1024px)').matches,
+)
+const activeTabId = ref(DEFAULT_TAB_ID)
+const activeHeadings = ref([])
+const activeHeadingId = ref('')
+const docTabs = computed(() => (store.openDoc ? resolveDocumentTabs(store.openDoc) : []))
+const activeTab = computed(
+  () => docTabs.value.find((tab) => tab.id === activeTabId.value) ?? docTabs.value[0] ?? null,
+)
+const activeTabBlocks = computed(() => activeTab.value?.blocks ?? store.openDoc?.blocks ?? [])
+
+watch(
+  () => store.openDoc?.id,
+  () => {
+    const tabs = docTabs.value
+    const requested = Array.isArray(route.query.tab) ? route.query.tab[0] : route.query.tab
+    activeTabId.value =
+      requested && tabs.some((tab) => tab.id === requested)
+        ? String(requested)
+        : (tabs[0]?.id ?? DEFAULT_TAB_ID)
+    activeHeadings.value = []
+    activeHeadingId.value = ''
+  },
+  { immediate: true },
+)
+
+watch(docTabs, (tabs) => {
+  if (tabs.length && !tabs.some((tab) => tab.id === activeTabId.value)) {
+    activeTabId.value = tabs[0].id
+  }
+})
+
+function onEditorHeadings(headings) {
+  activeHeadings.value = headings
+  updateActiveHeading()
+}
+
+function updateActiveHeading() {
+  if (activeHeadings.value.length < 2) {
+    activeHeadingId.value = ''
+    return
+  }
+  const top = editorScroller.value?.getBoundingClientRect().top ?? 0
+  activeHeadingId.value = editorComponent.value?.activeHeadingIdAt?.(top) ?? ''
+}
+
+function jumpToHeading(heading) {
+  activeHeadingId.value = heading.id ?? ''
+  editorComponent.value?.scrollToHeading?.(heading)
+}
+
+async function selectDocumentTab(tabId) {
+  if (tabId === activeTabId.value) return
+  if (!docTabs.value.some((tab) => tab.id === tabId)) return
+  await editorComponent.value?.flushPendingBlocks?.()
+  activeTabId.value = tabId
+  activeHeadings.value = []
+  activeHeadingId.value = ''
+}
+
+async function persistTabsChange(nextTabs, nextActiveId = activeTabId.value) {
+  const doc = store.openDoc
+  if (!doc) return
+  const blocks = primaryTabBlocks(nextTabs)
+  store.scheduleContentSave(doc.id, { blocks, tabs: nextTabs })
+  if (nextActiveId !== activeTabId.value) {
+    activeTabId.value = nextActiveId
+    activeHeadings.value = []
+    activeHeadingId.value = ''
+  }
+}
+
+async function addTab(parentId = null) {
+  if (!store.openDoc) return
+  await editorComponent.value?.flushPendingBlocks?.()
+  const id = crypto.randomUUID()
+  const nextTabs = addDocumentTab(docTabs.value, { id, parentId })
+  if (nextTabs === docTabs.value) return
+  await persistTabsChange(nextTabs, id)
+}
+
+async function renameTab({ id, title }) {
+  if (!store.openDoc) return
+  await editorComponent.value?.flushPendingBlocks?.()
+  const nextTabs = renameDocumentTab(docTabs.value, id, title)
+  if (nextTabs === docTabs.value) return
+  await persistTabsChange(nextTabs, activeTabId.value)
+}
+
+async function deleteTab(tabId) {
+  if (!store.openDoc) return
+  await editorComponent.value?.flushPendingBlocks?.()
+  const nextTabs = removeDocumentTab(docTabs.value, tabId)
+  if (nextTabs === docTabs.value) return
+  const nextActive = nextTabs.some((tab) => tab.id === activeTabId.value)
+    ? activeTabId.value
+    : nextTabs[0].id
+  await persistTabsChange(nextTabs, nextActive)
+}
 const sectionActions = [
   { label: 'Collapse all sections', collapse: true, path: 'm7 3 5 5 5-5M7 21l5-5 5 5' },
   { label: 'Expand all sections', collapse: false, path: 'm7 8 5-5 5 5M7 16l5 5 5-5' },
@@ -608,7 +719,24 @@ async function deleteFromDashboard(doc) {
 }
 
 function onEditorSave(payload) {
-  if (payload.id) store.scheduleContentSave(payload.id, payload)
+  if (!payload.id) return
+  const { tabId, ...rest } = payload
+  if (
+    rest.blocks !== undefined &&
+    store.openDoc?.id === rest.id &&
+    Array.isArray(store.openDoc.tabs) &&
+    store.openDoc.tabs.length > 0
+  ) {
+    const targetTabId = tabId || activeTabId.value
+    const nextTabs = updateDocumentTabBlocks(docTabs.value, targetTabId, rest.blocks)
+    store.scheduleContentSave(rest.id, {
+      ...rest,
+      blocks: primaryTabBlocks(nextTabs),
+      tabs: nextTabs,
+    })
+    return
+  }
+  store.scheduleContentSave(rest.id, rest)
 }
 </script>
 
@@ -688,6 +816,28 @@ function onEditorSave(payload) {
           </button>
           <!-- A version shown read-only hides the editor; these act on it. -->
           <template v-if="!versionView">
+            <button
+              type="button"
+              :aria-label="tabsMapOpen ? 'Hide document tabs' : 'Show document tabs'"
+              :title="tabsMapOpen ? 'Hide document tabs' : 'Show document tabs'"
+              :aria-expanded="tabsMapOpen"
+              @click="tabsMapOpen = !tabsMapOpen"
+            >
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <rect x="3" y="4" width="18" height="16" rx="2" />
+                <path d="M9 4v16" />
+              </svg>
+            </button>
             <button
               ref="followThroughButton"
               type="button"
@@ -780,17 +930,39 @@ function onEditorSave(payload) {
       <div v-if="store.isOpenDocLoading" class="documents-loading loading-state">
         <div class="spinner"></div>
       </div>
-      <div v-else-if="store.openDoc" class="editor-with-sidebar">
+      <div
+        v-else-if="store.openDoc"
+        ref="editorScroller"
+        class="editor-with-sidebar"
+        @scroll.passive="updateActiveHeading"
+      >
+        <DocumentTabsOutline
+          v-if="tabsMapOpen && !versionView"
+          :tabs="docTabs"
+          :active-tab-id="activeTabId"
+          :headings="activeHeadings"
+          :active-heading-id="activeHeadingId"
+          @select-tab="selectDocumentTab"
+          @add-tab="addTab(null)"
+          @add-subtab="addTab($event)"
+          @rename-tab="renameTab"
+          @delete-tab="deleteTab"
+          @jump-heading="jumpToHeading"
+          @close="tabsMapOpen = false"
+        />
         <DocumentVersionView v-if="versionView" v-bind="versionView" />
         <DocumentEditor
           v-show="!versionView"
           ref="editorComponent"
-          :key="`${route.params.id}:${store.editorRevision}`"
+          :key="`${route.params.id}:${activeTabId}:${store.editorRevision}`"
           class="editor-column"
           :doc="store.openDoc"
+          :blocks="activeTabBlocks"
+          :tab-key="activeTabId"
           :daily-date="store.openDocDailyDate"
           @save="onEditorSave"
           @dirty="store.markContentDirty()"
+          @headings="onEditorHeadings"
           @markdown-cancel="pasteButton?.focus()"
         />
         <!-- The app-wide calendar rail follows the note's day while it is open. -->

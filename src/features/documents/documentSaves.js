@@ -14,7 +14,7 @@ const queues = new WeakMap()
 // What the editor saves through this queue. `properties` and `color` are the
 // Properties panel's; they ride with the title and body so one debounce, one
 // conflict check and one offline queue cover them all.
-export const CONTENT_FIELDS = ['title', 'blocks', 'tags', 'emoji', 'properties', 'color']
+export const CONTENT_FIELDS = ['title', 'blocks', 'tabs', 'tags', 'emoji', 'properties', 'color']
 function queueFor(store) {
   store = toRaw(store)
   const owner = offlineOwner()

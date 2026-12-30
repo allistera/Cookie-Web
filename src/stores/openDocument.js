@@ -222,16 +222,16 @@ export const openDocument = {
     })
     if (!copy) return null
     try {
-      const { document } = await this.request('PATCH', {
-        body: {
-          id: copy.id,
-          blocks: original.blocks,
-          tags: original.tags ?? [],
-          emoji: original.emoji,
-          properties: original.properties ?? [],
-          color: original.color ?? null,
-        },
-      })
+      const body = {
+        id: copy.id,
+        blocks: original.blocks,
+        tags: original.tags ?? [],
+        emoji: original.emoji,
+        properties: original.properties ?? [],
+        color: original.color ?? null,
+      }
+      if (Array.isArray(original.tabs) && original.tabs.length) body.tabs = original.tabs
+      const { document } = await this.request('PATCH', { body })
       Object.assign(copy, document)
       if (CONTENT_FIELDS.some((field) => !sameJsonValue(this.openDoc?.[field], original[field]))) {
         this.notify('Copy saved. Your newer edits are still open.')
