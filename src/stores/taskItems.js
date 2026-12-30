@@ -1,4 +1,4 @@
-import { defineStore } from 'pinia'
+import { defineStore, getActivePinia } from 'pinia'
 import { jsonRequest } from '../lib/jsonRequest'
 
 import { authHeaders as buildAuthHeaders } from '../lib/authHeaders'
@@ -7,7 +7,12 @@ import { blockedLine, dependenciesApi } from '../features/tasks/taskDependencies
 import { isNetworkError } from '../lib/connectivity'
 import { createOwnerKeyedQueue } from '../lib/keyedQueue'
 import { localToday } from '../lib/localDate'
-import { offlineOwner, readOfflineCache, writeOfflineCache } from '../lib/offlineCache'
+import {
+  offlineOwner,
+  onOfflineOwnerChange,
+  readOfflineCache,
+  writeOfflineCache,
+} from '../lib/offlineCache'
 import { getOfflineDb } from '../lib/offlineDb'
 import {
   acknowledgeOutboxEntry,
@@ -1385,9 +1390,22 @@ export const useTaskItemsStore = defineStore('taskItems', {
         return false
       }
     },
+
+    resetForAccount() {
+      const nextLoadSeq = this.loadSeq + 1
+      reorderSeq += 1
+      reorderQueue = Promise.resolve()
+      this.$reset()
+      this.loadSeq = nextLoadSeq
+    },
   },
 })
 
 registerOutboxHandler(TASK_PATCH, (payload, { owner, entry, acknowledge } = {}) =>
   useTaskItemsStore().replayTaskPatch(payload, owner, entry, acknowledge),
 )
+
+onOfflineOwnerChange(() => {
+  const pinia = getActivePinia()
+  if (pinia?.state.value.taskItems) useTaskItemsStore(pinia).resetForAccount()
+})

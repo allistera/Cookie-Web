@@ -1,11 +1,16 @@
 import { toRaw } from 'vue'
-import { defineStore } from 'pinia'
+import { defineStore, getActivePinia } from 'pinia'
 import { jsonRequest } from '../lib/jsonRequest'
 
 import { authHeaders as buildAuthHeaders } from '../lib/authHeaders'
 import { TASKS_API_URL } from '../lib/apiWorkers'
 import { isNetworkError } from '../lib/connectivity'
-import { offlineOwner, readOfflineCache, writeOfflineCache } from '../lib/offlineCache'
+import {
+  offlineOwner,
+  onOfflineOwnerChange,
+  readOfflineCache,
+  writeOfflineCache,
+} from '../lib/offlineCache'
 import { createOwnerKeyedQueue } from '../lib/keyedQueue'
 import { createSharedLoad } from '../lib/sharedLoad'
 import { useToastStore } from './toasts'
@@ -114,6 +119,7 @@ export const useProjectsStore = defineStore('projects', {
           this.isLoading = true
           try {
             const { projects } = await this.request('GET')
+            if (offlineOwner() !== owner) return false
             this.projects = projects
             this.isLoaded = true
             writeOfflineCache('projects', projects, owner)
@@ -285,5 +291,15 @@ export const useProjectsStore = defineStore('projects', {
         return false
       }
     },
+
+    resetForAccount() {
+      projectLoads.reset(toRaw(this))
+      this.$reset()
+    },
   },
+})
+
+onOfflineOwnerChange(() => {
+  const pinia = getActivePinia()
+  if (pinia?.state.value.projects) useProjectsStore(pinia).resetForAccount()
 })

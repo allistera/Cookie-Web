@@ -1,8 +1,9 @@
-import { defineStore } from 'pinia'
+import { defineStore, getActivePinia } from 'pinia'
 import { jsonRequest } from '../lib/jsonRequest'
 
 import { authHeaders as buildAuthHeaders } from '../lib/authHeaders'
 import { TASKS_API_URL } from '../lib/apiWorkers'
+import { onOfflineOwnerChange } from '../lib/offlineCache'
 import { useToastStore } from './toasts'
 import { useProjectsStore } from './projects'
 import { useTaskItemsStore } from './taskItems'
@@ -189,5 +190,18 @@ export const useTodoistStore = defineStore('todoist', {
       await Promise.all(reloads)
       items.invalidateHistory()
     },
+
+    resetForAccount() {
+      const nextLoadingSeq = this.loadingSeq + 1
+      const nextWriteSeq = this.writeSeq + 1
+      this.$reset()
+      this.loadingSeq = nextLoadingSeq
+      this.writeSeq = nextWriteSeq
+    },
   },
+})
+
+onOfflineOwnerChange(() => {
+  const pinia = getActivePinia()
+  if (pinia?.state.value.todoist) useTodoistStore(pinia).resetForAccount()
 })

@@ -7,6 +7,7 @@ import {
   showReminderNotification,
 } from '../features/mail/browserNotifications'
 import { NOTIFICATIONS_API_URL } from '../lib/apiWorkers'
+import { onReconnect } from '../lib/connectivity'
 import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import { mapEmailRow } from '../stores/mailboxModel'
 
@@ -377,7 +378,12 @@ export function useRealtimeInbox(store, realtimeRef, isAuthenticated, router) {
       if (!realtime) return
       const response = await realtime.fetchTicket(store.authHeaders)
       const ticket = response?.ticket
-      if (attempt !== joinAttempt || !ticket || client() !== realtime) return
+      if (attempt !== joinAttempt || client() !== realtime) return
+      if (!ticket) {
+        wasDisconnected = true
+        scheduleReconnect(userId)
+        return
+      }
 
       const created = realtime.connect({
         userId: response.userId ?? userId,
@@ -427,6 +433,8 @@ export function useRealtimeInbox(store, realtimeRef, isAuthenticated, router) {
     } catch (error) {
       if (attempt !== joinAttempt) return
       console.error('Failed to connect to the inbox realtime socket:', error)
+      wasDisconnected = true
+      scheduleReconnect(userId)
     }
   }
 
@@ -477,9 +485,22 @@ export function useRealtimeInbox(store, realtimeRef, isAuthenticated, router) {
   }
 
   document.addEventListener('visibilitychange', onVisibilityChange)
+  const stopConnectivity = onReconnect(() => {
+    if (disposed || !isAuthenticated.value) return
+    const userId = store.userId
+    if (!userId || !client()) return
+    if (wasDisconnected || !socket) {
+      reconnectAttempt = 0
+      stopReconnect()
+      subscribe(userId)
+    } else {
+      catchUp()
+    }
+  })
 
   onScopeDispose(() => {
     disposed = true
+    stopConnectivity()
     document.removeEventListener('visibilitychange', onVisibilityChange)
     teardown()
   })

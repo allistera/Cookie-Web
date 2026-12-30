@@ -11,6 +11,7 @@ import { jsonRequest, UNTRACKED } from './jsonRequest.js'
 // heartbeat that the Durable Object answers with "pong" via its Hibernation
 // auto-response without waking the isolate.
 const HEARTBEAT_INTERVAL_MS = 25_000
+const HEARTBEAT_TIMEOUT_MS = 10_000
 const RECONNECT_BASE_MS = 1_000
 const RECONNECT_MAX_MS = 30_000
 
@@ -28,8 +29,10 @@ export function createRealtimeClient({
   baseUrl = NOTIFICATIONS_API_URL,
   WebSocketImpl = (...args) => new WebSocket(...args),
   heartbeatIntervalMs = HEARTBEAT_INTERVAL_MS,
+  heartbeatTimeoutMs = HEARTBEAT_TIMEOUT_MS,
   reconnectBaseMs = RECONNECT_BASE_MS,
   reconnectMaxMs = RECONNECT_MAX_MS,
+  jitter = Math.random,
 } = {}) {
   return {
     async fetchTicket(authHeaders) {
@@ -42,12 +45,30 @@ export function createRealtimeClient({
     },
     connect({ userId, ticket, onMessage, onStatus }) {
       let closed = false
+      let notifiedClosed = false
+      let awaitingPong = false
       let heartbeatTimer = null
+      let pongTimer = null
       const ws = WebSocketImpl(realtimeWsUrl(baseUrl, userId, ticket))
+      const clearPongTimer = () => {
+        if (pongTimer !== null) {
+          clearTimeout(pongTimer)
+          pongTimer = null
+        }
+      }
       const stopHeartbeat = () => {
         if (heartbeatTimer !== null) {
           clearInterval(heartbeatTimer)
           heartbeatTimer = null
+        }
+        clearPongTimer()
+        awaitingPong = false
+      }
+      const emitClosed = () => {
+        stopHeartbeat()
+        if (!closed && !notifiedClosed) {
+          notifiedClosed = true
+          onStatus?.('CLOSED')
         }
       }
       ws.addEventListener('open', () => {
@@ -55,11 +76,28 @@ export function createRealtimeClient({
         onStatus?.('SUBSCRIBED')
         stopHeartbeat()
         heartbeatTimer = setInterval(() => {
-          if (ws.readyState === 1) ws.send('ping')
+          if (ws.readyState !== 1) return
+          awaitingPong = true
+          ws.send('ping')
+          if (pongTimer === null) {
+            pongTimer = setTimeout(() => {
+              pongTimer = null
+              if (closed || !awaitingPong) return
+              try {
+                ws.close(4000, 'heartbeat timeout')
+              } catch {
+                // Already closed.
+              }
+              emitClosed()
+            }, heartbeatTimeoutMs)
+          }
         }, heartbeatIntervalMs)
       })
       ws.addEventListener('message', (event) => {
-        if (closed || event.data === 'pong') return
+        if (closed) return
+        awaitingPong = false
+        clearPongTimer()
+        if (event.data === 'pong') return
         try {
           onMessage?.(JSON.parse(event.data))
         } catch {
@@ -67,11 +105,10 @@ export function createRealtimeClient({
         }
       })
       ws.addEventListener('close', () => {
-        stopHeartbeat()
-        if (!closed) onStatus?.('CLOSED')
+        emitClosed()
       })
       ws.addEventListener('error', () => {
-        if (!closed) onStatus?.('CHANNEL_ERROR')
+        if (!closed && !notifiedClosed) onStatus?.('CHANNEL_ERROR')
       })
       return {
         close() {
@@ -86,7 +123,9 @@ export function createRealtimeClient({
       }
     },
     reconnectDelayMs(attempt) {
-      return Math.min(reconnectMaxMs, reconnectBaseMs * 2 ** Math.min(attempt, 10))
+      const base = Math.min(reconnectMaxMs, reconnectBaseMs * 2 ** Math.min(attempt, 10))
+      const factor = 0.75 + 0.5 * jitter()
+      return Math.min(reconnectMaxMs, Math.max(1, Math.round(base * factor)))
     },
   }
 }

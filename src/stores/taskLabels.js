@@ -1,10 +1,11 @@
 import { toRaw } from 'vue'
-import { defineStore } from 'pinia'
+import { defineStore, getActivePinia } from 'pinia'
 import { jsonRequest } from '../lib/jsonRequest'
 
 import { authHeaders as buildAuthHeaders } from '../lib/authHeaders'
 import { TASKS_API_URL } from '../lib/apiWorkers'
 import { createOwnerKeyedQueue } from '../lib/keyedQueue'
+import { offlineOwner, onOfflineOwnerChange } from '../lib/offlineCache'
 import { createSharedLoad } from '../lib/sharedLoad'
 import { useToastStore } from './toasts'
 import { useTaskFiltersStore } from './taskFilters'
@@ -63,9 +64,11 @@ export const useTaskLabelsStore = defineStore('taskLabels', {
       return labelLoads(
         toRaw(this),
         async () => {
+          const owner = offlineOwner()
           this.isLoading = true
           try {
             const { labels } = await this.request('GET')
+            if (offlineOwner() !== owner) return false
             this.labels = [...labels].sort(byNameOrder)
             this.isLoaded = true
             return true
@@ -174,5 +177,15 @@ export const useTaskLabelsStore = defineStore('taskLabels', {
       }
       return serializeLabel(toRaw(this), id, perform)
     },
+
+    resetForAccount() {
+      labelLoads.reset(toRaw(this))
+      this.$reset()
+    },
   },
+})
+
+onOfflineOwnerChange(() => {
+  const pinia = getActivePinia()
+  if (pinia?.state.value.taskLabels) useTaskLabelsStore(pinia).resetForAccount()
 })

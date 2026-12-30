@@ -1,8 +1,9 @@
-import { defineStore } from 'pinia'
+import { defineStore, getActivePinia } from 'pinia'
 
 import { TASKS_API_URL } from '../lib/apiWorkers'
 import { authHeaders } from '../lib/authHeaders'
 import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
+import { onOfflineOwnerChange } from '../lib/offlineCache'
 
 const EMPTY_COUNTS = () => ({ all: 0, email: 0, document: 0, file: 0, task: 0, event: 0 })
 
@@ -140,4 +141,9 @@ export const useRecycleBinStore = defineStore('recycleBin', {
       }
     },
   },
+})
+
+onOfflineOwnerChange(() => {
+  const pinia = getActivePinia()
+  if (pinia?.state.value.recycleBin) useRecycleBinStore(pinia).reset()
 })

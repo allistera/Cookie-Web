@@ -1,10 +1,11 @@
 import { toRaw } from 'vue'
-import { defineStore } from 'pinia'
+import { defineStore, getActivePinia } from 'pinia'
 
 import { TASKS_API_URL } from '../lib/apiWorkers'
 import { authHeaders as buildAuthHeaders } from '../lib/authHeaders'
 import { deepEqual } from '../lib/deepEqual'
 import { jsonRequest } from '../lib/jsonRequest'
+import { offlineOwner, onOfflineOwnerChange } from '../lib/offlineCache'
 import { createSharedLoad } from '../lib/sharedLoad'
 import { isQueryFilter, newFilterRule } from '../features/tasks/taskFilters'
 import { useToastStore } from './toasts'
@@ -85,9 +86,12 @@ export const useTaskFiltersStore = defineStore('taskFilters', {
       return filterLoads(
         toRaw(this),
         async () => {
+          const owner = offlineOwner()
           this.isLoading = true
           try {
-            this.applyDocument(await this.request('GET'))
+            const doc = await this.request('GET')
+            if (offlineOwner() !== owner) return false
+            this.applyDocument(doc)
             return true
           } catch (error) {
             console.error('Failed to load task filters:', error)
@@ -234,5 +238,16 @@ export const useTaskFiltersStore = defineStore('taskFilters', {
       this.editor = null
       this.error = ''
     },
+
+    resetForAccount() {
+      filterLoads.reset(toRaw(this))
+      filterChanges.delete(toRaw(this))
+      this.$reset()
+    },
   },
+})
+
+onOfflineOwnerChange(() => {
+  const pinia = getActivePinia()
+  if (pinia?.state.value.taskFilters) useTaskFiltersStore(pinia).resetForAccount()
 })

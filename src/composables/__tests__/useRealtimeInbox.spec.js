@@ -14,6 +14,11 @@ import { useInboxStore } from '../../stores/inbox'
 import { saveBrowserNotificationsEnabled } from '../../features/mail/browserNotifications'
 import { pauseInbox, resumeInbox } from '../../features/mail/inboxPause'
 import { NOTIFICATIONS_API_URL } from '../../lib/apiWorkers'
+import {
+  noteNetworkFailure,
+  noteNetworkSuccess,
+  resetConnectivityForTests,
+} from '../../lib/connectivity'
 
 const BASE_TITLE = 'Cookie AI Inbox - Workspace Intelligence'
 
@@ -961,5 +966,53 @@ describe('useRealtimeInbox', () => {
     setHidden(false)
 
     expect(store.refreshInbox).not.toHaveBeenCalled()
+  })
+
+  it('retries with exponential backoff when fetchTicket fails and catches up once subscribed', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    let calls = 0
+    const client = makeMockClient({
+      fetchTicket: vi.fn(async () => {
+        calls += 1
+        if (calls === 1) throw new Error('network down')
+        return { ticket: 'ticket-recovered', userId: 'user-1' }
+      }),
+    })
+    store.userId = 'user-1'
+    await mount(client)
+
+    expect(client.fetchTicket).toHaveBeenCalledTimes(1)
+    expect(client.connect).not.toHaveBeenCalled()
+
+    await vi.advanceTimersByTimeAsync(1_000)
+    await flushAsync()
+    expect(client.fetchTicket).toHaveBeenCalledTimes(2)
+    expect(client.connect).toHaveBeenCalledTimes(1)
+
+    client.setStatus('SUBSCRIBED')
+    expect(store.refreshInbox).toHaveBeenCalledTimes(1)
+  })
+
+  it('reconnects immediately when connectivity returns after a disconnect', async () => {
+    resetConnectivityForTests()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    let online = false
+    const client = makeMockClient({
+      fetchTicket: vi.fn(async () => {
+        if (!online) throw new Error('offline')
+        return { ticket: 'ticket-online', userId: 'user-1' }
+      }),
+    })
+    store.userId = 'user-1'
+    await mount(client)
+    expect(client.connect).not.toHaveBeenCalled()
+
+    noteNetworkFailure()
+    online = true
+    noteNetworkSuccess()
+    await flushAsync()
+
+    expect(client.connect).toHaveBeenCalledTimes(1)
+    resetConnectivityForTests()
   })
 })

@@ -1,4 +1,4 @@
-import { computed, onBeforeUnmount, onMounted, ref, toValue } from 'vue'
+import { computed, onBeforeUnmount, ref, toValue, watch } from 'vue'
 
 // Two-finger horizontal trackpad swipes (macOS delivers them as wheel events
 // with deltaX) move between neighbouring tabs, with the content following
@@ -120,13 +120,20 @@ export function useSwipeTabs(target, options) {
     endTimer = setTimeout(snapBack, GESTURE_END_MS)
   }
 
-  onMounted(() => {
-    element = toValue(target) ?? null
-    element?.addEventListener('wheel', onWheel, { passive: false })
-  })
+  watch(
+    () => toValue(target),
+    (nextEl, _, onCleanup) => {
+      element = nextEl ?? null
+      element?.addEventListener('wheel', onWheel, { passive: false })
+      onCleanup(() => {
+        nextEl?.removeEventListener('wheel', onWheel)
+        if (element === nextEl) element = null
+      })
+    },
+    { immediate: true, flush: 'sync' },
+  )
 
   onBeforeUnmount(() => {
-    element?.removeEventListener('wheel', onWheel)
     clearTimeout(endTimer)
     clearTimeout(cooldownTimer)
   })

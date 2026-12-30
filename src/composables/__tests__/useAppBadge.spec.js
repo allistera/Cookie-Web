@@ -30,7 +30,27 @@ describe('useAppBadge', () => {
     scope.run(() => useAppBadge(store, { set, clear, setLatestMail }))
   }
 
+  it('waits for mailbox state before reporting 0, reports once loaded, and clears on sign-out', async () => {
+    mount()
+    expect(set).not.toHaveBeenCalled()
+    expect(setLatestMail).not.toHaveBeenCalled()
+
+    store.unreadInboxCount = 4
+    store.isInboxStateLoaded = true
+    await nextTick()
+    expect(set).toHaveBeenCalledTimes(1)
+    expect(set).toHaveBeenLastCalledWith(4)
+
+    store.isInboxStateLoaded = false
+    store.isInboxLoaded = false
+    store.unreadInboxCount = 0
+    await nextTick()
+    expect(clear).toHaveBeenCalledTimes(1)
+    expect(setLatestMail).toHaveBeenLastCalledWith(null)
+  })
+
   it('badges immediately with the current unread count', () => {
+    store.isInboxStateLoaded = true
     store.unreadInboxCount = 3
     mount()
 
@@ -38,6 +58,7 @@ describe('useAppBadge', () => {
   })
 
   it('updates the badge as the unread count changes', async () => {
+    store.isInboxStateLoaded = true
     store.unreadInboxCount = 0
     mount()
 
@@ -48,6 +69,7 @@ describe('useAppBadge', () => {
   })
 
   it('reports the newest unread inbox mail before the count that includes it', async () => {
+    store.isInboxStateLoaded = true
     mount()
     expect(setLatestMail).toHaveBeenLastCalledWith(null)
 
@@ -68,6 +90,7 @@ describe('useAppBadge', () => {
   })
 
   it('sends only Important unread mail to the desktop while paused', async () => {
+    store.isInboxLoaded = true
     store.userId = 'paused-desktop'
     store.traditionalEmails = [
       { id: 'important', unread: true, isPriority: true, sentAt: '2026-01-01T10:00:00Z' },
@@ -92,6 +115,7 @@ describe('useAppBadge', () => {
   })
 
   it('reports no mail while search results fill the list', async () => {
+    store.isInboxLoaded = true
     store.traditionalEmails = [{ id: 'hit', unread: true, sentAt: '2026-01-01T10:00:00Z' }]
     store.activeSearchQuery = 'invoice'
     mount()

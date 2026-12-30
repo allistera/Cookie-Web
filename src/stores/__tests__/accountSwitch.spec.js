@@ -4,6 +4,14 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useInboxStore } from '../inbox'
+import { useTaskItemsStore } from '../taskItems'
+import { useProjectsStore } from '../projects'
+import { useTaskFiltersStore } from '../taskFilters'
+import { useTaskLabelsStore } from '../taskLabels'
+import { useTaskCommentsStore } from '../taskComments'
+import { useAutomationsStore } from '../automations'
+import { useRecycleBinStore } from '../recycleBin'
+import { useTodoistStore } from '../todoist'
 import { createOfflineDb, setOfflineDb } from '../../lib/offlineDb'
 import { setOfflineOwner } from '../../lib/offlineCache'
 import { useToastStore } from '../toasts'
@@ -302,5 +310,49 @@ describe('mailbox account isolation', () => {
     expect(await scheduling).toBe(false)
     expect(store.traditionalEmails).toEqual([{ id: 'bob-private' }])
     expect(useToastStore().notify).not.toHaveBeenCalled()
+  })
+
+  it('resets task, automation, recycle bin, and todoist stores on account switch', () => {
+    const taskItems = useTaskItemsStore()
+    const projects = useProjectsStore()
+    const taskFilters = useTaskFiltersStore()
+    const taskLabels = useTaskLabelsStore()
+    const taskComments = useTaskCommentsStore()
+    const automations = useAutomationsStore()
+    const recycleBin = useRecycleBinStore()
+    const todoist = useTodoistStore()
+
+    taskItems.items = [{ id: 'alice-task' }]
+    taskItems.loadedProject = 'inbox'
+    taskItems.loadedDate = '2026-12-30'
+    projects.projects = [{ id: 'alice-proj', name: 'Alice' }]
+    projects.isLoaded = true
+    taskFilters.filters = [{ id: 'alice-filter', name: 'Urgent' }]
+    taskFilters.isLoaded = true
+    taskLabels.labels = [{ id: 'alice-label', name: 'private' }]
+    taskLabels.isLoaded = true
+    taskComments.threads = { 'alice-task': { comments: [{ id: 'c1' }], loaded: true } }
+    automations.automations = [{ id: 'alice-auto' }]
+    automations.isLoaded = true
+    recycleBin.items = [{ id: 'alice-deleted', type: 'document' }]
+    todoist.settings = { ...todoist.settings, connected: true, email: 'alice@example.com' }
+    todoist.isLoaded = true
+
+    switchOwner('bob')
+
+    expect(taskItems.items).toEqual([])
+    expect(taskItems.loadedProject).toBeNull()
+    expect(projects.projects).toEqual([])
+    expect(projects.isLoaded).toBe(false)
+    expect(taskFilters.filters).toEqual([])
+    expect(taskFilters.isLoaded).toBe(false)
+    expect(taskLabels.labels).toEqual([])
+    expect(taskLabels.isLoaded).toBe(false)
+    expect(taskComments.threads).toEqual({})
+    expect(automations.automations).toEqual([])
+    expect(automations.isLoaded).toBe(false)
+    expect(recycleBin.items).toEqual([])
+    expect(todoist.settings.connected).toBe(false)
+    expect(todoist.isLoaded).toBe(false)
   })
 })
