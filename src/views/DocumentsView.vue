@@ -19,6 +19,7 @@ import { dailyEventsKey, useDailyNoteEvents } from '../composables/useDailyNote'
 import { useCalendarRail } from '../composables/useCalendarRail'
 import DocumentIcon from '../components/DocumentIcon.vue'
 import DocumentTabsOutline from '../components/DocumentTabsOutline.vue'
+import DocumentOutlineIndicator from '../components/DocumentOutlineIndicator.vue'
 import DocumentsBrowser from '../components/DocumentsBrowser.vue'
 import { useBucketCandidate } from '../composables/useBucketCandidate'
 import { documentBucketItem } from '../lib/bucketItems'
@@ -949,6 +950,13 @@ function onEditorSave(payload) {
           @delete-tab="deleteTab"
           @jump-heading="jumpToHeading"
           @close="tabsMapOpen = false"
+        />
+        <DocumentOutlineIndicator
+          v-else-if="!versionView"
+          :headings="activeHeadings"
+          :active-heading-id="activeHeadingId"
+          @jump-heading="jumpToHeading"
+          @open="tabsMapOpen = true"
         />
         <DocumentVersionView v-if="versionView" v-bind="versionView" />
         <DocumentEditor

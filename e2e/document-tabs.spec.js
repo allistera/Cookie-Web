@@ -88,6 +88,45 @@ test('Doc Tabs List switches tabs and subtabs and nests active-tab headings when
   await headingsList.getByRole('button', { name: 'Goals' }).click()
   await expect(page.locator('.ce-header', { hasText: 'Goals' })).toBeInViewport()
 
+  // Close the Doc Tabs List -> compact heading lines indicator appears on the left edge.
+  await map.getByRole('button', { name: 'Hide document tabs' }).click()
+  await expect(map).toHaveCount(0)
+  const indicator = page.getByRole('complementary', { name: 'Document outline' })
+  await expect(indicator).toBeVisible()
+  const lines = indicator.locator('.doc-outline-line')
+  await expect(lines).toHaveCount(3)
+  // H2 headings are wider than the H3 heading underneath them.
+  const h2Width = await lines.nth(0).evaluate((el) => el.getBoundingClientRect().width)
+  const h3Width = await lines.nth(2).evaluate((el) => el.getBoundingClientRect().width)
+  expect(h2Width).toBeGreaterThan(h3Width)
+
+  // Indicator sits to the left of the document text without overlapping it.
+  const indicatorBox = await indicator.boundingBox()
+  const closedEditorBox = await page.locator('.ce-header').first().boundingBox()
+  expect(indicatorBox.x + indicatorBox.width).toBeLessThanOrEqual(closedEditorBox.x)
+
+  await testInfo.attach('doc-outline-indicator-closed', {
+    body: await page.screenshot({ animations: 'disabled' }),
+    contentType: 'image/png',
+  })
+
+  // Hovering the lines previews the outline and lets the user jump to a heading.
+  await indicator.locator('.doc-outline-trigger').hover()
+  const preview = indicator.getByRole('region', { name: 'Outline' })
+  await expect(preview).toBeVisible()
+  await expect(preview.getByRole('button', { name: 'Scope details' })).toBeVisible()
+  await testInfo.attach('doc-outline-indicator-hover', {
+    body: await page.screenshot({ animations: 'disabled' }),
+    contentType: 'image/png',
+  })
+  await preview.getByRole('button', { name: 'Problem statement' }).click()
+  await expect(preview).toHaveCount(0)
+
+  // Clicking the lines reopens the full Doc Tabs List.
+  await indicator.getByRole('button', { name: 'Show document tabs' }).click()
+  await expect(map).toBeVisible()
+  await expect(indicator).toHaveCount(0)
+
   // Switch to subtab "API Notes" (only 1 heading) -> no headings shown!
   await map.getByRole('button', { name: 'API Notes', exact: true }).click()
   await expect(map.getByRole('button', { name: 'API Notes', exact: true })).toHaveAttribute(
@@ -96,6 +135,11 @@ test('Doc Tabs List switches tabs and subtabs and nests active-tab headings when
   )
   await expect(page.locator('.ce-paragraph', { hasText: 'Endpoints live here.' })).toBeVisible()
   await expect(map.getByRole('list', { name: 'Headings' })).toHaveCount(0)
+  // Closing tabs on a single-heading tab shows no heading-lines indicator.
+  await map.getByRole('button', { name: 'Hide document tabs' }).click()
+  await expect(indicator).toHaveCount(0)
+  await page.getByRole('button', { name: 'Show document tabs' }).click()
+  await expect(map).toBeVisible()
 
   // Switch to "Decisions" (2 headings) -> its 2 headings appear nested under Decisions.
   await map.getByRole('button', { name: 'Decisions', exact: true }).click()
