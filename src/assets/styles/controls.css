@@ -1,0 +1,626 @@
+/* Superhuman-style toast notifications */
+.toast-container {
+  position: fixed;
+  bottom: 28px;
+  left: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  z-index: var(--z-toast);
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  min-width: 240px;
+  max-width: 420px;
+  padding: 22px 18px 22px 26px;
+  background-color: var(--bg-card);
+  border-left: 4px solid var(--accent);
+  border-radius: 2px;
+  box-shadow:
+    0 1px 3px rgba(15, 15, 15, 0.1),
+    0 10px 32px rgba(15, 15, 15, 0.18);
+}
+
+.toast-error {
+  border-left-color: var(--danger);
+}
+
+.undo-send-toast {
+  cursor: default;
+  transition: min-width var(--transition-fast);
+}
+
+.undo-send-toast.expanded,
+.undo-send-toast:hover,
+.undo-send-toast:focus-within {
+  min-width: 300px;
+}
+
+/* The Undo button stays mounted (and focusable) for the whole countdown so
+   keyboard and touch users can reach it; it is only revealed once the toast is
+   hovered or holds focus. Opacity, not visibility: a hidden button is not
+   reachable. */
+.undo-send-btn {
+  opacity: 0;
+  transition: opacity var(--transition-fast);
+}
+
+.undo-send-toast.expanded .undo-send-btn,
+.undo-send-toast:hover .undo-send-btn,
+.undo-send-toast:focus-within .undo-send-btn {
+  opacity: 1;
+}
+
+.undo-send-btn,
+.toast-action {
+  flex-shrink: 0;
+  border: none;
+  background: none;
+  padding: 4px 12px;
+  border-radius: 6px;
+  font-family: var(--font-stack);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-blue);
+  cursor: pointer;
+}
+
+.undo-send-btn:hover,
+.toast-action:hover {
+  background: var(--bg-hover);
+}
+
+.toast-action,
+.toast-close {
+  min-width: var(--target-size);
+  min-height: var(--target-size);
+  justify-content: center;
+}
+
+.toast :focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+@media (max-width: 500px) {
+  .toast-container {
+    inset-inline: var(--space-2);
+    bottom: var(--space-2);
+  }
+  .toast {
+    min-width: 0;
+    gap: var(--space-1);
+    padding: var(--space-1) var(--space-2);
+    overflow-wrap: anywhere;
+  }
+}
+
+.toast-message {
+  flex-grow: 1;
+  font-size: 17px;
+  color: var(--text-primary);
+}
+
+.toast-close {
+  border: none;
+  background: none;
+  padding: 2px;
+  cursor: pointer;
+  color: var(--text-secondary);
+  opacity: 0.6;
+  display: flex;
+  align-items: center;
+}
+
+.toast-close:hover {
+  opacity: 1;
+}
+
+.toast-close .material-symbols-outlined {
+  font-size: 20px;
+}
+
+.toast-enter-active,
+.toast-leave-active {
+  transition:
+    opacity 0.25s ease,
+    transform 0.25s ease;
+}
+
+.toast-enter-from,
+.toast-leave-to {
+  opacity: 0;
+  transform: translateY(12px);
+}
+
+.ni-reader-footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.ni-reader-footer .ni-pill-btn {
+  margin-right: 0;
+}
+
+.ni-reader-footer .material-symbols-outlined {
+  font-size: 18px;
+  color: var(--text-secondary);
+}
+
+/* Gemini chat drawer */
+.gemini-chat-drawer {
+  width: 0;
+  height: 100%;
+  background-color: var(--bg-card);
+  display: flex;
+  flex-direction: column;
+  transition: width 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+  overflow: hidden;
+  box-shadow: var(--shadow-lg);
+  border-left: 1px solid var(--border-color);
+}
+
+.contact-drawer-enter-active,
+.contact-drawer-leave-active {
+  transition:
+    transform 0.24s cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 0.18s ease;
+}
+
+.contact-drawer-enter-from,
+.contact-drawer-leave-to {
+  transform: translateX(24px);
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .contact-drawer-enter-active,
+  .contact-drawer-leave-active {
+    transition: none;
+  }
+}
+
+.gemini-chat-drawer.active {
+  width: 340px;
+}
+
+@media (max-width: 760px) {
+  .gemini-chat-drawer {
+    position: fixed;
+    inset: var(--top-bar-height) 0 0 auto;
+    z-index: var(--z-drawer);
+    height: auto;
+  }
+
+  .gemini-chat-drawer.active {
+    width: 100%;
+  }
+}
+
+.drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px;
+  border-bottom: 1px solid var(--border-color);
+  background-color: var(--bg-header);
+}
+
+.drawer-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  font-size: 16px;
+}
+
+.drawer-content {
+  flex-grow: 1;
+  padding: 16px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.drawer-input-container {
+  display: flex;
+  padding: 12px;
+  border-top: 1px solid var(--border-color);
+  background-color: var(--bg-header);
+  gap: 8px;
+}
+
+.drawer-input {
+  flex-grow: 1;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-control);
+  padding: 8px 16px;
+  outline: none;
+  font-family: var(--font-stack);
+  font-size: 14px;
+  background-color: var(--bg-card);
+  color: var(--text-primary);
+}
+
+.drawer-input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.drawer-send-btn {
+  background-color: var(--accent);
+  color: #ffffff;
+  border: none;
+  border-radius: 50%;
+  width: 36px;
+  height: 36px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color var(--transition-fast);
+}
+
+.drawer-send-btn:hover {
+  background-color: var(--accent-hover);
+}
+
+/* Chat bubble styling */
+.chat-msg {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 85%;
+  font-size: 14px;
+  line-height: 1.5;
+  padding: 10px 14px;
+  border-radius: 10px;
+  animation: fade-in 0.3s ease;
+}
+
+.chat-msg.ai {
+  align-self: flex-start;
+  background-color: var(--bg-input);
+  color: var(--text-primary);
+  border-top-left-radius: 4px;
+}
+
+.chat-msg.user {
+  align-self: flex-end;
+  background-color: var(--accent);
+  color: #ffffff;
+  border-top-right-radius: 4px;
+}
+
+.citation-box {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+  font-size: 11px;
+  color: var(--text-blue);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-weight: 500;
+}
+
+.chat-source {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 10px;
+  background-color: rgba(26, 115, 232, 0.08);
+  max-width: 100%;
+}
+
+.chat-source > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A cited document is a real button; it keeps the chip's look and gains a
+   pointer. Mail and task chips stay plain spans. */
+button.chat-source {
+  border: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+button.chat-source:hover,
+button.chat-source:focus-visible {
+  background-color: rgba(26, 115, 232, 0.18);
+}
+
+.chat-empty {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.chat-status {
+  color: var(--text-secondary);
+}
+
+.ni-load-more {
+  display: block;
+  margin: 12px auto 20px;
+  padding: 8px 14px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.ni-load-more:hover:not(:disabled) {
+  background-color: var(--bg-hover);
+}
+
+/* Done archive pager: Newer/Older page-replacement controls */
+.ni-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.ni-pager .ni-pager-btn {
+  display: inline-block;
+  margin: 12px 0 20px;
+}
+
+.ni-pager .ni-pager-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.ni-pager-page {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.ni-load-more:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+[data-theme='dark'] .citation-box {
+  border-top-color: rgba(255, 255, 255, 0.1);
+}
+
+/* Button UI */
+.btn {
+  font-family: var(--font-stack);
+  font-size: 13px;
+  font-weight: 500;
+  padding: 8px 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  /* Transparent rather than none, so every kind of button is one height. */
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+/* Negative margins let an icon sit in the line without growing the button. */
+.btn .material-symbols-outlined {
+  margin: -2px 0;
+  font-size: 18px;
+}
+
+.btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Square, for a lone icon. */
+.btn-icon {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+}
+
+.btn-primary {
+  background-color: var(--accent);
+  color: #ffffff;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background-color: var(--accent-hover);
+}
+
+.btn-secondary {
+  background-color: transparent;
+  border-color: var(--border-color);
+  color: var(--text-primary);
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background-color: var(--bg-hover);
+}
+
+/* A toggle that is on. */
+.btn-secondary[aria-pressed='true'] {
+  background-color: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--text-blue);
+}
+
+.btn-text {
+  background: none;
+  color: var(--text-blue);
+  padding: 6px 12px;
+  border-radius: var(--radius-control);
+}
+
+.btn-text:hover:not(:disabled) {
+  background-color: var(--bg-hover);
+}
+
+.btn-text.btn-danger {
+  color: var(--danger);
+}
+
+.btn-text.btn-danger:hover:not(:disabled) {
+  background-color: var(--danger-soft);
+}
+
+/* Form fields. .label-input and .settings-select are the older names for the
+   same field. */
+.field,
+.label-input,
+.settings-select {
+  min-width: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-control);
+  background-color: var(--bg-input);
+  color: var(--text-primary);
+  font-family: var(--font-stack);
+  font-size: 13px;
+  transition:
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+/* A label above its field, with an optional note in <small>. */
+.form-field {
+  display: grid;
+  gap: 6px;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.form-field .field,
+.form-field .settings-select {
+  width: 100%;
+  font-weight: 400;
+}
+
+.form-field p {
+  font-weight: 400;
+}
+
+.form-field small {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+textarea.field {
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.field::placeholder,
+.label-input::placeholder {
+  color: var(--text-secondary);
+  opacity: 1;
+}
+
+.field:focus-visible,
+.label-input:focus-visible,
+.settings-select:focus-visible,
+.search-field:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+  outline: none;
+}
+
+.field:disabled,
+.label-input:disabled,
+.settings-select:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.filter-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.filter-toolbar .segmented {
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
+.filter-toolbar .segmented button {
+  white-space: nowrap;
+}
+
+.filter-toolbar .search-field {
+  min-width: 0;
+  flex: 1 1 260px;
+  background: var(--bg-card);
+}
+
+.filter-toolbar .search-field :is(input, select) {
+  font-family: inherit;
+  padding: 0;
+}
+
+/* A field that filters the list below it: the icon and the input share one
+   box. */
+.search-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-control);
+  background-color: var(--bg-input);
+}
+
+.search-field > .material-symbols-outlined {
+  color: var(--text-secondary);
+  font-size: 18px;
+}
+
+.search-field input,
+.search-field select {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 13px;
+}
+
+.search-field input::placeholder {
+  color: var(--text-secondary);
+  opacity: 1;
+}

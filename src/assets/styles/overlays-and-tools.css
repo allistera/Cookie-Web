@@ -1,0 +1,698 @@
+/* Filtered inbox views */
+.ni-empty {
+  padding: 48px 24px;
+  text-align: center;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+/* A mail row has no room for its columns on a narrow screen: sender and date
+   on the first line, then the subject, then any labels. */
+@media (max-width: 760px) {
+  .ni-row {
+    display: grid;
+    grid-template-columns: 14px minmax(0, 1fr) auto;
+    gap: 2px 10px;
+    padding-inline: 10px;
+  }
+
+  .ni-row .ni-sender {
+    width: auto;
+  }
+
+  .ni-row .ni-date {
+    grid-area: 1 / 3;
+  }
+
+  .ni-row .ni-subject,
+  .ni-row .ni-row-labels {
+    grid-column: 2 / -1;
+  }
+
+  .ni-row .ni-row-labels {
+    justify-self: start;
+  }
+
+  .ni-row .ni-row-labels:empty {
+    display: none;
+  }
+
+  .todo-row {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 10px 12px;
+    padding: 16px;
+  }
+
+  .todo-actions {
+    grid-column: 2;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+}
+
+@media (max-width: 600px) {
+  .ni-reader {
+    position: fixed;
+    inset: var(--top-bar-height) 0 0;
+    width: 100%;
+    padding: 16px 16px 24px;
+    border-left: 0;
+  }
+
+  .ni-reader-topbar {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+  }
+
+  .ni-reader-subject {
+    font-size: 22px;
+  }
+
+  .ni-email-card {
+    padding: 16px;
+  }
+
+  .ni-calendar-suggestion {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .ni-calendar-suggestion-action {
+    width: 100%;
+  }
+
+  .ni-email-card-header {
+    flex-direction: column;
+  }
+
+  .ni-email-header-right {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+
+/* Command Palette (Cmd+K) — always dark, matching Superhuman's command window */
+.cp-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 14vh;
+  z-index: var(--z-palette);
+}
+
+.cp-overlay.active {
+  display: flex;
+}
+
+.cp-panel {
+  width: 560px;
+  max-width: 92vw;
+  background: #17181a;
+  color: #e8e8e8;
+  border-radius: var(--radius-card);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.cp-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  color: rgba(255, 255, 255, 0.45);
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.cp-header .material-symbols-outlined {
+  font-size: 18px;
+}
+
+.cp-input {
+  width: 100%;
+  padding: 14px 16px;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: #fff;
+  caret-color: #fff;
+  font-size: 20px;
+  font-family: inherit;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.cp-input:focus-visible {
+  border-bottom-color: rgba(255, 255, 255, 0.35);
+}
+
+.cp-list {
+  max-height: 340px;
+  overflow-y: auto;
+  padding: 6px 0;
+}
+
+.cp-item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 9px 16px;
+  cursor: pointer;
+}
+
+.cp-item.selected {
+  background: rgba(255, 255, 255, 0.09);
+}
+
+.cp-item-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.cp-item-icon .material-symbols-outlined {
+  font-size: 17px;
+}
+
+.cp-item-title {
+  flex: 1;
+  font-family: var(--font-mono, 'Roboto Mono', monospace);
+  font-size: 14px;
+}
+
+.cp-keycap {
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  font-family: var(--font-mono, 'Roboto Mono', monospace);
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.cp-no-results {
+  padding: 24px 16px;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.4);
+  font-size: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.cp-header-badge {
+  margin-left: auto;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(92, 124, 250, 0.22);
+  color: #a5b8ff;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.cp-input::placeholder {
+  color: rgba(255, 255, 255, 0.28);
+}
+
+.cp-item-nl .cp-item-icon {
+  border-color: rgba(130, 160, 255, 0.45);
+  color: #a5b8ff;
+}
+
+.cp-nl-fallback-btn {
+  padding: 6px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.85);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.cp-nl-fallback-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.cp-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+  max-height: 420px;
+}
+
+.cp-preview-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 26px 0;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 14px;
+}
+
+.cp-spin {
+  animation: cp-spin 0.9s linear infinite;
+}
+
+@keyframes cp-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.cp-preview-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.cp-preview-icon {
+  border-color: rgba(130, 160, 255, 0.45);
+  color: #a5b8ff;
+}
+
+.cp-preview-titles {
+  min-width: 0;
+  flex: 1;
+}
+
+.cp-preview-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: #ffffff;
+  line-height: 1.3;
+}
+
+.cp-preview-summary {
+  margin-top: 2px;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.65);
+  line-height: 1.4;
+}
+
+.cp-preview-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.cp-preview-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.cp-preview-row {
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.cp-preview-check,
+.cp-preview-link-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cp-preview-link-row:hover {
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 8px;
+}
+
+.cp-preview-row-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.cp-preview-row-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: #f3f4f6;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cp-preview-row-meta {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.55);
+  margin-top: 2px;
+}
+
+.cp-preview-row-desc {
+  margin-top: 6px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.72);
+  white-space: pre-wrap;
+}
+
+.cp-preview-amount {
+  flex-shrink: 0;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(81, 207, 102, 0.16);
+  color: #69db7c;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.cp-preview-meta-strip {
+  display: flex;
+  gap: 12px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.cp-preview-doc {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+  font-size: 13px;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.85);
+  white-space: pre-wrap;
+  max-height: 190px;
+  overflow-y: auto;
+}
+
+.cp-preview-event-card {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.cp-preview-slots {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cp-preview-slots-label {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.cp-slot-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cp-slot-chip {
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(255, 255, 255, 0.8);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.cp-slot-chip.active {
+  border-color: #5c7cfa;
+  background: rgba(92, 124, 250, 0.25);
+  color: #ffffff;
+}
+
+.cp-preview-empty {
+  padding: 12px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  color: rgba(255, 255, 255, 0.65);
+  font-size: 13px;
+}
+
+.cp-preview-error-text,
+.cp-preview-inline-error {
+  margin: 0;
+  color: #ff8787;
+  font-size: 13px;
+}
+
+.cp-preview-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.cp-btn {
+  padding: 7px 14px;
+  border-radius: 7px;
+  border: 0;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.cp-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.cp-btn-secondary {
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.cp-btn-secondary:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.cp-btn-primary {
+  background: #4c6ef5;
+  color: #ffffff;
+}
+
+.cp-btn-primary:hover:not(:disabled) {
+  background: #5c7cfa;
+}
+
+/* Keyboard shortcuts help ('?') — dark like the command palette, whose
+   .cp-keycap it reuses for the keys */
+.ks-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 10vh 16px 16px;
+  z-index: var(--z-palette);
+}
+
+.ks-panel {
+  width: 640px;
+  max-width: 100%;
+  max-height: 80vh;
+  background: #17181a;
+  color: #e8e8e8;
+  border-radius: var(--radius-card);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.ks-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 12px 12px 20px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.ks-header h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.ks-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.6);
+  cursor: pointer;
+}
+
+.ks-close:hover,
+.ks-close:focus-visible {
+  background: rgba(255, 255, 255, 0.09);
+  color: #fff;
+}
+
+.ks-sections {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 8px 28px;
+  padding: 12px 20px 20px;
+  overflow-y: auto;
+}
+
+.ks-section h3 {
+  margin: 12px 0 6px;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.ks-section dl {
+  margin: 0;
+}
+
+.ks-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 5px 0;
+  font-size: 13px;
+}
+
+.ks-row dt {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 84px;
+  flex-shrink: 0;
+}
+
+.ks-row dd {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.ks-joiner {
+  color: rgba(255, 255, 255, 0.4);
+  font-size: 12px;
+}
+
+/* Univer table block — ribbon "⋮" overflow panel (ALL-28)
+
+   The sheet's toolbar collapses whatever doesn't fit into a "⋮" dropdown.
+   Univer sizes that panel with max-width: var(--radix-popper-available-width),
+   which Radix measures against the *viewport*, so inside a 720px document
+   column the panel opened nearly full-window and covered the documents
+   sidebar. Its rows already wrap (flex-wrap), they just never had to.
+
+   This has to live here rather than in DocumentEditor.vue's scoped styles:
+   the dropdown is portaled to <body>, outside .document-blocks. The two-class
+   selector also outranks Univer's own single-class utility, which is injected
+   later than main.css because its stylesheet is imported lazily. */
+[data-slot='popover-content'] > .univer-max-w-\[--radix-popper-available-width\] {
+  max-width: min(560px, var(--radix-popper-available-width));
+}
+
+.document-block-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  min-height: 260px;
+  padding: 24px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-control);
+  background: var(--bg-input);
+  color: var(--text-secondary);
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+}
+.document-block-preview strong {
+  color: var(--text-primary);
+}
+
+/* Plain document tables stay lightweight until spreadsheet features are requested. */
+.basic-table-editor {
+  overflow-x: auto;
+}
+.basic-table-editor table {
+  border-collapse: collapse;
+  width: 100%;
+  table-layout: fixed;
+}
+.basic-table-editor td {
+  border: 1px solid var(--border-color);
+  padding: 8px;
+  min-width: 80px;
+  overflow-wrap: anywhere;
+}
+.basic-table-editor td:focus {
+  outline: 2px solid var(--gemini-purple);
+  outline-offset: -2px;
+}
+.basic-table-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.basic-table-actions button {
+  padding: 5px 9px;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  background: var(--bg-card);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+/* While a sidebar is being dragged, keep the resize cursor everywhere and
+   stop text selection following the pointer. */
+body.sidebar-resizing {
+  cursor: col-resize;
+  user-select: none;
+}

@@ -1,10 +1,10 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useInboxStore } from '../stores/inbox'
-import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
+import { fetchCalendarEventsRange, invalidateCalendarEventsCache } from '../lib/calendarEventsCache'
 import { addDays } from '../features/tasks/taskSchedule'
 import { dateKey, normalizeCalendarEvent } from '../utils/calendarDates'
 import { eventDaySegments } from '../utils/calendarEventSegments'
-import { calendarEventsUrl, calendarSession, isCalendarSessionCurrent } from './useCalendars'
+import { calendarSession, isCalendarSessionCurrent } from './useCalendars'
 
 // Today's calendar events: the next-event chip beside the inbox tabs and the
 // "Today's Events" card in AI Today both read them, so the fetch and its
@@ -65,8 +65,8 @@ watch(calendarSession, () => {
   if (consumers) void refresh()
 })
 
-function refresh() {
-  const pending = fetchToday()
+function refresh({ force = false } = {}) {
+  const pending = fetchToday({ force })
   inFlight = pending
   void pending.finally(() => {
     if (inFlight === pending) inFlight = null
@@ -74,7 +74,7 @@ function refresh() {
   return pending
 }
 
-async function fetchToday() {
+async function fetchToday({ force = false } = {}) {
   now.value = new Date()
   const today = dateKey(now.value)
   const seq = ++request
@@ -88,9 +88,10 @@ async function fetchToday() {
     if (!consumers || seq !== request || !isCalendarSessionCurrent(session)) return
     // From a week before, as the calendar rail asks: an event that runs past
     // midnight, or over several days, leaves its remainder on today.
-    const body = await jsonRequest(calendarEventsUrl(addDays(today, -7), today), {
-      ...UNTRACKED,
+    const body = await fetchCalendarEventsRange(addDays(today, -7), today, {
       headers,
+      maxAgeMs: FOCUS_STALE_MS,
+      force,
     })
     if (!consumers || seq !== request || !isCalendarSessionCurrent(session)) return
     if (!Array.isArray(body?.events)) throw new Error('Invalid calendar response')
@@ -171,4 +172,5 @@ export function useTodayCalendarEvents() {
 export function resetTodayCalendarEventsForTests() {
   request += 1
   clearDay()
+  invalidateCalendarEventsCache()
 }

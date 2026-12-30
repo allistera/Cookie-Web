@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
+import VirtualList from '../components/VirtualList.vue'
 import { useInboxStore } from '../stores/inbox'
 import { useProjectsStore } from '../stores/projects'
 import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
@@ -179,6 +180,8 @@ function applyDate() {
 
 const items = computed(() => weeks.value.flatMap((week) => week.items))
 const days = computed(() => groupByDay(items.value, new Date()))
+const virtualDays = computed(() => days.value.map((day) => ({ key: day.key, day })))
+const estimateDayHeight = (row) => 42 + row.day.items.length * 36
 const truncated = computed(() => weeks.value.some((week) => week.truncated))
 const meetingsIncomplete = computed(() => weeks.value.some((week) => week.meetingsIncomplete))
 const empty = computed(
@@ -289,46 +292,53 @@ onUnmounted(() => {
       <p v-if="truncated" class="timeline-note">Some activity in this week isn't shown.</p>
       <p v-if="meetingsIncomplete" class="timeline-note">Some meetings may be missing.</p>
 
-      <section v-for="day in days" :key="day.key" class="timeline-day">
-        <h2>{{ day.label }}</h2>
-        <ol>
-          <li v-for="entry in day.items" :key="entry.id">
-            <component
-              :is="itemLink(entry) ? RouterLink : 'div'"
-              class="timeline-row"
-              :class="{ 'timeline-row-static': !itemLink(entry) }"
-              v-bind="itemLink(entry) ? { to: itemLink(entry) } : {}"
-            >
-              <time :datetime="entry.at">{{ rowTime(entry) }}</time>
-              <span class="material-symbols-outlined" aria-hidden="true">{{
-                ICONS[entry.kind]
-              }}</span>
-              <span class="timeline-line"
-                >{{ itemLine(entry).verb }} <strong>{{ itemLine(entry).title }}</strong
-                >{{ itemLine(entry).rest ? ` ${itemLine(entry).rest}` : '' }}</span
-              >
-              <span v-if="entry.project" class="timeline-project">{{ entry.project.name }}</span>
-            </component>
-          </li>
-        </ol>
-      </section>
+      <VirtualList :items="virtualDays" :estimate="estimateDayHeight" class="timeline-virtual-list">
+        <template #default="{ item: { day } }">
+          <section class="timeline-day">
+            <h2>{{ day.label }}</h2>
+            <ol>
+              <li v-for="entry in day.items" :key="entry.id">
+                <component
+                  :is="itemLink(entry) ? RouterLink : 'div'"
+                  class="timeline-row"
+                  :class="{ 'timeline-row-static': !itemLink(entry) }"
+                  v-bind="itemLink(entry) ? { to: itemLink(entry) } : {}"
+                >
+                  <time :datetime="entry.at">{{ rowTime(entry) }}</time>
+                  <span class="material-symbols-outlined" aria-hidden="true">{{
+                    ICONS[entry.kind]
+                  }}</span>
+                  <span class="timeline-line"
+                    >{{ itemLine(entry).verb }} <strong>{{ itemLine(entry).title }}</strong
+                    >{{ itemLine(entry).rest ? ` ${itemLine(entry).rest}` : '' }}</span
+                  >
+                  <span v-if="entry.project" class="timeline-project">{{
+                    entry.project.name
+                  }}</span>
+                </component>
+              </li>
+            </ol>
+          </section>
+        </template>
+        <template #footer>
+          <p v-if="empty" class="timeline-empty">Nothing happened in Cookie this week.</p>
+          <p v-if="failed" role="alert" class="timeline-note">
+            Couldn't load your timeline.
+            <button type="button" class="btn btn-text" @click="retry">Try again</button>
+          </p>
+          <p v-if="loading" class="timeline-note" role="status">Loading…</p>
 
-      <p v-if="empty" class="timeline-empty">Nothing happened in Cookie this week.</p>
-      <p v-if="failed" role="alert" class="timeline-note">
-        Couldn't load your timeline.
-        <button type="button" class="btn btn-text" @click="retry">Try again</button>
-      </p>
-      <p v-if="loading" class="timeline-note" role="status">Loading…</p>
-
-      <div ref="sentinel" class="timeline-sentinel"></div>
-      <button
-        v-if="weeks.length && !loading"
-        type="button"
-        class="btn btn-secondary timeline-earlier"
-        @click="loadEarlier"
-      >
-        Show earlier
-      </button>
+          <div ref="sentinel" class="timeline-sentinel"></div>
+          <button
+            v-if="weeks.length && !loading"
+            type="button"
+            class="btn btn-secondary timeline-earlier"
+            @click="loadEarlier"
+          >
+            Show earlier
+          </button>
+        </template>
+      </VirtualList>
     </div>
   </div>
 </template>
@@ -337,6 +347,17 @@ onUnmounted(() => {
 .timeline-view {
   height: 100%;
   overflow-y: auto;
+}
+
+.timeline-view > .page {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.timeline-virtual-list {
+  flex: 1;
+  min-height: 0;
 }
 
 .filter-toolbar .timeline-project-field {

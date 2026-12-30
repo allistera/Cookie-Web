@@ -3,11 +3,19 @@ import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import CommitmentTaskAction from '../components/CommitmentTaskAction.vue'
+import PeopleDirectory from '../components/PeopleDirectory.vue'
 import PersonDatesSection from '../components/PersonDatesSection.vue'
 import PersonKeepInTouchCard from '../components/PersonKeepInTouchCard.vue'
 import { fileIcon, formatBytes } from '../features/documents/documentFiles'
-import { isCompanyContact } from '../features/mail/contactType'
 import { attachmentEmailRow } from '../features/mail/emailAttachments'
+import {
+  formatDaysAgo,
+  formatDuration,
+  formatShortYmd,
+  formatYmd,
+  initialsFor,
+  safeLinkedinHref,
+} from '../features/people/personFormat'
 import { formatEmailDate, mapEmailRow, useInboxStore } from '../stores/inbox'
 import { usePeopleStore } from '../stores/people'
 import { useTaskItemsStore } from '../stores/taskItems'
@@ -19,13 +27,6 @@ const peopleStore = usePeopleStore()
 const inbox = useInboxStore()
 const tasks = useTaskItemsStore()
 const toasts = useToastStore()
-
-// Directory UI state
-const searchQuery = ref('')
-const activeFilter = ref('all')
-const showAddPerson = ref(false)
-const newPersonEmail = ref('')
-const addPersonError = ref('')
 
 // Detail UI state
 const conversationFilter = ref('all')
@@ -50,132 +51,6 @@ const selectedAddress = computed(() => {
 })
 
 const isDetailMode = computed(() => Boolean(selectedAddress.value))
-
-// --- Formatting helpers ---
-const DAY_FMT = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'UTC',
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-})
-const SHORT_DAY_FMT = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'UTC',
-  day: 'numeric',
-  month: 'short',
-})
-
-function initialsFor(name, address) {
-  const source = name || String(address ?? '').split('@')[0] || ''
-  return (
-    source
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((part) => part[0]?.toUpperCase())
-      .join('') || '?'
-  )
-}
-
-function formatYmd(ymd) {
-  if (!ymd) return ''
-  return DAY_FMT.format(new Date(`${ymd}T00:00:00Z`))
-}
-
-function formatShortYmd(ymd) {
-  if (!ymd) return ''
-  return SHORT_DAY_FMT.format(new Date(`${ymd}T00:00:00Z`))
-}
-
-function formatDaysAgo(days) {
-  if (days === null || days === undefined) return 'No emails yet'
-  if (days === 0) return 'Today'
-  if (days === 1) return 'Yesterday'
-  if (days < 30) return `${days}d ago`
-  const months = Math.round(days / 30)
-  if (months < 12) return months === 1 ? '1 month ago' : `${months} months ago`
-  const years = Math.floor(days / 365)
-  return years === 1 ? '1 year ago' : `${years} years ago`
-}
-
-function formatDuration(minutes) {
-  const total = Number(minutes) || 0
-  if (total < 60) return `${total}m`
-  const h = Math.floor(total / 60)
-  const m = total % 60
-  return m ? `${h}h ${m}m` : `${h}h`
-}
-
-function safeLinkedinHref(raw) {
-  if (!raw) return ''
-  try {
-    const parsed = new URL(raw)
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.href : ''
-  } catch {
-    return ''
-  }
-}
-
-function upcomingDateIcon(kind) {
-  if (kind === 'birthday') return 'favorite'
-  if (kind === 'anniversary') return 'star'
-  return 'calendar_month'
-}
-
-// --- Directory filtering ---
-const filterLabels = {
-  all: 'All',
-  people: 'People',
-  companies: 'Companies',
-  waiting: 'Waiting',
-  keep_in_touch: 'Keep in touch',
-  upcoming_dates: 'Upcoming dates',
-}
-const directoryGroups = computed(() => {
-  const groups = {
-    all: peopleStore.people,
-    people: [],
-    companies: [],
-    waiting: [],
-    keep_in_touch: [],
-    upcoming_dates: [],
-  }
-  for (const person of peopleStore.people) {
-    groups[isCompanyContact(person) ? 'companies' : 'people'].push(person)
-    if (person.waitingOnReplyCount) groups.waiting.push(person)
-    if (person.keepInTouch?.days) groups.keep_in_touch.push(person)
-    if (person.nextDate && person.nextDate.daysUntil >= 0 && person.nextDate.daysUntil <= 30) {
-      groups.upcoming_dates.push(person)
-    }
-  }
-  return groups
-})
-
-const personSearchKeys = computed(() => {
-  const keys = new Map()
-  for (const person of peopleStore.people) {
-    keys.set(
-      person.address,
-      [person.name, person.address, person.company, person.role]
-        .filter(Boolean)
-        .join(' ')
-        .toLowerCase(),
-    )
-  }
-  return keys
-})
-
-const filteredPeople = computed(() => {
-  const contacts = directoryGroups.value[activeFilter.value]
-  const q = searchQuery.value.trim().toLowerCase()
-  if (!q) return contacts
-  const keys = personSearchKeys.value
-  return contacts.filter((person) => (keys.get(person.address) ?? '').includes(q))
-})
-
-const emptyDirectoryMessage = computed(() => {
-  const noun = activeFilter.value === 'companies' ? 'companies' : 'people'
-  return searchQuery.value.trim() ? `No ${noun} match your search.` : `No ${noun} in this view yet.`
-})
 
 // --- Detail computed properties ---
 const person = computed(() => peopleStore.detail?.person ?? null)
@@ -291,18 +166,6 @@ onBeforeUnmount(() => {
 // --- Actions ---
 function openPerson(address) {
   router.push({ name: 'person-detail', params: { address } })
-}
-
-function submitAddPerson() {
-  addPersonError.value = ''
-  const addr = newPersonEmail.value.trim().toLowerCase()
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(addr)) {
-    addPersonError.value = 'Enter a valid email address.'
-    return
-  }
-  showAddPerson.value = false
-  newPersonEmail.value = ''
-  openPerson(addr)
 }
 
 function composeTo(address, subject = '') {
@@ -926,292 +789,15 @@ async function clearKeepInTouch(address) {
     </div>
 
     <!-- ==================== PEOPLE DIRECTORY ==================== -->
-    <div v-else class="page page-wide">
-      <header class="page-header directory-header">
-        <div>
-          <div class="ni-title">
-            <span class="material-symbols-outlined ni-title-icon" aria-hidden="true">person</span>
-            <h1 class="page-title">People</h1>
-          </div>
-          <p class="page-subtitle">
-            Open anyone to see their conversations, shared files, meetings, commitments and dates.
-          </p>
-        </div>
-        <button type="button" class="btn btn-secondary" @click="showAddPerson = !showAddPerson">
-          <span class="material-symbols-outlined" aria-hidden="true">add</span>
-          Open by email
-        </button>
-      </header>
-
-      <form v-if="showAddPerson" class="add-person-bar" @submit.prevent="submitAddPerson">
-        <input
-          v-model="newPersonEmail"
-          type="email"
-          placeholder="name@example.com"
-          aria-label="Person email address"
-          required
-        />
-        <button type="submit" class="btn btn-primary btn-sm">Open person</button>
-        <button type="button" class="btn btn-text btn-sm" @click="showAddPerson = false">
-          Cancel
-        </button>
-        <p v-if="addPersonError" class="add-person-error" role="alert">{{ addPersonError }}</p>
-      </form>
-
-      <div class="filter-toolbar">
-        <label class="search-field">
-          <span class="material-symbols-outlined" aria-hidden="true">search</span>
-          <input
-            v-model="searchQuery"
-            type="search"
-            placeholder="Search people by name, email, company or role…"
-            aria-label="Search people"
-          />
-        </label>
-        <div class="segmented" role="group" aria-label="Filter people">
-          <button
-            v-for="(label, key) in filterLabels"
-            :key="key"
-            type="button"
-            :class="{ active: activeFilter === key }"
-            :aria-pressed="activeFilter === key"
-            @click="activeFilter = key"
-          >
-            {{ label }} · {{ directoryGroups[key].length }}
-          </button>
-        </div>
-      </div>
-
-      <p v-if="peopleStore.listError" class="error-banner" role="alert">
-        {{ peopleStore.listError }}
-        <button type="button" class="btn btn-text btn-sm" @click="peopleStore.loadDirectory()">
-          Try again
-        </button>
-      </p>
-
-      <div
-        v-if="peopleStore.isLoadingList && !peopleStore.listLoaded"
-        class="loading-state"
-        role="status"
-        aria-label="Loading people"
-      >
-        <div class="spinner"></div>
-      </div>
-
-      <template v-else>
-        <!-- DUE KEEP IN TOUCH REMINDERS -->
-        <section
-          v-if="
-            peopleStore.dueReminders.length &&
-            (activeFilter === 'all' || activeFilter === 'keep_in_touch') &&
-            !searchQuery.trim()
-          "
-          class="highlight-section"
-          aria-label="Keep in touch reminders due"
-        >
-          <h2 class="section-title">
-            Time to check in <span class="count">{{ peopleStore.dueReminders.length }}</span>
-          </h2>
-          <ul class="card-list">
-            <li v-for="item in peopleStore.dueReminders" :key="item.address" class="highlight-row">
-              <button type="button" class="highlight-person" @click="openPerson(item.address)">
-                <span class="person-avatar" aria-hidden="true">
-                  {{ initialsFor(item.name, item.address) }}
-                </span>
-                <span class="highlight-copy">
-                  <strong>{{ item.name || item.address }}</strong>
-                  <small>
-                    Due {{ formatYmd(item.keepInTouch.nextAt) }}
-                    <template v-if="item.daysSinceContact !== null">
-                      · Last contact {{ formatDaysAgo(item.daysSinceContact) }}
-                    </template>
-                  </small>
-                </span>
-              </button>
-              <div class="highlight-actions">
-                <button
-                  type="button"
-                  class="btn btn-primary btn-sm"
-                  @click="composeTo(item.address, 'Checking in')"
-                >
-                  Write
-                </button>
-                <button
-                  type="button"
-                  class="btn btn-secondary btn-sm"
-                  @click="markKeepInTouchDone(item.address)"
-                >
-                  Checked in
-                </button>
-                <button
-                  type="button"
-                  class="btn btn-text btn-sm"
-                  @click="snoozeKeepInTouch(item.address, 14)"
-                >
-                  Snooze
-                </button>
-              </div>
-            </li>
-          </ul>
-        </section>
-
-        <!-- SUGGESTED KEEP IN TOUCH -->
-        <section
-          v-if="
-            peopleStore.suggestions.length &&
-            (activeFilter === 'all' || activeFilter === 'keep_in_touch') &&
-            !searchQuery.trim()
-          "
-          class="highlight-section"
-          aria-label="Suggested keep in touch reminders"
-        >
-          <h2 class="section-title">
-            Keep in touch suggestions
-            <span class="count">{{ peopleStore.suggestions.length }}</span>
-          </h2>
-          <p class="section-hint">
-            People you used to write to often and have not heard from in months.
-          </p>
-          <ul class="card-list">
-            <li v-for="item in peopleStore.suggestions" :key="item.address" class="highlight-row">
-              <button type="button" class="highlight-person" @click="openPerson(item.address)">
-                <span class="person-avatar" aria-hidden="true">
-                  {{ initialsFor(item.name, item.address) }}
-                </span>
-                <span class="highlight-copy">
-                  <strong>{{ item.name || item.address }}</strong>
-                  <small>
-                    {{ item.totalCount }} emails · Last heard
-                    {{ formatDaysAgo(item.daysSinceContact) }}
-                    <template v-if="item.company"> · {{ item.company }}</template>
-                  </small>
-                </span>
-              </button>
-              <div class="highlight-actions">
-                <button
-                  type="button"
-                  class="btn btn-secondary btn-sm"
-                  @click="acceptSuggestion(item.address, 90)"
-                >
-                  Remind every 3 months
-                </button>
-                <button
-                  type="button"
-                  class="btn btn-text btn-sm"
-                  @click="composeTo(item.address, 'Catching up')"
-                >
-                  Write
-                </button>
-                <button
-                  type="button"
-                  class="btn btn-text btn-sm"
-                  @click="dismissSuggestion(item.address)"
-                >
-                  Dismiss
-                </button>
-              </div>
-            </li>
-          </ul>
-        </section>
-
-        <!-- UPCOMING DATES -->
-        <section
-          v-if="
-            peopleStore.upcomingDates.length &&
-            (activeFilter === 'all' || activeFilter === 'upcoming_dates') &&
-            !searchQuery.trim()
-          "
-          class="highlight-section"
-          aria-label="Upcoming dates"
-        >
-          <h2 class="section-title">
-            Upcoming dates <span class="count">{{ peopleStore.upcomingDates.length }}</span>
-          </h2>
-          <div class="upcoming-dates-grid">
-            <button
-              v-for="item in peopleStore.upcomingDates"
-              :key="item.id"
-              type="button"
-              class="upcoming-date-chip"
-              @click="openPerson(item.address)"
-            >
-              <span class="material-symbols-outlined" aria-hidden="true">
-                {{ upcomingDateIcon(item.kind) }}
-              </span>
-              <span class="chip-copy">
-                <strong>{{ item.personName || item.address }}</strong>
-                <small>
-                  {{ item.label }} · {{ formatShortYmd(item.nextOccurrence) }}
-                  <template v-if="item.daysUntil === 0"> (Today)</template>
-                  <template v-else-if="item.daysUntil === 1"> (Tomorrow)</template>
-                  <template v-else> (In {{ item.daysUntil }} days)</template>
-                </small>
-              </span>
-            </button>
-          </div>
-        </section>
-
-        <!-- DIRECTORY LIST -->
-        <section class="highlight-section" aria-label="People list">
-          <h2 class="section-title">
-            Directory <span class="count">{{ filteredPeople.length }}</span>
-          </h2>
-          <ul v-if="filteredPeople.length" class="card-list">
-            <li v-for="entry in filteredPeople" :key="entry.address">
-              <button type="button" class="directory-row" @click="openPerson(entry.address)">
-                <span class="person-avatar" aria-hidden="true">
-                  {{ initialsFor(entry.name, entry.address) }}
-                </span>
-                <span class="directory-main">
-                  <span class="directory-name-line">
-                    <strong>{{ entry.name || entry.address }}</strong>
-                    <span v-if="entry.company || entry.role" class="directory-org">
-                      {{ [entry.role, entry.company].filter(Boolean).join(' · ') }}
-                    </span>
-                  </span>
-                  <small class="directory-email">{{ entry.address }}</small>
-                  <span class="directory-pills">
-                    <span v-if="entry.waitingOnYouCount" class="badge badge-you">
-                      {{ entry.waitingOnYouCount }} needs your reply
-                    </span>
-                    <span v-else-if="entry.waitingOnThemCount" class="badge badge-them">
-                      {{ entry.waitingOnThemCount }} waiting on reply
-                    </span>
-                    <span v-if="entry.openCommitmentsCount" class="badge badge-neutral">
-                      {{ entry.openCommitmentsCount }}
-                      {{ entry.openCommitmentsCount === 1 ? 'commitment' : 'commitments' }}
-                    </span>
-                    <span v-if="entry.keepInTouch?.days" class="badge badge-neutral">
-                      Keep in touch · {{ entry.keepInTouch.days }}d
-                    </span>
-                    <span
-                      v-if="entry.nextDate && entry.nextDate.daysUntil <= 30"
-                      class="badge badge-date"
-                    >
-                      {{ entry.nextDate.label }} ·
-                      {{
-                        entry.nextDate.daysUntil === 0
-                          ? 'Today'
-                          : entry.nextDate.daysUntil === 1
-                            ? 'Tomorrow'
-                            : `In ${entry.nextDate.daysUntil}d`
-                      }}
-                    </span>
-                  </span>
-                </span>
-                <span class="directory-meta">
-                  <span>{{ formatDaysAgo(entry.daysSinceContact) }}</span>
-                  <small v-if="entry.totalCount">{{ entry.totalCount }} emails</small>
-                </span>
-              </button>
-            </li>
-          </ul>
-          <p v-else class="empty-card">
-            {{ emptyDirectoryMessage }}
-          </p>
-        </section>
-      </template>
-    </div>
+    <PeopleDirectory
+      v-else
+      @open-person="openPerson"
+      @compose="composeTo"
+      @accept-suggestion="acceptSuggestion"
+      @dismiss-suggestion="dismissSuggestion"
+      @mark-done="markKeepInTouchDone"
+      @snooze="snoozeKeepInTouch"
+    />
   </div>
 </template>
 
@@ -1220,54 +806,6 @@ async function clearKeepInTouch(address) {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-}
-
-.directory-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-}
-
-.add-person-bar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 16px;
-  padding: 12px 14px;
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-card);
-  background: var(--bg-card);
-}
-
-.add-person-bar input {
-  flex: 1 1 240px;
-  padding: 7px 10px;
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-control);
-  background: var(--bg-card);
-  color: var(--text-primary);
-  font: inherit;
-  font-size: 13px;
-}
-
-.add-person-error {
-  width: 100%;
-  margin: 0;
-  color: var(--danger);
-  font-size: 12px;
-}
-
-.highlight-section {
-  margin-top: 22px;
-}
-
-.section-hint {
-  margin: 4px 0 0;
-  color: var(--text-secondary);
-  font-size: 13px;
 }
 
 .count {
@@ -1311,155 +849,6 @@ async function clearKeepInTouch(address) {
   font-size: 18px;
 }
 
-.highlight-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px;
-  padding: 12px 16px;
-}
-
-.highlight-person {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-  padding: 0;
-  min-width: 0;
-  flex: 1 1 220px;
-}
-
-.highlight-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.highlight-copy strong {
-  font-size: 14px;
-}
-
-.highlight-copy small {
-  color: var(--text-secondary);
-  font-size: 12px;
-}
-
-.highlight-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.upcoming-dates-grid {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 10px;
-}
-
-.upcoming-date-chip {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 14px;
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-card);
-  background: var(--bg-card);
-  color: var(--text-primary);
-  text-align: left;
-  cursor: pointer;
-}
-
-.upcoming-date-chip:hover {
-  background: var(--bg-hover);
-}
-
-.upcoming-date-chip .material-symbols-outlined {
-  color: var(--text-blue);
-  font-size: 20px;
-}
-
-.chip-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.chip-copy strong {
-  font-size: 13px;
-}
-
-.chip-copy small {
-  color: var(--text-secondary);
-  font-size: 12px;
-}
-
-.directory-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  padding: 13px 16px;
-  border: 0;
-  background: transparent;
-  color: var(--text-primary);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.directory-row:hover {
-  background: var(--bg-hover);
-}
-
-.directory-main {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.directory-name-line {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.directory-name-line strong {
-  font-size: 14px;
-}
-
-.directory-org,
-.directory-email {
-  color: var(--text-secondary);
-  font-size: 12px;
-}
-
-.directory-pills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 2px;
-}
-
-.directory-meta {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  flex-shrink: 0;
-  gap: 2px;
-  font-size: 12px;
-  color: var(--text-secondary);
-}
-
 .badge {
   display: inline-flex;
   align-items: center;
@@ -1476,16 +865,6 @@ async function clearKeepInTouch(address) {
 
 .badge-them {
   background: var(--accent-soft);
-  color: var(--text-blue);
-}
-
-.badge-neutral {
-  background: var(--bg-hover);
-  color: var(--text-secondary);
-}
-
-.badge-date {
-  background: color-mix(in srgb, var(--text-blue) 12%, transparent);
   color: var(--text-blue);
 }
 

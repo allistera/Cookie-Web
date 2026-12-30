@@ -1,0 +1,954 @@
+/* Toast/Composer styling */
+.composer-toast {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  width: 560px;
+  max-width: calc(100vw - 40px);
+  height: 620px;
+  max-height: calc(100vh - 40px);
+  background-color: var(--bg-card);
+  border-radius: var(--radius-card);
+  box-shadow:
+    0 0 0 1px rgba(15, 15, 15, 0.05),
+    0 9px 24px rgba(15, 15, 15, 0.2);
+  display: none;
+  flex-direction: column;
+  z-index: var(--z-composer);
+  overflow: hidden;
+  animation: slide-up 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: width 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.composer-toast.active {
+  display: flex;
+}
+
+.composer-toast.ai-active {
+  width: 860px;
+}
+
+/* With tabs along the bottom (components/WindowDock.vue, 40px tall) the
+   composer sits on top of them rather than over them, and the reader keeps
+   its last lines clear of them. */
+body:has(.window-dock) .composer-toast {
+  bottom: 48px;
+  max-height: calc(100vh - 68px);
+}
+
+body:has(.window-dock) .ni-reader {
+  padding-bottom: 64px;
+}
+
+.composer-draft-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 20px 24px 8px;
+}
+
+.composer-draft-title {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 17px;
+  font-weight: 600;
+  flex-grow: 1;
+  min-width: 0;
+}
+
+.composer-subject-inline {
+  border: none;
+  outline: none;
+  background: transparent;
+  font-family: var(--font-stack);
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--text-blue);
+  padding: 0;
+  field-sizing: content;
+  min-width: 46px;
+  max-width: 55%;
+}
+
+.composer-subject-inline:focus-visible,
+.composer-to-inline:focus-visible,
+.composer-copy-input:focus-visible,
+.composer-ai-inline-input:focus-visible {
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+.composer-subject-inline::placeholder {
+  color: var(--text-blue);
+  opacity: 0.85;
+}
+
+.composer-draft-to {
+  color: var(--text-primary);
+}
+
+.composer-to-inline,
+.composer-copy-input {
+  flex-grow: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-family: var(--font-stack);
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--text-primary);
+  padding: 0;
+}
+
+.composer-to-wrap {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Cc and Bcc lines (components/ComposerCopies.vue). In the composer they
+   start in the title row's bottom padding: each line moves the message down
+   by its own height, while the "+ cc" and "+ bcc" links float in the gap
+   above the message, so offering them moves nothing. */
+.composer-copies {
+  position: relative;
+  margin-top: -8px;
+  padding: 0 24px 8px;
+}
+
+.composer-copy-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.composer-copy-label {
+  color: var(--text-primary);
+}
+
+.composer-copy-remove .material-symbols-outlined {
+  font-size: 18px;
+}
+
+.composer-copy-links {
+  position: absolute;
+  top: calc(100% - 6px);
+  left: 24px;
+  display: flex;
+  gap: 14px;
+}
+
+/* A status line straight under the header would sit beneath floating links. */
+.composer-copies:has(+ .composer-save-status) .composer-copy-links {
+  position: static;
+}
+
+.composer-copy-add {
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  font-family: var(--font-stack);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 16px;
+  color: var(--text-secondary);
+}
+
+.composer-copy-add:hover {
+  color: var(--text-primary);
+}
+
+.composer-suggestions {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 260px;
+  max-width: 380px;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-lg);
+  padding: 6px 0;
+  /* Popovers inside the composer sit above the composer itself. */
+  z-index: calc(var(--z-composer) + 1);
+  overflow: hidden;
+}
+
+.composer-suggestions .suggestion-item.highlighted {
+  background-color: var(--bg-hover);
+}
+
+.composer-suggest-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-weight: 400;
+}
+
+.composer-suggest-name {
+  color: var(--text-primary);
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer-suggest-address {
+  color: var(--text-secondary);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer-window-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.composer-icon-btn {
+  background: none;
+  border: none;
+  padding: 4px;
+  border-radius: 4px;
+  cursor: pointer;
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.composer-icon-btn:hover {
+  background-color: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.composer-icon-btn .material-symbols-outlined {
+  font-size: 20px;
+}
+
+.composer-body {
+  flex-grow: 1;
+  display: flex;
+  flex-direction: row;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.composer-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 24px 16px;
+  gap: 12px;
+  overflow-y: auto;
+}
+
+.composer-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.composer-attachment-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-control);
+  background: var(--bg-hover);
+  color: var(--text-primary);
+  font-size: 12px;
+}
+
+.composer-attachment-chip > .material-symbols-outlined {
+  flex: 0 0 auto;
+  font-size: 17px;
+  color: var(--text-secondary);
+}
+
+.composer-attachment-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer-attachment-size {
+  flex: 0 0 auto;
+  color: var(--text-secondary);
+}
+
+.composer-attachment-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.composer-attachment-remove:hover {
+  background: var(--bg-card);
+  color: var(--text-primary);
+}
+
+/* The real control is the adjacent button; the input only opens the picker. */
+.composer-attach-input {
+  display: none;
+}
+
+.composer-attach-btn,
+.ni-reply-attach-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.composer-attach-btn[disabled],
+.ni-reply-attach-btn[disabled] {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* The Attach button with its two sources. Both places it sits in are footers
+   at the bottom of their window, so the menu opens upward. */
+.attach-menu {
+  position: relative;
+  display: inline-flex;
+}
+
+.attach-menu .ni-schedule-menu {
+  top: auto;
+  right: auto;
+  bottom: calc(100% + 8px);
+  left: 0;
+}
+
+.attach-menu .ni-schedule-menu button .material-symbols-outlined {
+  font-size: 18px;
+}
+
+.composer-attachment-remove .material-symbols-outlined {
+  font-size: 16px;
+}
+
+.composer-body textarea::placeholder {
+  color: var(--text-secondary);
+  letter-spacing: 2px;
+}
+
+.composer-body textarea {
+  flex-grow: 1;
+  width: 100%;
+  border: none;
+  resize: none;
+  outline: none;
+  font-family: var(--font-stack);
+  font-size: 14px;
+  line-height: 1.6;
+  background-color: transparent;
+  color: var(--text-primary);
+  min-height: 120px;
+}
+
+/* Rich WYSIWYG compose editor */
+.composer-editor-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-height: 120px;
+}
+
+.composer-editor {
+  flex-grow: 1;
+  width: 100%;
+  outline: none;
+  font-family: var(--font-stack);
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--text-primary);
+  min-height: 120px;
+  overflow-y: auto;
+}
+
+.composer-editor:empty::before {
+  content: attr(data-placeholder);
+  color: var(--text-secondary);
+  pointer-events: none;
+}
+
+.composer-editor h2 {
+  font-size: 20px;
+  font-weight: 600;
+  margin: 8px 0;
+}
+
+.composer-editor blockquote {
+  margin: 8px 0;
+  padding-left: 12px;
+  border-left: 3px solid var(--border-color);
+  color: var(--text-secondary);
+}
+
+.composer-editor ul,
+.composer-editor ol {
+  margin: 8px 0;
+  padding-left: 24px;
+}
+
+.composer-editor hr {
+  border: none;
+  border-top: 1px solid var(--border-color);
+  margin: 12px 0;
+}
+
+.composer-editor pre {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-control);
+  background-color: var(--bg-hover);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* A writing suggestion: an empty span after the caret whose words are drawn
+   from its attribute, so they are never part of the message's text. */
+.composer-ghost {
+  cursor: pointer;
+  user-select: none;
+}
+
+.composer-ghost::before {
+  content: attr(data-suggestion);
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+}
+
+.composer-ghost::after {
+  content: 'Tab';
+  margin-left: 6px;
+  padding: 0 5px;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 400;
+  font-style: normal;
+  white-space: nowrap;
+}
+
+.composer-slash-menu {
+  position: absolute;
+  min-width: 240px;
+  max-height: 280px;
+  overflow-y: auto;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-lg);
+  padding: 6px 0;
+  z-index: calc(var(--z-composer) + 2);
+}
+
+.composer-slash-menu .suggestion-item.highlighted {
+  background-color: var(--bg-hover);
+}
+
+.snippet-preview-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.snippet-preview-dialog {
+  width: min(100%, 520px);
+  max-height: min(760px, calc(100vh - 32px));
+  overflow-y: auto;
+  display: grid;
+  gap: 12px;
+  padding: 24px;
+  border-radius: var(--radius-card);
+  background: var(--bg-dialog);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-lg);
+}
+
+.snippet-preview-dialog h3 {
+  font-size: 18px;
+}
+
+.snippet-preview-dialog p,
+.snippet-preview-fields label {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.snippet-preview-fields {
+  display: grid;
+  gap: 10px;
+}
+
+.snippet-preview-fields label {
+  display: grid;
+  gap: 4px;
+}
+
+.snippet-preview-fields input {
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-control);
+  background: var(--bg-input);
+  color: var(--text-primary);
+}
+
+.snippet-preview-fields input[aria-invalid='true'] {
+  border-color: var(--schedule-line);
+}
+
+.snippet-preview-dialog .snippet-preview-warning,
+.snippet-unresolved-warning {
+  color: var(--schedule-line);
+  font-size: 13px;
+}
+
+.snippet-preview-content {
+  min-height: 72px;
+  max-height: 240px;
+  overflow-y: auto;
+  padding: 12px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-control);
+  overflow-wrap: anywhere;
+}
+
+.snippet-preview-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.composer-slash-title {
+  flex-grow: 1;
+}
+
+.composer-slash-hint {
+  color: var(--text-secondary);
+  font-size: 12px;
+  min-width: 20px;
+  text-align: right;
+}
+
+.composer-ai-sidebar {
+  flex: 0 0 300px;
+  width: 300px;
+  display: none; /* Triggered live */
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  background-color: var(--bg-app);
+  border-left: 1px solid var(--border-color);
+  overflow-y: auto;
+  animation: fade-in 0.3s ease;
+}
+
+.composer-ai-sidebar.active {
+  display: flex;
+}
+
+.gemini-draft-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.gemini-draft-header .gemini-badge {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-blue);
+}
+
+.gemini-draft-actions {
+  display: flex;
+}
+
+.gemini-draft-actions .btn {
+  flex: 1 1 auto;
+}
+
+.composer-send-btn.highlighted {
+  box-shadow: 0 0 0 4px rgba(11, 87, 208, 0.22);
+}
+
+[data-theme='dark'] .composer-send-btn.highlighted {
+  box-shadow: 0 0 0 4px rgba(127, 207, 255, 0.28);
+}
+
+[data-color-theme='catppuccin'][data-theme='dark'] .composer-send-btn.highlighted {
+  box-shadow: 0 0 0 4px var(--accent-soft);
+}
+
+.gemini-draft-preview {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow-y: auto;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-primary);
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-card);
+  padding: 12px;
+  min-height: 70px;
+}
+
+/* In the reply box the panel takes the box's own padding and gap. */
+.composer-toast > .send-checks {
+  margin: 8px 24px;
+}
+
+.composer-footer {
+  margin: 0 24px;
+  padding: 14px 0 18px;
+  border-top: 1px solid var(--border-color);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.composer-send-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.composer-follow-up-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 190px;
+  padding: 9px 10px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.composer-follow-up-btn.active {
+  color: var(--text-blue);
+  background: color-mix(in srgb, var(--text-blue) 10%, transparent);
+}
+
+.composer-follow-up-btn .material-symbols-outlined {
+  font-size: 19px;
+}
+
+.composer-send-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Emoji picker (compose footer and inline reply footer) */
+.composer-emoji-wrap {
+  position: relative;
+  display: flex;
+}
+
+.composer-emoji-btn {
+  padding: 6px;
+  border-radius: var(--radius-control);
+}
+
+.composer-emoji-btn[aria-expanded='true'] {
+  background-color: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.composer-emoji-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.composer-emoji-popover {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  z-index: calc(var(--z-composer) + 3);
+  width: 320px;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-card);
+  background: var(--bg-dialog);
+  box-shadow: var(--shadow-md);
+  overflow: hidden;
+}
+
+.composer-emoji-search {
+  margin: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-control);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 13px;
+  outline: none;
+}
+
+.composer-body textarea:focus-visible,
+.composer-editor:focus-visible {
+  outline: 2px solid var(--accent-soft);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.composer-emoji-search:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+/* Icons / Emoji tabs, shown only by the document icon picker */
+.composer-emoji-tabs {
+  display: flex;
+  gap: 4px;
+  margin: 8px 8px 0;
+}
+
+.composer-emoji-tab {
+  flex: 1;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.composer-emoji-tab:hover,
+.composer-emoji-tab[aria-selected='true'] {
+  background-color: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.composer-emoji-tab:focus-visible {
+  outline: 2px solid var(--text-blue);
+  outline-offset: -2px;
+}
+
+.composer-emoji-symbol {
+  color: var(--text-primary);
+}
+
+.composer-emoji-symbol .material-symbols-outlined {
+  font-size: 22px;
+}
+
+.composer-emoji-scroll {
+  max-height: 280px;
+  overflow-y: auto;
+  padding: 0 8px 8px;
+}
+
+.composer-emoji-group-title {
+  padding: 6px 4px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+}
+
+.composer-emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 2px;
+}
+
+.composer-emoji-item {
+  height: 34px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.composer-emoji-item:hover {
+  background-color: var(--bg-hover);
+}
+
+.composer-emoji-item:focus-visible {
+  background-color: var(--bg-hover);
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.composer-emoji-empty {
+  padding: 16px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.composer-send-split {
+  display: flex;
+  align-items: stretch;
+}
+
+.composer-send-btn-split {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.composer-schedule-caret {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 12px;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  border-left: 1px solid rgba(255, 255, 255, 0.35);
+}
+
+.composer-schedule-caret .material-symbols-outlined {
+  font-size: 18px;
+}
+
+.composer-schedule-caret:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.composer-ai-inline {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-radius: var(--radius-control);
+  background-color: var(--bg-input);
+}
+
+.composer-ai-inline .material-symbols-outlined {
+  font-size: 18px;
+  color: var(--text-secondary);
+}
+
+/* The AI icon at the footer's right edge; pressing it swaps the whole row
+   for the prompt above. */
+.composer-ai-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.composer-ai-toggle {
+  display: flex;
+  align-items: center;
+  padding: 8px;
+  border: none;
+  border-radius: var(--radius-control);
+  background: none;
+  cursor: pointer;
+}
+
+.composer-ai-toggle:hover {
+  background-color: var(--bg-hover);
+}
+
+.composer-ai-toggle .material-symbols-outlined {
+  font-size: 22px;
+}
+
+/* Keep replies and the Send action in reach on a narrow screen. */
+@media (max-width: 560px) {
+  .composer-toast {
+    right: 8px;
+    max-width: calc(100vw - 16px);
+  }
+
+  .composer-draft-title {
+    flex-wrap: wrap;
+  }
+
+  .composer-subject-inline {
+    flex-basis: 100%;
+    max-width: 100%;
+  }
+
+  .composer-footer {
+    margin: 0 12px;
+    gap: 4px;
+  }
+
+  .composer-send-actions {
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+
+  .composer-attach-btn,
+  .composer-follow-up-btn {
+    padding-inline: 5px;
+  }
+
+  .composer-toast.ai-active .composer-body {
+    flex-direction: column;
+  }
+
+  .composer-ai-sidebar {
+    flex-basis: 50%;
+    width: 100%;
+  }
+}
+
+.composer-ai-close {
+  margin-left: 4px;
+}
+
+.composer-ai-inline-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-family: var(--font-stack);
+  font-size: 14px;
+  color: var(--text-primary);
+}
+
+.composer-ai-inline-input::placeholder {
+  color: var(--text-secondary);
+}

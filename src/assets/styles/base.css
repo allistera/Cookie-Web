@@ -1,0 +1,493 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+/* Form controls do not inherit the page font by default, so a control that
+   forgot to ask for it painted in the browser's own. */
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
+/* Native checkboxes, radios and ranges in the app's colour. */
+:root {
+  accent-color: var(--accent);
+}
+
+/* The icon subset is requested after the authenticated shell's first paint.
+   Hide ligature text until the font is ready so deferring it cannot flash raw
+   names such as "calendar_month" in controls. */
+.material-symbols-outlined {
+  display: inline-block;
+  width: 1em;
+  overflow: hidden;
+  direction: ltr;
+  font-family: 'Material Symbols Outlined';
+  font-size: 24px;
+  font-style: normal;
+  font-weight: normal;
+  letter-spacing: normal;
+  line-height: 1;
+  text-transform: none;
+  white-space: nowrap;
+  word-wrap: normal;
+  visibility: hidden;
+}
+
+:root[data-material-symbols='loaded'] .material-symbols-outlined {
+  visibility: visible;
+}
+
+/* Names a control for assistive tech without painting anything: unlike
+   display: none or visibility: hidden it stays in the accessibility tree, and
+   it takes no space in the layout. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+body {
+  font-family: var(--font-stack);
+  font-size: var(--font-body);
+  background-color: var(--bg-app);
+  color: var(--text-primary);
+  height: 100vh;
+  overflow: hidden;
+  transition:
+    background-color var(--transition-normal),
+    color var(--transition-normal);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body,
+  .app-shell *,
+  .app-shell *::before,
+  .app-shell *::after {
+    transition-duration: 0s !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.app-shell,
+.app-container {
+  display: flex;
+  flex-direction: column;
+}
+
+.app-shell {
+  height: 100dvh;
+  --top-bar-height: 72px;
+}
+
+@media (max-width: 840px) {
+  .app-shell {
+    --top-bar-height: calc(2 * var(--target-size) + var(--space-3));
+  }
+}
+
+/* Reserve the header while the signed-in component loads. */
+.app-shell:not(:has(.app-header))::before {
+  content: '';
+  flex: 0 0 var(--top-bar-height);
+}
+
+.app-container {
+  flex: 1;
+  min-height: 0;
+}
+
+.suggestion-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px;
+  cursor: pointer;
+  transition: background var(--transition-fast);
+  color: var(--text-primary);
+  font-size: 13px;
+}
+
+.suggestion-item:hover {
+  background-color: var(--bg-hover);
+}
+
+.suggestion-item span.material-symbols-outlined {
+  font-size: 18px;
+}
+
+.text-purple {
+  color: var(--text-purple);
+}
+
+.icon-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 8px;
+  border-radius: 50%;
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color var(--transition-fast);
+}
+
+.icon-btn:hover {
+  background-color: var(--bg-hover);
+}
+
+.gemini-color {
+  background: linear-gradient(135deg, #5e6ad2, #8b93f8, #b59aff);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  display: inline-block;
+  font-weight: bold;
+}
+
+/* Page content and optional right-hand panels */
+.app-body {
+  display: flex;
+  flex: 1;
+  overflow: hidden;
+  padding: 0 8px 8px;
+  /* Anchors the calendar rail when it floats over narrow windows. */
+  position: relative;
+}
+
+.composer-save-status {
+  padding: 4px 20px 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.composer-save-status button {
+  margin-left: 8px;
+  font: inherit;
+}
+
+.page-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  flex: none;
+  gap: var(--space-1);
+  padding: 0 var(--space-4) var(--space-1);
+  min-width: 0;
+}
+
+.page-tools :is(.compose-btn, .tools-toggle, .customise-tools) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-height: var(--target-size);
+  padding: 0 var(--space-2);
+  border: none;
+  background: transparent;
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.page-tools :is(.compose-btn, .tools-toggle, .customise-tools):hover {
+  background: var(--light-sage);
+}
+.page-tools :is(button, a, input):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.page-tools .tools-grid :is(.nav-item, button, input),
+.page-tools .project-menu button {
+  min-height: var(--target-size);
+  min-width: var(--target-size);
+}
+
+.page-tools .nav-item:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+:where(.page-tools) button.nav-item {
+  border: 0;
+  background-color: transparent;
+  font-family: inherit;
+  cursor: pointer;
+}
+@media (max-width: 760px) {
+  .app-body {
+    flex-direction: column;
+    min-height: 0;
+  }
+  .app-body > .main-content {
+    min-height: 0;
+  }
+  .page-tools {
+    padding-inline: var(--space-2);
+  }
+  .page-tools :is(.compose-btn, .tools-toggle) {
+    padding-inline: var(--space-1);
+    font-size: 14px;
+  }
+}
+
+.compose-btn .material-symbols-outlined {
+  font-size: 18px;
+  color: var(--text-secondary);
+}
+
+.sb-section-label {
+  padding: 14px 8px 4px;
+  font-size: var(--font-small);
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+/* A section heading that folds its list away. */
+.sb-section-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.sb-section-toggle:hover {
+  color: var(--text-primary);
+}
+
+.sb-section-toggle:focus-visible {
+  color: var(--text-primary);
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.sb-section-toggle .material-symbols-outlined {
+  font-size: 16px;
+}
+
+.sidebar-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-1);
+  min-height: var(--target-size);
+  border-radius: var(--radius-control);
+  text-decoration: none;
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 400;
+  transition: background-color var(--transition-fast);
+  position: relative;
+}
+
+.nav-item .material-symbols-outlined {
+  font-size: 18px;
+  color: var(--text-secondary);
+}
+
+.nav-icon-red {
+  color: var(--danger) !important;
+}
+
+.nav-item:hover {
+  background-color: var(--bg-hover);
+}
+
+.nav-item.active {
+  background-color: var(--sage);
+  font-weight: 600;
+}
+
+.nav-badge {
+  position: absolute;
+  right: 10px;
+  font-size: var(--font-small);
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+
+/* A folder nested under another nav item (Drafts under Sent): its icon
+   lines up with the parent's label. */
+.nav-item-nested {
+  padding-left: 36px;
+}
+
+/* Content on detail pages */
+.main-content,
+.calendar-main,
+.settings-main {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-control);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.main-content:has(> .calendar-view) {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.main-content {
+  flex-grow: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+  transition: background-color var(--transition-normal);
+}
+
+/* Page frame. .page is the padding every page shares and .page-column keeps
+   text and forms to a readable measure; both start at the left gutter, so a
+   title stays put from one page to the next. */
+.page {
+  width: 100%;
+  padding: var(--page-top) var(--page-gutter) 48px;
+}
+
+.page-column {
+  max-width: 800px;
+}
+
+.page-wide {
+  max-width: 1200px;
+}
+
+.page-header {
+  margin-bottom: 24px;
+}
+
+.page-title {
+  margin: 0;
+  font-size: var(--page-title-size);
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: var(--heading-tracking);
+  color: var(--text-primary);
+}
+
+.page-subtitle {
+  margin: 4px 0 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.section-title {
+  margin: 0;
+  font-size: var(--section-title-size);
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text-primary);
+}
+
+/* What a page shows in place of its content: nothing to list, or not yet. */
+.empty-state,
+.loading-state {
+  margin: 0;
+  padding: 48px 24px;
+  color: var(--text-secondary);
+  font-size: 14px;
+  text-align: center;
+}
+
+.loading-state {
+  display: flex;
+  justify-content: center;
+}
+
+/* A choice between a few views or filters: the active one is raised. */
+.segmented {
+  flex-shrink: 0;
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-control);
+  background: var(--bg-input);
+}
+
+.segmented button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.segmented button:has(> .material-symbols-outlined) {
+  padding: 0;
+}
+
+.segmented .material-symbols-outlined {
+  font-size: 18px;
+}
+
+.segmented button:hover {
+  color: var(--text-primary);
+}
+
+.segmented button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.segmented button.active {
+  background: var(--bg-card);
+  box-shadow: var(--shadow-sm);
+  color: var(--text-primary);
+}
+
+[data-theme='dark'] .segmented button.active {
+  background: var(--border-color);
+}
+
+.view-panel {
+  display: none;
+  flex-direction: column;
+  height: 100%;
+  overflow-y: auto;
+  padding: var(--page-top) var(--page-gutter) 24px;
+}
+
+.view-panel.active {
+  display: flex;
+}

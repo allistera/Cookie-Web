@@ -1,0 +1,903 @@
+/* Reading panel */
+.ni-reader {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(760px, 82%);
+  background: var(--bg-card);
+  border-left: 1px solid var(--border-color);
+  box-shadow: -16px 0 40px rgba(0, 0, 0, 0.14);
+  z-index: var(--z-drawer);
+  display: flex;
+  flex-direction: column;
+  padding: 16px 28px 24px;
+  overflow-y: auto;
+}
+
+.ni-slide-enter-active,
+.ni-slide-leave-active {
+  transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.ni-slide-enter-from,
+.ni-slide-leave-to {
+  transform: translateX(105%);
+}
+
+.ni-reader-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.ni-summary-spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid color-mix(in srgb, var(--gemini-purple) 26%, transparent);
+  border-top-color: currentColor;
+  border-radius: 50%;
+  animation: ni-summary-spin 0.75s linear infinite;
+}
+
+@keyframes ni-summary-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* In-flight AI unsubscribe: the More menu disables the item and swaps the
+   icon for a spinner (the attempt can run for up to three minutes). */
+.ni-unsub-spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--border-color);
+  border-top-color: var(--text-secondary);
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+
+.ni-reader-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Reader icon buttons: 40px hit area, 18px icon, 8px radius. State is
+   carried by the background tint only, so the row stays quiet until
+   touched. */
+.ni-reader-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: none;
+  background: none;
+  border-radius: var(--radius-control);
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: background-color var(--transition-fast);
+}
+
+.ni-reader-btn .material-symbols-outlined {
+  font-size: 18px;
+}
+
+.ni-reader-btn:hover:not(:disabled),
+.ni-reader-btn[aria-expanded='true'] {
+  background: var(--bg-hover);
+}
+
+.ni-reader-btn:active:not(:disabled) {
+  background: var(--ni-pressed-tint);
+}
+
+.ni-reader-btn:focus-visible {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 0;
+}
+
+.ni-reader-btn.starred {
+  color: var(--ni-star);
+}
+
+.ni-reader-btn.starred .material-symbols-outlined {
+  font-variation-settings: 'FILL' 1;
+}
+
+.ni-reader-btn.active {
+  color: var(--text-blue);
+  background: color-mix(in srgb, var(--text-blue) 10%, transparent);
+}
+
+.ni-reader-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* Accept/Block for a held email open in the reader: labelled pills beside
+   the icon actions, a touch shorter than the bulk bar's so the topbar keeps
+   its height. */
+.ni-reader-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--transition-fast);
+}
+
+.ni-reader-pill .material-symbols-outlined {
+  font-size: 18px;
+}
+
+.ni-reader-pill:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+
+.ni-reader-pill:focus-visible {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 0;
+}
+
+.ni-reader-pill--primary {
+  background: var(--text-primary);
+  color: var(--bg-dialog);
+}
+
+.ni-reader-pill--primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text-primary) 86%, var(--bg-dialog));
+}
+
+.ni-reader-pill--danger {
+  color: var(--danger);
+}
+
+.ni-reader-pill--danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 8%, transparent);
+}
+
+.ni-reader-pill:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* Narrow screens: the pills go icon-only (the label stays for screen
+   readers) so the topbar's triage icons keep their room. */
+@media (max-width: 720px) {
+  .ni-reader-pill {
+    width: 40px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .ni-reader-pill > span:not([class]) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+.ni-reader-divider {
+  width: 1px;
+  height: 20px;
+  margin: 0 6px;
+  background: var(--border-color);
+}
+
+/* Reader overflow menu — labelled actions that are not daily triage. */
+.ni-more-wrap {
+  position: relative;
+}
+
+.ni-more-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: var(--z-popover);
+  width: 240px;
+  padding: 6px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-card);
+  background: var(--bg-dialog);
+  box-shadow: var(--shadow-md);
+}
+
+.ni-more-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.ni-more-item .material-symbols-outlined {
+  flex-shrink: 0;
+  font-size: 18px;
+  color: var(--text-secondary);
+}
+
+.ni-more-item:hover:not(:disabled),
+.ni-more-item:focus-visible {
+  outline: none;
+  background: var(--bg-hover);
+}
+
+.ni-more-item[aria-checked='true'] .material-symbols-outlined,
+.ni-more-item.active .material-symbols-outlined {
+  color: var(--text-blue);
+}
+
+.ni-more-item:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.ni-more-item.failed {
+  color: var(--danger);
+}
+
+.ni-more-label {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ni-more-detail {
+  color: var(--text-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.ni-more-sep {
+  height: 1px;
+  margin: 6px 4px;
+  background: var(--border-color);
+}
+
+.ni-reader-subject {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-bottom: 14px;
+}
+
+.ni-reader-subject .ni-ai-generated-icon {
+  font-size: 24px;
+}
+
+.ni-reader-labels {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 22px;
+}
+
+.ni-label-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 12px;
+  border-radius: 999px;
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ni-label-pill-sm {
+  padding: 1px 9px;
+  font-size: 12px;
+}
+
+.ni-category-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  font-size: 13.5px;
+  font-weight: 650;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.ni-menu-leading-icon {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+  font-size: 17px;
+}
+
+.ni-expiry-notice {
+  --expiry-tint: var(--warning);
+  --expiry-soft: var(--warning-soft);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--expiry-tint) 35%, var(--border-color));
+  border-radius: var(--radius-card);
+  background: var(--expiry-soft);
+  color: var(--text-primary);
+  font-size: 13px;
+}
+
+/* Due today: the stronger tint. */
+.ni-expiry-notice--today {
+  --expiry-tint: var(--danger);
+  --expiry-soft: var(--danger-soft);
+}
+
+.ni-expiry-notice > .material-symbols-outlined {
+  flex-shrink: 0;
+  color: var(--expiry-tint);
+  font-size: 21px;
+}
+
+.ni-expiry-copy {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ni-expiry-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.ni-expiry-detail {
+  color: var(--text-secondary);
+}
+
+.ni-expiry-detail a {
+  color: inherit;
+  text-decoration: underline;
+}
+
+.ni-expiry-detail a:hover {
+  color: var(--text-primary);
+}
+
+.ni-expiry-keep {
+  flex-shrink: 0;
+  padding: 5px 14px;
+  border: 1px solid color-mix(in srgb, var(--expiry-tint) 45%, var(--border-color));
+  border-radius: var(--radius-control);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+}
+
+.ni-expiry-keep:hover {
+  background: color-mix(in srgb, var(--expiry-tint) 8%, var(--bg-card));
+}
+
+.ni-expiry-keep:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+.ni-calendar-suggestion {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 22px;
+  padding: 14px 16px;
+  border: 1px solid color-mix(in srgb, var(--text-blue) 30%, var(--border-color));
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--text-blue) 7%, var(--bg-card));
+  color: var(--text-primary);
+}
+
+.ni-calendar-suggestion-icon {
+  color: var(--text-blue);
+  font-size: 23px;
+}
+
+.ni-calendar-suggestion-copy {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ni-calendar-suggestion-copy strong {
+  font-size: 14px;
+}
+
+.ni-calendar-suggestion-copy span {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.ni-calendar-suggestion-action {
+  padding: 7px 12px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.ni-calendar-suggestion-action:hover,
+.ni-calendar-suggestion-action:focus-visible {
+  filter: brightness(0.93);
+  outline: 2px solid color-mix(in srgb, var(--text-blue) 28%, transparent);
+  outline-offset: 2px;
+}
+
+/* Disabled only while the day's calendar check is in flight. */
+.ni-calendar-suggestion-action:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+/* The event is already on the calendar: the bar turns green and offers to
+   go to it instead of adding it again. */
+.ni-calendar-suggestion-added {
+  border-color: color-mix(in srgb, var(--text-green) 40%, var(--border-color));
+  background: color-mix(in srgb, var(--text-green) 9%, var(--bg-card));
+}
+
+.ni-calendar-suggestion-added .ni-calendar-suggestion-icon,
+.ni-calendar-suggestion-added .ni-calendar-suggestion-copy strong {
+  color: var(--text-green);
+}
+
+.ni-calendar-suggestion-added .ni-calendar-suggestion-action {
+  background: var(--text-green);
+}
+
+.ni-calendar-suggestion-added .ni-calendar-suggestion-action:focus-visible {
+  outline-color: color-mix(in srgb, var(--text-green) 36%, transparent);
+}
+
+.ni-row-labels {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.ni-email-card {
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  padding: 18px 22px;
+  box-shadow: var(--shadow-sm);
+  flex-shrink: 0;
+}
+
+.ni-thread-summary {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  margin: -2px 0 14px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--gemini-purple) 30%, var(--border-color));
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--gemini-purple) 8%, var(--bg-card));
+  color: color-mix(in srgb, var(--gemini-purple) 78%, var(--text-primary));
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.ni-thread-summary > .material-symbols-outlined {
+  flex-shrink: 0;
+  font-size: 17px;
+}
+
+.ni-thread-summary-text {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* The reader's conversation: collapsed cards for the other messages of the
+   thread around the open email's card, oldest first. */
+.ni-thread-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.ni-thread-toolbar-actions {
+  display: flex;
+  flex-shrink: 0;
+}
+
+.ni-thread-changes-toggle,
+.ni-thread-toggle-all {
+  padding: 4px 8px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.ni-thread-changes-toggle:hover,
+.ni-thread-toggle-all:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.ni-conversation {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ni-thread-message {
+  width: 100%;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-card);
+  padding: 10px 14px;
+  background: var(--bg-hover);
+  color: var(--text-primary);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ni-thread-message-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ni-thread-message-sender {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ni-thread-message-time {
+  flex-shrink: 0;
+  margin-left: auto;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.ni-thread-message-chevron {
+  flex-shrink: 0;
+  font-size: 18px;
+  color: var(--text-secondary);
+}
+
+.ni-thread-message-snippet {
+  margin: 6px 0 0;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ni-thread-message-status {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+.ni-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-color);
+}
+
+/* Above the message body rather than under it: no divider, and the gap goes
+   below the chips. */
+.ni-attachments-top {
+  margin: 0 0 18px;
+  padding-top: 0;
+  border-top: 0;
+  flex-shrink: 0;
+}
+
+/* An attachment with the Save to Documents button that belongs to it. */
+.ni-attachment-group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ni-attachment {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  color: var(--text-primary);
+  text-decoration: none;
+  max-width: 220px;
+  background: transparent;
+  font: inherit;
+}
+
+button.ni-attachment {
+  cursor: pointer;
+}
+
+button.ni-attachment:hover {
+  background: var(--bg-hover);
+  border-color: var(--text-secondary);
+}
+
+.ni-attachment-icon {
+  flex-shrink: 0;
+  font-size: 20px;
+  color: var(--text-secondary);
+}
+
+.ni-attachment-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.ni-attachment-size {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+}
+
+.ni-row-attachment-icon {
+  font-size: 17px;
+  color: var(--text-secondary);
+}
+
+.ni-row-expiry-icon {
+  font-size: 17px;
+  color: var(--warning);
+}
+
+.ni-reader-topbar,
+.ni-reader-subject,
+.ni-reader-labels,
+.ni-calendar-suggestion,
+.ni-thread-summary,
+.ni-reader-footer {
+  flex-shrink: 0;
+}
+
+.ni-email-card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.ni-email-sender {
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-right: 8px;
+}
+
+.ni-email-address {
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+.ni-email-to {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--text-secondary);
+  font-size: 14px;
+  margin-top: 4px;
+}
+
+.ni-email-to .material-symbols-outlined {
+  font-size: 15px;
+}
+
+.ni-email-header-right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.ni-email-time {
+  color: var(--text-secondary);
+  font-size: 14px;
+  margin-left: 6px;
+  white-space: nowrap;
+}
+
+.ni-email-body {
+  color: var(--text-primary);
+  font-size: 15px;
+  line-height: 1.7;
+  padding: 8px 4px 16px;
+}
+
+.ni-email-signoff {
+  margin-top: 24px;
+  color: var(--text-secondary);
+}
+
+/* Inline reply box */
+.ni-reply-box {
+  position: relative;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  padding: 16px 20px;
+  margin-bottom: 16px;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+/* Clipped only while it opens and closes: at rest the Cc and Bcc contact
+   suggestions drop below the box. */
+.ni-reply-enter-active,
+.ni-reply-leave-active {
+  overflow: hidden;
+  transition:
+    max-height 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 0.25s ease,
+    transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  max-height: 320px;
+}
+
+.ni-reply-enter-from,
+.ni-reply-leave-to {
+  max-height: 0;
+  opacity: 0;
+  transform: translateY(-12px);
+  margin-bottom: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.ni-reply-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-right: 88px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.ni-reply-header .material-symbols-outlined {
+  font-size: 18px;
+}
+
+.ni-ai-reply-label {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+
+/* The reply box's Cc and Bcc lines follow its heading's size; "+ cc" and
+   "+ bcc" sit at the right of the heading's own line, which keeps clear of
+   them. */
+.ni-reply-box .composer-copy-row,
+.ni-reply-box .composer-copy-input {
+  font-size: 14px;
+}
+
+.ni-reply-box .composer-copy-label {
+  color: var(--text-secondary);
+}
+
+.ni-reply-box .composer-copy-links {
+  top: 17px;
+  right: 20px;
+  left: auto;
+}
+
+/* Holds the lines without becoming a row of the box itself: with no line
+   shown it would otherwise add an empty gap under the heading. */
+.ni-reply-copies {
+  display: contents;
+}
+
+/* The reply body reuses .composer-editor (the compose window's rich editor);
+   only its sizing differs in this context. */
+.ni-reply-box .composer-editor {
+  min-height: 110px;
+  font-size: 15px;
+}
+
+.ni-reply-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ni-reply-footer .btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.ni-reply-signature {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  user-select: none;
+}
+
+.ni-reply-signature input {
+  margin: 0;
+  accent-color: var(--text-blue);
+}
+
+.ni-follow-up-btn {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 190px;
+  white-space: nowrap;
+}
+
+.ni-follow-up-btn.active {
+  color: var(--text-blue);
+  background: color-mix(in srgb, var(--text-blue) 10%, transparent);
+}
+
+.ni-follow-up-btn .material-symbols-outlined {
+  font-size: 18px;
+}

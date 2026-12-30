@@ -12,12 +12,12 @@ import { useDatedCommitments } from '../composables/useDatedCommitments'
 import { useCalendarRailCalendars } from '../composables/useCalendarRailCalendars'
 import {
   browserTimeZone,
-  calendarEventsUrl,
   calendarSession,
   isCalendarSessionCurrent,
   newEventCalendarId,
   useCalendars,
 } from '../composables/useCalendars'
+import { fetchCalendarEventsRange } from '../lib/calendarEventsCache'
 import { TASKS_API_URL } from '../lib/apiWorkers'
 import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import {
@@ -158,9 +158,9 @@ async function loadEvents() {
     if (disposed || seq !== request || !isCalendarSessionCurrent(session)) return
     // From a week before: an event that runs past midnight, or over several
     // days, leaves its remainder on this day. Tomorrow can need travel today.
-    const body = await jsonRequest(calendarEventsUrl(addDays(key, -7), addDays(key, 1)), {
-      ...UNTRACKED,
+    const body = await fetchCalendarEventsRange(addDays(key, -7), addDays(key, 1), {
       headers,
+      maxAgeMs: RETURN_STALE_MS,
     })
     if (disposed || seq !== request || !isCalendarSessionCurrent(session)) return
     events.value = (Array.isArray(body.events) ? body.events : [])

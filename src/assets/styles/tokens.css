@@ -1,0 +1,269 @@
+:root {
+  --space-1: 8px;
+  --space-2: 16px;
+  --space-3: 24px;
+  --space-4: 32px;
+  --target-size: 44px;
+  --font-small: 13px;
+  --font-body: 16px;
+  --heading-tracking: -0.02em;
+  --heading-large: clamp(32px, 3.5vw, 44px);
+  --radius-row: 16px;
+  --radius-menu: var(--radius-row);
+  --radius-panel: 24px;
+  --radius-pill: 999px;
+
+  --bg-app: var(--cookie-paper);
+  --bg-card: #ffffff;
+  --bg-header: var(--bg-app);
+  --bg-input: #f6f4ec;
+  --bg-dialog: var(--bg-card);
+  --border-color: #d9d6cb;
+  --cookie-ink: #0e271d;
+  --cookie-forest: #1c4435;
+  --cookie-paper: #fbfaf5;
+  --text-primary: var(--cookie-ink);
+  --text-secondary: #5d6b63;
+  --accent: var(--text-primary);
+  --accent-hover: var(--cookie-forest);
+  --heading-accent: #327056;
+  --focus-ring: var(--heading-accent);
+  --sage: #d7e1dc;
+  --light-sage: #e8efea;
+  --switch-on: #18a06d;
+  --urgent: #b1463a;
+  --bg-sidebar-active: var(--sage);
+  --bg-hover: var(--light-sage);
+  --accent-soft: var(--light-sage);
+  --text-blue: var(--heading-accent);
+  --text-blue-dark: var(--text-primary);
+  --text-green: var(--heading-accent);
+  --text-purple: #5948b8;
+  --gemini-purple: #6e79d6;
+  --schedule-line: #9a4706;
+  /* Document code blocks (see DocumentEditor.vue's .code-block rules). */
+  --code-keyword: #7c3aed;
+  --code-string: #15803d;
+  --code-number: #9a4706;
+  --code-title: #1d4ed8;
+  --code-attr: #0e7490;
+
+  /* Inbox accent & star tokens (used by Traditional Inbox). */
+  --ni-accent: var(--heading-accent);
+  --ni-accent-bg: var(--light-sage);
+  --ni-star: #c2410c;
+  --ni-pressed-tint: rgba(0, 0, 0, 0.08);
+
+  /* Task priority accents (shared by TasksView, TasksRail, TaskDetailPanel, TaskSchedulePicker). */
+  --priority-1: #d1453b;
+  --priority-2: #eb8909;
+  --priority-3: #246fe0;
+
+  /* Modal backdrop overlay. */
+  --backdrop: rgba(0, 0, 0, 0.4);
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.06), 0 0 0 1px rgba(0, 0, 0, 0.02);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.08), 0 0 0 1px rgba(0, 0, 0, 0.03);
+  --shadow-lg: 0 16px 48px rgba(0, 0, 0, 0.16);
+
+  /* Aliases: older rules reach for these names; they must resolve to the
+     tokens above or the element paints transparent / in the fallback font. */
+  --bg-primary: var(--bg-card);
+  --bg-secondary: var(--bg-input);
+  --accent-color: var(--accent);
+
+  /* Errors and destructive actions. */
+  --danger: var(--urgent);
+  --danger-fill: var(--urgent);
+  --danger-soft: rgba(229, 72, 77, 0.12);
+  /* Warnings short of an error, such as mail Email Expiry will delete. */
+  --warning: #9a4706;
+  --warning-soft: rgba(217, 119, 6, 0.12);
+
+  /* Page frame: every page starts its title at the same gutter and height,
+     in the same size (see .page, .page-title and .section-title below). */
+  --page-gutter: 32px;
+  --page-top: 28px;
+  --page-title-size: 32px;
+  --section-title-size: 16px;
+
+  /* Corners: controls (buttons, fields), then the cards that hold them. */
+  --radius-control: 12px;
+  --radius-card: var(--radius-row);
+
+  /* Font Families */
+  --font-family: var(--font-stack);
+  --font-stack:
+    'Figtree Variable', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Transitions */
+  --transition-fast: 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-normal: 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-bounce: 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  /* Stacking order. Every z-index in src/ comes from this scale — see
+     src/assets/__tests__/zIndex.spec.js, which fails on a bare literal. Nudge
+     a layer past its own family with calc(), e.g. a menu that has to beat the
+     modal it lives in: calc(var(--z-modal) + 1). */
+  --z-header: 10; /* sticky in-flow chrome: app header, sticky panel headers */
+  --z-popover: 100; /* tooltips, row menus, autocompletes */
+  --z-drawer: 200; /* side panels: mail reader, contact insights, AI panel */
+  --z-composer: 300; /* the floating composer window */
+  --z-dropdown: 400; /* header and profile dropdowns, the bulk action bar */
+  --z-modal: 500; /* dialog backdrops */
+  --z-palette: 600; /* command palette */
+  --z-toast: 700; /* toasts and the undo-send countdown */
+  --z-loading: 800; /* the global loading bar, on top of everything */
+}
+
+/* Dark Mode Variables */
+[data-theme='dark'] {
+  --bg-app: #08090a;
+  --bg-sidebar-active: rgba(255, 255, 255, 0.08);
+  --bg-card: #101113;
+  --bg-header: #08090a;
+  --bg-input: #1c1d21;
+  --bg-hover: rgba(255, 255, 255, 0.06);
+  --bg-dialog: #17181b;
+  --border-color: #26282e;
+
+  --text-primary: #f7f8f8;
+  --text-secondary: #8a8f98;
+  --accent: #5e6ad2;
+  --accent-hover: #4f5ac4;
+  --accent-soft: rgba(94, 106, 210, 0.24);
+  --text-blue: #858df8;
+  --text-blue-dark: #e3e6ff;
+  --text-green: #5ecb93;
+  --text-purple: #a29bfe;
+  --danger: #eb6e6e;
+  --danger-fill: #c93b3f;
+  --danger-soft: rgba(235, 110, 110, 0.16);
+  --warning: #e0a458;
+  --warning-soft: rgba(224, 164, 88, 0.14);
+  --schedule-line: #e0a458;
+  --code-keyword: #c4b5fd;
+  --code-string: #86efac;
+  --code-number: #fcd34d;
+  --code-title: #93c5fd;
+  --code-attr: #67e8f9;
+  --ni-accent: #858df8;
+  --ni-accent-bg: rgba(127, 207, 255, 0.12);
+  --ni-star: #f0a35a;
+  --ni-pressed-tint: rgba(255, 255, 255, 0.12);
+  --priority-1: #f06e64;
+  --priority-2: #f5a623;
+  --priority-3: #5b9cf5;
+  --backdrop: rgba(0, 0, 0, 0.65);
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.5);
+  --shadow-lg: 0 16px 48px rgba(0, 0, 0, 0.6);
+}
+
+/* Catppuccin colour theme: Latte in light mode, Frappé in dark mode. */
+[data-color-theme='catppuccin'] {
+  --bg-app: #dce0e8;
+  --bg-sidebar-active: rgba(136, 57, 239, 0.12);
+  --bg-card: #eff1f5;
+  --bg-header: #dce0e8;
+  --bg-input: #e6e9ef;
+  --bg-hover: rgba(76, 79, 105, 0.08);
+  --bg-dialog: #eff1f5;
+  --border-color: #ccd0da;
+
+  --text-primary: #4c4f69;
+  --text-secondary: #5c5f77;
+  --accent: #8839ef;
+  --accent-hover: #7525de;
+  --accent-soft: rgba(136, 57, 239, 0.12);
+  --text-blue: #1857d6;
+  --text-blue-dark: #2e3148;
+  --text-green: #2a7d1e;
+  --text-purple: #8839ef;
+  --gemini-purple: #8839ef;
+  --schedule-line: #fe640b;
+  --code-keyword: #8839ef;
+  --code-string: #40a02b;
+  --code-number: #fe640b;
+  --code-title: #1e66f5;
+  --code-attr: #179299;
+
+  --ni-accent: #8839ef;
+  --ni-accent-bg: rgba(136, 57, 239, 0.12);
+  --ni-star: #df8e1d;
+  --ni-pressed-tint: rgba(76, 79, 105, 0.12);
+
+  --priority-1: #d20f39;
+  --priority-2: #fe640b;
+  --priority-3: #1e66f5;
+
+  --backdrop: rgba(76, 79, 105, 0.35);
+
+  --danger: #d20f39;
+  --danger-fill: #d20f39;
+  --danger-soft: rgba(210, 15, 57, 0.12);
+  --warning: #a84905;
+  --warning-soft: rgba(254, 100, 11, 0.12);
+}
+
+[data-color-theme='catppuccin'][data-theme='dark'] {
+  --bg-app: #232634;
+  --bg-sidebar-active: rgba(202, 158, 230, 0.14);
+  --bg-card: #303446;
+  --bg-header: #232634;
+  --bg-input: #292c3c;
+  --bg-hover: rgba(198, 208, 245, 0.08);
+  --bg-dialog: #292c3c;
+  --border-color: #414559;
+
+  --text-primary: #c6d0f5;
+  --text-secondary: #a5adce;
+  --accent: #7c4dc4;
+  --accent-hover: #6a3fb0;
+  --accent-soft: rgba(202, 158, 230, 0.18);
+  --text-blue: #8caaee;
+  --text-blue-dark: #c6d0f5;
+  --text-green: #a6d189;
+  --text-purple: #ca9ee6;
+  --gemini-purple: #ca9ee6;
+  --schedule-line: #ef9f76;
+  --code-keyword: #ca9ee6;
+  --code-string: #a6d189;
+  --code-number: #ef9f76;
+  --code-title: #8caaee;
+  --code-attr: #81c8be;
+
+  --ni-accent: #ca9ee6;
+  --ni-accent-bg: rgba(202, 158, 230, 0.16);
+  --ni-star: #e5c890;
+  --ni-pressed-tint: rgba(198, 208, 245, 0.12);
+
+  --priority-1: #ea999c;
+  --priority-2: #ef9f76;
+  --priority-3: #8caaee;
+
+  --backdrop: rgba(35, 38, 52, 0.65);
+
+  --danger: #ea999c;
+  --danger-fill: #b84c52;
+  --danger-soft: rgba(234, 153, 156, 0.16);
+  --warning: #ef9f76;
+  --warning-soft: rgba(239, 159, 118, 0.16);
+}
+
+[data-theme='dark'],
+[data-color-theme='catppuccin'] {
+  --sage: var(--bg-sidebar-active);
+  --light-sage: var(--bg-hover);
+  --heading-accent: var(--text-blue);
+  --urgent: var(--danger);
+}
+
+@media (max-width: 760px) {
+  :root {
+    --page-gutter: 16px;
+    --page-top: 20px;
+  }
+}

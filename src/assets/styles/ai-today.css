@@ -1,0 +1,302 @@
+/* AI Header */
+.ai-header {
+  margin-bottom: 24px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.beta-badge {
+  background-color: var(--accent-soft);
+  color: var(--text-blue);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  width: fit-content;
+}
+
+.ai-greeting {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.counter-text {
+  color: var(--text-blue);
+  font-weight: 600;
+  transition:
+    color var(--transition-bounce),
+    transform var(--transition-bounce);
+}
+
+/* Cards Design */
+.ai-cards-container {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* Deliberately unclipped: the reschedule menus anchored to rows inside these
+   cards open past the card's bottom edge, and an overflow-hidden card left
+   them rendered but unclickable. No child paints into the rounded corners. */
+.ai-card {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-card);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  transition:
+    border-color var(--transition-normal),
+    box-shadow var(--transition-normal);
+}
+
+.ai-card:hover {
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+}
+
+.card-header {
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.card-header h2 {
+  font-size: var(--section-title-size);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+/* To-Dos Layout */
+.todo-rows {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Nothing clips here either — the row's own reschedule menu is taller than the
+   row. (This carried overflow:hidden and a max-height for a collapse-on-done
+   animation that no longer exists; the list uses a TransitionGroup now.) */
+.todo-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: start;
+  gap: 16px;
+  padding: 18px 24px;
+  border-bottom: 1px solid var(--border-color);
+  transition:
+    opacity 0.35s cubic-bezier(0.4, 0, 0.2, 1),
+    transform 0.35s cubic-bezier(0.4, 0, 0.2, 1),
+    background-color 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+  opacity: 1;
+}
+
+/* Checkbox Button */
+.todo-checkbox-container {
+  padding-top: 2px;
+}
+
+.todo-check-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    color var(--transition-fast),
+    transform var(--transition-bounce);
+}
+
+.todo-check-btn:hover {
+  color: var(--text-blue);
+  transform: scale(1.2);
+}
+
+.todo-check-btn span.material-symbols-outlined {
+  font-size: 22px;
+}
+
+.todo-text {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-primary);
+}
+
+.todo-text strong {
+  font-weight: 600;
+}
+
+.email-link {
+  color: var(--text-blue);
+  cursor: pointer;
+  font-weight: 500;
+  /* Triage rows render this as a real link now; the underline belongs on
+     hover only, matching how it read as a span. */
+  text-decoration: none;
+}
+
+.email-link:hover {
+  text-decoration: underline;
+}
+
+/* Action controls */
+.todo-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.action-pill-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background-color: var(--bg-input);
+  border: none;
+  border-radius: var(--radius-control);
+  padding: 7px 14px;
+  font-family: var(--font-stack);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-blue-dark);
+  cursor: pointer;
+  transition:
+    background-color var(--transition-fast),
+    transform var(--transition-fast);
+}
+
+.action-pill-btn:hover {
+  background-color: color-mix(in srgb, var(--bg-input) 85%, var(--text-blue) 15%);
+  transform: translateY(-1px);
+}
+
+.action-pill-btn span.material-symbols-outlined {
+  font-size: 18px;
+}
+
+.show-more-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-stack);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-blue);
+  padding: 6px 12px;
+  border-radius: var(--radius-control);
+  transition: background-color var(--transition-fast);
+}
+
+.show-more-btn:hover {
+  background-color: var(--bg-hover);
+}
+
+/* Topics layout */
+.topics-container {
+  display: flex;
+  flex-direction: column;
+}
+
+.topic-section {
+  padding: 20px 24px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.topic-section:last-child {
+  border-bottom: none;
+}
+
+.topic-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.topic-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.topic-emails {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.topic-email-row {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  position: relative;
+  padding-left: 0px;
+}
+
+/* Topics to catch up on: adds a done checkbox beside each email item,
+   without affecting the plain .topic-email-row rows used by The World Today. */
+.topic-catchup-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.topic-catchup-row p {
+  flex: 1;
+  margin: 0;
+}
+
+.topic-email-row strong {
+  color: var(--text-primary);
+}
+
+.unread-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  background-color: var(--text-blue);
+  border-radius: 50%;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+
+.topic-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 14px;
+}
+
+.topic-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.font-sm {
+  font-size: 14px !important;
+}
+
+.topic-action-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-family: var(--font-stack);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-blue);
+  padding: 4px 8px;
+  border-radius: 4px;
+  transition: background-color var(--transition-fast);
+}
+
+.topic-action-btn:hover {
+  background-color: var(--bg-hover);
+}

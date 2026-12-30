@@ -100,6 +100,7 @@ async function render(path = '/') {
       provide: { [AUTH0_INJECTION_KEY]: auth },
       stubs: {
         RouterLink: false,
+        MailSidebar: false,
         SidebarLayout: false,
         ToastStack: false,
         AppTopBar,
