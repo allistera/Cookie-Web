@@ -191,6 +191,10 @@ async function shellNavigationResponse(event) {
   }
 }
 
+// Track runtime asset URLs already refreshed in this SW session so multi-MB
+// chunks are not rewritten to Cache Storage on every single cache hit.
+const touchedRuntimeUrls = new Set()
+
 async function staticAssetResponse(event) {
   const { request } = event
   const shellCache = await caches.open(SHELL_CACHE)
@@ -200,11 +204,14 @@ async function staticAssetResponse(event) {
   const runtimeCache = await caches.open(RUNTIME_CACHE)
   const runtimeHit = await runtimeCache.match(request)
   if (runtimeHit) {
-    // Refresh entry order so active lazy chunks stay in the bounded cache (LRU).
-    // put() replaces the entry and moves it last; deleting it first would leave
-    // a moment when an offline request finds nothing.
-    const copy = runtimeHit.clone()
-    storeInBackground(event, () => runtimeCache.put(request, copy))
+    if (!touchedRuntimeUrls.has(request.url)) {
+      touchedRuntimeUrls.add(request.url)
+      // Refresh entry order at most once per SW session so active lazy chunks
+      // stay near the tail of the bounded LRU cache without rewriting MBs on
+      // every hit.
+      const copy = runtimeHit.clone()
+      storeInBackground(event, () => runtimeCache.put(request, copy))
+    }
     return runtimeHit
   }
 
@@ -213,6 +220,7 @@ async function staticAssetResponse(event) {
   // cache-first under a script or style URL.
   if (response.ok && !isHtml(response)) {
     const copy = response.clone()
+    touchedRuntimeUrls.add(request.url)
     storeInBackground(event, async () => {
       await runtimeCache.put(request, copy)
       await trimCache(runtimeCache, MAX_RUNTIME_ENTRIES)
@@ -230,7 +238,10 @@ function isHtml(response) {
 // bounded runtime cache.
 async function cacheShellDocument(response) {
   const cache = await caches.open(SHELL_CACHE)
-  const entryUrls = entryAssetUrls(await response.clone().text())
+  const html = await response.clone().text()
+  const existing = await cache.match('/')
+  const existingHtml = existing ? await existing.text() : null
+  const entryUrls = entryAssetUrls(html)
   const stored = await Promise.all(
     entryUrls.map(async (url) => {
       if (await cache.match(url)) return true
@@ -248,6 +259,7 @@ async function cacheShellDocument(response) {
   // untrimmed cache; otherwise keep the previous "/" and its assets so an
   // offline start never depends on the bounded runtime cache.
   if (!stored.every(Boolean)) return
+  if (existingHtml === html) return
   await cache.put('/', response)
   await pruneShellCache()
 }

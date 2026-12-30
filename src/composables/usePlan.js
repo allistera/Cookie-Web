@@ -116,7 +116,7 @@ export function usePlan() {
   useVisibleInterval(() => {
     now.value = new Date()
   }, 15000)
-  useVisibleInterval(reload, 300000)
+  useVisibleInterval(reload, 300000, { minVisibleGapMs: 30_000 })
   const stop = subscribeTaskMutations(items, reload, {
     ignore: ([, options]) => options?.params === '/interpret',
   })

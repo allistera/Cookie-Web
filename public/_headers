@@ -13,10 +13,22 @@
 
 # The resource hints in index.html, which Cloudflare sends as 103 Early Hints.
 /
-  Link: <https://emails-api.infinitywave.online>; rel=preconnect; crossorigin, <https://labels-api.infinitywave.online>; rel=preconnect; crossorigin, <https://drafts-api.infinitywave.online>; rel=preconnect; crossorigin, <https://search-api.infinitywave.online>; rel=preconnect; crossorigin, <https://tasks-api.infinitywave.online>; rel=preconnect; crossorigin, <https://calendar-api.infinitywave.online>; rel=preconnect; crossorigin, </fonts/material-symbols-outlined.woff2>; rel=preload; as=font; type="font/woff2"; crossorigin
+  Link: <https://emails-api.infinitywave.online>; rel=preconnect; crossorigin, <https://tasks-api.infinitywave.online>; rel=preconnect; crossorigin, <https://calendar-api.infinitywave.online>; rel=preconnect; crossorigin, </fonts/material-symbols-outlined.woff2>; rel=preload; as=font; type="font/woff2"; crossorigin
 
 /inbox
-  Link: <https://emails-api.infinitywave.online>; rel=preconnect; crossorigin, <https://labels-api.infinitywave.online>; rel=preconnect; crossorigin, <https://drafts-api.infinitywave.online>; rel=preconnect; crossorigin, <https://search-api.infinitywave.online>; rel=preconnect; crossorigin, <https://tasks-api.infinitywave.online>; rel=preconnect; crossorigin, <https://calendar-api.infinitywave.online>; rel=preconnect; crossorigin, </fonts/material-symbols-outlined.woff2>; rel=preload; as=font; type="font/woff2"; crossorigin
+  Link: <https://emails-api.infinitywave.online>; rel=preconnect; crossorigin, <https://tasks-api.infinitywave.online>; rel=preconnect; crossorigin, <https://calendar-api.infinitywave.online>; rel=preconnect; crossorigin, </fonts/material-symbols-outlined.woff2>; rel=preload; as=font; type="font/woff2"; crossorigin
+
+/today
+  Link: <https://emails-api.infinitywave.online>; rel=preconnect; crossorigin, <https://tasks-api.infinitywave.online>; rel=preconnect; crossorigin, <https://calendar-api.infinitywave.online>; rel=preconnect; crossorigin, </fonts/material-symbols-outlined.woff2>; rel=preload; as=font; type="font/woff2"; crossorigin
+
+/mail
+  Link: <https://emails-api.infinitywave.online>; rel=preconnect; crossorigin, <https://tasks-api.infinitywave.online>; rel=preconnect; crossorigin, <https://calendar-api.infinitywave.online>; rel=preconnect; crossorigin, </fonts/material-symbols-outlined.woff2>; rel=preload; as=font; type="font/woff2"; crossorigin
+
+/mail/inbox
+  Link: <https://emails-api.infinitywave.online>; rel=preconnect; crossorigin, <https://tasks-api.infinitywave.online>; rel=preconnect; crossorigin, <https://calendar-api.infinitywave.online>; rel=preconnect; crossorigin, </fonts/material-symbols-outlined.woff2>; rel=preload; as=font; type="font/woff2"; crossorigin
+
+/plan
+  Link: <https://emails-api.infinitywave.online>; rel=preconnect; crossorigin, <https://tasks-api.infinitywave.online>; rel=preconnect; crossorigin, <https://calendar-api.infinitywave.online>; rel=preconnect; crossorigin, </fonts/material-symbols-outlined.woff2>; rel=preload; as=font; type="font/woff2"; crossorigin
 
 /assets/*
   ! Cache-Control

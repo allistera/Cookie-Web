@@ -52,7 +52,7 @@
       "headers": [
         {
           "key": "Link",
-          "value": "<https://emails-api.infinitywave.online>; rel=preconnect; crossorigin, <https://labels-api.infinitywave.online>; rel=preconnect; crossorigin, <https://drafts-api.infinitywave.online>; rel=preconnect; crossorigin, <https://search-api.infinitywave.online>; rel=preconnect; crossorigin, <https://tasks-api.infinitywave.online>; rel=preconnect; crossorigin, <https://calendar-api.infinitywave.online>; rel=preconnect; crossorigin, </fonts/material-symbols-outlined.woff2>; rel=preload; as=font; type=\"font/woff2\"; crossorigin"
+          "value": "<https://emails-api.infinitywave.online>; rel=preconnect; crossorigin, <https://tasks-api.infinitywave.online>; rel=preconnect; crossorigin, <https://calendar-api.infinitywave.online>; rel=preconnect; crossorigin, </fonts/material-symbols-outlined.woff2>; rel=preload; as=font; type=\"font/woff2\"; crossorigin"
         }
       ]
     },
@@ -61,7 +61,43 @@
       "headers": [
         {
           "key": "Link",
-          "value": "<https://emails-api.infinitywave.online>; rel=preconnect; crossorigin, <https://labels-api.infinitywave.online>; rel=preconnect; crossorigin, <https://drafts-api.infinitywave.online>; rel=preconnect; crossorigin, <https://search-api.infinitywave.online>; rel=preconnect; crossorigin, <https://tasks-api.infinitywave.online>; rel=preconnect; crossorigin, <https://calendar-api.infinitywave.online>; rel=preconnect; crossorigin, </fonts/material-symbols-outlined.woff2>; rel=preload; as=font; type=\"font/woff2\"; crossorigin"
+          "value": "<https://emails-api.infinitywave.online>; rel=preconnect; crossorigin, <https://tasks-api.infinitywave.online>; rel=preconnect; crossorigin, <https://calendar-api.infinitywave.online>; rel=preconnect; crossorigin, </fonts/material-symbols-outlined.woff2>; rel=preload; as=font; type=\"font/woff2\"; crossorigin"
+        }
+      ]
+    },
+    {
+      "source": "/today",
+      "headers": [
+        {
+          "key": "Link",
+          "value": "<https://emails-api.infinitywave.online>; rel=preconnect; crossorigin, <https://tasks-api.infinitywave.online>; rel=preconnect; crossorigin, <https://calendar-api.infinitywave.online>; rel=preconnect; crossorigin, </fonts/material-symbols-outlined.woff2>; rel=preload; as=font; type=\"font/woff2\"; crossorigin"
+        }
+      ]
+    },
+    {
+      "source": "/mail",
+      "headers": [
+        {
+          "key": "Link",
+          "value": "<https://emails-api.infinitywave.online>; rel=preconnect; crossorigin, <https://tasks-api.infinitywave.online>; rel=preconnect; crossorigin, <https://calendar-api.infinitywave.online>; rel=preconnect; crossorigin, </fonts/material-symbols-outlined.woff2>; rel=preload; as=font; type=\"font/woff2\"; crossorigin"
+        }
+      ]
+    },
+    {
+      "source": "/mail/inbox",
+      "headers": [
+        {
+          "key": "Link",
+          "value": "<https://emails-api.infinitywave.online>; rel=preconnect; crossorigin, <https://tasks-api.infinitywave.online>; rel=preconnect; crossorigin, <https://calendar-api.infinitywave.online>; rel=preconnect; crossorigin, </fonts/material-symbols-outlined.woff2>; rel=preload; as=font; type=\"font/woff2\"; crossorigin"
+        }
+      ]
+    },
+    {
+      "source": "/plan",
+      "headers": [
+        {
+          "key": "Link",
+          "value": "<https://emails-api.infinitywave.online>; rel=preconnect; crossorigin, <https://tasks-api.infinitywave.online>; rel=preconnect; crossorigin, <https://calendar-api.infinitywave.online>; rel=preconnect; crossorigin, </fonts/material-symbols-outlined.woff2>; rel=preload; as=font; type=\"font/woff2\"; crossorigin"
         }
       ]
     },

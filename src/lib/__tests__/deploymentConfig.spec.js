@@ -49,19 +49,18 @@ describe('resource hints', () => {
   // domain would leave a hint opening a connection nothing uses. The hinted
   // origins are the ones called at boot: by App.vue on every route, and by
   // the default view (tasks) and its events card (calendar).
-  it('preconnects to the Worker origins called at boot', () => {
+  it('preconnects to immediate boot Workers and dns-prefetches idle-deferred Workers', () => {
     const html = readFileSync(join(ROOT, 'index.html'), 'utf8')
-    const hinted = [...html.matchAll(/<link rel="preconnect" href="([^"]+)" crossorigin \/>/gu)]
+    const preconnected = [
+      ...html.matchAll(/<link rel="preconnect" href="([^"]+)" crossorigin \/>/gu),
+    ]
+    const prefetched = [...html.matchAll(/<link rel="dns-prefetch" href="([^"]+)" \/>/gu)]
 
-    expect(hinted.map((match) => match[1]).toSorted()).toEqual(
-      [
-        CALENDAR_API_URL,
-        DRAFTS_API_URL,
-        EMAILS_API_URL,
-        LABELS_API_URL,
-        SEARCH_API_URL,
-        TASKS_API_URL,
-      ].toSorted(),
+    expect(preconnected.map((match) => match[1]).toSorted()).toEqual(
+      [CALENDAR_API_URL, EMAILS_API_URL, TASKS_API_URL].toSorted(),
+    )
+    expect(prefetched.map((match) => match[1]).toSorted()).toEqual(
+      [DRAFTS_API_URL, LABELS_API_URL, SEARCH_API_URL].toSorted(),
     )
   })
 })

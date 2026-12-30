@@ -29,7 +29,7 @@ export default defineConfig(({ mode, command }) => {
             groups: [
               {
                 name: 'browser-core',
-                test: /node_modules[\\/](@vue|vue|pinia|dompurify)[\\/]/u,
+                test: /node_modules[\\/](@vue|vue|vue-router|pinia|dompurify)[\\/]/u,
                 tags: ['$initial'],
                 priority: 20,
               },

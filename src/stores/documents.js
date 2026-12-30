@@ -103,6 +103,9 @@ export const useDocumentsStore = defineStore('documents', {
     starredDocuments(state) {
       return state.documents.filter((doc) => doc.starred)
     },
+    documentsById(state) {
+      return new Map(state.documents.map((doc) => [doc.id, doc]))
+    },
     documentTags(state) {
       if (state.workspacePaged) return state.workspaceTags
       const counts = new Map()
@@ -307,7 +310,7 @@ export const useDocumentsStore = defineStore('documents', {
     documentsForPage(scope = {}) {
       const ids = this.pageFor(scope)?.ids
       if (!ids) return this.documents
-      const byId = new Map(this.documents.map((doc) => [doc.id, doc]))
+      const byId = this.documentsById
       return ids.map((id) => byId.get(id)).filter(Boolean)
     },
 
