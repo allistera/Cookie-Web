@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 
 // Hand-picked z-index literals are how a composer ends up under a row menu and
 // a toast under a modal: nothing in the build compares them. Every layer comes
-// from the scale in main.css's :root instead, so the whole order is readable in
+// from the scale in styles/tokens.css's :root instead, so the whole order is readable in
 // one place. This pins that: a bare number in a z-index is a test failure.
 const SRC = join(import.meta.dirname, '..', '..')
 
@@ -51,9 +51,9 @@ function zIndexDeclarations() {
 
 describe('z-index scale', () => {
   it('defines the whole scale in :root', () => {
-    const mainCss = readFileSync(join(SRC, 'assets', 'main.css'), 'utf8')
+    const tokensCss = readFileSync(join(SRC, 'assets', 'styles', 'tokens.css'), 'utf8')
     const values = SCALE.map((token) => {
-      const match = mainCss.match(new RegExp(`${token}\\s*:\\s*([0-9]+)`))
+      const match = tokensCss.match(new RegExp(`${token}\\s*:\\s*([0-9]+)`))
       return match ? Number(match[1]) : null
     })
     expect(values.some((value) => value === null)).toBe(false)

@@ -15,6 +15,7 @@ import {
   rememberEmailCalendarEvent,
 } from '../features/calendar/emailCalendarEvents'
 import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
+import { invalidateCalendarEventsCache, seedCalendarEventsCache } from '../lib/calendarEventsCache'
 import { addDays } from '../utils/calendarTime'
 import { dateKey, normalizeCalendarEvent } from '../utils/calendarDates'
 import { useInboxStore } from './inbox'
@@ -110,6 +111,7 @@ export const useCalendarStore = defineStore('calendar', () => {
       eventsTruncated.value = Boolean(truncated)
       loadedEventRange.value = { from, to }
       eventsLoadedAt.value = Date.now()
+      seedCalendarEventsCache(from, to, { events: rows, googleError, truncated }, op.session)
       reportGoogleError(googleError)
       return true
     } catch (error) {
@@ -194,6 +196,7 @@ export const useCalendarStore = defineStore('calendar', () => {
         date: created.date ?? fields.date,
       })
     }
+    invalidateCalendarEventsCache()
     return created
   }
 
@@ -213,6 +216,7 @@ export const useCalendarStore = defineStore('calendar', () => {
       responseType: 'response',
     })
     if (!live(op)) return undefined
+    invalidateCalendarEventsCache()
     if (existing?.recurrenceRule && existing.id === id) return 'reload'
     // An event made from an email stays that email's after it moves.
     relinkEmailCalendarEvent(id, fields.date)
@@ -242,6 +246,7 @@ export const useCalendarStore = defineStore('calendar', () => {
       body: { id },
       responseType: 'none',
     })
+    invalidateCalendarEventsCache()
     return live(op)
   }
 
@@ -282,6 +287,7 @@ export const useCalendarStore = defineStore('calendar', () => {
         },
       })
       if (!live(op)) return
+      invalidateCalendarEventsCache()
       const normalized = normalizeCalendarEvent({ ...saved, seriesId: saved.id })
       events.value = events.value.map((row) => (row.id === event.id ? normalized : row))
     } catch (error) {
@@ -301,6 +307,7 @@ export const useCalendarStore = defineStore('calendar', () => {
     loadedEventRange.value = null
     eventsLoadedAt.value = 0
     lastGoogleError.value = null
+    invalidateCalendarEventsCache()
   }
 
   return {

@@ -7,32 +7,22 @@ import { compose, resetComposeRequests } from './compose'
 import { drafts, resetDraftRequests } from './drafts'
 import { resetPrivateNoteSession } from './privateNoteSession'
 import { scheduledEmails, invalidateScheduledSends } from './scheduledEmails'
+import { aiTodayActions, aiTodayState, resetAiToday } from './aiToday'
 import {
-  resetMessageUpdates,
-  isWithheld,
-  captureListPositions,
-  isInboxRow,
-  trackInboxRemoval,
-  removeFromCapturedLists,
-} from './messageUpdates'
+  assistantDrawerActions,
+  assistantDrawerState,
+  resetAssistantDrawer,
+} from './assistantDrawer'
+import { mailPreferencesActions, mailPreferencesState } from './mailPreferences'
+import { resetMessageUpdates, isWithheld } from './messageUpdates'
 import { defineStore } from 'pinia'
 import { useToastStore } from './toasts'
 import { useAppBusStore } from './appBus'
-import {
-  parseEnrichmentSettings,
-  defaultEnrichmentSettings,
-} from '../features/mail/enrichmentSettings'
-import { allEmailLists } from './mailboxModel'
+import { allEmailLists, isDueNow, isImportantCategory, MESSAGE_PATCH } from './mailboxModel'
 import { htmlToText } from '../features/mail/composeHtml'
 import { authHeaders as buildAuthHeaders } from '../lib/authHeaders'
-import { TASKS_API_URL } from '../lib/apiWorkers'
-import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
-import { localToday } from '../lib/localDate'
-import { invokeMailSettings } from '../features/mail/lazyMailSettings'
 import { inboxPauseOf } from '../features/mail/inboxPause'
-import { isDueNow, isImportantCategory, matchingEmailCopies, MESSAGE_PATCH } from './mailboxModel'
 import { registerOutboxHandler } from '../lib/outbox'
-let tasksLoadSeq = 0
 
 export const useInboxStore = defineStore('inbox', {
   state: () => ({
@@ -135,16 +125,7 @@ export const useInboxStore = defineStore('inbox', {
     inboxTab: null,
     rules: [], // tag rules from /api/labels?resource=rules (settings Rules manager)
 
-    // Assistant drawer. chatHistory is what the drawer shows; chatMessages is
-    // the conversation the model sees, kept separately because it also holds
-    // the search tool calls and results the chat Worker hands back to be
-    // replayed next turn (features/mail/assistantChat.js). chatStatus is what the
-    // assistant is doing while an answer is on its way ("Searching mail…").
-    chatHistory: [],
-    chatMessages: [],
-    chatStatus: '',
-    isChatDrawerActive: false,
-    isChatLoading: false,
+    ...assistantDrawerState(),
 
     // Composer state
     isComposerActive: false,
@@ -249,40 +230,8 @@ export const useInboxStore = defineStore('inbox', {
     contacts: [],
     contactsLoaded: false,
 
-    // AI dashboard "Needs attention" tasks (built-in Tasks-app items due
-    // today/overdue + email action items), loaded lazily when the AI view
-    // opens.
-    tasks: [],
-    tasksLoaded: false,
-    isTasksLoading: false,
-    // Message shown by AI Today when the day could not be prepared.
-    tasksError: null,
-
-    // AI Today's three-tier email triage: Reply Needed and Review groups plus
-    // summarized Noise, or null. The legacy API field name remains `digest`.
-    digest: null,
-
-    // AI Today's news round-up, { created_at, sections } or null. Also
-    // arrives with tasks.
-    news: null,
-
-    // Personalisation topics for AI Today's news section, edited in settings.
-    // Server-side (users.prefs) rather than localStorage, because the enricher
-    // Worker reads them overnight with no browser running.
-    interests: [],
-    interestsLoaded: false,
-    personaliseGithub: false,
-
-    // Model and UK-local schedule for the server-side data enricher.
-    enrichmentSettings: parseEnrichmentSettings(defaultEnrichmentSettings),
-    enrichmentSettingsLoaded: false,
-
-    // How many days spam is kept before the ingest cron deletes it. Stored
-    // server-side (users.prefs) for the same reason as interests: the sweep
-    // runs with no browser open. The bounds come from the server too.
-    spamRetentionDays: 30,
-    spamRetentionBounds: { defaultDays: 30, minDays: 1, maxDays: 365 },
-    spamRetentionLoaded: false,
+    ...aiTodayState(),
+    ...mailPreferencesState(),
 
     // Reading panel: id of the email open in the traditional inbox reader
     openEmailId: null,
@@ -318,11 +267,6 @@ export const useInboxStore = defineStore('inbox', {
 
     // Id of the message with an unsubscribe request in flight (null when idle).
     unsubscribingId: null,
-
-    // Command palette (Cmd+K)
-    isCommandPaletteOpen: false,
-    // Keyboard shortcuts help, opened with '?' or from the command palette.
-    isShortcutsHelpOpen: false,
   }),
 
   getters: {
@@ -498,6 +442,9 @@ export const useInboxStore = defineStore('inbox', {
     ...mailReader,
     ...messageActions,
     ...mailboxSearch,
+    ...assistantDrawerActions,
+    ...aiTodayActions,
+    ...mailPreferencesActions,
     ...mailboxLabels,
     ...mailboxFolders,
     // Bearer-token headers for API calls; Auth0 is absent in e2e/fixture mode.
@@ -545,6 +492,7 @@ export const useInboxStore = defineStore('inbox', {
       const nextReplySessionId = this.replySessionId + 1
 
       resetMailboxSearch()
+      resetAssistantDrawer()
       resetComposeRequests(this)
       resetDraftRequests(this)
       resetPrivateNoteSession(this)
@@ -554,7 +502,7 @@ export const useInboxStore = defineStore('inbox', {
       for (const folder of Object.keys(FOLDER_STATE)) {
         folderLoadSeq[folder] = (folderLoadSeq[folder] ?? 0) + 1
       }
-      tasksLoadSeq++
+      resetAiToday()
       pendingInviteFetches.clear()
       pendingBodyFetches.clear()
       // The next account must not join a palette request sent for this one.
@@ -579,183 +527,6 @@ export const useInboxStore = defineStore('inbox', {
       this.composerSessionId = nextComposerSessionId
       this.replySessionId = nextReplySessionId
       if (owner) this.loadDraftRecoveries()
-    },
-
-    // Loads gathered tasks for the AI dashboard. Best-effort and cached: a
-    // failure just leaves the "Needs attention" list empty. AI Today's refresh
-    // control passes force to re-read past the cache.
-    async loadTasks({ force = false } = {}) {
-      if (this.tasksLoaded && !force) return
-      const generation = this.composeGeneration
-      const seq = ++tasksLoadSeq
-      this.isTasksLoading = true
-      this.tasksError = null
-      try {
-        const headers = await this.authHeaders()
-        if (generation !== this.composeGeneration || seq !== tasksLoadSeq) return
-        const { tasks, digest, news } = await jsonRequest(`${TASKS_API_URL}/tasks`, {
-          ...UNTRACKED,
-          headers,
-          params: { date: localToday() },
-        })
-        if (generation !== this.composeGeneration || seq !== tasksLoadSeq) return
-        this.tasks = tasks
-        this.digest = digest ?? null
-        this.news = news ?? null
-        this.tasksLoaded = true
-      } catch (error) {
-        if (generation !== this.composeGeneration || seq !== tasksLoadSeq) return
-        console.error('Failed to load tasks:', error)
-        this.tasksError = 'Could not load your day.'
-      } finally {
-        if (generation === this.composeGeneration && seq === tasksLoadSeq)
-          this.isTasksLoading = false
-      }
-    },
-
-    // Loads the personalisation topics. Best-effort and cached, like
-    // loadTasks: a failure leaves the settings list empty rather than blocking
-    // the modal.
-    loadInterests(...args) {
-      return invokeMailSettings(this, 'loadInterests', args)
-    },
-
-    // Replaces the stored personalisation topics. Throws on failure so the
-    // settings pane can report it; the server's normalized list wins, so the
-    // in-memory copy matches what the enricher will actually read.
-    saveInterests(...args) {
-      return invokeMailSettings(this, 'saveInterests', args)
-    },
-
-    loadEnrichmentSettings(...args) {
-      return invokeMailSettings(this, 'loadEnrichmentSettings', args)
-    },
-
-    saveEnrichmentSettings(...args) {
-      return invokeMailSettings(this, 'saveEnrichmentSettings', args)
-    },
-
-    loadSpamRetention(...args) {
-      return invokeMailSettings(this, 'loadSpamRetention', args)
-    },
-
-    // Throws on failure so the settings pane can report it; the server's
-    // normalized value wins, so the pane shows what the sweep will use.
-    saveSpamRetention(...args) {
-      return invokeMailSettings(this, 'saveSpamRetention', args)
-    },
-
-    applySpamRetention({ spamRetentionDays, defaultDays, minDays, maxDays }) {
-      if (Number.isFinite(spamRetentionDays)) this.spamRetentionDays = spamRetentionDays
-      if ([defaultDays, minDays, maxDays].every(Number.isFinite)) {
-        this.spamRetentionBounds = { defaultDays, minDays, maxDays }
-      }
-      this.spamRetentionLoaded = true
-    },
-
-    // Mark the referenced email Done. Apply local state after persistence so
-    // failed updates can restore the view without repairing cached mail.
-    async completeTopicItem(item) {
-      const generation = this.composeGeneration
-      const email = this.emailById(item.message_id)
-      const positions = email
-        ? captureListPositions(email, [
-            this.traditionalEmails,
-            this.starredEmails,
-            this.labelEmails,
-            this.snoozedEmails,
-            this.spamEmails,
-          ])
-        : []
-      const wasUnreadInbox = email
-        ? positions[0].index > -1 && email.unread && isInboxRow(this, email)
-        : Boolean(item?.unread)
-      const addToDone =
-        email &&
-        this.isDoneLoaded &&
-        this.donePageIndex === 0 &&
-        !this.doneEmails.some((candidate) => candidate.id === email.id)
-      const persistence = this.updateMessage(item.message_id, {
-        is_archived: true,
-        is_unread: false,
-      })
-      trackInboxRemoval(item.message_id, persistence)
-      await persistence
-      if (generation !== this.composeGeneration) return
-      item.unread = false
-      item.done = true
-      if (email) {
-        removeFromCapturedLists(email, positions)
-        for (const copy of matchingEmailCopies(this, email)) {
-          copy.unread = false
-          copy.isArchived = true
-        }
-        if (addToDone && !this.doneEmails.some((candidate) => candidate.id === email.id)) {
-          this.doneEmails.unshift(email)
-        }
-      }
-      if (wasUnreadInbox) this.unreadInboxCount = Math.max(0, this.unreadInboxCount - 1)
-    },
-
-    // Complete read and unread emails independently so failures remain actionable.
-    async markTopicDone(topic) {
-      const items = (topic?.items || []).filter((item) => !item.done)
-      const results = await Promise.allSettled(items.map((item) => this.completeTopicItem(item)))
-      return results.filter((result) => result.status === 'fulfilled').length
-    },
-
-    // Marks a gathered task done (POST /api/tasks). A built-in task is marked
-    // completed in the Tasks app server-side. Throws on a non-2xx so the
-    // caller can roll back its optimistic UI; on success the task is dropped
-    // from the local list.
-    async completeTask(id) {
-      const generation = this.composeGeneration
-      const headers = await this.authHeaders({ 'Content-Type': 'application/json' })
-      if (generation !== this.composeGeneration) return null
-      const data = await jsonRequest(`${TASKS_API_URL}/tasks`, {
-        ...UNTRACKED,
-        method: 'POST',
-        headers,
-        // The person's own date: completing a recurring task schedules its
-        // next occurrence from today, and the Worker's clock is UTC.
-        body: { id, action: 'complete', today: localToday() },
-      }).catch((error) => {
-        if (generation === this.composeGeneration) throw error
-      })
-      if (generation !== this.composeGeneration) return null
-      this.tasks = this.tasks.filter((t) => t.id !== id)
-      return data
-    },
-
-    // Reschedules a gathered task to another day (POST /api/tasks). A
-    // built-in task has its due date set in the Tasks app server-side first.
-    // Throws on a non-2xx so the caller can roll back its optimistic UI; on
-    // success the task's due_date is updated in place - whether it should
-    // still be visible today is the caller's call, since a reschedule to
-    // later today keeps it there.
-    async rescheduleTask(id, dueDate) {
-      const generation = this.composeGeneration
-      const headers = await this.authHeaders({ 'Content-Type': 'application/json' })
-      if (generation !== this.composeGeneration) return null
-      const data = await jsonRequest(`${TASKS_API_URL}/tasks`, {
-        ...UNTRACKED,
-        method: 'POST',
-        headers,
-        body: { id, action: 'reschedule', due_date: dueDate },
-      }).catch((error) => {
-        if (generation === this.composeGeneration) throw error
-      })
-      if (generation !== this.composeGeneration) return null
-      const task = this.tasks.find((t) => t.id === id)
-      if (task) task.due_date = dueDate
-      return data
-    },
-
-    // Reschedules a triage item's underlying message so it drops off today's
-    // digest and reappears in a later one. Digest items carry only a message_id.
-    // Throws on failure so the caller can roll back its optimistic UI.
-    async rescheduleDigestItem(item, scheduledFor) {
-      await this.updateMessage(item.message_id, { scheduled_for: scheduledFor })
     },
   },
 })

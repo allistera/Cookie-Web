@@ -1,10 +1,10 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
-import { calendarEventsUrl, calendarSession, isCalendarSessionCurrent } from './useCalendars'
+import { calendarSession, isCalendarSessionCurrent } from './useCalendars'
 import { localToday } from '../lib/localDate'
 import { addDays } from '../features/tasks/taskSchedule'
 import { useInboxStore } from '../stores/inbox'
-import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
+import { fetchCalendarEventsRange, invalidateCalendarEventsCache } from '../lib/calendarEventsCache'
 import { normalizeCalendarEvent } from '../utils/calendarDates'
 import { timelineSegments } from '../features/calendar/travelTime'
 
@@ -44,9 +44,9 @@ function load(today) {
     try {
       const headers = await useInboxStore().authHeaders()
       // Include ongoing events and the next day’s early departures.
-      const body = await jsonRequest(calendarEventsUrl(addDays(today, -7), addDays(today, 7)), {
-        ...UNTRACKED,
+      const body = await fetchCalendarEventsRange(addDays(today, -7), addDays(today, 7), {
         headers,
+        maxAgeMs: STALE_AFTER_MS,
       })
       byDay = new Map()
       for (const piece of (Array.isArray(body.events) ? body.events : [])
@@ -131,5 +131,6 @@ export function useCapacityEvents(today) {
 /** Tests start from a clean slate. @internal */
 export function resetCapacityEventsForTests() {
   forget()
+  invalidateCalendarEventsCache()
   nowMinutes.value = minutesNow()
 }
