@@ -468,8 +468,8 @@ function refresh() {
   return loadDay()
 }
 // Coming back to the tab fires both visibilitychange and focus; skip rapid
-// alt-tabbing inside a 60s window and coalesce overlapping return refreshes.
-const RETURN_STALE_MS = 60_000
+// alt-tabbing inside a 30s window and coalesce overlapping return refreshes.
+const RETURN_STALE_MS = 30_000
 let returnRefresh = null
 function refreshOnReturn() {
   if (returnRefresh || Date.now() - lastRefresh < RETURN_STALE_MS) return

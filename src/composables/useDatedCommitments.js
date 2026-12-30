@@ -6,7 +6,7 @@ import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import { useTaskItemsStore } from '../stores/taskItems'
 import { calendarOwnerSession } from './calendarOwner'
 
-const FOCUS_STALE_MS = 60_000
+const FOCUS_STALE_MS = 30_000
 
 // The docked calendar can stay open while the mail view changes a promise.
 const revision = ref(0)
