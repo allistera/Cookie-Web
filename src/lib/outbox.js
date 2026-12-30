@@ -282,6 +282,8 @@ export function installOutboxSync({
   let delay = initialDelay
   let timer
   let running = false
+  let runningAlways = false
+  let pendingAlwaysSync = false
   let stopped = false
   function schedule() {
     clearTimeout(timer)
@@ -291,8 +293,13 @@ export function installOutboxSync({
     }
   }
   const sync = async (always) => {
-    if (running || stopped) return
+    if (stopped) return
+    if (running) {
+      if (always && !runningAlways) pendingAlwaysSync = true
+      return
+    }
     running = true
+    runningAlways = Boolean(always)
     clearTimeout(timer)
     try {
       const result = await syncOutbox({ prepare })
@@ -303,8 +310,14 @@ export function installOutboxSync({
       onError(error)
     } finally {
       running = false
-      delay = Math.min(delay * 2, 300000)
-      schedule()
+      runningAlways = false
+      if (!stopped && pendingAlwaysSync) {
+        pendingAlwaysSync = false
+        void sync(true)
+      } else {
+        delay = Math.min(delay * 2, 300000)
+        schedule()
+      }
     }
   }
   const stopPending = watch(pending, schedule, { immediate: true })

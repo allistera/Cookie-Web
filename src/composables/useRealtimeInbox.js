@@ -92,6 +92,9 @@ export function useRealtimeInbox(store, realtimeRef, isAuthenticated, router) {
   }
 
   function canShowBrowserNotification(userId, version, reminder) {
+    // Cookie Desktop already delivers native new-mail notifications via the
+    // Dock badge / latestMail bridge; skip duplicate browser notifications.
+    if (!reminder && globalThis.window?.__cookieDesktop) return false
     return (
       !disposed &&
       version === lifecycleVersion &&

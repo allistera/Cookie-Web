@@ -88,11 +88,15 @@ export const openDocumentGetters = {
   },
 }
 
+let openDocSeq = 0
+
 export const openDocument = {
   // Opening a new document flushes any edit still waiting on the debounce
   // timer so switching documents never drops the tail of the last one.
   async openDocument(id) {
+    const seq = ++openDocSeq
     if (!(await this.flushPendingSave())) return false
+    if (seq !== openDocSeq) return
     this.openDocId = id
     this.openDoc = null
     this.openBlocksUpdatedAt = null
@@ -107,8 +111,8 @@ export const openDocument = {
         owner,
       })
       if (owner !== offlineOwner()) return
-      // Ignore a fetch that resolves after the user has moved on.
-      if (this.openDocId === id) {
+      // Ignore a fetch that resolves after a newer openDocument() call.
+      if (seq === openDocSeq && this.openDocId === id) {
         this.openDoc = document
         this.openBlocksUpdatedAt = document.updated_at
       }
@@ -120,23 +124,26 @@ export const openDocument = {
         owner,
       )
     } catch (error) {
-      if (owner !== offlineOwner()) return
-      if (isNetworkError(error) && (await this.applyCachedDocument(id))) return
+      if (owner !== offlineOwner() || seq !== openDocSeq) return
+      if (isNetworkError(error) && (await this.applyCachedDocument(id, seq))) return
+      if (seq !== openDocSeq) return
       console.error('Failed to load document:', error)
       this.notify('Failed to load the document.', 'error')
       if (this.openDocId === id) this.openDocId = null
     } finally {
-      if (this.openDocId === id || this.openDocId === null) this.isOpenDocLoading = false
+      if (seq === openDocSeq && (this.openDocId === id || this.openDocId === null)) {
+        this.isOpenDocLoading = false
+      }
     }
   },
 
   // The document as last opened, with edits queued offline laid over it,
   // in place of one the tasks Worker could not serve.
-  async applyCachedDocument(id) {
+  async applyCachedDocument(id, seq = openDocSeq) {
     const cached = await readOfflineCache(documentCacheKey(id))
     if (!cached) return false
     const queued = await pendingOutboxEntries(DOCUMENT_PATCH)
-    if (this.openDocId !== id) return true
+    if (seq !== openDocSeq || this.openDocId !== id) return true
     const payload = queued.find((entry) => entry.key === id)?.payload ?? {}
     const edits = Object.fromEntries(
       CONTENT_FIELDS.filter((field) => payload[field] !== undefined).map((field) => [

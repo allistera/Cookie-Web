@@ -34,10 +34,14 @@ export function createOfflineDb({ indexedDB = globalThis.indexedDB ?? null, name
           db.createObjectStore(OUTBOX_STORE, { keyPath: 'seq', autoIncrement: true })
         }
         const outbox = request.transaction.objectStore(OUTBOX_STORE)
-        outbox.createIndex('owner', 'owner')
-        outbox.createIndex('resource', ['owner', 'kind', 'key'], { unique: true })
-        outbox.createIndex('kind', ['owner', 'kind'])
-        outbox.createIndex('failure', ['owner', 'failure'])
+        if (!outbox.indexNames.contains('owner')) outbox.createIndex('owner', 'owner')
+        if (!outbox.indexNames.contains('resource')) {
+          outbox.createIndex('resource', ['owner', 'kind', 'key'], { unique: true })
+        }
+        if (!outbox.indexNames.contains('kind')) outbox.createIndex('kind', ['owner', 'kind'])
+        if (!outbox.indexNames.contains('failure')) {
+          outbox.createIndex('failure', ['owner', 'failure'])
+        }
       }
       request.onsuccess = () => {
         const db = request.result

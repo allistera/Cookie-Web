@@ -188,6 +188,17 @@ const readerCategoryOpen = ref(false)
 // open in its place.
 const readerMoreOpen = ref(false)
 
+watch(
+  () => openEmail.value?.id,
+  () => {
+    readerScheduleOpen.value = false
+    readerFollowUpOpen.value = false
+    readerTagOpen.value = false
+    readerCategoryOpen.value = false
+    readerMoreOpen.value = false
+  },
+)
+
 function openReaderCategoryMenu() {
   readerMoreOpen.value = false
   readerTagOpen.value = false

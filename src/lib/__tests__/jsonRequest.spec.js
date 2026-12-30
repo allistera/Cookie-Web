@@ -158,6 +158,24 @@ describe('jsonRequest', () => {
     await expect(jsonRequest('https://w.test/a')).rejects.toMatchObject({ name: 'AbortError' })
     expect(isOnline.value).toBe(true)
   })
+
+  it('aborts a stalled request after timeoutMs', async () => {
+    vi.useFakeTimers()
+    try {
+      const fetchMock = vi.fn(
+        (_url, init) =>
+          new Promise((_resolve, reject) => {
+            init.signal?.addEventListener('abort', () => reject(init.signal.reason))
+          }),
+      )
+      vi.stubGlobal('fetch', fetchMock)
+      const pending = jsonRequest('https://w.test/slow', { timeoutMs: 250 }).catch((e) => e)
+      await vi.advanceTimersByTimeAsync(250)
+      expect(await pending).toMatchObject({ name: 'TimeoutError' })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
 
 describe('api', () => {
@@ -189,6 +207,21 @@ describe('api', () => {
     ])
   })
 
+  it('refreshes the Auth0 token once and retries on 401', async () => {
+    const getAccessTokenSilently = vi
+      .fn()
+      .mockResolvedValueOnce('stale-tok')
+      .mockResolvedValueOnce('fresh-tok')
+    setAuth0Client({ getAccessTokenSilently })
+    const fetchMock = stubFetch(respond(401, { error: 'Expired' }), respond(200, { ok: true }))
+
+    await expect(api('https://labels.test').get('/labels')).resolves.toEqual({ ok: true })
+    expect(getAccessTokenSilently).toHaveBeenNthCalledWith(1)
+    expect(getAccessTokenSilently).toHaveBeenNthCalledWith(2, { cacheMode: 'off' })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(fetchMock.mock.calls[1][1].headers.Authorization).toBe('Bearer fresh-tok')
+  })
+
   it('uploads FormData without a JSON content type, through the given headers', async () => {
     const fetchMock = stubFetch(respond(200, { file: { id: 'f' } }))
     const headersFor = vi.fn(async (extra) => ({ ...extra, Authorization: 'Bearer own' }))
@@ -213,7 +246,7 @@ describe('api', () => {
     })
   })
 
-  it('does not send when signing fails', async () => {
+  it('does not send when signing fails and marks auth network failures offline unless untracked', async () => {
     const fetchMock = stubFetch()
 
     await expect(
@@ -221,6 +254,21 @@ describe('api', () => {
         throw new Error('login_required')
       }).get('/x'),
     ).rejects.toThrow('login_required')
+    expect(isOnline.value).toBe(true)
+
+    await expect(
+      api('https://w.test', async () => {
+        throw new TypeError('Failed to fetch')
+      }).get('/x', UNTRACKED),
+    ).rejects.toThrow('Failed to fetch')
+    expect(isOnline.value).toBe(true)
+
+    await expect(
+      api('https://w.test', async () => {
+        throw new TypeError('Failed to fetch')
+      }).get('/x'),
+    ).rejects.toThrow('Failed to fetch')
+    expect(isOnline.value).toBe(false)
     expect(fetchMock).not.toHaveBeenCalled()
   })
 })

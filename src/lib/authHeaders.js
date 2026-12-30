@@ -48,14 +48,18 @@ export const REDIRECT_LATCH_MS = 5000
  * at all, if it is blocked).
  *
  * @param {Record<string, string>} extra
+ * @param {{cacheMode?: 'on' | 'off' | 'cache-only'}} [options]
  */
-export async function authHeaders(extra = {}) {
+export async function authHeaders(extra = {}, options = undefined) {
   const headers = { ...extra }
   const auth0 = getAuth0()
   if (!auth0) return headers
 
   try {
-    headers.Authorization = `Bearer ${await auth0.getAccessTokenSilently()}`
+    const token = options?.cacheMode
+      ? await auth0.getAccessTokenSilently({ cacheMode: options.cacheMode })
+      : await auth0.getAccessTokenSilently()
+    headers.Authorization = `Bearer ${token}`
   } catch (error) {
     if (isDeadSession(error) && !redirecting.has(auth0)) {
       redirecting.add(auth0)

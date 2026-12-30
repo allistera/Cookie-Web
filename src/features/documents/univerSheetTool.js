@@ -141,6 +141,7 @@ export class UniverSheetTool {
     this.changeFrame = null
     this.themeObserver = null
     this.mountNode = null
+    this.mounting = false
     this.calculating = false
     this.calculationSettled = Promise.resolve()
     this.resolveCalculationSettled = null
@@ -192,6 +193,8 @@ export class UniverSheetTool {
   }
 
   async mountUniver(loading) {
+    if (this.univer || this.mounting) return
+    this.mounting = true
     try {
       const {
         presets,
@@ -324,6 +327,8 @@ export class UniverSheetTool {
         errorNode.classList.add('error')
         errorNode.textContent = 'Table could not be loaded.'
       }
+    } finally {
+      this.mounting = false
     }
   }
 
