@@ -242,17 +242,21 @@ function runSelected() {
   runCommand(visibleCommands.value[selectedIndex.value])
 }
 
+function onPaletteEscape(e) {
+  // Escape backs out of a preview first, then closes only the palette —
+  // never the reading panel or task panel behind it.
+  e.preventDefault()
+  e.stopPropagation()
+  if (planStatus.value !== 'idle') {
+    resetPlan()
+    return
+  }
+  close()
+}
+
 function onInputKeydown(e) {
   if (e.key === 'Escape') {
-    // Escape backs out of a preview first, then closes only the palette —
-    // never the reading panel behind it.
-    e.preventDefault()
-    e.stopPropagation()
-    if (planStatus.value !== 'idle') {
-      resetPlan()
-      return
-    }
-    close()
+    onPaletteEscape(e)
     return
   }
 
@@ -303,6 +307,7 @@ function onInputKeydown(e) {
       class="cp-panel"
       role="dialog"
       aria-label="Command palette"
+      @keydown.esc="onPaletteEscape"
     >
       <div class="cp-header">
         <span class="material-symbols-outlined">cookie</span>

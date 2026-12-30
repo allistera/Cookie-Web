@@ -1,4 +1,5 @@
 import { getAuth0 } from '../auth0-client'
+import { isNetworkError, noteNetworkFailure } from './connectivity'
 
 // Auth0 errors that mean the stored session is gone for good. Retrying cannot
 // help: the refresh token has been rotated out, revoked or never stored, and
@@ -48,15 +49,20 @@ export const REDIRECT_LATCH_MS = 5000
  * at all, if it is blocked).
  *
  * @param {Record<string, string>} extra
+ * @param {{cacheMode?: 'on' | 'off' | 'cache-only'}} [options]
  */
-export async function authHeaders(extra = {}) {
+export async function authHeaders(extra = {}, options = undefined) {
   const headers = { ...extra }
   const auth0 = getAuth0()
   if (!auth0) return headers
 
   try {
-    headers.Authorization = `Bearer ${await auth0.getAccessTokenSilently()}`
+    const token = options?.cacheMode
+      ? await auth0.getAccessTokenSilently({ cacheMode: options.cacheMode })
+      : await auth0.getAccessTokenSilently()
+    headers.Authorization = `Bearer ${token}`
   } catch (error) {
+    if (isNetworkError(error)) noteNetworkFailure()
     if (isDeadSession(error) && !redirecting.has(auth0)) {
       redirecting.add(auth0)
       try {

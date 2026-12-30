@@ -516,7 +516,7 @@ export const useTaskItemsStore = defineStore('taskItems', {
         if (error.status !== 404)
           this.notify(error.userMessage || 'Failed to load the task.', 'error')
       } finally {
-        this.detailLoading[id] = false
+        if (seq === this.loadSeq) this.detailLoading[id] = false
       }
     },
 

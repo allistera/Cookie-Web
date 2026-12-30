@@ -541,7 +541,8 @@ function trapTab(event) {
 
 function onKeydown(event) {
   if (event.key === 'Tab' && panel.value) return trapTab(event)
-  if (event.key !== 'Escape') return
+  if (event.key !== 'Escape' || event.defaultPrevented) return
+  if (document.querySelector('.cp-overlay.active')) return
   // Escape with the menu open is asking to leave the menu, not the panel.
   if (menuOpen.value) {
     closeMenu()

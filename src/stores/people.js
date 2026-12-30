@@ -271,16 +271,21 @@ export const usePeopleStore = defineStore('people', {
     async updateKeepInTouch(address, payload) {
       const normalized = cleanAddress(address)
       const inbox = useInboxStore()
+      const generation = this.generation
+      const isCurrentAccount = () =>
+        this.generation === generation && inbox.composeOwnerSub === this.ownerSub
       const key = `kit:${normalized}`
       this.mutatingKey = key
       try {
         const headers = await inbox.authHeaders({ 'Content-Type': 'application/json' })
+        if (!isCurrentAccount()) return null
         const today = localToday()
         const data = await jsonRequest(`${MESSAGES_API_URL}/messages/people/keep-in-touch`, {
           method: 'PATCH',
           headers,
           body: { address: normalized, today, ...payload },
         })
+        if (!isCurrentAccount()) return null
         const nextKit = data.keepInTouch
 
         if (this.detail?.person?.address === normalized) {
@@ -310,25 +315,31 @@ export const usePeopleStore = defineStore('people', {
         return nextKit
       } catch (error) {
         console.error('Failed to update keep in touch reminder:', error)
+        if (!isCurrentAccount()) return null
         inbox.notify(error.userMessage || 'Could not update Keep in touch reminder.', 'error')
         return null
       } finally {
-        if (this.mutatingKey === key) this.mutatingKey = ''
+        if (isCurrentAccount() && this.mutatingKey === key) this.mutatingKey = ''
       }
     },
 
     async addDate(address, payload) {
       const normalized = cleanAddress(address)
       const inbox = useInboxStore()
+      const generation = this.generation
+      const isCurrentAccount = () =>
+        this.generation === generation && inbox.composeOwnerSub === this.ownerSub
       const key = `date-add:${normalized}`
       this.mutatingKey = key
       try {
         const headers = await inbox.authHeaders({ 'Content-Type': 'application/json' })
+        if (!isCurrentAccount()) return null
         const data = await jsonRequest(`${MESSAGES_API_URL}/messages/people/dates`, {
           method: 'POST',
           headers,
           body: { address: normalized, today: localToday(), ...payload },
         })
+        if (!isCurrentAccount()) return null
         if (this.detail?.person?.address === normalized) {
           const nextDates = [...this.detail.dates, data.date].sort(
             (a, b) =>
@@ -340,24 +351,30 @@ export const usePeopleStore = defineStore('people', {
         return data.date
       } catch (error) {
         console.error('Failed to add contact date:', error)
+        if (!isCurrentAccount()) return null
         inbox.notify(error.userMessage || 'Could not add date.', 'error')
         return null
       } finally {
-        if (this.mutatingKey === key) this.mutatingKey = ''
+        if (isCurrentAccount() && this.mutatingKey === key) this.mutatingKey = ''
       }
     },
 
     async updateDate(id, payload) {
       const inbox = useInboxStore()
+      const generation = this.generation
+      const isCurrentAccount = () =>
+        this.generation === generation && inbox.composeOwnerSub === this.ownerSub
       const key = `date-edit:${id}`
       this.mutatingKey = key
       try {
         const headers = await inbox.authHeaders({ 'Content-Type': 'application/json' })
+        if (!isCurrentAccount()) return null
         const data = await jsonRequest(`${MESSAGES_API_URL}/messages/people/dates`, {
           method: 'PATCH',
           headers,
           body: { id, today: localToday(), ...payload },
         })
+        if (!isCurrentAccount()) return null
         if (this.detail) {
           const nextDates = this.detail.dates
             .map((item) => (item.id === id ? data.date : item))
@@ -371,19 +388,24 @@ export const usePeopleStore = defineStore('people', {
         return data.date
       } catch (error) {
         console.error('Failed to update contact date:', error)
+        if (!isCurrentAccount()) return null
         inbox.notify(error.userMessage || 'Could not update date.', 'error')
         return null
       } finally {
-        if (this.mutatingKey === key) this.mutatingKey = ''
+        if (isCurrentAccount() && this.mutatingKey === key) this.mutatingKey = ''
       }
     },
 
     async deleteDate(id) {
       const inbox = useInboxStore()
+      const generation = this.generation
+      const isCurrentAccount = () =>
+        this.generation === generation && inbox.composeOwnerSub === this.ownerSub
       const key = `date-del:${id}`
       this.mutatingKey = key
       try {
         const headers = await inbox.authHeaders()
+        if (!isCurrentAccount()) return false
         await jsonRequest(
           `${MESSAGES_API_URL}/messages/people/dates?id=${encodeURIComponent(id)}`,
           {
@@ -391,6 +413,7 @@ export const usePeopleStore = defineStore('people', {
             headers,
           },
         )
+        if (!isCurrentAccount()) return false
         if (this.detail) {
           this.detail = {
             ...this.detail,
@@ -401,24 +424,30 @@ export const usePeopleStore = defineStore('people', {
         return true
       } catch (error) {
         console.error('Failed to delete contact date:', error)
+        if (!isCurrentAccount()) return false
         inbox.notify(error.userMessage || 'Could not remove date.', 'error')
         return false
       } finally {
-        if (this.mutatingKey === key) this.mutatingKey = ''
+        if (isCurrentAccount() && this.mutatingKey === key) this.mutatingKey = ''
       }
     },
 
     async updateCommitmentStatus(commitmentId, status) {
       const inbox = useInboxStore()
+      const generation = this.generation
+      const isCurrentAccount = () =>
+        this.generation === generation && inbox.composeOwnerSub === this.ownerSub
       const key = `commitment:${commitmentId}`
       this.mutatingKey = key
       try {
         const headers = await inbox.authHeaders({ 'Content-Type': 'application/json' })
+        if (!isCurrentAccount()) return false
         await jsonRequest(`${MESSAGES_API_URL}/messages/commitments`, {
           method: 'PATCH',
           headers,
           body: { id: commitmentId, status },
         })
+        if (!isCurrentAccount()) return false
         if (this.detail) {
           this.detail = {
             ...this.detail,
@@ -428,10 +457,11 @@ export const usePeopleStore = defineStore('people', {
         return true
       } catch (error) {
         console.error('Failed to update commitment:', error)
+        if (!isCurrentAccount()) return false
         inbox.notify(error.userMessage || 'Could not update commitment.', 'error')
         return false
       } finally {
-        if (this.mutatingKey === key) this.mutatingKey = ''
+        if (isCurrentAccount() && this.mutatingKey === key) this.mutatingKey = ''
       }
     },
   },

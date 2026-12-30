@@ -47,6 +47,7 @@ describe('jsonRequest', () => {
       method: 'POST',
       headers: { X: '1' },
       body: '{"a":1}',
+      signal: expect.any(AbortSignal),
     })
   })
 
@@ -63,6 +64,7 @@ describe('jsonRequest', () => {
       headers: {},
       cache: 'no-store',
       redirect: 'error',
+      signal: expect.any(AbortSignal),
     })
   })
 
@@ -158,6 +160,24 @@ describe('jsonRequest', () => {
     await expect(jsonRequest('https://w.test/a')).rejects.toMatchObject({ name: 'AbortError' })
     expect(isOnline.value).toBe(true)
   })
+
+  it('aborts a stalled request after timeoutMs', async () => {
+    vi.useFakeTimers()
+    try {
+      const fetchMock = vi.fn(
+        (_url, init) =>
+          new Promise((_resolve, reject) => {
+            init.signal?.addEventListener('abort', () => reject(init.signal.reason))
+          }),
+      )
+      vi.stubGlobal('fetch', fetchMock)
+      const pending = jsonRequest('https://w.test/slow', { timeoutMs: 250 }).catch((e) => e)
+      await vi.advanceTimersByTimeAsync(250)
+      expect(await pending).toMatchObject({ name: 'TimeoutError' })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
 
 describe('api', () => {
@@ -173,7 +193,7 @@ describe('api', () => {
 
     expect(fetchMock.mock.calls[0]).toEqual([
       'https://labels.test/labels/rules?id=r+1',
-      { headers: { Authorization: 'Bearer tok' } },
+      { headers: { Authorization: 'Bearer tok' }, signal: expect.any(AbortSignal) },
     ])
     expect(fetchMock.mock.calls[1]).toEqual([
       'https://labels.test/labels/rules',
@@ -185,8 +205,24 @@ describe('api', () => {
           'X-Extra': '1',
         },
         body: '{"id":"r1"}',
+        signal: expect.any(AbortSignal),
       },
     ])
+  })
+
+  it('refreshes the Auth0 token once and retries on 401', async () => {
+    const getAccessTokenSilently = vi
+      .fn()
+      .mockResolvedValueOnce('stale-tok')
+      .mockResolvedValueOnce('fresh-tok')
+    setAuth0Client({ getAccessTokenSilently })
+    const fetchMock = stubFetch(respond(401, { error: 'Expired' }), respond(200, { ok: true }))
+
+    await expect(api('https://labels.test').get('/labels')).resolves.toEqual({ ok: true })
+    expect(getAccessTokenSilently).toHaveBeenNthCalledWith(1)
+    expect(getAccessTokenSilently).toHaveBeenNthCalledWith(2, { cacheMode: 'off' })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(fetchMock.mock.calls[1][1].headers.Authorization).toBe('Bearer fresh-tok')
   })
 
   it('uploads FormData without a JSON content type, through the given headers', async () => {
@@ -200,6 +236,7 @@ describe('api', () => {
       method: 'POST',
       headers: { Authorization: 'Bearer own' },
       body: form,
+      signal: expect.any(AbortSignal),
     })
   })
 

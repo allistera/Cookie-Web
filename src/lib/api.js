@@ -22,17 +22,28 @@ import { isRawBody, jsonRequest } from './jsonRequest'
 export function api(base, headersFor = authHeaders) {
   const call =
     (method) =>
-    async (path, { body, headers, ...options } = {}) =>
-      jsonRequest(`${base}${path}`, {
-        ...options,
-        method,
-        body,
-        headers: await headersFor(
-          body !== undefined && !isRawBody(body)
-            ? { 'Content-Type': 'application/json', ...headers }
-            : { ...headers },
-        ),
-      })
+    async (path, { body, headers, retryAuth = true, ...options } = {}) => {
+      const extraHeaders =
+        body !== undefined && !isRawBody(body)
+          ? { 'Content-Type': 'application/json', ...headers }
+          : { ...headers }
+      const send = async (signedHeaders) =>
+        jsonRequest(`${base}${path}`, {
+          ...options,
+          method,
+          body,
+          headers: signedHeaders,
+        })
+      try {
+        return await send(await headersFor(extraHeaders))
+      } catch (error) {
+        if (error?.status === 401 && retryAuth && headersFor === authHeaders) {
+          const refreshedHeaders = await authHeaders(extraHeaders, { cacheMode: 'off' })
+          return await send(refreshedHeaders)
+        }
+        throw error
+      }
+    }
   return {
     get: call('GET'),
     post: call('POST'),

@@ -150,17 +150,26 @@ const directoryGroups = computed(() => {
   return groups
 })
 
+const personSearchKeys = computed(() => {
+  const keys = new Map()
+  for (const person of peopleStore.people) {
+    keys.set(
+      person.address,
+      [person.name, person.address, person.company, person.role]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase(),
+    )
+  }
+  return keys
+})
+
 const filteredPeople = computed(() => {
   const contacts = directoryGroups.value[activeFilter.value]
   const q = searchQuery.value.trim().toLowerCase()
   if (!q) return contacts
-  return contacts.filter((person) =>
-    [person.name, person.address, person.company, person.role]
-      .filter(Boolean)
-      .join(' ')
-      .toLowerCase()
-      .includes(q),
-  )
+  const keys = personSearchKeys.value
+  return contacts.filter((person) => (keys.get(person.address) ?? '').includes(q))
 })
 
 const emptyDirectoryMessage = computed(() => {
@@ -260,6 +269,7 @@ watch(
   async (address, prev) => {
     if (prev && prev !== address) {
       await persistProfile()
+      if (selectedAddress.value !== address) return
     }
     conversationFilter.value = 'all'
     fileDirection.value = 'all'
