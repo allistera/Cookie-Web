@@ -873,8 +873,8 @@ describe("Today's Events card", () => {
     vi.useRealTimers()
   })
 
-  it('opens the review at 17:00 and returns to the morning dashboard at local midnight', async () => {
-    vi.setSystemTime(new Date(2026, 10, 3, 16, 59, 45))
+  it('opens the review at 18:00 and returns to the morning dashboard at local midnight', async () => {
+    vi.setSystemTime(new Date(2026, 10, 3, 17, 59, 45))
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url) => ({
@@ -894,13 +894,16 @@ describe("Today's Events card", () => {
     )
     const wrapper = mountView()
     await flushPromises()
+    expect(wrapper.find('.edition-toggle').exists()).toBe(false)
     expect(wrapper.find('.evening-review').exists()).toBe(false)
     await vi.advanceTimersByTimeAsync(15000)
     await flushPromises()
+    expect(wrapper.find('.edition-toggle').exists()).toBe(true)
     expect(wrapper.get('.evening-review').text()).toContain('1 commitment remains outstanding.')
     vi.setSystemTime(new Date(2026, 10, 4, 0, 0))
     await vi.advanceTimersByTimeAsync(15000)
     await flushPromises()
+    expect(wrapper.find('.edition-toggle').exists()).toBe(false)
     expect(wrapper.find('.evening-review').exists()).toBe(false)
   })
 

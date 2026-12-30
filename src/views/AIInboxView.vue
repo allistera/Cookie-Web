@@ -21,9 +21,9 @@ const { user } = useAuth()
 // summary card must not raise calendar errors over the day.
 const { now: calendarNow, todayEvents } = useTodayCalendarEvents()
 const day = computed(() => toIso(calendarNow.value))
-const isEvening = computed(() => calendarNow.value.getHours() >= 17)
+const isEvening = computed(() => calendarNow.value.getHours() >= 18)
 const editionChoice = ref(null)
-const evening = computed(() => editionChoice.value ?? isEvening.value)
+const evening = computed(() => isEvening.value && (editionChoice.value ?? true))
 const reviewVersion = ref(0)
 watch([day, isEvening, () => store.composeGeneration], () => {
   editionChoice.value = null
@@ -341,6 +341,7 @@ onUnmounted(() => {
       </h1>
       <span class="beta-badge">Beta</span>
       <button
+        v-if="isEvening"
         type="button"
         class="btn btn-secondary edition-toggle"
         :aria-expanded="evening"
