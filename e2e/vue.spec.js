@@ -3358,8 +3358,13 @@ test('Marking the last email Done shows the Inbox Zero success state', async ({ 
 
   const inboxZero = page.locator('.ni-inbox-zero')
   await expect(inboxZero).toBeVisible()
-  await expect(inboxZero).toHaveText('No emails in your inbox.')
-  await expect(inboxZero.locator('img')).toHaveCount(0)
+  await expect(inboxZero.getByRole('heading', { name: 'No emails in your inbox.' })).toBeVisible()
+  await expect(
+    inboxZero.getByText(
+      'Nothing to do here but nap. New mail that needs you will show up on its own.',
+    ),
+  ).toBeVisible()
+  await expect(inboxZero.locator('svg[role="img"]')).toBeVisible()
 })
 
 test('Folder links open the filtered views', async ({ page }) => {

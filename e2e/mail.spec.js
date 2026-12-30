@@ -196,7 +196,13 @@ test('Feed includes today’s newsletters and RSS, Paper trail loads its label, 
     }),
   )
   await page.goto('/mail')
-  await expect(page.getByText('No emails need you right now.')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'No emails in your inbox.' })).toBeVisible()
+  await expect(
+    page.getByText('Nothing to do here but nap. New mail that needs you will show up on its own.'),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('img', { name: 'A cookie in a nightcap, asleep in an open envelope' }),
+  ).toBeVisible()
   await page.getByRole('link', { name: 'Feed', exact: true }).click()
   const rows = page.locator('.mail-row')
   await expect(rows).toHaveCount(2)
@@ -243,5 +249,5 @@ test('Mail distinguishes a slow or unavailable inbox from an empty one and retri
   release()
   await expect(page.getByText('Couldn’t load emails.', { exact: false })).toBeVisible()
   await page.getByRole('button', { name: 'Try again', exact: true }).click()
-  await expect(page.getByText('No emails need you right now.')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'No emails in your inbox.' })).toBeVisible()
 })

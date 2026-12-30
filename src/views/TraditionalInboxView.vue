@@ -34,6 +34,7 @@ import {
   useEmailDisplay,
 } from '../composables/useEmailDisplay'
 import EmailRow from '../components/EmailRow.vue'
+import EmptyInboxState from '../components/EmptyInboxState.vue'
 import NextCalendarEvent from '../components/NextCalendarEvent.vue'
 import ReaderPane from '../components/ReaderPane.vue'
 import VirtualList from '../components/VirtualList.vue'
@@ -879,9 +880,16 @@ onUnmounted(() => {
         <div class="ni-empty" v-else-if="activeFilter && !filteredEmails.length">
           {{ emptyText }}
         </div>
-        <div class="ni-empty ni-inbox-zero" v-if="showInboxZero" role="status" aria-live="polite">
-          {{ inboxPaused ? 'No important emails in your inbox.' : 'No emails in your inbox.' }}
-        </div>
+        <EmptyInboxState
+          v-if="showInboxZero"
+          class="ni-inbox-zero"
+          :title="inboxPaused ? 'No important emails in your inbox.' : 'No emails in your inbox.'"
+          :subtitle="
+            inboxPaused
+              ? 'Nothing to do here but nap. New important mail will show up on its own.'
+              : 'Nothing to do here but nap. New mail that needs you will show up on its own.'
+          "
+        />
         <button
           v-if="showLoadMore"
           class="ni-load-more"

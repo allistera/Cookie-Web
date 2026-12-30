@@ -321,8 +321,11 @@ describe('TraditionalInboxView Done action (replaces Archive/Delete)', () => {
 
     const inboxZero = wrapper.find('.ni-inbox-zero')
     expect(inboxZero.attributes('role')).toBe('status')
-    expect(inboxZero.text()).toBe('No emails in your inbox.')
-    expect(inboxZero.find('img').exists()).toBe(false)
+    expect(inboxZero.get('.empty-inbox-title').text()).toBe('No emails in your inbox.')
+    expect(inboxZero.get('.empty-inbox-subtitle').text()).toBe(
+      'Nothing to do here but nap. New mail that needs you will show up on its own.',
+    )
+    expect(inboxZero.find('svg[role="img"]').exists()).toBe(true)
   })
 
   it('the reader topbar offers Minimise, then Done, Snooze and Star, a divider and More', async () => {
