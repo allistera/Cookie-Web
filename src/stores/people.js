@@ -27,10 +27,13 @@ function matchesPerson(text, address, fullName) {
   return false
 }
 
+const PEOPLE_CALENDAR_TTL_MS = 5 * 60 * 1000
+
 export const usePeopleStore = defineStore('people', {
   state: () => ({
     ownerSub: null,
     generation: 0,
+    calendarCache: null,
 
     // Directory state
     today: localToday(),
@@ -134,12 +137,34 @@ export const usePeopleStore = defineStore('people', {
 
         // Also query Google Calendar events (best-effort) in parallel so meetings
         // from connected Google calendars that mention this person appear alongside
-        // Cookie events and email invitations.
+        // Cookie events and email invitations. Cache the 360-day range briefly so
+        // clicking through contacts doesn't refetch a full year on every click.
         const from = addDays(today, -180)
         const to = addDays(today, 180)
+        const cachedCalendar =
+          this.calendarCache &&
+          this.calendarCache.generation === generation &&
+          this.calendarCache.today === today &&
+          Date.now() - this.calendarCache.fetchedAt < PEOPLE_CALENDAR_TTL_MS
+            ? this.calendarCache.data
+            : null
         const [data, calendarData] = await Promise.all([
           jsonRequest(`${MESSAGES_API_URL}/messages/people/detail?${params}`, { headers }),
-          jsonRequest(calendarEventsUrl(from, to), { ...UNTRACKED, headers }).catch(() => null),
+          cachedCalendar
+            ? Promise.resolve(cachedCalendar)
+            : jsonRequest(calendarEventsUrl(from, to), { ...UNTRACKED, headers })
+                .then((result) => {
+                  if (generation === this.generation && result) {
+                    this.calendarCache = {
+                      generation,
+                      today,
+                      fetchedAt: Date.now(),
+                      data: result,
+                    }
+                  }
+                  return result
+                })
+                .catch(() => null),
         ])
         if (!isCurrent()) return
 

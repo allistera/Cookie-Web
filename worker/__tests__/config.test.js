@@ -47,6 +47,10 @@ describe('public/_headers', () => {
   it.each([
     '/',
     '/inbox',
+    '/today',
+    '/mail',
+    '/mail/inbox',
+    '/plan',
     '/sw.js',
     '/assets/index-a.js',
     '/icons/icon-192.png',
@@ -63,16 +67,21 @@ describe('public/_headers', () => {
   })
 
   // Cloudflare turns the Link header into 103 Early Hints, ahead of the HTML.
-  it.each(['/', '/inbox'])('sends the resource hints of index.html for %s', (pathname) => {
-    const hints = [...read('index.html').matchAll(/<link\s[^>]*rel="(preconnect|preload)"[^>]*>/gu)]
-    const expected = hints.map(([tag, rel]) => {
-      const attribute = (name) => new RegExp(`${name}="([^"]+)"`, 'u').exec(tag)?.[1]
-      const font = rel === 'preload' ? `; as=${attribute('as')}; type="${attribute('type')}"` : ''
-      return `<${attribute('href')}>; rel=${rel}${font}; crossorigin`
-    })
-    expect(expected).toHaveLength(7)
-    expect(cloudflareHeaders(pathname).Link).toBe(expected.join(', '))
-  })
+  it.each(['/', '/inbox', '/today', '/mail', '/mail/inbox', '/plan'])(
+    'sends the resource hints of index.html for %s',
+    (pathname) => {
+      const hints = [
+        ...read('index.html').matchAll(/<link\s[^>]*rel="(preconnect|preload)"[^>]*>/gu),
+      ]
+      const expected = hints.map(([tag, rel]) => {
+        const attribute = (name) => new RegExp(`${name}="([^"]+)"`, 'u').exec(tag)?.[1]
+        const font = rel === 'preload' ? `; as=${attribute('as')}; type="${attribute('type')}"` : ''
+        return `<${attribute('href')}>; rel=${rel}${font}; crossorigin`
+      })
+      expect(expected).toHaveLength(4)
+      expect(cloudflareHeaders(pathname).Link).toBe(expected.join(', '))
+    },
+  )
 
   it('sends no hints with static files', () => {
     expect(cloudflareHeaders('/assets/index-a.js')).not.toHaveProperty('Link')

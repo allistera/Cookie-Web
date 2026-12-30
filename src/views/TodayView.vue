@@ -95,7 +95,7 @@ watch(day, () => {
   expanded.value = null
   refresh()
 })
-useVisibleInterval(refresh, 300000)
+useVisibleInterval(refresh, 300000, { minVisibleGapMs: 60_000 })
 void inbox.loadTasks({ force: true })
 
 // Only auto-open the first row on initial load, never after a user closes it.

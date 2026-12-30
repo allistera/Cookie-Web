@@ -109,6 +109,8 @@ watch(docTabs, (tabs) => {
   }
 })
 
+let headingScrollFrame = null
+
 function onEditorHeadings(headings) {
   activeHeadings.value = headings
   updateActiveHeading()
@@ -122,6 +124,21 @@ function updateActiveHeading() {
   const top = editorScroller.value?.getBoundingClientRect().top ?? 0
   activeHeadingId.value = editorComponent.value?.activeHeadingIdAt?.(top) ?? ''
 }
+
+function scheduleActiveHeadingUpdate() {
+  if (headingScrollFrame !== null) return
+  headingScrollFrame = requestAnimationFrame(() => {
+    headingScrollFrame = null
+    updateActiveHeading()
+  })
+}
+
+onBeforeUnmount(() => {
+  if (headingScrollFrame !== null) {
+    cancelAnimationFrame(headingScrollFrame)
+    headingScrollFrame = null
+  }
+})
 
 function jumpToHeading(heading) {
   activeHeadingId.value = heading.id ?? ''
@@ -945,7 +962,7 @@ function onEditorSave(payload) {
         v-else-if="store.openDoc"
         ref="editorScroller"
         class="editor-with-sidebar"
-        @scroll.passive="updateActiveHeading"
+        @scroll.passive="scheduleActiveHeadingUpdate"
       >
         <DocumentTabsOutline
           v-if="tabsMapOpen && !versionView"

@@ -612,7 +612,9 @@ const OUT_OF_OFFICE_FOCUS_STALE_MS = 30_000
 const refreshOutOfOffice = () =>
   outOfOfficeStore.load({ force: true, maxAgeMs: OUT_OF_OFFICE_FOCUS_STALE_MS })
 const pollOutOfOffice = () => {
-  if (document.visibilityState === 'visible') outOfOfficeStore.load({ force: true })
+  if (document.visibilityState !== 'visible') return
+  if (globalThis.__cookieDesktop?.isWindowVisible?.() === false) return
+  outOfOfficeStore.load({ force: true })
 }
 onMounted(() => {
   outOfOfficePoll = setInterval(pollOutOfOffice, 60_000)
