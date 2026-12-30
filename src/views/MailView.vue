@@ -46,7 +46,7 @@ const {
 const selectedKey = ref('')
 const pane = ref(null)
 const list = ref(null)
-const full = ref(false)
+const fullPost = ref(false)
 const menu = ref(null)
 const menuButton = ref(null)
 
@@ -123,7 +123,7 @@ watch(
     const changed = folder !== previousFolder
     if (changed) {
       if (list.value) list.value.scrollTop = 0
-      full.value = false
+      fullPost.value = false
       closeMenu()
     } else if (rows.some((row) => row.key === selectedKey.value)) return
     const index = changed ? 0 : previous.findIndex((row) => row.key === selectedKey.value)
@@ -137,7 +137,7 @@ watch(
 watch(
   selectedKey,
   () => {
-    full.value = false
+    fullPost.value = false
     const message = email.value
     if (message) {
       // Previewing the first message is not the same as choosing to read it.
@@ -223,11 +223,6 @@ function focusSelected(event) {
   )
     return
   list.value?.querySelector('[aria-current]')?.focus()
-}
-
-function readFull() {
-  full.value = !full.value
-  if (full.value && email.value) store.openReader(email.value)
 }
 
 function archive() {
@@ -350,10 +345,13 @@ onBeforeUnmount(() => {
           <time :datetime="selected.date">{{ mailDate(selected.date) }}</time>
         </p>
         <h1 id="mail-heading">{{ selected.title }}</h1>
-        <template v-if="!full">
-          <ul v-if="points.length" class="points" aria-label="Key points">
-            <li v-for="(point, i) in points" :key="i">{{ point }}</li>
-          </ul>
+        <template v-if="!fullPost">
+          <section v-if="points.length" :class="{ 'key-points': email }">
+            <h2 v-if="email">Key points</h2>
+            <ul class="points" aria-label="Key points">
+              <li v-for="(point, i) in points" :key="i">{{ point }}</li>
+            </ul>
+          </section>
           <p
             v-else-if="email && (store.isOpenBodyLoading || store.isOpenSummaryLoading)"
             role="status"
@@ -367,10 +365,16 @@ onBeforeUnmount(() => {
           <button type="button" @click="store.fetchMessageBody(email.id)">Try again</button>
         </p>
         <template v-else>
-          <button type="button" class="read-full" :aria-expanded="full" @click="readFull">
-            {{ full ? 'Back to key points' : post ? 'Read the full post' : 'Read the full email' }}
+          <button
+            v-if="post"
+            type="button"
+            class="read-full"
+            :aria-expanded="fullPost"
+            @click="fullPost = !fullPost"
+          >
+            {{ fullPost ? 'Back to key points' : 'Read the full post' }}
           </button>
-          <div v-if="full" :key="selected.key" class="mail-body">
+          <div v-if="email || fullPost" :key="selected.key" class="mail-body">
             <EmailBody
               v-if="email"
               :html="store.openEmailHtml"
@@ -380,7 +384,7 @@ onBeforeUnmount(() => {
               :has-html-body="email.hasHtml"
               :loading="store.isOpenBodyLoading"
               :body-resolved="store.isOpenBodyResolved"
-              :show-images="showsRemoteImages(email)"
+              :show-images="!email.unread && showsRemoteImages(email)"
               @keydown="forwardEmailKeydown"
               @mailto="store.openMailto($event)"
             />
@@ -393,11 +397,7 @@ onBeforeUnmount(() => {
           </div>
         </template>
         <template v-if="email">
-          <RouterLink
-            v-if="full || email.hasAttachments || bodyMissing"
-            :to="conversation"
-            class="conversation"
-          >
+          <RouterLink :to="conversation" class="conversation">
             {{ email.hasAttachments ? 'Open conversation and attachments' : 'Open conversation' }}
           </RouterLink>
           <p v-if="loadingReply" role="status">Opening reply…</p>
@@ -626,6 +626,17 @@ h1 {
   line-height: 1.2;
   margin: var(--space-1) 0 var(--space-3);
 }
+.key-points {
+  padding: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-3);
+  border-radius: var(--radius-row);
+  background: var(--light-sage);
+}
+.key-points h2 {
+  margin-bottom: var(--space-1);
+  font-size: var(--font-body);
+  line-height: 1.4;
+}
 .points {
   font-size: 17px;
   line-height: 1.5;
@@ -710,6 +721,9 @@ h1 {
   article {
     padding: var(--space-2);
     overflow-y: visible;
+  }
+  .key-points {
+    padding: var(--space-2);
   }
   nav {
     gap: var(--space-2);

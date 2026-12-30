@@ -36,10 +36,15 @@ test('Needs you moves through visible mail and marks one message done per keypre
 }) => {
   const archived = []
   await page.route(emailsUrl, (route) => route.fulfill({ json: { emails: [email, quiet, other] } }))
+  await page.route('https://example.org/proofs.jpg', (route) => route.fulfill({ status: 204 }))
   await page.route(MESSAGES_API_URL + '/messages?*', (route) => {
     const id = new URL(route.request().url()).searchParams.get('id')
     return route.fulfill({
-      json: { id, body_html: '<p><a href="https://example.org/">View proofs</a></p>' },
+      json: {
+        id,
+        body_html:
+          '<p><a href="https://example.org/">View proofs</a></p><img src="https://example.org/proofs.jpg" width="300" height="200" alt="Proofs">',
+      },
     })
   })
   await page.route(MESSAGES_API_URL + '/messages', (route) => {
@@ -51,6 +56,8 @@ test('Needs you moves through visible mail and marks one message done per keypre
   const rows = page.locator('.mail-row')
   const heading = page.locator('#mail-heading')
   await expect(heading).toHaveText(email.subject)
+  const images = page.getByRole('button', { name: 'Show images' })
+  await expect(images).toBeVisible()
   await page.keyboard.press('ArrowUp')
   await page.keyboard.press('Shift+ArrowDown')
   await expect(heading).toHaveText(email.subject)
@@ -62,12 +69,12 @@ test('Needs you moves through visible mail and marks one message done per keypre
   await page.keyboard.press('b')
   await expect(page.getByText('Pinned to the bucket.')).toBeVisible()
 
-  const full = page.getByRole('button', { name: 'Read the full email' })
   const link = page
     .frameLocator('iframe[title="Email content"]')
     .getByRole('link', { name: 'View proofs' })
-  await full.click()
+  await expect(page.getByText(other.ai_preview)).toBeVisible()
   await link.focus()
+  await expect(images).toHaveCount(0)
   await page.keyboard.press('ArrowUp')
   await expect(heading).toHaveText(email.subject)
   await expect(page.getByRole('article')).toBeFocused()
@@ -78,14 +85,13 @@ test('Needs you moves through visible mail and marks one message done per keypre
   await expect(rows).toHaveCount(1)
   await expect.poll(() => archived).toEqual([email.id])
 
-  await full.click()
   await link.focus()
   await page.keyboard.press('d')
   await expect(page.getByRole('heading', { name: 'No emails in your inbox.' })).toBeVisible()
   await expect.poll(() => archived).toEqual([email.id, other.id])
 })
 
-test('Mail previews key points, opens full mail, retains edits and sends only on click', async ({
+test('Mail shows key points above the full message, retains edits and sends only on click', async ({
   page,
 }, testInfo) => {
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
@@ -154,14 +160,20 @@ test('Mail previews key points, opens full mail, retains edits and sends only on
   const rows = page.locator('.mail-row')
   await expect(rows).toHaveCount(2)
   await expect(page.getByRole('heading', { name: email.subject })).toBeVisible()
-  await expect(page.locator('.points li')).toHaveCount(3)
-  await expect(page.getByText('This is the original message.')).toHaveCount(0)
+  const points = page.locator('.key-points')
+  await expect(points.getByRole('heading', { name: 'Key points' })).toBeVisible()
+  await expect(points.getByRole('listitem')).toHaveCount(3)
+  const original = page.getByText('This is the original message.')
+  await expect(original).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Open conversation' })).toBeVisible()
   const editor = page.getByRole('textbox', { name: 'Reply', exact: true })
   await expect(editor).toContainText('Both afternoons work')
   expect(changes).toHaveLength(0)
   await page.mouse.move(0, 0)
   for (const width of [1280, 375, 1600]) {
     await page.setViewportSize({ width, height: width === 375 ? 812 : 800 })
+    const group = await points.boundingBox()
+    expect((await original.boundingBox()).y).toBeGreaterThanOrEqual(group.y + group.height)
     expect(
       await page.locator('.mail-view').evaluate((el) => el.scrollWidth <= el.clientWidth),
     ).toBe(true)
@@ -173,9 +185,6 @@ test('Mail previews key points, opens full mail, retains edits and sends only on
       contentType: 'image/png',
     })
   }
-  await page.getByRole('button', { name: 'Read the full email' }).click()
-  await expect(page.getByText('This is the original message.')).toBeVisible()
-  await page.getByRole('button', { name: 'Back to key points' }).click()
   await editor.fill('Please hold the room for both afternoons.')
   await editor.press('Control+End')
   await editor.press('ArrowDown')
@@ -269,13 +278,20 @@ test('Feed includes today’s newsletters and RSS, Paper trail loads its label, 
   await expect(rows.first()).toContainText('The studio visit')
   await expect(rows.last()).toContainText('Daily issue')
   await rows.first().click()
+  await expect(page.getByRole('button', { name: 'Read the full post' })).toBeVisible()
+  await expect(page.locator('.mail-body')).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Open original' })).toHaveAttribute(
     'href',
     'https://example.org/post',
   )
+  await rows.last().click()
+  await expect(page.locator('.key-points')).toContainText(quiet.ai_preview)
+  await expect(page.locator('.mail-body')).toContainText('Full email text')
   await page.getByRole('link', { name: 'Paper trail' }).click()
   await expect(rows).toHaveCount(1)
   await expect(page.getByRole('heading', { name: 'Studio receipt' })).toBeVisible()
+  await expect(page.locator('.key-points')).toContainText(quiet.ai_preview)
+  await expect(page.locator('.mail-body')).toContainText('Full email text')
   const options = page.getByLabel('More mail options')
   await options.click()
   await expect(page.locator('.mail-options').getByRole('link', { name: 'All mail' })).toHaveCount(0)
