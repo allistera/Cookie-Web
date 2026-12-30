@@ -85,7 +85,7 @@ const router = createRouter({
       meta: { requiresAuth: true },
     },
     {
-      path: '/plan',
+      path: '/plan/:tab(projects)?',
       name: 'plan',
       component: () => import('../views/PlanView.vue'),
       meta: { requiresAuth: true, layout: 'plan' },

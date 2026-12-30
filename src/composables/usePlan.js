@@ -49,6 +49,12 @@ export function usePlan() {
     const next = offset ? addDays(monday.value, offset * 7) : currentWeek.value
     selected.value = next === currentWeek.value ? null : next
   }
+  function selectWeekOf(date) {
+    const local = dateFromIso(date)
+    if (!local) return
+    const start = mondayOf(local)
+    selected.value = start === currentWeek.value ? null : start
+  }
 
   const tasks = ref([])
   const tasksFailed = ref(false)
@@ -65,30 +71,17 @@ export function usePlan() {
   let sequence = 0
   const current = () => !disposed && isCalendarSessionCurrent(session)
 
-  // Project reads include undated tasks and Someday, which a calendar window
-  // cannot return. Use the unpaged lists without replacing the open Tasks view.
+  // One fast tree read brings back every open and completed task across every
+  // project and Inbox so Plan and Projects stay fast even past 1,000 tasks.
   async function readTasks(valid) {
-    if (!(await projects.loadProjects({ force: true })) || !valid()) return null
-    const ids = [
-      'inbox',
-      ...projects.projects.filter((row) => row.taskCount !== 0).map((row) => row.id),
-    ]
-    const rows = new Map()
-    for (let i = 0; i < ids.length; i += 4) {
-      if (!valid()) return null
-      const lists = await Promise.all(
-        ids
-          .slice(i, i + 4)
-          .map((id) => items.request('GET', { params: '?project=' + encodeURIComponent(id) })),
-      )
-      for (const list of lists) {
-        if (!Array.isArray(list?.items)) return null
-        for (const item of list.items) rows.set(item.id, item)
-      }
-    }
+    const [projectsReady, tree] = await Promise.all([
+      projects.loadProjects({ force: true }),
+      items.request('GET', { params: '?view=tree' }),
+    ])
+    if (!projectsReady || !valid() || !Array.isArray(tree?.items)) return null
     const pending = await pendingOutboxEntries(TASK_PATCH)
     return overlayQueuedTaskChanges(
-      [...rows.values()],
+      tree.items,
       (pending ?? []).filter((entry) => entry.failure !== 'blocked'),
     )
   }
@@ -184,8 +177,10 @@ export function usePlan() {
     try {
       // Recheck both sides of the schedule immediately before choosing a gap.
       if (!(await refresh()) || !current() || !destination.value) return
-      const task = plan.value.waiting.find((row) => row.id === id)
-      if (!task || isBlocked(task)) {
+      const task = tasks.value.find(
+        (row) => row.id === id && row.kind !== 'divider' && !row.completedAt,
+      )
+      if (!task || isBlocked(task) || task.dueTime || plan.value.plannedByTaskId.has(task.id)) {
         toasts.notify('The task has changed. Check your list.')
         return
       }
@@ -250,6 +245,7 @@ export function usePlan() {
     plan,
     destination,
     moveWeek,
+    selectWeekOf,
     tasksFailed,
     incomplete,
     loading,

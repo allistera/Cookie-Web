@@ -165,6 +165,7 @@ describe('Find or create anything', () => {
       'Sent',
       'All mail',
       'Documents',
+      'Projects',
     ])
     await field.trigger('keydown', { key: 'ArrowDown' })
     expect(document.activeElement.textContent).toBe('Email')

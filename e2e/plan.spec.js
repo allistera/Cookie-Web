@@ -38,9 +38,10 @@ test('Plan shows deadlines alongside calendar events, changes week and stacks at
   await page.route(TASKS_API_URL + '/task-items?*', (route) =>
     route.fulfill({
       json: {
-        items: route.request().url().includes('project=studio')
-          ? [{ id: 'quote', projectId: 'studio', content: 'Quote', dueDate: '2026-07-16' }]
-          : [task],
+        items: [
+          task,
+          { id: 'quote', projectId: 'studio', content: 'Quote', dueDate: '2026-07-16' },
+        ],
       },
     }),
   )

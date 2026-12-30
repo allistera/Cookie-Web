@@ -71,8 +71,9 @@ describe('catching up after time away', () => {
         ],
       },
       tasks: [
-        { id: 'reopened', content: 'Reopened' },
-        { id: 'before', content: 'Outside' },
+        { id: 'reopened', content: 'Reopened', dueDate: '2026-07-16' },
+        { id: 'undated', content: 'Undated backlog', createdAt: '2026-07-11T10:00:00Z' },
+        { id: 'before', content: 'Outside', dueDate: '2026-07-01' },
       ],
       commitments: [],
     })
@@ -80,7 +81,7 @@ describe('catching up after time away', () => {
     expect(report.changes.map((row) => row.title)).toEqual(['Cancelled: Planning meeting'])
     expect(report.completed.map((row) => row.ref)).toEqual(['closed'])
     expect(report.outstanding.map((row) => row.title)).toEqual(['Reopened'])
-    expect(report.attention.map((row) => row.title)).toEqual(['Send quote', 'Reopened'])
+    expect(report.attention.map((row) => row.title)).toEqual(['Reopened', 'Send quote'])
     expect(report.deadlines).toHaveLength(1)
     expect(report.resolved.map((row) => row.title)).toEqual(['Room'])
   })
