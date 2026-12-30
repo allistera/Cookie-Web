@@ -508,25 +508,29 @@ describe('application shell', () => {
     expect(store.isShortcutsHelpOpen).toBe(true)
   })
 
-  it('shows a single dot beside the logo until the last unread inbox email is cleared', async () => {
+  it('shows a single dot on Mail until the last unread inbox email is cleared', async () => {
     await render()
     const brand = wrapper.get('.app-header .brand')
+    const nav = wrapper.get('.app-header nav')
+    const mailLink = nav.get('a[href="/mail"]')
     store.screeningCount = 2
     store.unreadInboxCount = 0
     await nextTick()
     expect(brand.find('.unread-dot').exists()).toBe(false)
+    expect(mailLink.find('.unread-dot').exists()).toBe(false)
 
     for (const count of [1, 2, 1]) {
       store.unreadInboxCount = count
       await nextTick()
-      expect(brand.findAll('.unread-dot')).toHaveLength(1)
-      expect(brand.get('[role="status"]').text()).toBe('Unread email')
+      expect(brand.find('.unread-dot').exists()).toBe(false)
+      expect(mailLink.findAll('.unread-dot')).toHaveLength(1)
+      expect(nav.get('[role="status"]').text()).toBe('Unread email')
     }
 
     store.unreadInboxCount = 0
     await nextTick()
-    expect(brand.find('.unread-dot').exists()).toBe(false)
-    expect(brand.get('[role="status"]').text()).toBe('')
+    expect(mailLink.find('.unread-dot').exists()).toBe(false)
+    expect(nav.get('[role="status"]').text()).toBe('')
   })
 
   it('shows unread email notifications and routes to the inbox', async () => {

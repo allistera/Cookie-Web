@@ -115,11 +115,6 @@ onUnmounted(() => {
           </g>
         </svg>
       </RouterLink>
-      <span role="status">
-        <span v-if="hasUnreadMail" class="unread-dot" title="Unread email">
-          <span class="visually-hidden">Unread email</span>
-        </span>
-      </span>
     </div>
     <nav aria-label="Primary">
       <RouterLink
@@ -128,8 +123,15 @@ onUnmounted(() => {
         :to="place.to"
         :aria-current="place.routes.includes(route.name) ? 'page' : undefined"
       >
+        <span
+          v-if="place.to === '/mail' && hasUnreadMail"
+          class="unread-dot"
+          aria-hidden="true"
+          title="Unread email"
+        ></span>
         {{ place.label }}
       </RouterLink>
+      <span class="visually-hidden" role="status">{{ hasUnreadMail ? 'Unread email' : '' }}</span>
     </nav>
     <div class="spaces">
       <button
@@ -333,11 +335,15 @@ button {
 }
 
 .unread-dot {
+  position: absolute;
+  top: 6px;
+  left: 6px;
   display: block;
   width: var(--space-1);
   height: var(--space-1);
   border-radius: 50%;
   background: var(--urgent);
+  pointer-events: none;
 }
 
 .home,
@@ -348,6 +354,7 @@ button {
 }
 
 nav a {
+  position: relative;
   justify-content: center;
   min-width: var(--target-size);
   padding: 0 var(--space-2);
@@ -488,6 +495,10 @@ kbd {
   }
   nav a {
     padding-inline: var(--space-1);
+  }
+  .unread-dot {
+    top: 4px;
+    left: 4px;
   }
 }
 

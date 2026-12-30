@@ -228,6 +228,7 @@ async function mountTreeRoutes(page, state, events = []) {
 
 test('Projects tree supports hierarchy, keyboard navigation, persistence, panel/sheet, cascade undo, and Week sync', async ({
   page,
+  baseURL,
 }, testInfo) => {
   await page.clock.setFixedTime(new Date('2026-07-14T10:24:00Z'))
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
@@ -241,7 +242,7 @@ test('Projects tree supports hierarchy, keyboard navigation, persistence, panel/
       start: '10:00',
       duration: 45,
       calendar: 'personal',
-      description: 'http://localhost:5180/tasks?task=' + ids.timesheet,
+      description: new URL('/tasks?task=' + ids.timesheet, baseURL).href,
     },
   ]
   await mountTreeRoutes(page, state, events)
