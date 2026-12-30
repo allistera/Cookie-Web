@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 
 import { MESSAGES_API_URL } from '../lib/apiWorkers'
 import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
-import { localToday } from '../lib/localDate'
+import { addDays, localToday } from '../lib/localDate'
 import { calendarEventsUrl } from '../composables/useCalendars'
 import { useInboxStore } from './inbox'
 
@@ -10,11 +10,6 @@ function cleanAddress(value) {
   return String(value ?? '')
     .trim()
     .toLowerCase()
-}
-
-function addDays(ymd, days) {
-  const [year, month, day] = ymd.split('-').map(Number)
-  return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10)
 }
 
 function matchesPerson(text, address, fullName) {

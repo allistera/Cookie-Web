@@ -535,9 +535,15 @@ export const useInboxStore = defineStore('inbox', {
     setComposeOwner(sub) {
       const owner = sub || null
       if (this.composeOwnerSub === owner) return
-      this.composeGeneration += 1
-      this.composeOwnerSub = owner
-      this.senderQueueGeneration++
+      // Capture monotonic sequence counters before $reset() so any in-flight
+      // requests from the previous account can never land on the next one.
+      const nextComposeGeneration = this.composeGeneration + 1
+      const nextSenderQueueGeneration = this.senderQueueGeneration + 1
+      const nextListSeq = this.listSeq + 1
+      const nextInboxRefreshSeq = this.inboxRefreshSeq + 1
+      const nextComposerSessionId = this.composerSessionId + 1
+      const nextReplySessionId = this.replySessionId + 1
+
       resetMailboxSearch()
       resetComposeRequests(this)
       resetDraftRequests(this)
@@ -545,146 +551,33 @@ export const useInboxStore = defineStore('inbox', {
       invalidateDonePage()
       invalidateScheduledSends()
       resetMessageUpdates()
-      // Invalidate requests before dropping their views. Reusing this store
-      // during silent authentication must be as private as a fresh page.
-      this.listSeq++
-      for (const [folder, keys] of Object.entries(FOLDER_STATE)) {
+      for (const folder of Object.keys(FOLDER_STATE)) {
         folderLoadSeq[folder] = (folderLoadSeq[folder] ?? 0) + 1
-        this[keys.list] = []
-        this[keys.cursor] = null
-        this[keys.hasMore] = this[keys.loaded] = this[keys.refreshing] = false
       }
-      for (const key of [
-        'traditionalEmails',
-        'doneEmails',
-        'labels',
-        'categories',
-        'rules',
-        'scheduledSends',
-        'contacts',
-        'tasks',
-        'interests',
-        'chatHistory',
-        'chatMessages',
-      ])
-        this[key] = []
-      useToastStore().toasts = []
-      useAppBusStore().resetForAccount()
-      for (const key of [
-        'isInboxStateLoaded',
-        'isInboxLoaded',
-        'isRefreshing',
-        'hasMoreEmails',
-        'isDoneLoaded',
-        'isDoneRefreshing',
-        'doneHasNext',
-        'isLabelsLoaded',
-        'isCategoriesLoaded',
-        'isScheduledSendsLoaded',
-        'isScheduledSendsLoading',
-        'contactsLoaded',
-        'tasksLoaded',
-        'isTasksLoading',
-        'interestsLoaded',
-        'personaliseGithub',
-        'enrichmentSettingsLoaded',
-        'spamRetentionLoaded',
-        'isChatDrawerActive',
-        'isChatLoading',
-        'isAiDraftActive',
-        'isAiDraftLoading',
-        'isSendingEmail',
-        'composerSnippetPreviewOpen',
-        'composerAvailabilityPreviewOpen',
-        'labelFolderKeepsDone',
-      ])
-        this[key] = false
-      for (const key of [
-        'unreadInboxCount',
-        'importantUnreadBeforeSearch',
-        'spamCount',
-        'snoozedCount',
-        'starredCount',
-        'screeningCount',
-        'blockedCount',
-        'scheduledCountHint',
-        'donePageIndex',
-        'pendingAttachmentUploads',
-      ])
-        this[key] = 0
-      for (const key of [
-        'userId',
-        'ntfySubscription',
-        'nextMeetingWake',
-        'emailsCursor',
-        'labelFolderName',
-        'inboxTab',
-        'scheduledSendsError',
-        'tasksError',
-        'digest',
-        'news',
-        'replyDraftConflict',
-        'unsubscribingId',
-        'followUpDraftTaskId',
-      ])
-        this[key] = null
-      this.donePageCursors = [null]
-      this.activeSearchQuery = this.aiDraftPreview = this.composerAiInstruction = ''
-      this.chatStatus = ''
-      this.categoryNotificationSavingIds.clear()
-      this.summaryLoadingIds.clear()
-      this.mutingThreadIds.clear()
-      this.keptMessageIds.clear()
-      this.enrichmentSettings = parseEnrichmentSettings(defaultEnrichmentSettings)
-      this.spamRetentionDays = 30
-      this.spamRetentionBounds = { defaultDays: 30, minDays: 1, maxDays: 365 }
       tasksLoadSeq++
       pendingInviteFetches.clear()
-      this.closeReader()
-      this.bodyLoadingId = null
-      this.messageBodies.clear()
-      this.threadSummaries.clear()
-      this.summaryRejectedVersions.clear()
       pendingBodyFetches.clear()
-      this.signatureHtml = ''
-      this.snippets = []
-      this.composePreferencesRevision = 0
-      this.composePreferencesLoaded = false
-      this.composePreferencesLoading = false
-      this.composePreferencesSaving = false
-      this.composePreferencesError = ''
-      this.composePreferencesConflict = false
-      // An open draft and its signature must never cross an account boundary.
-      this.isComposerActive = false
-      this.composerSessionId += 1
-      this.composerTo = ''
-      this.composerCc = ''
-      this.composerBcc = ''
-      this.composerSubject = ''
-      this.composerHtml = ''
-      this.composerTextArea = ''
-      this.composerRecoveryId = null
-      this.composerSendIdentity = null
-      this.dockTabs = []
-      this.composerTabKey = null
-      this.replyRecoveryId = null
-      this.replySendIdentity = null
-      this.draftRecoveries = []
-      this.settledRecoveryRevisions.clear()
-      this.composerSaveState = 'saved'
-      this.composerDraftId = null
-      this.replyDraftId = null
-      this.drafts = []
-      this.draftsLoadedAt = 0
-      this.isDraftsLoading = false
       // The next account must not join a palette request sent for this one.
       sharedLabelsLoad.reset(this)
       sharedCategoriesLoad.reset(this)
-      this.composerAttachments = []
-      this.composerReplyToMessageId = null
-      this.composerFollowUpAt = null
-      this.pendingSend = null
-      this.replySessionId += 1
+      useToastStore().toasts = []
+      useAppBusStore().resetForAccount()
+
+      // Cleared in place: each EmailRow holds this Set reference from setup.
+      const keptMessageIds = this.keptMessageIds
+      keptMessageIds.clear()
+
+      // Reset all reactive store fields via $reset() so newly added fields
+      // cannot silently leak across logout or account switches.
+      this.$reset()
+      this.keptMessageIds = keptMessageIds
+      this.composeGeneration = nextComposeGeneration
+      this.composeOwnerSub = owner
+      this.senderQueueGeneration = nextSenderQueueGeneration
+      this.listSeq = nextListSeq
+      this.inboxRefreshSeq = nextInboxRefreshSeq
+      this.composerSessionId = nextComposerSessionId
+      this.replySessionId = nextReplySessionId
       if (owner) this.loadDraftRecoveries()
     },
 

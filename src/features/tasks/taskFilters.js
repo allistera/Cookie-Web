@@ -22,6 +22,10 @@ import { PRIORITIES, priorityOf } from './taskPriority.js'
 
 export const MAX_FILTER_RULES = 10
 
+import { addDays } from '../../lib/localDate.js'
+
+export { addDays }
+
 export const FILTER_FIELDS = [
   { value: 'due', label: 'Due' },
   { value: 'project', label: 'Project' },
@@ -110,14 +114,6 @@ export function filterIdOf(project) {
 
 export function filterRoute(filter) {
   return { path: '/tasks', query: { project: `filter:${filter.id}` } }
-}
-
-// YYYY-MM-DD moved by `days`, in UTC so no zone can shift the day.
-export function addDays(date, days) {
-  const [year, month, day] = String(date)
-    .split('-')
-    .map((part) => Number(part))
-  return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10)
 }
 
 // The value a rule starts with when its field is chosen: something that is

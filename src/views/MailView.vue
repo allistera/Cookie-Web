@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 
+import { isEditableTarget } from '../lib/dom'
 import { useInboxStore } from '../stores/inbox'
 import { isWithheld } from '../stores/messageUpdates'
 import { useBucketCandidate } from '../composables/useBucketCandidate'
@@ -168,9 +169,7 @@ function isMailTarget(target) {
   // The initial preview can have focus on the page or the active Mail link.
   if (target === document || target === document.body) return true
   if (!(target instanceof Element)) return false
-  if (
-    target.closest('input, textarea, select, [contenteditable], [role="textbox"], [role="menu"]')
-  ) {
+  if (isEditableTarget(target) || target.closest('[role="textbox"], [role="menu"]')) {
     return false
   }
   return (
@@ -216,12 +215,7 @@ function onKeydown(event) {
 }
 
 function focusSelected(event) {
-  if (
-    event.defaultPrevented ||
-    event.target.isContentEditable ||
-    event.target.closest('input, textarea')
-  )
-    return
+  if (event.defaultPrevented || isEditableTarget(event)) return
   list.value?.querySelector('[aria-current]')?.focus()
 }
 
