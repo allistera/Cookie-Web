@@ -1,14 +1,20 @@
 import { expect, test } from './workerFixtures.js'
 import { SEARCH_API_URL } from '../src/lib/apiWorkers.js'
 
-test('the four places stay reachable from Settings and wrap on small screens', async ({
+test('the five places stay reachable from Settings and fit on small screens', async ({
   page,
 }, testInfo) => {
   await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'light' })
   await page.goto('/settings/account')
   const header = page.locator('.app-header')
   const places = header.getByRole('navigation', { name: 'Primary' })
-  await expect(places.getByRole('link')).toHaveText(['Today', 'Mail', 'Plan', 'Automations'])
+  await expect(places.getByRole('link')).toHaveText([
+    'Today',
+    'Mail',
+    'Plan',
+    'Docs',
+    'Automations',
+  ])
   const dot = header.locator('.unread-dot')
   await expect(dot).toBeVisible()
   await expect(header.getByRole('status')).toHaveText('Unread email')
@@ -42,6 +48,9 @@ test('the four places stay reachable from Settings and wrap on small screens', a
   await places.getByRole('link', { name: 'Plan' }).click()
   await expect(page).toHaveURL(/\/plan$/)
   await expect(places.getByRole('link', { name: 'Plan' })).toHaveAttribute('aria-current', 'page')
+  await places.getByRole('link', { name: 'Docs' }).click()
+  await expect(page).toHaveURL(/\/documents$/)
+  await expect(places.getByRole('link', { name: 'Docs' })).toHaveAttribute('aria-current', 'page')
   for (const key of ['Control+k', 'Meta+k']) {
     await page.keyboard.press(key)
     await expect(page.getByRole('searchbox', { name: 'Search' })).toBeFocused()
@@ -139,7 +148,7 @@ test('old addresses retain filters and selections without restoring app navigati
   ]) {
     await page.goto(path)
     await expect(page).toHaveURL(target)
-    await expect(page.getByRole('navigation', { name: 'Primary' }).getByRole('link')).toHaveCount(4)
+    await expect(page.getByRole('navigation', { name: 'Primary' }).getByRole('link')).toHaveCount(5)
     await expect(
       page.locator('.app-switcher, .left-sidebar, .settings-sidebar, #app-navigation'),
     ).toHaveCount(0)
@@ -157,7 +166,7 @@ test('Desktop shortcut links work without a visible switcher', async ({ page }) 
     ['/inbox', '/today'],
     ['/tasks', '/mail'],
     ['/calendar', '/plan'],
-    ['/documents', '/automations'],
+    ['/documents', '/documents'],
   ]) {
     const shortcut = page.locator('a.app-switcher-menu-item[href="' + path + '"]')
     await expect(shortcut).toBeHidden()
@@ -165,7 +174,7 @@ test('Desktop shortcut links work without a visible switcher', async ({ page }) 
     await shortcut.evaluate((link) => link.click())
     await expect(page).toHaveURL(target)
   }
-  for (const target of ['/today', '/mail', '/plan', '/automations']) {
+  for (const target of ['/today', '/mail', '/plan', '/documents', '/automations']) {
     const navLink = page.locator('.app-header nav a[href="' + target + '"]')
     await navLink.evaluate((link) => link.click())
     await expect(page).toHaveURL(target)

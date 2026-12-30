@@ -59,7 +59,12 @@ beforeEach(() => {
       { path: '/spaces/:spaceId?', name: 'spaces', component: { template: '<div />' } },
       { path: '/search', name: 'search', component: { template: '<div />' } },
       { path: '/calendar', name: 'calendar', component: { template: '<div />' } },
-      { path: '/documents', name: 'documents', component: { template: '<div />' } },
+      {
+        path: '/documents/file/:fileId',
+        name: 'document-file',
+        component: { template: '<div />' },
+      },
+      { path: '/documents/:id?', name: 'documents', component: { template: '<div />' } },
       { path: '/tasks', name: 'tasks', component: { template: '<div />' } },
       {
         path: '/automations/:section?',
@@ -306,6 +311,8 @@ describe('application shell', () => {
     ['/plan', 'Plan'],
     ['/tasks?project=work', 'Plan'],
     ['/calendar', 'Plan'],
+    ['/documents', 'Docs'],
+    ['/documents/file/f1', 'Docs'],
     ['/automations/templates', 'Automations'],
   ])('marks the primary place for %s', async (path, label) => {
     await render(path)
@@ -314,6 +321,7 @@ describe('application shell', () => {
       'Today',
       'Mail',
       'Plan',
+      'Docs',
       'Automations',
     ])
     expect(nav.findAll('[aria-current="page"]').map((link) => link.text())).toEqual([label])
