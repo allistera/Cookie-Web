@@ -1,11 +1,17 @@
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import PlanWeek from '../components/PlanWeek.vue'
+import ProjectsTree from '../components/ProjectsTree.vue'
 import { usePlan } from '../composables/usePlan'
 import { dueText } from '../features/calendar/plan'
 import { blockedLine, isBlocked } from '../features/tasks/taskDependencies'
 import { timeStringToMinutes } from '../utils/calendarTime'
 import { addDays } from '../features/tasks/taskSchedule'
+
+const route = useRoute()
+const router = useRouter()
+const activeTab = computed(() => (route.params.tab === 'projects' ? 'projects' : 'week'))
 
 const {
   now,
@@ -13,9 +19,11 @@ const {
   currentWeek,
   monday,
   week,
+  tasks: planTasks,
   plan,
   destination,
   moveWeek,
+  selectWeekOf,
   tasksFailed,
   incomplete,
   loading,
@@ -83,11 +91,40 @@ async function find(id, index, target) {
   const next = row?.querySelector('.find:enabled') || row?.querySelector('a') || input.value
   next?.focus({ preventScroll: true })
 }
+function seeInWeek(date) {
+  if (date) selectWeekOf(date)
+  void router.push('/plan')
+}
+function updateTasks(next) {
+  planTasks.value = next
+}
 </script>
 
 <template>
   <div class="plan-view">
-    <div class="plan-grid">
+    <nav class="plan-tabs" aria-label="Plan views">
+      <RouterLink to="/plan" :aria-current="activeTab === 'week' ? 'page' : undefined"
+        >Week</RouterLink
+      >
+      <RouterLink to="/plan/projects" :aria-current="activeTab === 'projects' ? 'page' : undefined"
+        >Projects</RouterLink
+      >
+    </nav>
+    <ProjectsTree
+      v-if="activeTab === 'projects'"
+      :tasks="planTasks"
+      :today="today"
+      :planned-by-task-id="plan.plannedByTaskId"
+      :loading="loading"
+      :failed="tasksFailed"
+      :saving="saving"
+      :can-schedule="Boolean(destination) && !incomplete && !tasksFailed"
+      @reload="reload"
+      @find-time="schedule($event)"
+      @see-in-week="seeInWeek"
+      @tasks-updated="updateTasks"
+    />
+    <div v-else class="plan-grid">
       <h1>{{ title }}</h1>
       <section class="tasks" aria-labelledby="plan-tasks">
         <h2 id="plan-tasks">Tasks without a time</h2>
@@ -294,12 +331,37 @@ async function find(id, index, target) {
   color: var(--text-primary);
   font-size: var(--font-body);
   line-height: 1.5;
+  display: flex;
+  flex-direction: column;
+}
+.plan-tabs {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4) 0;
+  width: min(100%, 1552px);
+  margin-inline: auto;
+  flex: none;
+}
+.plan-tabs a {
+  justify-content: center;
+  min-width: var(--target-size);
+  min-height: var(--target-size);
+  color: var(--text-secondary);
+  font-weight: 600;
+  border-bottom: 2px solid transparent;
+  text-decoration: none;
+}
+.plan-tabs a[aria-current],
+.plan-tabs a:hover {
+  color: var(--text-primary);
+  border-color: currentColor;
 }
 .plan-grid {
   display: grid;
   grid-template-columns: minmax(232px, 21.75%) minmax(0, 1fr);
   gap: var(--space-2) var(--space-4);
-  padding: var(--space-4);
+  padding: var(--space-3) var(--space-4) var(--space-4);
   width: min(100%, 1552px);
   margin-inline: auto;
 }
@@ -310,7 +372,7 @@ h1 {
   align-self: center;
   letter-spacing: var(--heading-tracking);
 }
-nav,
+.plan-grid nav,
 button,
 a,
 .plan-input {
@@ -318,17 +380,17 @@ a,
   align-items: center;
   min-height: var(--target-size);
 }
-nav {
+.plan-grid nav {
   grid-column: 2;
   grid-row: 1;
   color: var(--text-secondary);
   padding-left: 72px;
   gap: 4px;
 }
-nav span {
+.plan-grid nav span {
   margin-right: auto;
 }
-nav button {
+.plan-grid nav button {
   border-radius: var(--radius-pill);
 }
 button {
@@ -496,6 +558,9 @@ input::placeholder {
   margin-top: var(--space-2);
 }
 @media (max-width: 1100px) {
+  .plan-tabs {
+    padding-inline: var(--space-2);
+  }
   .plan-grid {
     padding: var(--space-3) var(--space-2);
     column-gap: var(--space-2);
@@ -509,10 +574,10 @@ input::placeholder {
   h1 {
     align-self: flex-start;
   }
-  nav {
+  .plan-grid nav {
     padding-left: 0;
   }
-  nav button {
+  .plan-grid nav button {
     flex-shrink: 0;
   }
   ul {

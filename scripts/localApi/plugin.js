@@ -3064,18 +3064,48 @@ export function localApiPlugin() {
       return json(res, state.taskFilters)
     }
     if (segments[0] === 'projects') {
+      if (req.method === 'POST' && segments[1] === 'reorder') {
+        const body = await readBody(req)
+        const ids = Array.isArray(body?.ids) ? body.ids : null
+        if (!ids?.length || new Set(ids).size !== ids.length) {
+          return json(res, { error: 'ids must be a list of unique project ids' }, 400)
+        }
+        const owned = ids.map((id) => state.projects.find((row) => row.id === id)).filter(Boolean)
+        const slots = owned
+          .map((row, idx) => Number(row.position ?? (idx + 1) * 1000))
+          .sort((a, b) => a - b)
+        for (let i = 1; i < slots.length; i++) {
+          if (slots[i] <= slots[i - 1]) slots[i] = slots[i - 1] + 0.001
+        }
+        owned.forEach((row, i) => {
+          row.position = slots[i]
+        })
+        return json(res, {
+          projects: owned.map((row) => ({ id: row.id, position: row.position })),
+        })
+      }
       if (req.method === 'GET') {
         return json(res, {
-          projects: [...state.projects].sort((a, b) => a.name.localeCompare(b.name)),
+          projects: [...state.projects]
+            .map((row, idx) => ({
+              ...row,
+              position: row.position ?? (idx + 1) * 1000,
+            }))
+            .sort((a, b) => (a.position ?? 0) - (b.position ?? 0) || a.name.localeCompare(b.name)),
         })
       }
       const body = await readBody(req)
       if (req.method === 'POST') {
+        const maxPos = state.projects.reduce(
+          (max, row) => Math.max(max, Number(row.position ?? 0)),
+          0,
+        )
         const project = {
           id: randomUUID(),
           parentId: body.parentId ?? null,
           name: String(body.name || '').slice(0, 120),
           description: body.description ?? null,
+          position: maxPos + 1000,
           createdAt: new Date().toISOString(),
         }
         state.projects.push(project)
@@ -3084,6 +3114,19 @@ export function localApiPlugin() {
       if (req.method === 'PATCH') {
         const project = state.projects.find((row) => row.id === body.id)
         if (!project) return json(res, { error: 'Project not found' }, 404)
+        if (Object.hasOwn(body, 'parentId') && body.parentId !== null) {
+          if (body.parentId === project.id) {
+            return json(res, { error: 'A project cannot be its own parent' }, 400)
+          }
+          let walk = state.projects.find((row) => row.id === body.parentId)
+          if (!walk) return json(res, { error: 'Project not found' }, 404)
+          while (walk) {
+            if (walk.id === project.id) {
+              return json(res, { error: 'A project cannot become its own descendant' }, 400)
+            }
+            walk = walk.parentId ? state.projects.find((row) => row.id === walk.parentId) : null
+          }
+        }
         if (body.name !== undefined) project.name = body.name
         if (Object.hasOwn(body, 'parentId')) project.parentId = body.parentId
         if (Object.hasOwn(body, 'description')) project.description = body.description
@@ -3233,6 +3276,38 @@ export function localApiPlugin() {
     }
     if (segments[0] === 'task-items') {
       refreshTaskBlockers()
+      if (req.method === 'GET' && url.searchParams.get('view') === 'tree') {
+        const items = state.taskItems
+          .filter((item) => item.kind !== 'divider')
+          .sort(
+            (a, b) =>
+              (a.position ?? 0) - (b.position ?? 0) ||
+              String(a.createdAt ?? '').localeCompare(String(b.createdAt ?? '')),
+          )
+        return json(res, { items })
+      }
+      if (req.method === 'POST' && segments[1] === 'batch-complete') {
+        const body = await readBody(req)
+        const ids = Array.isArray(body?.ids) ? body.ids : null
+        if (
+          !ids?.length ||
+          new Set(ids).size !== ids.length ||
+          ![true, false].includes(body?.completed)
+        ) {
+          return json(res, { error: 'ids and boolean completed are required' }, 400)
+        }
+        const stamp = body.completed ? new Date().toISOString() : null
+        const idSet = new Set(ids)
+        const items = []
+        for (const row of state.taskItems) {
+          if (row.kind !== 'divider' && idSet.has(row.id)) {
+            row.completedAt = stamp
+            items.push({ id: row.id, completedAt: row.completedAt })
+          }
+        }
+        refreshTaskBlockers()
+        return json(res, { items })
+      }
       if (req.method === 'GET' && url.searchParams.get('view') === 'count') {
         const ids = new Set((url.searchParams.get('projects') ?? '').split(','))
         return json(res, {
@@ -3641,7 +3716,8 @@ export function localApiPlugin() {
         }
         const hasContent = Object.hasOwn(body, 'content')
         const hasDescription = Object.hasOwn(body, 'description')
-        const hasProject = Object.hasOwn(body, 'projectId')
+        let hasProject = Object.hasOwn(body, 'projectId')
+        const hasParent = Object.hasOwn(body, 'parentId')
         const hasDueDate = Object.hasOwn(body, 'dueDate')
         const hasTime = Object.hasOwn(body, 'dueTime') || Object.hasOwn(body, 'timeZone')
         const hasLabels = Object.hasOwn(body, 'labels')
@@ -3653,6 +3729,7 @@ export function localApiPlugin() {
           !hasContent &&
           !hasDescription &&
           !hasProject &&
+          !hasParent &&
           !hasDueDate &&
           !hasTime &&
           !hasLabels &&
@@ -3733,12 +3810,51 @@ export function localApiPlugin() {
           item.content = content
         }
         if (hasDescription) item.description = body.description ?? null
+        const wasCompleted = Boolean(item.completedAt)
+        if (hasParent) {
+          const nextParentId = body.parentId ?? null
+          if (nextParentId !== null) {
+            if (nextParentId === item.id) {
+              return json(res, { error: 'A task cannot be its own parent' }, 400)
+            }
+            const target = state.taskItems.find((row) => row.id === nextParentId)
+            if (!target) return json(res, { error: 'Task not found' }, 404)
+            let walk = target
+            while (walk) {
+              if (walk.id === item.id) {
+                return json(res, { error: 'A task cannot become its own descendant' }, 400)
+              }
+              walk = walk.parentId ? state.taskItems.find((row) => row.id === walk.parentId) : null
+            }
+            item.parentId = nextParentId
+            item.projectId = target.projectId ?? null
+            hasProject = true
+            body.projectId = item.projectId
+          } else {
+            item.parentId = null
+          }
+        }
         if (hasProject) {
           const projectId = body.projectId ?? null
           if (projectId !== null && !state.projects.some((row) => row.id === projectId)) {
             return json(res, { error: 'Project not found' }, 404)
           }
+          if (!hasParent && item.parentId) {
+            const parent = state.taskItems.find((row) => row.id === item.parentId)
+            if (parent && (parent.projectId ?? null) !== projectId) {
+              return json(res, { error: 'Move the parent task or detach this sub-task first' }, 400)
+            }
+          }
           item.projectId = projectId
+          const queue = [item.id]
+          for (let i = 0; i < queue.length; i++) {
+            for (const row of state.taskItems) {
+              if (row.parentId === queue[i]) {
+                row.projectId = projectId
+                queue.push(row.id)
+              }
+            }
+          }
         }
         if (hasDueDate) {
           const clears = body.dueDate === null || body.dueDate === ''
@@ -3787,8 +3903,40 @@ export function localApiPlugin() {
             source.completedByTask = body.completed
           }
         }
+        let changedIds
+        if (body.cascade === true && hasCompleted && !advances) {
+          changedIds = []
+          if (body.completed) {
+            if (!wasCompleted) changedIds.push(item.id)
+            const stamp = item.completedAt
+            const queue = [item.id]
+            for (let i = 0; i < queue.length; i++) {
+              for (const row of state.taskItems) {
+                if (row.parentId === queue[i] && row.kind !== 'divider') {
+                  queue.push(row.id)
+                  if (!row.completedAt) {
+                    row.completedAt = stamp
+                    changedIds.push(row.id)
+                  }
+                }
+              }
+            }
+          } else {
+            if (wasCompleted) changedIds.push(item.id)
+            let parentId = item.parentId
+            while (parentId) {
+              const parent = state.taskItems.find((row) => row.id === parentId)
+              if (!parent) break
+              if (parent.completedAt) {
+                parent.completedAt = null
+                changedIds.push(parent.id)
+              }
+              parentId = parent.parentId
+            }
+          }
+        }
         refreshTaskBlockers()
-        return json(res, { item })
+        return json(res, changedIds ? { item, changedIds } : { item })
       }
       if (req.method === 'DELETE') {
         const item = state.taskItems.find((row) => row.id === body.id)

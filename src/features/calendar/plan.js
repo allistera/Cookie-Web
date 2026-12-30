@@ -1,7 +1,7 @@
 import { cookieLinkHref, parseCookieLink } from '../documents/documentLinks'
 import { availableSlots } from '../mail/eveningReview'
 import { addDays, dateFromIso, toIso } from '../tasks/taskSchedule'
-import { isSomeday, SOMEDAY } from '../tasks/taskSomeday'
+import { isSomeday } from '../tasks/taskSomeday'
 import {
   minutesToTimeString,
   SNAP_MINUTES,
@@ -38,18 +38,47 @@ function linkedId(event) {
 export function planItems(tasks, events, today) {
   const open = tasks.filter((task) => task.kind !== 'divider' && !task.completedAt)
   const planned = new Set()
+  const plannedByTaskId = new Map()
   const pieces = events.flatMap((event) => {
     const taskId = linkedId(event)
-    if (taskId && event.date >= today) planned.add(taskId)
+    if (taskId && event.date >= today) {
+      planned.add(taskId)
+      const existing = plannedByTaskId.get(taskId)
+      if (
+        !existing ||
+        event.date < existing.date ||
+        (event.date === existing.date && String(event.start ?? '') < String(existing.start ?? ''))
+      ) {
+        plannedByTaskId.set(taskId, {
+          date: event.date,
+          start: event.start ?? null,
+          duration: event.duration ?? null,
+          eventId: event.id,
+        })
+      }
+    }
     return timelineSegments(taskId ? { ...event, linkedTask: taskId } : event)
   })
   for (const task of open) {
-    if (task.dueDate && !isSomeday(task.dueDate)) pieces.push(...taskToCalendarItems(task))
+    if (task.dueDate && !isSomeday(task.dueDate)) {
+      pieces.push(...taskToCalendarItems(task))
+      if (task.dueTime && task.dueDate >= today && !plannedByTaskId.has(task.id)) {
+        plannedByTaskId.set(task.id, {
+          date: task.dueDate,
+          start: task.dueTime,
+          duration: task.durationMinutes ?? TIMED_TASK_MINUTES,
+          eventId: null,
+        })
+      }
+    }
   }
   const waiting = open
-    .filter((task) => !task.dueTime && !planned.has(task.id) && (!task.parentId || task.dueDate))
-    .sort((a, b) => (a.dueDate || SOMEDAY).localeCompare(b.dueDate || SOMEDAY))
-  return { waiting, pieces }
+    .filter(
+      (task) =>
+        Boolean(task.dueDate) && !isSomeday(task.dueDate) && !task.dueTime && !planned.has(task.id),
+    )
+    .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
+  return { waiting, pieces, plannedByTaskId }
 }
 
 // With no minute, offer the first gap on this day. An explicit drop must

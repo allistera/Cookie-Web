@@ -16,6 +16,7 @@ const shortcuts = [
   'Sent',
   'All mail',
   'Documents',
+  'Projects',
   'Pause inbox',
   'Settings',
 ]

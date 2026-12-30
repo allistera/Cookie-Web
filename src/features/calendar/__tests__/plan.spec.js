@@ -24,18 +24,22 @@ describe('Plan', () => {
     expect(dueText({ dueDate: SOMEDAY }, today)).toBe('')
     expect(dueText({}, today)).toBe('')
   })
-  it('excludes dividers, completed tasks and linked bookings without losing their deadlines', () => {
-    const { waiting, pieces } = planItems(
+  it('excludes dividers, completed tasks, undated/Someday tasks and linked bookings without losing deadlines', () => {
+    const dated = { id: 'dated', content: 'Review contract', dueDate: '2026-07-18' }
+    const { waiting, pieces, plannedByTaskId } = planItems(
       [
         task,
-        { id: 'closed', completedAt: today },
+        dated,
+        { id: 'closed', completedAt: today, dueDate: '2026-07-16' },
         { id: 'line', kind: 'divider' },
         { id: 'new', content: 'Read', dueDate: SOMEDAY },
+        { id: 'undated', content: 'Backlog item', dueDate: null },
       ],
       [{ ...meeting, description: taskLink(task.id) }],
       today,
     )
-    expect(waiting.map((row) => row.id)).toEqual(['new'])
+    expect(waiting.map((row) => row.id)).toEqual(['dated'])
+    expect(plannedByTaskId.get(task.id)).toMatchObject({ date: today, start: meeting.start })
     expect(pieces).toContainEqual(
       expect.objectContaining({ taskId: 'prep', date: '2026-07-16', allDay: true }),
     )

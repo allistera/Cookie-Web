@@ -522,6 +522,7 @@ export function useCommands() {
         ['paper-trail', 'Paper trail', '/mail/paper-trail'],
         ['briefing', 'Daily briefing', '/today/briefing'],
         ['habits', 'Habits', '/plan/tasks/habits'],
+        ['projects', 'Projects', '/plan/projects'],
         ['plan', 'Plan', '/plan'],
         ['mail', 'Mail', '/mail'],
       ].map(([id, label, path]) => ({

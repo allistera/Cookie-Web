@@ -15,14 +15,13 @@ test('the four places stay reachable from Settings and wrap on small screens', a
   for (const width of [1280, 375, 840, 960, 1600]) {
     await page.setViewportSize({ width, height: 800 })
     await expect(header).toBeVisible()
-    const logo = await header
-      .getByRole('link', { name: 'Cookie home' })
-      .locator('svg')
-      .boundingBox()
+    const mail = await places.getByRole('link', { name: 'Mail' }).boundingBox()
     const indicator = await dot.boundingBox()
-    expect(indicator.x).toBeGreaterThan(logo.x + logo.width)
+    expect(indicator.x).toBeGreaterThanOrEqual(mail.x)
+    expect(indicator.x + indicator.width).toBeLessThan(mail.x + mail.width / 2)
+    expect(indicator.y).toBeGreaterThanOrEqual(mail.y)
+    expect(indicator.y + indicator.height).toBeLessThan(mail.y + mail.height / 2)
     expect(indicator.width).toBe(indicator.height)
-    expect(indicator.y + indicator.height / 2).toBe(logo.y + logo.height / 2)
     const bounds = await header.locator('a, button, input').evaluateAll((elements) =>
       elements.map((element) => {
         const { x, right, width, height } = element.getBoundingClientRect()

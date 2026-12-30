@@ -44,6 +44,7 @@ const groups = [
       ['go-sent', 'Sent'],
       ['go-all-mail', 'All mail'],
       ['go-documents', 'Documents', 'Go to Documents'],
+      ['go-projects', 'Projects'],
     ],
   },
   { title: 'Do', items: [['pause-inbox'], ['open-settings', 'Settings']] },

@@ -97,11 +97,11 @@ export const useProjectsStore = defineStore('projects', {
       useToastStore().notify(message, kind)
     },
 
-    async request(method, body) {
+    async request(method, body, path = '') {
       const headers = await this.authHeaders(
         body !== undefined ? { 'Content-Type': 'application/json' } : {},
       )
-      return jsonRequest(`${TASKS_API_URL}/projects`, { method, headers, body })
+      return jsonRequest(`${TASKS_API_URL}/projects${path}`, { method, headers, body })
     },
 
     // Resolves true once projects are loaded, false when the load failed.
@@ -199,6 +199,48 @@ export const useProjectsStore = defineStore('projects', {
 
     describeProject(id, description) {
       return this.patchProject(id, { description }, 'Failed to save the description.')
+    },
+
+    async reorderProjects(ids) {
+      await projectLoads.current(toRaw(this))
+      if (!Array.isArray(ids) || !ids.length) return false
+      const previous = new Map(this.projects.map((row) => [row.id, row.position]))
+      const rows = ids.map((id) => this.projects.find((row) => row.id === id)).filter(Boolean)
+      const slots = rows
+        .map((row, idx) => Number(row.position ?? (idx + 1) * 1000))
+        .sort((a, b) => a - b)
+      for (let i = 1; i < slots.length; i += 1) {
+        if (slots[i] <= slots[i - 1]) slots[i] = slots[i - 1] + 0.001
+      }
+      rows.forEach((row, i) => {
+        row.position = slots[i]
+      })
+      this.projects.sort(
+        (a, b) => (a.position ?? 0) - (b.position ?? 0) || a.name.localeCompare(b.name),
+      )
+      try {
+        const { projects: updated } = await this.request('POST', { ids }, '/reorder')
+        if (Array.isArray(updated)) {
+          for (const entry of updated) {
+            const match = this.projects.find((row) => row.id === entry.id)
+            if (match) match.position = entry.position
+          }
+          this.projects.sort(
+            (a, b) => (a.position ?? 0) - (b.position ?? 0) || a.name.localeCompare(b.name),
+          )
+        }
+        return true
+      } catch (error) {
+        console.error('Failed to reorder projects:', error)
+        for (const row of this.projects) {
+          if (previous.has(row.id)) row.position = previous.get(row.id)
+        }
+        this.projects.sort(
+          (a, b) => (a.position ?? 0) - (b.position ?? 0) || a.name.localeCompare(b.name),
+        )
+        this.notify(error.userMessage || 'Failed to reorder projects.', 'error')
+        return false
+      }
     },
 
     // The server cascades to sub-projects, so local state has to drop the

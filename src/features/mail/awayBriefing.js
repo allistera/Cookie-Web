@@ -232,6 +232,7 @@ export function awayBriefing({ range, today, activity, tasks, commitments, gathe
   for (const task of tasks) {
     if (task.completedAt || task.kind === 'divider') continue
     const due = isSomeday(task.dueDate) ? null : task.dueDate
+    if (!due) continue
     const added = during(task.createdAt) || activityByTask.get(task.id)?.kind === 'task_created'
     if (!added && !within(due) && activityByTask.get(task.id)?.kind !== 'task_reopened') continue
     const entry = {
