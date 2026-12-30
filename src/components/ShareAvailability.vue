@@ -12,11 +12,16 @@ import {
   suggestAvailability,
   validAvailabilityZone,
 } from '../features/calendar/availability'
+import { formatWorkingHoursSummary, WORKING_DAY_OPTIONS } from '../features/calendar/workingHours'
 
 const emit = defineEmits(['insert', 'previewState'])
 const store = useInboxStore()
 const toasts = useToastStore()
-const { calendars: allCalendars, loadCalendars } = useCalendars(
+const {
+  calendars: allCalendars,
+  workingHours,
+  loadCalendars,
+} = useCalendars(
   (init) => store.authHeaders(init),
   (message, kind) => toasts.notify(message, kind),
 )
@@ -57,8 +62,10 @@ const to = ref(initialRange.to)
 let defaultFrom = initialRange.from
 let defaultTo = initialRange.to
 const duration = ref(30)
-const workStart = ref('09:00')
-const workEnd = ref('17:00')
+const workDays = ref([...workingHours.value.days])
+const workStart = ref(workingHours.value.start)
+const workEnd = ref(workingHours.value.end)
+const editingHours = ref(false)
 let generation = 0
 let abortController = null
 const zones = [...new Set([browserZone, 'UTC', ...(Intl.supportedValuesOf?.('timeZone') || [])])]
@@ -67,7 +74,11 @@ const options = computed(() => ({
   duration: Number(duration.value),
   workStart: workStart.value,
   workEnd: workEnd.value,
+  workDays: workDays.value,
 }))
+const hoursSummary = computed(() =>
+  formatWorkingHoursSummary({ days: workDays.value, start: workStart.value, end: workEnd.value }),
+)
 const slots = computed(() => suggestAvailability(result.value, options.value))
 const canCheck = computed(
   () =>
@@ -81,6 +92,7 @@ const canCheck = computed(
     new Date(to.value) - new Date(from.value) < 31 * 86_400_000 &&
     validAvailabilityZone(timeZone.value) &&
     validAvailabilityZone(interpretationTimeZone.value) &&
+    workDays.value.length > 0 &&
     workStart.value < workEnd.value,
 )
 const canInsert = computed(
@@ -99,10 +111,29 @@ function invalidate() {
 }
 
 watch(
-  [from, to, timeZone, interpretationTimeZone, duration, workStart, workEnd, selected, confirmed],
+  [
+    from,
+    to,
+    timeZone,
+    interpretationTimeZone,
+    duration,
+    workDays,
+    workStart,
+    workEnd,
+    selected,
+    confirmed,
+  ],
   invalidate,
   { deep: true, flush: 'sync' },
 )
+
+function toggleWorkDay(day) {
+  const active = workDays.value.includes(day)
+  if (active && workDays.value.length === 1) return
+  workDays.value = active
+    ? workDays.value.filter((item) => item !== day)
+    : [...workDays.value, day].sort((a, b) => a - b)
+}
 watch(interpretationTimeZone, () => {
   confirmed.value = false
 })
@@ -134,6 +165,10 @@ async function show() {
   if (current !== generation || !open.value || owner !== store.composeOwnerSub) return
   calendarLoading.value = false
   calendarsReady.value = ready
+  workDays.value = [...workingHours.value.days]
+  workStart.value = workingHours.value.start
+  workEnd.value = workingHours.value.end
+  editingHours.value = false
   selected.value = ready ? calendars.value.slice(0, 10).map((calendar) => calendar.id) : []
   if (!ready) error.value = 'Calendars could not be loaded. Close and try again.'
 }
@@ -262,12 +297,49 @@ onUnmounted(() => {
               <option v-for="zone in zones" :key="zone" :value="zone">{{ zone }}</option>
             </select>
           </div>
-          <label
-            >Working hours start<input v-model="workStart" type="time" step="900" required
-          /></label>
-          <label
-            >Working hours end<input v-model="workEnd" type="time" step="900" required
-          /></label>
+        </div>
+        <div class="availability-working-hours">
+          <div class="availability-working-summary">
+            <span> <strong>Working hours:</strong> {{ hoursSummary }} </span>
+            <div class="availability-working-actions">
+              <button
+                type="button"
+                class="availability-link-btn"
+                :aria-expanded="editingHours"
+                @click="editingHours = !editingHours"
+              >
+                {{ editingHours ? 'Done' : 'Change for this check' }}
+              </button>
+              <RouterLink to="/settings/calendar" class="availability-link-btn" @click="close">
+                Settings
+              </RouterLink>
+            </div>
+          </div>
+          <div v-if="editingHours" class="availability-working-override">
+            <div class="working-days-group" role="group" aria-label="Working days for this check">
+              <button
+                v-for="day in WORKING_DAY_OPTIONS"
+                :key="day.value"
+                type="button"
+                class="working-day-toggle"
+                :class="{ active: workDays.includes(day.value) }"
+                :aria-label="day.full"
+                :aria-pressed="workDays.includes(day.value)"
+                :disabled="workDays.length === 1 && workDays.includes(day.value)"
+                @click="toggleWorkDay(day.value)"
+              >
+                {{ day.short }}
+              </button>
+            </div>
+            <div class="availability-fields">
+              <label
+                >Working hours start<input v-model="workStart" type="time" step="900" required
+              /></label>
+              <label
+                >Working hours end<input v-model="workEnd" type="time" step="900" required
+              /></label>
+            </div>
+          </div>
         </div>
         <fieldset>
           <legend>Calendars to consider (choose 1–10)</legend>
@@ -305,8 +377,8 @@ onUnmounted(() => {
           ></label
         >
         <p class="availability-hint">
-          Up to 31 days. All days in the range are considered. Missing or ambiguous daylight-saving
-          times are excluded; incomplete calendars block suggestions.
+          Up to 31 days. Only your working days and hours are considered. Missing or ambiguous
+          daylight-saving times are excluded; incomplete calendars block suggestions.
         </p>
         <button
           type="submit"
@@ -403,6 +475,47 @@ onUnmounted(() => {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
+}
+.availability-working-hours {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  font-size: 13px;
+}
+.availability-working-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+.availability-working-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+.availability-link-btn {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--heading-accent);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+.availability-link-btn:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.availability-working-override {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-color);
 }
 .availability-fields > label,
 .availability-field,

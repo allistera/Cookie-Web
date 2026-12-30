@@ -42,6 +42,7 @@ describe('dayCapacity', () => {
       freeMinutes: 420,
       overMinutes: 0,
       unestimated: 0,
+      workingDay: true,
     })
   })
 
@@ -86,6 +87,39 @@ describe('dayCapacity', () => {
   it('counts a task once when it is set for the time of a meeting', () => {
     const capacity = dayCapacity({ tasks: [task(60, '10:00')], events: [event('10:00', 60)] })
     expect(capacity).toMatchObject({ taskMinutes: 60, freeMinutes: 420 })
+  })
+
+  it('uses configured working hours and marks non-working days', () => {
+    const workingHours = { days: [1, 2, 3, 4], start: '08:00', end: '14:00' }
+    // 2026-12-21 is Monday (working day, 6h window)
+    const monday = dayCapacity({
+      tasks: [task(120)],
+      events: [event('09:00', 60)],
+      date: '2026-12-21',
+      workingHours,
+    })
+    expect(monday).toEqual({
+      taskMinutes: 120,
+      freeMinutes: 300,
+      overMinutes: 0,
+      unestimated: 0,
+      workingDay: true,
+    })
+    // 2026-12-18 is Friday (non-working day under Mon–Thu)
+    const friday = dayCapacity({
+      tasks: [task(90)],
+      events: [],
+      date: '2026-12-18',
+      workingHours,
+    })
+    expect(friday).toEqual({
+      taskMinutes: 90,
+      freeMinutes: 0,
+      overMinutes: 0,
+      unestimated: 0,
+      workingDay: false,
+    })
+    expect(capacityLine(friday)).toBe('1h 30m of tasks · Not a working day')
   })
 })
 

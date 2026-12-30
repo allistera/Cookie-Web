@@ -92,6 +92,7 @@ export function localApiPlugin() {
         calendars: null,
         calendarFeeds: new Set(),
         defaultCalendarId: null,
+        workingHours: { days: [1, 2, 3, 4, 5], start: '09:00', end: '17:00' },
         googleCalendar: null,
         labels: null,
         categories: null,
@@ -1564,6 +1565,11 @@ export function localApiPlugin() {
             defaultCalendarId: writable.includes(state.defaultCalendarId)
               ? state.defaultCalendarId
               : null,
+            workingHours: state.workingHours ?? {
+              days: [1, 2, 3, 4, 5],
+              start: '09:00',
+              end: '17:00',
+            },
           }),
         )
         return
@@ -1571,6 +1577,37 @@ export function localApiPlugin() {
       let raw = ''
       for await (const chunk of req) raw += chunk
       const body = JSON.parse(raw || '{}')
+      if (req.method === 'PATCH' && 'workingHours' in body) {
+        const defaultHours = { days: [1, 2, 3, 4, 5], start: '09:00', end: '17:00' }
+        if (body.workingHours === null) {
+          state.workingHours = { ...defaultHours, days: [...defaultHours.days] }
+          res.end(JSON.stringify({ workingHours: state.workingHours }))
+          return
+        }
+        const candidate = body.workingHours
+        const validTime = /^([01]\d|2[0-3]):[0-5]\d$/
+        const days = Array.isArray(candidate?.days)
+          ? [...new Set(candidate.days)].sort((a, b) => a - b)
+          : []
+        if (
+          !days.length ||
+          days.some((d) => !Number.isInteger(d) || d < 1 || d > 7) ||
+          !validTime.test(String(candidate?.start ?? '')) ||
+          !validTime.test(String(candidate?.end ?? '')) ||
+          candidate.start >= candidate.end
+        ) {
+          res.statusCode = 400
+          res.end(
+            JSON.stringify({
+              error: 'workingHours must include non-empty days (1–7) and start < end (HH:MM)',
+            }),
+          )
+          return
+        }
+        state.workingHours = { days, start: candidate.start, end: candidate.end }
+        res.end(JSON.stringify({ workingHours: state.workingHours }))
+        return
+      }
       if (req.method === 'PATCH' && 'defaultCalendarId' in body) {
         if (body.defaultCalendarId === null) {
           state.defaultCalendarId = null

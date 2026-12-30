@@ -19,6 +19,7 @@ const {
   currentWeek,
   monday,
   week,
+  workingHours,
   tasks: planTasks,
   plan,
   destination,
@@ -207,8 +208,8 @@ function updateTasks(next) {
                 v-model="selectedTime"
                 type="time"
                 step="900"
-                min="09:00"
-                max="16:45"
+                :min="workingHours.start"
+                :max="workingHours.end"
                 required
                 aria-label="Start time"
               />
@@ -318,7 +319,14 @@ function updateTasks(next) {
         </p>
         <p v-else-if="loading && empty" role="status">Loading your week…</p>
         <p v-else-if="empty && !tasksFailed" role="status">Nothing planned this week.</p>
-        <PlanWeek :week="week" :today="today" :now="now" :dragging="dragging" @place="place" />
+        <PlanWeek
+          :week="week"
+          :today="today"
+          :now="now"
+          :dragging="dragging"
+          :working-hours="workingHours"
+          @place="place"
+        />
       </section>
     </div>
   </div>

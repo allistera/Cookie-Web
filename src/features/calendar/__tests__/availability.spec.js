@@ -86,6 +86,19 @@ describe('availability suggestions', () => {
     expect(suggestAvailability(data([{ start: 100, end: 1 }]), options, 0)).toEqual([])
   })
 
+  it('filters suggestions to configured working days when provided', () => {
+    // 2026-10-24 is Saturday (6), 2026-10-25 is Sunday (7), 2026-10-26 is Monday (1)
+    const slots = suggestAvailability(
+      data([], '2026-10-24T00:00Z', '2026-10-27T00:00Z'),
+      { ...options, workStart: '09:00', workEnd: '10:00', workDays: [1, 2, 3, 4, 5] },
+      0,
+    )
+    expect(slots.map((slot) => new Date(slot.start).toISOString())).toEqual([
+      '2026-10-26T09:00:00.000Z',
+      '2026-10-26T09:30:00.000Z',
+    ])
+  })
+
   it('inserts only explicit proposals with duration, IANA timezone and offsets', () => {
     const text = availabilityProposal(
       [{ start: at('2026-10-24T08:00Z'), end: at('2026-10-24T08:30Z') }],

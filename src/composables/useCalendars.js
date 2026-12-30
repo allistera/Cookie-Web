@@ -5,6 +5,7 @@ import { computed, ref } from 'vue'
 import { CALENDAR_API_URL } from '../lib/apiWorkers'
 import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import { createSharedLoad } from '../lib/sharedLoad'
+import { normalizeWorkingHours } from '../features/calendar/workingHours'
 import { calendarOwnerSession, registerCalendarReset } from './calendarOwner'
 
 export const CALENDARS_ENDPOINT = `${CALENDAR_API_URL}/calendars`
@@ -47,6 +48,8 @@ const defaultCalendarId = ref(null)
 // Bumped by every accepted save so a list load that began before it cannot
 // put the older choice back when its response lands later.
 let defaultRevision = 0
+const workingHours = ref(normalizeWorkingHours(null))
+let workingHoursRevision = 0
 
 // Module-level like `calendars` above: CalendarView and DocumentCalendarSidebar
 // both call loadCalendars() on mount (often within moments of each other, e.g.
@@ -97,6 +100,7 @@ export function useCalendars(authHeaders, notify) {
   async function fetchCalendars() {
     const session = generation.value
     const revision = defaultRevision
+    const hoursRevision = workingHoursRevision
     try {
       const headers = await authHeaders()
       if (session !== generation.value) return false
@@ -106,6 +110,9 @@ export function useCalendars(authHeaders, notify) {
       calendars.value = body.calendars ?? []
       if (revision === defaultRevision) {
         defaultCalendarId.value = body.defaultCalendarId ? String(body.defaultCalendarId) : null
+      }
+      if (hoursRevision === workingHoursRevision && body.workingHours !== undefined) {
+        workingHours.value = normalizeWorkingHours(body.workingHours)
       }
       loaded = true
       return true
@@ -169,15 +176,36 @@ export function useCalendars(authHeaders, notify) {
     return true
   }
 
+  // Saves working days and hours (or null to reset to Mon–Fri 09:00–17:00).
+  async function setWorkingHours(next) {
+    const session = generation.value
+    const headers = await authHeaders({ 'Content-Type': 'application/json' })
+    if (session !== generation.value) return false
+    const body = await jsonRequest(CALENDARS_ENDPOINT, {
+      ...UNTRACKED,
+      method: 'PATCH',
+      headers,
+      body: { workingHours: next ?? null },
+    }).catch((error) => {
+      if (!error.status) throw error
+    })
+    if (session !== generation.value || !body) return false
+    workingHoursRevision += 1
+    workingHours.value = normalizeWorkingHours(body.workingHours)
+    return true
+  }
+
   return {
     calendars,
     defaultCalendarId,
+    workingHours,
     localCalendars,
     writableCalendars,
     subscribedCalendars,
     googleCalendars,
     loadCalendars,
     setDefaultCalendar,
+    setWorkingHours,
     syncCalendar,
   }
 }
@@ -187,6 +215,8 @@ function resetCalendarsState() {
   calendars.value = []
   defaultCalendarId.value = null
   defaultRevision += 1
+  workingHours.value = normalizeWorkingHours(null)
+  workingHoursRevision += 1
   loaded = false
   calendarLoads.reset(LOADS)
 }

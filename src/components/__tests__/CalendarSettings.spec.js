@@ -50,12 +50,17 @@ const GOOGLE_CALENDARS = [
 
 // `google` shapes GET /google-calendar: `false` for an unconfigured deployment,
 // otherwise the connection state the fixture starts in.
-function mockCalendarApi({ google = { connected: false }, defaultCalendarId = null } = {}) {
+function mockCalendarApi({
+  google = { connected: false },
+  defaultCalendarId = null,
+  workingHours = { days: [1, 2, 3, 4, 5], start: '09:00', end: '17:00' },
+} = {}) {
   let calendars = [
     { id: 'work', name: 'Work', color: '#4f7c6b' },
     { id: 'birthdays', name: 'Birthdays', color: '#d8953b' },
   ]
   let defaultCalendar = defaultCalendarId
+  let savedWorkingHours = clone(workingHours)
   let nextId = 1
   const connection = google
     ? { connected: false, email: null, needsReauth: false, selected: [], colors: {}, ...google }
@@ -128,8 +133,17 @@ function mockCalendarApi({ google = { connected: false }, defaultCalendarId = nu
       if (method === 'GET') {
         return {
           ok: true,
-          json: async () => clone({ calendars, defaultCalendarId: defaultCalendar }),
+          json: async () =>
+            clone({
+              calendars,
+              defaultCalendarId: defaultCalendar,
+              workingHours: savedWorkingHours,
+            }),
         }
+      }
+      if (method === 'PATCH' && 'workingHours' in body) {
+        savedWorkingHours = clone(body.workingHours)
+        return { ok: true, json: async () => ({ workingHours: clone(savedWorkingHours) }) }
       }
       if (method === 'PATCH' && 'defaultCalendarId' in body) {
         const id = body.defaultCalendarId
@@ -316,7 +330,10 @@ describe('CalendarSettings', () => {
     expect(wrapper.text()).toContain('Work')
     expect(wrapper.text()).toContain('No calendar subscriptions yet.')
 
-    await wrapper.get('button:nth-of-type(1)').trigger('click')
+    const addCalendar = wrapper
+      .findAll('button')
+      .find((button) => button.text().includes('Add calendar'))
+    await addCalendar.trigger('click')
     await wrapper.get('input[aria-label="New calendar name"]').setValue('Trips')
     await wrapper.get('.calendar-settings-create').trigger('submit')
     await flushPromises()
@@ -751,5 +768,30 @@ describe('CalendarSettings Google Calendar', () => {
     )
     expect(router.currentRoute.value.query).toEqual({})
     connected.unmount()
+  })
+
+  it('loads, validates, and saves working days and hours', async () => {
+    mockCalendarApi({ workingHours: { days: [1, 2, 3, 4], start: '08:30', end: '16:30' } })
+    const wrapper = await mountManager()
+
+    expect(wrapper.text()).toContain('Mon–Thu, 08:30–16:30')
+    expect(wrapper.get('button[aria-label="Friday"]').attributes('aria-pressed')).toBe('false')
+    expect(wrapper.get('button[aria-label="Monday"]').attributes('aria-pressed')).toBe('true')
+
+    await wrapper.get('button[aria-label="Friday"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Mon–Fri, 08:30–16:30')
+
+    const times = wrapper.findAll('.working-hours-times input[type="time"]')
+    await times[0].setValue('18:00')
+    await times[0].trigger('change')
+    expect(wrapper.get('.calendar-settings-error').text()).toBe(
+      'End time must be after start time.',
+    )
+
+    await times[0].setValue('08:00')
+    await times[0].trigger('change')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Mon–Fri, 08:00–16:30')
   })
 })
