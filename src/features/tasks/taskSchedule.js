@@ -5,7 +5,10 @@
 // Fixed en-GB formatters: the test box runs en-US, and the panel reads the
 // same way everywhere ("Sat 24 Oct").
 
+import { addDays } from '../../lib/localDate.js'
 import { SOMEDAY, isSomeday } from './taskSomeday.js'
+
+export { addDays }
 
 const WEEKDAY = new Intl.DateTimeFormat('en-GB', { weekday: 'short' })
 const DAY_MONTH = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' })
@@ -29,13 +32,6 @@ export function dateFromIso(iso) {
 export function toIso(date) {
   const pad = (value) => String(value).padStart(2, '0')
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
-}
-
-export function addDays(iso, days) {
-  const date = dateFromIso(iso)
-  if (!date) return null
-  date.setDate(date.getDate() + days)
-  return toIso(date)
 }
 
 // "Sat 24 Oct", with the year when it is not this one.

@@ -24,6 +24,7 @@ import { useAppBusStore } from '../stores/appBus'
 import { useContactInsightsStore } from '../stores/contactInsights'
 import { useAuth } from '../composables/useAuth'
 import { useCalendarRail } from '../composables/useCalendarRail'
+import { isEditableTarget } from '../lib/dom'
 import { useSwipeTabs } from '../composables/useSwipeTabs'
 import { useInboxTabs } from '../composables/useInboxTabs'
 import { useInboxSelection } from '../composables/useInboxSelection'
@@ -433,12 +434,6 @@ function rowSender(email) {
   return email.isSent ? `To: ${email.to ?? email.address}` : email.sender
 }
 
-// Keyboard shortcuts must not fire while the user is typing (reply textarea,
-// search bar, composer, command palette input, ...).
-function isTypingTarget(target) {
-  return Boolean(target?.closest?.('input, textarea, select, [contenteditable="true"]'))
-}
-
 // Whether anything other than the reader sits over the email list: the
 // composer, command palette, chat or contact drawer, one of the multi-select
 // bar's menus, or a dialog opened from elsewhere in the app.
@@ -480,7 +475,7 @@ function isListKey(e) {
     !e.ctrlKey &&
     !e.altKey &&
     !e.shiftKey &&
-    !isTypingTarget(e.target) &&
+    !isEditableTarget(e) &&
     !e.target?.closest?.('[role="separator"], [role="slider"], [role="menu"]')
   )
 }
@@ -513,7 +508,7 @@ function onKeydown(e) {
   // Otherwise Escape unchecks the multi-select first; a second press closes the reader.
   if (
     e.key === 'Escape' &&
-    !isTypingTarget(e.target) &&
+    !isEditableTarget(e) &&
     !store.isCommandPaletteOpen &&
     !store.isComposerActive &&
     !document.querySelector('dialog[open], [aria-modal="true"]')
@@ -537,7 +532,7 @@ function onKeydown(e) {
     !e.ctrlKey &&
     !e.altKey &&
     !isOverlayCoveringInbox() &&
-    !isTypingTarget(e.target)
+    !isEditableTarget(e)
   ) {
     if (e.key === 'e' && activeFilter.value !== 'done') {
       e.preventDefault()
@@ -635,7 +630,7 @@ function onKeydown(e) {
     openEmail.value &&
     activeFilter.value !== 'done' &&
     !isOverlayCoveringInbox() &&
-    !isTypingTarget(e.target)
+    !isEditableTarget(e)
   ) {
     e.preventDefault()
     archiveOpenEmail()

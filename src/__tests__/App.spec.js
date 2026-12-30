@@ -101,6 +101,7 @@ async function render(path = '/') {
       stubs: {
         RouterLink: false,
         SidebarLayout: false,
+        ToastStack: false,
         AppTopBar,
         SearchOverlay: { name: 'SearchOverlay', props: ['initialQuery'], template: '<div />' },
       },

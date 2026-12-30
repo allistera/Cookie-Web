@@ -26,6 +26,8 @@ import { setCalendarsOwner } from './composables/calendarOwner'
 import { useCalendarRail } from './composables/useCalendarRail'
 import { useTasksRail } from './composables/useTasksRail'
 import { useTitleUnreadBadge } from './composables/useTitleUnreadBadge'
+import ToastStack from './components/ToastStack.vue'
+import { isEditableTarget } from './lib/dom'
 import { useAppBadge } from './composables/useAppBadge'
 import { useVisibleInterval } from './composables/useVisibleInterval'
 import { lazyComponent } from './router/chunkReload'
@@ -124,13 +126,6 @@ watch(
 const calendarRailDate = computed(() =>
   activeApp.value === 'documents' ? (documentsStoreRef.value?.openDocDailyDate ?? null) : null,
 )
-
-function isEditableTarget(event) {
-  const target = event.target instanceof Element ? event.target : null
-  if (!target) return false
-  if (target instanceof HTMLElement && target.isContentEditable) return true
-  return Boolean(target.closest('input, textarea, select, [contenteditable]'))
-}
 
 // ] shows or hides the calendar rail, [ the tasks rail.
 function onRailKeydown(event) {
@@ -311,25 +306,6 @@ function visibleBoxes(items) {
   return showMoreNav.value ? boxes : boxes.slice(0, more + 1)
 }
 
-// Undo-send toast: hovering pauses the countdown and reveals the Undo button;
-// leaving resumes it. Undo cancels the send and reopens the composer.
-const undoSendHover = ref(false)
-
-function onUndoSendEnter() {
-  undoSendHover.value = true
-  store.pausePendingSend()
-}
-
-function onUndoSendLeave() {
-  undoSendHover.value = false
-  store.resumePendingSend()
-}
-
-function undoSend() {
-  undoSendHover.value = false
-  store.undoPendingSend()
-}
-
 function onUndoKeydown(event) {
   const canUndo = store.pendingSend || toastStore.toasts.some((toast) => toast.action)
   if (
@@ -346,7 +322,6 @@ function onUndoKeydown(event) {
   }
 
   event.preventDefault()
-  if (store.pendingSend) undoSendHover.value = false
   store.undoLatestAction()
 }
 
@@ -1135,54 +1110,7 @@ onUnmounted(() => {
     </div>
 
     <!-- Toast notifications -->
-    <div class="toast-container" role="status" aria-live="polite">
-      <Transition name="toast">
-        <!-- aria-live="off": the countdown re-renders every second and would
-             otherwise be read out on every tick. The Undo button stays
-             mounted for the whole countdown (main.css reveals it on hover or
-             focus) so it can be tabbed to. -->
-        <div
-          v-if="store.pendingSend"
-          class="toast undo-send-toast"
-          :class="{ expanded: undoSendHover }"
-          aria-live="off"
-          @mouseenter="onUndoSendEnter"
-          @mouseleave="onUndoSendLeave"
-          @focusin="onUndoSendEnter"
-          @focusout="onUndoSendLeave"
-        >
-          <span class="toast-message">Sending in {{ store.pendingSend.secondsLeft }}</span>
-          <button class="undo-send-btn" @click="undoSend">Undo</button>
-        </div>
-      </Transition>
-      <TransitionGroup name="toast">
-        <div
-          v-for="toast in toastStore.toasts"
-          :key="toast.id"
-          class="toast"
-          :class="`toast-${toast.kind}`"
-          :role="toast.kind === 'error' ? 'alert' : null"
-          :aria-live="toast.kind === 'error' ? 'assertive' : null"
-        >
-          <span class="toast-message">{{ toast.message }}</span>
-          <button
-            v-if="toast.action"
-            class="toast-action"
-            @click="toastStore.runToastAction(toast.id)"
-          >
-            {{ toast.action.label }}
-          </button>
-          <button
-            class="toast-close"
-            title="Dismiss"
-            aria-label="Dismiss notification"
-            @click="toastStore.dismissToast(toast.id)"
-          >
-            <span class="material-symbols-outlined">close</span>
-          </button>
-        </div>
-      </TransitionGroup>
-    </div>
+    <ToastStack />
 
     <ComposerWindow v-if="composerLoaded" :self="user?.email" />
     <WindowDock v-if="store.dockTabs.length" />

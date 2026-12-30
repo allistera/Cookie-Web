@@ -8,7 +8,7 @@ import { mapEmailRow, useInboxStore } from '../stores/inbox'
 import { useToastStore } from '../stores/toasts'
 import { draftCommitmentReply } from '../stores/commitmentReply'
 import { commitmentsChanged } from '../composables/useDatedCommitments'
-import { useVisibleInterval } from '../composables/useVisibleInterval'
+import { useLocalToday } from '../composables/useLocalToday'
 import CommitmentTaskAction from '../components/CommitmentTaskAction.vue'
 import { commitmentPerson } from '../features/tasks/commitmentPerson'
 
@@ -29,19 +29,13 @@ const scanResult = ref('')
 const history = ref(false)
 const failedScan = ref(false)
 
-const londonDay = new Intl.DateTimeFormat('en-CA', {
-  timeZone: 'Europe/London',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-})
 const dayLabel = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'UTC',
   day: 'numeric',
   month: 'short',
   year: 'numeric',
 })
-const today = ref(londonDay.format(new Date()))
+const today = useLocalToday()
 const overdue = (item) => Boolean(item.dueOn && item.dueOn < today.value)
 const open = computed(() => commitments.value.filter((item) => item.status === 'open'))
 const groups = computed(() => {
@@ -134,9 +128,6 @@ async function change(item, status) {
   }
 }
 
-useVisibleInterval(() => {
-  today.value = londonDay.format(new Date())
-}, 60_000)
 onBeforeMount(() => void load())
 onUnmounted(() => controller.abort())
 </script>
