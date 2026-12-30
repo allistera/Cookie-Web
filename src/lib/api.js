@@ -1,5 +1,13 @@
 import { authHeaders } from './authHeaders'
+import { noteNetworkFailure } from './connectivity'
 import { isRawBody, jsonRequest } from './jsonRequest'
+
+const FETCH_NETWORK_TYPE_ERROR = /failed to fetch|networkerror|load failed/i
+
+function isAuthNetworkFailure(error) {
+  if (String(error?.error ?? '') === 'timeout') return true
+  return error instanceof TypeError && FETCH_NETWORK_TYPE_ERROR.test(String(error.message ?? ''))
+}
 
 /**
  * One Worker's API, signed with a bearer token and sent through jsonRequest,
@@ -34,12 +42,23 @@ export function api(base, headersFor = authHeaders) {
           body,
           headers: signedHeaders,
         })
+      const sign = async (forceRefresh = false) => {
+        try {
+          return forceRefresh
+            ? await authHeaders(extraHeaders, { cacheMode: 'off' })
+            : await headersFor(extraHeaders)
+        } catch (error) {
+          if (options.trackConnectivity !== false && isAuthNetworkFailure(error)) {
+            noteNetworkFailure()
+          }
+          throw error
+        }
+      }
       try {
-        return await send(await headersFor(extraHeaders))
+        return await send(await sign(false))
       } catch (error) {
         if (error?.status === 401 && retryAuth && headersFor === authHeaders) {
-          const refreshedHeaders = await authHeaders(extraHeaders, { cacheMode: 'off' })
-          return await send(refreshedHeaders)
+          return await send(await sign(true))
         }
         throw error
       }

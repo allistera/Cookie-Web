@@ -47,7 +47,6 @@ describe('jsonRequest', () => {
       method: 'POST',
       headers: { X: '1' },
       body: '{"a":1}',
-      signal: expect.any(AbortSignal),
     })
   })
 
@@ -64,7 +63,6 @@ describe('jsonRequest', () => {
       headers: {},
       cache: 'no-store',
       redirect: 'error',
-      signal: expect.any(AbortSignal),
     })
   })
 
@@ -193,7 +191,7 @@ describe('api', () => {
 
     expect(fetchMock.mock.calls[0]).toEqual([
       'https://labels.test/labels/rules?id=r+1',
-      { headers: { Authorization: 'Bearer tok' }, signal: expect.any(AbortSignal) },
+      { headers: { Authorization: 'Bearer tok' } },
     ])
     expect(fetchMock.mock.calls[1]).toEqual([
       'https://labels.test/labels/rules',
@@ -205,7 +203,6 @@ describe('api', () => {
           'X-Extra': '1',
         },
         body: '{"id":"r1"}',
-        signal: expect.any(AbortSignal),
       },
     ])
   })
@@ -236,7 +233,6 @@ describe('api', () => {
       method: 'POST',
       headers: { Authorization: 'Bearer own' },
       body: form,
-      signal: expect.any(AbortSignal),
     })
   })
 
@@ -250,7 +246,7 @@ describe('api', () => {
     })
   })
 
-  it('does not send when signing fails', async () => {
+  it('does not send when signing fails and marks auth network failures offline unless untracked', async () => {
     const fetchMock = stubFetch()
 
     await expect(
@@ -258,6 +254,21 @@ describe('api', () => {
         throw new Error('login_required')
       }).get('/x'),
     ).rejects.toThrow('login_required')
+    expect(isOnline.value).toBe(true)
+
+    await expect(
+      api('https://w.test', async () => {
+        throw new TypeError('Failed to fetch')
+      }).get('/x', UNTRACKED),
+    ).rejects.toThrow('Failed to fetch')
+    expect(isOnline.value).toBe(true)
+
+    await expect(
+      api('https://w.test', async () => {
+        throw new TypeError('Failed to fetch')
+      }).get('/x'),
+    ).rejects.toThrow('Failed to fetch')
+    expect(isOnline.value).toBe(false)
     expect(fetchMock).not.toHaveBeenCalled()
   })
 })

@@ -85,22 +85,37 @@ export async function jsonRequest(
     // GET is fetch's default, so it is left implicit.
     const options = method === 'GET' ? { ...init, headers } : { ...init, method, headers }
     if (body !== undefined) options.body = isRawBody(body) ? body : JSON.stringify(body)
-    if (resolvedTimeout && resolvedTimeout > 0) {
+    let fetchPromise
+    if (timeoutMs !== undefined && timeoutMs > 0) {
       timeoutController = new AbortController()
       timeoutId = setTimeout(
         () =>
           timeoutController.abort(
             new DOMException('The operation was aborted due to timeout', 'TimeoutError'),
           ),
-        resolvedTimeout,
+        timeoutMs,
       )
       options.signal = options.signal
         ? AbortSignal.any([options.signal, timeoutController.signal])
         : timeoutController.signal
+      fetchPromise = fetch(url, options)
+    } else if (resolvedTimeout && resolvedTimeout > 0) {
+      const rawFetch = fetch(url, options)
+      fetchPromise = Promise.race([
+        rawFetch,
+        new Promise((_resolve, reject) => {
+          timeoutId = setTimeout(() => {
+            rawFetch.catch(() => {})
+            reject(new DOMException('The operation was aborted due to timeout', 'TimeoutError'))
+          }, resolvedTimeout)
+        }),
+      ])
+    } else {
+      fetchPromise = fetch(url, options)
     }
     let response
     try {
-      response = await fetch(url, options)
+      response = await fetchPromise
     } catch (error) {
       if (trackConnectivity && isNetworkError(error)) noteNetworkFailure()
       throw error

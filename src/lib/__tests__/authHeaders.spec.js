@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { setAuth0Client } from '../../auth0-client'
 import { REDIRECT_LATCH_MS, authHeaders } from '../authHeaders'
-import { isOnline, noteNetworkSuccess } from '../connectivity'
 
 // The redirect latch is keyed on the client, so a fresh stub per test is all
 // the isolation these need — no module reset, and no re-importing auth0-vue.
@@ -50,15 +49,12 @@ describe('authHeaders', () => {
   })
 
   // A network blip is worth retrying; the session is still good.
-  it('rethrows an ordinary failure without sending anyone to log in and marks network failures offline', async () => {
-    noteNetworkSuccess()
-    const client = auth0Stub({ error: new TypeError('Failed to fetch') })
+  it('rethrows an ordinary failure without sending anyone to log in', async () => {
+    const client = auth0Stub({ error: new Error('network down') })
     const { authHeaders } = withClient(client)
 
-    await expect(authHeaders()).rejects.toThrow('Failed to fetch')
+    await expect(authHeaders()).rejects.toThrow('network down')
     expect(client.loginWithRedirect).not.toHaveBeenCalled()
-    expect(isOnline.value).toBe(false)
-    noteNetworkSuccess()
   })
 
   // This is the state a dead refresh token leaves you in: the cached ID token
