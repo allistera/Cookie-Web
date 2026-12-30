@@ -811,7 +811,9 @@ describe('TraditionalInboxView inbox tabs', () => {
     await nextTick()
     expect(tabTexts(wrapper)).toEqual(['Important 0'])
     expect(rowSubjects(wrapper)).toEqual([])
-    expect(wrapper.get('.ni-inbox-zero').text()).toBe('No important emails in your inbox.')
+    expect(wrapper.get('.ni-inbox-zero .empty-inbox-title').text()).toBe(
+      'No important emails in your inbox.',
+    )
 
     await wrapper.get('[aria-label="Resume inbox"]').trigger('click')
     expect(tabTexts(wrapper)).toEqual(['Docs 1', 'Team 2', 'Other 2'])

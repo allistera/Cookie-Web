@@ -2,7 +2,7 @@ import { FEED_ROUTE } from './theFeed'
 import { PAPER_TRAIL_ROUTE } from './paperTrail'
 
 export const mailTabs = [
-  { id: '', label: 'Needs you', path: '/mail', query: {}, empty: 'No emails need you right now.' },
+  { id: '', label: 'Needs you', path: '/mail', query: {}, empty: 'No emails in your inbox.' },
   {
     id: 'feed',
     label: 'Feed',

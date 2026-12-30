@@ -12,6 +12,7 @@ import { safeFeedLink } from '../features/mail/rssFeeds'
 import { FEED_ROUTE } from '../features/mail/theFeed'
 import { mailDate, mailPoints, mailTabs } from '../features/mail/mailView'
 import EmailBody from '../components/EmailBody.vue'
+import EmptyInboxState from '../components/EmptyInboxState.vue'
 import MailReply from '../components/MailReply.vue'
 
 const route = useRoute()
@@ -77,6 +78,10 @@ const email = computed(() => selected.value?.email)
 const post = computed(() => selected.value?.post)
 const loaded = computed(() => (tab.value.id ? store.isLabelLoaded : store.isInboxLoaded))
 const loading = computed(() => isLoadingMore.value || (isFeed.value && loadingPosts.value))
+const showEmptyInbox = computed(
+  () =>
+    !tab.value.id && !entries.value.length && loaded.value && !loading.value && !showLoadMore.value,
+)
 const points = computed(() =>
   email.value
     ? mailPoints(store.openEmailSummary, email.value.preview, store.openEmailText)
@@ -197,7 +202,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="mail-view">
+  <div class="mail-view" :class="{ 'is-empty': showEmptyInbox }">
     <section class="mail-list" aria-label="Mail">
       <div class="mail-header">
         <nav aria-label="Mail folders">
@@ -238,7 +243,7 @@ onBeforeUnmount(() => {
           </div>
         </details>
       </div>
-      <div ref="list" class="mail-rows">
+      <div v-if="!showEmptyInbox" ref="list" class="mail-rows">
         <p v-if="!loaded && !isLoadingMore" role="alert">
           Couldn’t load emails. <button type="button" @click="retry">Try again</button>
         </p>
@@ -269,8 +274,9 @@ onBeforeUnmount(() => {
       </div>
     </section>
 
+    <EmptyInboxState v-if="showEmptyInbox" />
     <article
-      v-if="selected"
+      v-else-if="selected"
       ref="pane"
       tabindex="-1"
       aria-labelledby="mail-heading"
@@ -400,6 +406,14 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   min-height: 0;
+}
+.mail-view.is-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+.mail-view.is-empty .mail-header {
+  width: min(100%, max(328px, 28%));
 }
 .mail-header,
 nav {
@@ -623,6 +637,9 @@ h1 {
   .mail-list,
   article {
     flex: none;
+  }
+  .mail-view.is-empty .mail-header {
+    width: 100%;
   }
   .mail-rows {
     max-height: 32vh;
