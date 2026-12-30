@@ -107,6 +107,41 @@ test('Today opens by default, combines real response shapes and lets one row exp
   const awayLink = page.getByRole('link', { name: 'Catch up on time away' })
   await expect(awayLink).toBeVisible()
   expect(await awayLink.evaluate((el) => getComputedStyle(el).textDecorationLine)).toBe('none')
+  const pauseButton = page.getByRole('button', { name: 'Pause inbox' })
+  await expect(pauseButton).toBeVisible()
+  await expect(pauseButton).toHaveAttribute('title', 'Pause inbox')
+  const awayBox = await awayLink.boundingBox()
+  const pauseBox = await pauseButton.boundingBox()
+  expect(pauseBox.width).toBe(44)
+  expect(pauseBox.height).toBe(44)
+  expect(pauseBox.x).toBeGreaterThanOrEqual(awayBox.x + awayBox.width)
+  expect(
+    await pauseButton.evaluate((el) => ({
+      background: getComputedStyle(el).backgroundColor,
+      radius: getComputedStyle(el).borderRadius,
+    })),
+  ).toEqual({ background: 'rgb(215, 225, 220)', radius: '50%' })
+  await expect(page.getByText(/Your inbox is paused\./)).toHaveCount(0)
+  await pauseButton.click()
+  await page.mouse.move(0, 0)
+  const resumeButton = page.getByRole('button', { name: 'Resume inbox' })
+  await expect(resumeButton).toBeVisible()
+  await expect(resumeButton).toHaveAttribute('title', 'Resume inbox')
+  expect(await resumeButton.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(
+    'rgb(14, 39, 29)',
+  )
+  await expect(
+    page.getByText(
+      'Your inbox is paused. Only important mail and notifications will appear until you resume.',
+    ),
+  ).toBeVisible()
+  await testInfo.attach('today-paused-1280', {
+    body: await page.screenshot({ animations: 'disabled' }),
+    contentType: 'image/png',
+  })
+  await resumeButton.click()
+  await expect(pauseButton).toBeVisible()
+  await expect(page.getByText(/Your inbox is paused\./)).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Evening edition' })).toHaveCount(0)
   const list = page.getByRole('list', { name: 'Needs your attention' })
   const rows = list.getByRole('listitem')
