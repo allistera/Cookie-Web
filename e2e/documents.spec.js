@@ -606,7 +606,10 @@ test('Document toolbar folds all sections and a contents link opens only its hea
   await expect(nested).toBeHidden()
   await expect(other).toBeHidden()
 
-  await page.getByRole('button', { name: 'Details', exact: true }).click()
+  await page
+    .getByRole('navigation', { name: 'Table of contents' })
+    .getByRole('button', { name: 'Details', exact: true })
+    .click()
   await expect(details).toBeFocused()
   await expect(nested).toBeVisible()
   await expect(other).toBeHidden()

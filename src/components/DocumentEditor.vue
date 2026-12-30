@@ -20,7 +20,7 @@ import { CodeBlockTool } from '../features/documents/codeBlockTool'
 import { ExcalidrawBlockTool } from '../features/documents/excalidrawBlockTool'
 import { KanbanBlockTool } from '../features/documents/kanbanBlockTool'
 import { LiveTaskListTool } from '../features/documents/liveTaskListTool'
-import { TocBlockTool } from '../features/documents/tocBlockTool'
+import { collectHeadings, TocBlockTool } from '../features/documents/tocBlockTool'
 import { createHeadingCollapse } from '../features/documents/headingCollapse'
 import { attachDocumentHistory } from '../features/documents/documentHistory'
 import { attachCodePaste } from '../features/documents/codePaste'
@@ -110,6 +110,8 @@ class InsertDateTool {
 // (and its debounce) belongs to the documents store, not this component.
 const props = defineProps({
   doc: { type: Object, required: true },
+  blocks: { type: Array, default: null },
+  tabKey: { type: String, default: '' },
   compact: { type: Boolean, default: false },
   // Only Daily notes (Daily/<year>/<month>/DD-MM-YY) actually sync a typed
   // time line into a real calendar event (Cookie-Worker's cookie-web-tasks/src/dailyEventSync.js) - the
@@ -123,7 +125,7 @@ const props = defineProps({
   // directly.
   onSave: { type: Function, default: null },
 })
-const emit = defineEmits(['dirty', 'markdown-cancel'])
+const emit = defineEmits(['dirty', 'markdown-cancel', 'headings'])
 
 const toasts = useToastStore()
 const documents = useDocumentsStore()
@@ -143,6 +145,8 @@ let editor = null
 // Collapsed-heading view state for the mounted editor (headingCollapse.js).
 let headingCollapse = null
 let detachEditorListeners = null
+let headingsFrame = null
+let lastHeadingsSignature = ''
 // Editor.js loads on the first mount (features/documents/editorJs.js). editorMount changes
 // on every mount and on unmount, so an instance whose load finishes after
 // either is never created. editorLoad settles once the current mount has its
@@ -263,9 +267,10 @@ async function serializeAndEmitBlocks() {
   if (!editor) return
   const activeEditor = editor
   const documentId = props.doc.id
+  const tabId = props.tabKey
   try {
     const blocks = await readBlocks(activeEditor)
-    props.onSave?.({ id: documentId, blocks })
+    props.onSave?.(tabId ? { id: documentId, tabId, blocks } : { id: documentId, blocks })
   } catch (error) {
     console.error('Reading editor content failed:', error)
   }
@@ -305,11 +310,56 @@ function setAllCollapsed(shouldCollapse) {
   headingCollapse?.setAllCollapsed(shouldCollapse)
 }
 
+function scheduleHeadingsEmit() {
+  if (headingsFrame !== null) return
+  headingsFrame = requestAnimationFrame(() => {
+    headingsFrame = null
+    if (!editorReady.value || !editor) return
+    const headings = collectHeadings(editor.blocks).map(({ id, index, level, text }) => ({
+      id,
+      index,
+      level,
+      text,
+    }))
+    const signature = JSON.stringify(headings.map(({ id, level, text }) => [id, level, text]))
+    if (signature === lastHeadingsSignature) return
+    lastHeadingsSignature = signature
+    emit('headings', headings)
+  })
+}
+
+function scrollToHeading({ id, text, level, occurrence = 0 } = {}) {
+  if (!editorReady.value || !editor) return
+  const headings = collectHeadings(editor.blocks)
+  const target =
+    (id && headings.find((entry) => entry.id === id)) ||
+    headings.filter((entry) => entry.text === text && entry.level === level)[occurrence] ||
+    headings[0]
+  if (!target) return
+  headingCollapse?.reveal(target.id, true)
+  target.element.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+  editor.caret?.setToBlock?.(target.index, 'end')
+}
+
+function activeHeadingIdAt(referenceTop) {
+  if (!editorReady.value || !editor) return ''
+  const headings = collectHeadings(editor.blocks)
+  let current = ''
+  for (const entry of headings) {
+    const top = entry.element.getBoundingClientRect().top
+    if (top <= referenceTop + 80) current = entry.id
+    else break
+  }
+  return current || headings[0]?.id || ''
+}
+
 defineExpose({
   flushPendingBlocks,
   snapshot,
   editorReady,
   setAllCollapsed,
+  scrollToHeading,
+  activeHeadingIdAt,
   markdownOpen,
   toggleMarkdown,
   exportToPDF,
@@ -326,6 +376,7 @@ function refreshChecklistTasks() {
 function onBlocksChanged() {
   scheduleBlocksSave()
   headingCollapse?.refresh()
+  scheduleHeadingsEmit()
   if (props.dailyDate) highlightScheduleLines(holder.value)
   refreshChecklistTasks()
 }
@@ -388,9 +439,13 @@ function mountEditor() {
   // their input internally, and structuredClone cannot copy a Vue Proxy, so
   // hand the editor a plain detached copy of the persisted block data, with
   // its inline HTML sanitised (display only: nothing is saved back for it).
-  const blocks = Array.isArray(props.doc.blocks)
-    ? sanitizeEditorBlocks(toPlain(props.doc.blocks))
-    : []
+  if (headingsFrame !== null) {
+    cancelAnimationFrame(headingsFrame)
+    headingsFrame = null
+  }
+  lastHeadingsSignature = ''
+  const sourceBlocks = props.blocks ?? props.doc.blocks
+  const blocks = Array.isArray(sourceBlocks) ? sanitizeEditorBlocks(toPlain(sourceBlocks)) : []
   loadAndCreateEditor(blocks)
 }
 
@@ -415,8 +470,9 @@ function loadAndCreateEditor(blocks) {
 // blocks are still the content.
 function onOnline() {
   if (!editorLoadFailed || !holder.value) return
+  const sourceBlocks = props.blocks ?? props.doc.blocks
   loadAndCreateEditor(
-    Array.isArray(props.doc.blocks) ? sanitizeEditorBlocks(toPlain(props.doc.blocks)) : [],
+    Array.isArray(sourceBlocks) ? sanitizeEditorBlocks(toPlain(sourceBlocks)) : [],
   )
 }
 
@@ -464,19 +520,23 @@ function createEditor({ EditorJS, Header, List, Delimiter, ImageTool, DragDrop }
       // Code is attached first so it claims a paste before the table handler.
       const detachCode = attachCodePaste({ editor, holder: holder.value })
       const detachTable = attachTablePaste({ editor, holder: holder.value })
+      const onHeadingInput = () => scheduleHeadingsEmit()
+      holder.value.addEventListener('input', onHeadingInput)
       detachEditorListeners = () => {
         history.detach()
         history = null
         detachCode()
         detachTable()
+        holder.value?.removeEventListener('input', onHeadingInput)
       }
       headingCollapse = createHeadingCollapse({
         editor,
         holder: holder.value,
-        docId: props.doc.id,
+        docId: props.tabKey ? `${props.doc.id}:${props.tabKey}` : props.doc.id,
       })
       if (props.dailyDate) highlightScheduleLines(holder.value)
       refreshChecklistTasks()
+      scheduleHeadingsEmit()
     },
   })
 }
@@ -510,6 +570,10 @@ onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', onVisibilityChange)
   // An Editor.js load still in flight creates no instance after this.
   editorMount++
+  if (headingsFrame !== null) {
+    cancelAnimationFrame(headingsFrame)
+    headingsFrame = null
+  }
   const activeEditor = editor
   headingCollapse?.destroy()
   headingCollapse = null

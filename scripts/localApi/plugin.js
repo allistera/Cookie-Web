@@ -2083,10 +2083,10 @@ export function localApiPlugin() {
 
   const handleWorkerDocuments = async (req, res, state, url) => {
     await ensureStubDocuments(state)
-    const stripBlocks = ({ blocks: _blocks, ...doc }) => doc
+    const stripBlocks = ({ blocks: _blocks, tabs: _tabs, ...doc }) => doc
     // As in the Worker: every row carries its colour, but the properties
     // only come with the document itself and with what a save returns.
-    const listRow = ({ blocks: _blocks, properties: _properties, ...doc }) => ({
+    const listRow = ({ blocks: _blocks, tabs: _tabs, properties: _properties, ...doc }) => ({
       ...doc,
       color: doc.color ?? null,
     })
@@ -2253,6 +2253,7 @@ export function localApiPlugin() {
         color: null,
         properties: [],
         blocks: structuredClone(template?.blocks ?? []),
+        tabs: [],
         created_at: now(),
         updated_at: now(),
       }
@@ -2296,15 +2297,16 @@ export function localApiPlugin() {
       if (Object.hasOwn(body, 'emoji')) document.emoji = body.emoji
       if (Object.hasOwn(body, 'starred')) document.starred = body.starred
       if (Object.hasOwn(body, 'folderId')) document.folder_id = body.folderId
-      // blocks and properties are jsonb columns: they come back in its key order.
+      // blocks, tabs and properties are jsonb columns: they come back in its key order.
       if (Object.hasOwn(body, 'blocks')) document.blocks = jsonbOrder(body.blocks)
+      if (Object.hasOwn(body, 'tabs')) document.tabs = jsonbOrder(body.tabs)
       if (Object.hasOwn(body, 'tags')) document.tags = [...new Set(body.tags)]
       if (Object.hasOwn(body, 'properties')) document.properties = jsonbOrder(body.properties)
       if (Object.hasOwn(body, 'color')) document.color = body.color
       // Version history labels a version by who wrote it. Unlike the Worker,
       // a save here never snapshots: e2e seeds versions through
       // POST /documents/versions.
-      if (['title', 'blocks', 'emoji', 'color'].some((key) => Object.hasOwn(body, key)))
+      if (['title', 'blocks', 'tabs', 'emoji', 'color'].some((key) => Object.hasOwn(body, key)))
         document.content_source = body.source ?? 'you'
       document.updated_at = now()
       return json(res, { document: withProperties(stripBlocks(document)) })
