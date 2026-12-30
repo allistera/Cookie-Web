@@ -909,7 +909,7 @@ test('Marking a built-in task done removes it from AI Today and confirms with a 
 })
 
 test('AI Today reschedules a to-do through its day menu', async ({ page }) => {
-  const now = new Date(2026, 6, 24, 17, 30)
+  const now = new Date(2026, 6, 24, 18, 30)
   await page.clock.setFixedTime(now)
   const posts = []
   await page.route(`${TASKS_API_URL}/tasks`, async (route) => {
