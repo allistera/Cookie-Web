@@ -5,6 +5,7 @@ import TodayTimeline from '../components/TodayTimeline.vue'
 import { useDatedCommitments } from '../composables/useDatedCommitments'
 import { useTodayCalendarEvents } from '../composables/useTodayCalendarEvents'
 import { useVisibleInterval } from '../composables/useVisibleInterval'
+import { pauseInbox, resumeInbox } from '../features/mail/inboxPause'
 import { attentionHeading, dueLabel, todayRows, todayTimeline } from '../features/mail/today'
 import { addDays, toIso } from '../features/tasks/taskSchedule'
 import { draftCommitmentReply } from '../stores/commitmentReply'
@@ -132,6 +133,14 @@ async function remind(row) {
   }
 }
 
+const inboxPaused = computed(() => inbox.inboxPause !== null)
+
+function togglePause() {
+  if (!inbox.userId) return
+  if (inboxPaused.value) resumeInbox(inbox.userId)
+  else pauseInbox(inbox.userId)
+}
+
 async function draft(row) {
   if (busy.value) return
   busy.value = row.key
@@ -154,12 +163,56 @@ async function draft(row) {
       <section aria-labelledby="today-heading">
         <div class="date-row">
           <time class="today-date" :datetime="day">{{ date.format(now) }}</time>
-          <RouterLink to="/today/away">Catch up on time away</RouterLink>
+          <div class="date-actions">
+            <RouterLink to="/today/away">Catch up on time away</RouterLink>
+            <button
+              type="button"
+              class="pause-button"
+              :class="{ paused: inboxPaused }"
+              :disabled="!inbox.userId"
+              :title="inboxPaused ? 'Resume inbox' : 'Pause inbox'"
+              :aria-label="inboxPaused ? 'Resume inbox' : 'Pause inbox'"
+              @click="togglePause"
+            >
+              <svg
+                v-if="inboxPaused"
+                aria-hidden="true"
+                width="16"
+                height="16"
+                viewBox="0 0 20 20"
+                fill="currentColor"
+              >
+                <path
+                  d="M6.4 4.2a.9.9 0 0 1 1.37-.77l8.6 5.3a.9.9 0 0 1 0 1.54l-8.6 5.3a.9.9 0 0 1-1.37-.77V4.2Z"
+                />
+              </svg>
+              <svg
+                v-else
+                aria-hidden="true"
+                width="16"
+                height="16"
+                viewBox="0 0 20 20"
+                fill="currentColor"
+              >
+                <rect x="5.25" y="3.5" width="3.25" height="13" rx="1.2" />
+                <rect x="11.5" y="3.5" width="3.25" height="13" rx="1.2" />
+              </svg>
+            </button>
+          </div>
         </div>
-        <h1 id="today-heading" ref="title" tabindex="-1" aria-live="polite">
+        <h1
+          id="today-heading"
+          ref="title"
+          tabindex="-1"
+          aria-live="polite"
+          :class="{ 'has-paused-note': inboxPaused }"
+        >
           {{ availability }}
           <span>{{ count }}</span>
         </h1>
+        <p v-if="inboxPaused" class="paused-note" role="status">
+          Your inbox is paused. Only important mail and notifications will appear until you resume.
+        </p>
 
         <div v-if="error" class="notice" role="alert">
           {{ error }} <button type="button" @click="refresh">Try again</button>
@@ -295,11 +348,48 @@ async function draft(row) {
   column-gap: var(--space-2);
   margin-block: -10px;
 }
+.date-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
 .date-row a {
   font-size: 15px;
   color: var(--heading-accent);
 }
+.pause-button {
+  width: var(--target-size);
+  height: var(--target-size);
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--sage);
+  color: var(--cookie-ink);
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast);
+}
+.pause-button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--sage) 86%, var(--cookie-ink));
+}
+.pause-button.paused {
+  background: var(--cookie-ink);
+  color: var(--cookie-paper);
+}
+.pause-button.paused:hover:not(:disabled) {
+  background: var(--cookie-forest);
+}
+.pause-button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pause-button {
+    transition: none;
+  }
+}
 .today-date,
+.paused-note,
 .notice,
 .filing,
 .detail p,
@@ -314,6 +404,13 @@ h1 {
   letter-spacing: var(--heading-tracking);
   line-height: 1.12;
   text-wrap: balance;
+}
+h1.has-paused-note {
+  margin-bottom: var(--space-2);
+}
+.paused-note {
+  margin: 0 0 36px;
+  font-size: 15px;
 }
 h1 span {
   display: block;
@@ -471,6 +568,12 @@ button:disabled {
   }
   h1 {
     margin-bottom: var(--space-4);
+  }
+  h1.has-paused-note {
+    margin-bottom: var(--space-2);
+  }
+  .paused-note {
+    margin-bottom: var(--space-3);
   }
   .row-top {
     gap: var(--space-1);
