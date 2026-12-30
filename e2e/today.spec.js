@@ -117,7 +117,17 @@ test('Today opens by default, combines real response shapes and lets one row exp
   const review = page.getByRole('button', { name: 'Review reply' })
   await expect(review).toBeVisible()
   await expect(page.getByText('4 hr 25 min free')).toBeVisible()
-  await expect(page.getByText('Breakfast')).toHaveCount(0)
+  const calendar = page.getByRole('complementary', { name: "Today's calendar" })
+  const breakfast = calendar.getByRole('link', { name: 'Breakfast' })
+  await expect(calendar.getByText('Now', { exact: true })).toBeInViewport()
+  await expect(breakfast).not.toBeInViewport()
+  await calendar.hover()
+  await page.mouse.wheel(0, -300)
+  await expect(breakfast).toBeInViewport()
+  await expect(breakfast).toHaveAttribute('href', '/plan/calendar?date=2026-07-14&event=early')
+  await expect(title).toContainText('Clear until 13:45.')
+  await page.mouse.wheel(0, 300)
+  await expect(breakfast).not.toBeInViewport()
   await expect(page.getByRole('link', { name: 'Design review' })).toHaveAttribute(
     'href',
     '/plan/calendar?date=2026-07-14&event=call',

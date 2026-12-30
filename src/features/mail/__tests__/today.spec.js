@@ -61,16 +61,22 @@ describe('Today actions', () => {
 describe('Today availability', () => {
   const now = new Date(2026, 6, 14, 9, 15)
   const event = (start, duration) => ({ start, duration, date: '2026-07-14' })
-  it('keeps all-day entries separate, skips past events and measures free time', () => {
+  it('keeps ended events above Now without counting them towards free time', () => {
     const holiday = { allDay: true }
-    const result = todayTimeline(
-      [holiday, event('09:00', 15), event('11:30', 30), event('12:05', 15)],
-      now,
-    )
+    const finished = event('09:00', 15)
+    const result = todayTimeline([holiday, finished, event('11:30', 30), event('12:05', 15)], now)
     expect(result.heading).toBe('Clear until 11:30.')
     expect(result.allDay).toEqual([holiday])
+    expect(result.past).toEqual([{ event: finished, start: '09:00', end: '09:15' }])
     expect(result.entries.map((entry) => entry.gap)).toEqual(['2 hr 15 min free', '5 min free'])
     expect(result.time).toBe('09:15')
+  })
+  it('keeps earlier meetings in time order when nothing remains', () => {
+    const earlier = [event('07:00', 60), event('07:30', 15)]
+    const result = todayTimeline(earlier, now)
+    expect(result.past.map((entry) => entry.event)).toEqual(earlier)
+    expect(result.entries).toEqual([])
+    expect(result.heading).toBe('Clear for the rest of today.')
   })
   it('does not report gaps inside overlapping or contiguous events', () => {
     const result = todayTimeline(

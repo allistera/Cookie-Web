@@ -107,6 +107,7 @@ export function todayTimeline(events, now) {
   let busyUntil = at
   let currentEnd = at
   const entries = []
+  const past = []
   const allDay = []
   for (const event of events) {
     if (event.allDay) {
@@ -115,14 +116,17 @@ export function todayTimeline(events, now) {
     }
     const start = timeStringToMinutes(String(event.start))
     const end = start + Number(event.duration)
-    if (!Number.isFinite(end) || end <= at) continue
+    if (!Number.isFinite(end)) continue
+    const entry = { event, start: time(start), end: time(end) }
+    if (end <= at) {
+      past.push(entry)
+      continue
+    }
     const free = Math.max(0, start - busyUntil)
     const ongoing = start <= at
     if (start <= currentEnd) currentEnd = Math.max(currentEnd, end)
     entries.push({
-      event,
-      start: time(start),
-      end: time(end),
+      ...entry,
       free,
       gap: free ? gap(free) : '',
       ongoing,
@@ -139,5 +143,5 @@ export function todayTimeline(events, now) {
       : busyUntil <= 1080 && at < 1080
         ? 'Evening is free'
         : 'No more events today'
-  return { entries, allDay, heading, time: time(at), tail }
+  return { past, entries, allDay, heading, time: time(at), tail }
 }
