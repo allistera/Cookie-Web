@@ -29,6 +29,7 @@ export const useInboxStore = defineStore('inbox', {
     traditionalEmails: [],
     unreadInboxCount: 0,
     userId: null, // the authenticated user's uuid, for the Realtime inbox-ping channel
+    realtimeVersion: 0, // bumped on realtime pings/catch-ups so live views like Today refresh immediately
     ntfySubscription: null,
     isInboxStateLoaded: false,
     isInboxLoaded: false,

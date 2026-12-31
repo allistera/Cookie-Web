@@ -237,6 +237,7 @@ export function useRealtimeInbox(store, realtimeRef, isAuthenticated, router) {
   // Visibility/reconnect catch-ups may have missed any kind of ping.
   function catchUp() {
     openThreadDirty = true
+    store.realtimeVersion = (store.realtimeVersion ?? 0) + 1
     refreshNow()
   }
 
@@ -394,6 +395,7 @@ export function useRealtimeInbox(store, realtimeRef, isAuthenticated, router) {
         onMessage(payload) {
           const ping = parsePing(payload)
           if (!ping || socket !== created) return
+          store.realtimeVersion = (store.realtimeVersion ?? 0) + 1
           // Reminders and automation pushes are time-sensitive even in a
           // focused tab and have no mail to refresh or classify.
           if (ping.op === 'REMINDER') {
@@ -464,6 +466,7 @@ export function useRealtimeInbox(store, realtimeRef, isAuthenticated, router) {
           // Keep checking until the server advances the timestamp. The
           // device clock can be fast or the first refresh can be offline.
           timer = setTimeout(arm, 30_000)
+          store.realtimeVersion = (store.realtimeVersion ?? 0) + 1
           if (!store.activeSearchQuery) void Promise.resolve(store.refreshInbox()).catch(() => {})
         }
       }
