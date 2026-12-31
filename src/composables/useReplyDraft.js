@@ -271,11 +271,11 @@ export function useReplyDraft(readerActions, { includeSaved = false } = {}) {
     replyFollowUpAt.value = null
     replyFollowUpOpen.value = false
     // Discard is explicit: unlike navigating away, it should leave no saved
-    // draft behind. consumeReplyDraft() also cancels any queued autosave, so
-    // nothing re-creates the row a moment later.
+    // draft behind. discardReplyDraft() also cancels any queued autosave and
+    // waits for one in flight, so nothing re-creates the row a moment later.
     pendingReplyDraft.value = null
     store.discardComposerRecovery(store.replyRecoveryId)
-    store.discardDraft(store.consumeReplyDraft())
+    store.discardReplyDraft()
     // Files picked for a reply that is being thrown away have no other owner,
     // so reclaim their bytes now instead of leaving them to the orphan sweep.
     const abandoned = replyAttachments.value

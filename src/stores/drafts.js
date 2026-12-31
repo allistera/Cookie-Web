@@ -762,6 +762,18 @@ export const drafts = {
     return draftId
   },
 
+  // Throws the reply away. A save already on its way could create the row, or
+  // create it again after the delete, so the delete waits for it.
+  async discardReplyDraft() {
+    const draftId = this.consumeReplyDraft()
+    if (replySavesPending === 0) return this.discardDraft(draftId)
+    const handoff = this.settleReplyHandoff()
+    const generation = this.composeGeneration
+    const lateDraftId = await (handoff ?? replySaveChain.then(() => null))
+    if (generation !== this.composeGeneration) return
+    await this.discardDraft(draftId ?? lateDraftId)
+  },
+
   settleReplyHandoff() {
     const handoff = replyHandoff
     replyHandoff = null
