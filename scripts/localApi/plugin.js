@@ -2293,6 +2293,7 @@ export function localApiPlugin() {
       if (body.updatedAt && Date.parse(body.updatedAt) !== Date.parse(document.updated_at)) {
         return json(res, { error: 'Document was updated elsewhere — reload and retry' }, 409)
       }
+      const previousUpdatedAt = document.updated_at
       if (Object.hasOwn(body, 'title')) document.title = body.title
       if (Object.hasOwn(body, 'emoji')) document.emoji = body.emoji
       if (Object.hasOwn(body, 'starred')) document.starred = body.starred
@@ -2309,7 +2310,7 @@ export function localApiPlugin() {
       if (['title', 'blocks', 'tabs', 'emoji', 'color'].some((key) => Object.hasOwn(body, key)))
         document.content_source = body.source ?? 'you'
       document.updated_at = now()
-      return json(res, { document: withProperties(stripBlocks(document)) })
+      return json(res, { document: withProperties(stripBlocks(document)), previousUpdatedAt })
     }
     if (req.method === 'DELETE') {
       if (body.kind === 'folder') {

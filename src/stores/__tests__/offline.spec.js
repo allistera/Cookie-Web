@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import DocumentEditor from '../../components/DocumentEditor.vue'
 import { isOnline, resetConnectivityForTests } from '../../lib/connectivity'
 import { localToday } from '../../lib/localDate'
-import { setOfflineOwner } from '../../lib/offlineCache'
+import { readOfflineCache, setOfflineOwner } from '../../lib/offlineCache'
 import { OUTBOX_STORE, createOfflineDb, setOfflineDb } from '../../lib/offlineDb'
 import {
   enqueueOutbox,
@@ -1819,9 +1819,15 @@ describe('documents store offline', () => {
       const saved = store.flushPendingSave()
       const starred = store.toggleStar(DOC.id)
       const confirmContent = () =>
-        content.resolve({ document: { id: DOC.id, updated_at: 't1', starred: false } })
+        content.resolve({
+          document: { id: DOC.id, updated_at: 't1', starred: false },
+          previousUpdatedAt: 't0',
+        })
       const confirmStar = () =>
-        metadata.resolve({ document: { id: DOC.id, updated_at: 't2', starred: true } })
+        metadata.resolve({
+          document: { id: DOC.id, updated_at: 't2', starred: true },
+          previousUpdatedAt: 't1',
+        })
       if (first === 'metadata') {
         confirmStar()
         await starred
@@ -1901,6 +1907,101 @@ describe('documents store offline', () => {
       expect(notify).not.toHaveBeenCalled()
     },
   )
+
+  it('keeps another tab edited elsewhere when an offline edit to one tab is sent', async () => {
+    const tab = (id, text) => ({
+      id,
+      parentId: null,
+      title: id,
+      blocks: [{ id: `${id}-1`, type: 'paragraph', data: { text } }],
+    })
+    const doc = { ...DOC, blocks: tab('a', 'A').blocks, tabs: [tab('a', 'A'), tab('b', 'B')] }
+    vi.stubGlobal('fetch', documentRoutes({ GET: () => ok({ document: doc }) }))
+    const store = prepare(useDocumentsStore())
+    await store.openDocument(doc.id)
+    await vi.waitFor(async () => expect(await db.getAll('cache')).toHaveLength(2))
+
+    vi.stubGlobal('fetch', vi.fn(offline))
+    for (const text of ['Draft', 'A local']) {
+      const tabs = [tab('a', text), tab('b', 'B')]
+      store.scheduleContentSave(doc.id, { blocks: tabs[0].blocks, tabs })
+      await store.flushPendingSave()
+    }
+
+    const latest = { ...doc, tabs: [tab('a', 'A'), tab('b', 'B remote')], updated_at: 't1' }
+    const patch = vi.fn((url, body) =>
+      body.updatedAt === 't0'
+        ? { ok: false, status: 409, json: async () => ({}) }
+        : ok({ document: { id: doc.id, updated_at: 't2' } }),
+    )
+    vi.stubGlobal('fetch', documentRoutes({ GET: () => ok({ document: latest }), PATCH: patch }))
+    expect(await flushOutbox()).toMatchObject({ replayed: 1, remaining: 0 })
+
+    const merged = [tab('a', 'A local'), tab('b', 'B remote')]
+    expect(patch.mock.calls[1][1]).toEqual({
+      id: doc.id,
+      blocks: merged[0].blocks,
+      tabs: merged,
+      updatedAt: 't1',
+    })
+    // The editor must not hold, and later save back, the old second tab.
+    expect(store.openDoc.tabs).toEqual(merged)
+    expect(store.editorRevision).toBe(1)
+    const cached = await readOfflineCache(`document:${doc.id}`)
+    expect(cached.value.tabs).toEqual(merged)
+  })
+
+  it('shows the tabs saved elsewhere after a title written offline is sent', async () => {
+    const tab = (text) => ({
+      id: 'a',
+      parentId: null,
+      title: 'a',
+      blocks: [{ id: '1', type: 'paragraph', data: { text } }],
+    })
+    const doc = { ...DOC, blocks: tab('Old').blocks, tabs: [tab('Old')] }
+    vi.stubGlobal('fetch', documentRoutes({ GET: () => ok({ document: doc }) }))
+    const store = prepare(useDocumentsStore())
+    await store.openDocument(doc.id)
+    vi.stubGlobal('fetch', vi.fn(offline))
+    store.scheduleContentSave(doc.id, { title: 'Plan v2' })
+    await store.flushPendingSave()
+
+    const latest = { ...doc, blocks: tab('New').blocks, tabs: [tab('New')], updated_at: 't1' }
+    const patch = (url, body) =>
+      body.updatedAt === 't0'
+        ? { ok: false, status: 409, json: async () => ({}) }
+        : ok({ document: { id: doc.id, title: body.title, updated_at: 't2' } })
+    vi.stubGlobal('fetch', documentRoutes({ GET: () => ok({ document: latest }), PATCH: patch }))
+    expect(await flushOutbox()).toMatchObject({ replayed: 1, remaining: 0 })
+    expect(store.openDoc.tabs).toEqual([tab('New')])
+  })
+
+  it('does not take a star for the body when the document is reopened offline', async () => {
+    vi.stubGlobal(
+      'fetch',
+      documentRoutes({
+        PATCH: () =>
+          ok({
+            document: { id: DOC.id, updated_at: 't2', starred: true },
+            previousUpdatedAt: 't1',
+          }),
+      }),
+    )
+    const store = prepare(useDocumentsStore())
+    await store.loadWorkspace()
+    await store.openDocument(DOC.id)
+    await vi.waitFor(async () => expect(await db.getAll('cache')).toHaveLength(3))
+    await store.toggleStar(DOC.id)
+
+    freshPinia()
+    vi.stubGlobal('fetch', vi.fn(offline))
+    const reopened = prepare(useDocumentsStore())
+    await reopened.openDocument(DOC.id)
+    expect(reopened.openDoc).toMatchObject({ starred: true, updated_at: 't0' })
+    reopened.scheduleContentSave(DOC.id, { title: 'Offline' })
+    await reopened.flushPendingSave()
+    expect(await outboxPayloads()).toEqual([{ id: DOC.id, title: 'Offline', updatedAt: 't0' }])
+  })
 
   it('keeps the edit pending with a save error when the queue cannot be written', async () => {
     vi.stubGlobal('fetch', documentRoutes())

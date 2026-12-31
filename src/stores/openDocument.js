@@ -4,8 +4,17 @@ import {
   scheduleContentSave,
   flushPendingSave,
   mergeDocumentBlocks,
+  mergeDocumentTabs,
+  adoptSavedDocument,
+  latestOwnVersion,
+  recordOwnWrite,
   discardPendingSave,
 } from '../features/documents/documentSaves'
+import {
+  primaryTabBlocks,
+  resolveDocumentTabs,
+  updateDocumentTabBlocks,
+} from '../features/documents/documentTabs'
 import { isNetworkError } from '../lib/connectivity'
 import {
   cacheDocumentUpdate,
@@ -151,8 +160,10 @@ export const openDocument = {
         payload[field],
       ]),
     )
-    this.openDoc = { ...cached.value, ...edits }
     this.openBlocksUpdatedAt = cached.blocksUpdatedAt ?? cached.value.updated_at
+    // The version of the body on screen, not of a later star or move: the
+    // next save's conflict check is about what this editor holds.
+    this.openDoc = { ...cached.value, ...edits, updated_at: this.openBlocksUpdatedAt }
     return true
   },
 
@@ -160,6 +171,7 @@ export const openDocument = {
     if (entry && !(await stillQueued(entry))) return
     let body = payload
     let latestBlocks
+    let tabs = payload.tabs
     let result
     try {
       result = await this.request('PATCH', { body, owner })
@@ -177,11 +189,25 @@ export const openDocument = {
       body = { ...payload, updatedAt: latest.updated_at }
       if (payload.blocks)
         body.blocks = mergeDocumentBlocks(entry?.baseBlocks, payload.blocks, latest.blocks)
+      if (payload.tabs) {
+        tabs = mergeDocumentTabs(entry?.baseTabs, payload.tabs, resolveDocumentTabs(latest))
+        body.tabs = tabs
+        // `blocks` mirrors the first tab.
+        body.blocks = primaryTabBlocks(tabs)
+      } else if (latest.tabs?.length) {
+        tabs = resolveDocumentTabs(latest)
+        if (body.blocks) {
+          // The Worker writes a body sent without tabs to the first root tab.
+          const main = tabs.find((tab) => tab.parentId === null)
+          tabs = updateDocumentTabBlocks(tabs, main.id, body.blocks)
+        }
+      }
       result = await this.request('PATCH', { body, owner })
     }
     if (entry && !(await stillQueued(entry))) return
     const { blocks: returnedBlocks, ...document } = result.document
     const blocks = body.blocks ?? returnedBlocks ?? latestBlocks
+    recordOwnWrite(this, payload.id, body.updatedAt, document.updated_at)
     const row = this.documents.find((doc) => doc.id === payload.id)
     if (row && !(row.updated_at > document.updated_at)) {
       const previous = { ...row }
@@ -193,19 +219,22 @@ export const openDocument = {
       this.saveState !== 'saving' &&
       this.saveState !== 'error'
     ) {
-      if (!(this.openDoc.updated_at > document.updated_at)) Object.assign(this.openDoc, document)
+      adoptSavedDocument(this, payload.id, document)
       // Metadata can be newer even when the editor still has the pre-merge
       // body. Editor.js reads blocks on mount, so refresh only changed bodies.
       if (blocks && !(this.openBlocksUpdatedAt > document.updated_at)) {
         this.openBlocksUpdatedAt = document.updated_at
-        if (!deepEqual(this.openDoc.blocks, blocks)) {
-          this.openDoc.blocks = blocks
-          this.editorRevision++
-        }
+        const tabsChanged = tabs && !deepEqual(this.openDoc.tabs, tabs)
+        if (tabsChanged) this.openDoc.tabs = tabs
+        const blocksChanged = !deepEqual(this.openDoc.blocks, blocks)
+        if (blocksChanged) this.openDoc.blocks = blocks
+        if (tabsChanged || blocksChanged) this.editorRevision++
       }
       if (this.saveState === 'offline') this.saveState = 'saved'
     }
-    await cacheDocumentUpdate(payload.id, { ...document, blocks }, owner)
+    await cacheDocumentUpdate(payload.id, { ...document, blocks, tabs }, owner, (version) =>
+      latestOwnVersion(this, payload.id, version),
+    )
   },
 
   // The editor debounces block serialization before it hands anything to

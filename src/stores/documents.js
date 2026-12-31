@@ -5,6 +5,8 @@ import {
   restorePendingSave,
   discardPendingSave,
   forgetDeletedDocument,
+  latestOwnVersion,
+  recordOwnWrite,
 } from '../features/documents/documentSaves'
 
 import { authHeaders as buildAuthHeaders } from '../lib/authHeaders'
@@ -562,25 +564,29 @@ export const useDocumentsStore = defineStore('documents', {
       Object.assign(row, fields)
       this.syncDocumentPages(row, beforeOptimistic)
       try {
-        const { document } = await this.request('PATCH', { body: { id, ...patch } })
+        const { document, previousUpdatedAt } = await this.request('PATCH', {
+          body: { id, ...patch },
+        })
+        // The open document's next content save sends its own updated_at as
+        // the conflict check. It moves on to this PATCH's version only when
+        // the PATCH landed on the version it holds; otherwise someone else
+        // edited the document in between and that save must still conflict.
+        // A Worker that predates previousUpdatedAt cannot say.
+        const open = this.openDoc?.id === id ? this.openDoc : null
+        const replaced = previousUpdatedAt ?? (open ?? row).updated_at
+        recordOwnWrite(this, id, replaced, document.updated_at)
+        if (open) open.updated_at = latestOwnVersion(this, id, open.updated_at)
         if (document.updated_at && String(document.updated_at) > String(row.updated_at ?? ''))
           row.updated_at = document.updated_at
-        // The open document's next content save sends its own updated_at as
-        // the conflict check, so it must see this PATCH's newer one too.
-        const open = this.openDoc?.id === id ? this.openDoc : null
-        if (
-          open &&
-          document.updated_at &&
-          String(document.updated_at) > String(open.updated_at ?? '')
-        )
-          open.updated_at = document.updated_at
         for (const key of Object.keys(fields)) {
           if (seq > (state.versions[key] ?? 0)) {
             state.confirmed[key] = Object.hasOwn(document, key) ? document[key] : fields[key]
             state.versions[key] = seq
           }
         }
-        await cacheDocumentUpdate(id, document, owner)
+        await cacheDocumentUpdate(id, document, owner, (version) =>
+          latestOwnVersion(this, id, version),
+        )
       } catch (error) {
         console.error('Failed to update document:', error)
         this.notify('Failed to update the document.', 'error')
