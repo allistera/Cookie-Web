@@ -53,8 +53,12 @@ describe('usePlan', () => {
     await settle()
     expect([treeReads, eventReads]).toEqual([1, 1])
   }
+  // A reload after an edit waits for a timer, which flushing promises alone may
+  // not reach; a longer timer set afterwards always fires after it.
   const settle = async () => {
-    for (let i = 0; i < 4; i += 1) await flushPromises()
+    await flushPromises()
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    await flushPromises()
   }
   const edit = () =>
     useTaskItemsStore().request('PATCH', { body: { id: TASK.id, content: 'Water ferns' } })
