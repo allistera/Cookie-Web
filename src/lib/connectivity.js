@@ -14,10 +14,11 @@ export const isOnline = readonly(online)
 // fetch", "NetworkError when attempting to fetch resource.", "Load failed");
 // an HTTP failure comes back as a response, or as the stores' own Error
 // carrying a status. The Auth0 SDK surfaces a stalled token request as a
-// GenericError whose code is 'timeout'.
+// GenericError whose code is 'timeout', and a Worker that never answers ends in
+// jsonRequest's TimeoutError.
 export function isNetworkError(error) {
   if (error instanceof TypeError && error.status === undefined) return true
-  return String(error?.error ?? '') === 'timeout'
+  return error?.name === 'TimeoutError' || String(error?.error ?? '') === 'timeout'
 }
 
 function becomeOnline(source) {

@@ -384,6 +384,8 @@ labels and categories, the task list per project, the project list, the
 documents workspace and the last twenty opened documents, all in an
 IndexedDB database keyed by the signed-in account (`src/lib/offlineCache.js`).
 A load that fails at the network layer shows the saved copy without a banner.
+A request that gets no answer in time counts as such a failure, for loads and for
+the changes below.
 
 Changes that cannot be sent wait in a persistent outbox
 (`src/lib/outbox.js`): message flags (star, read, done, snooze), task edits

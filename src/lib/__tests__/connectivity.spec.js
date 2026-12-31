@@ -32,6 +32,10 @@ describe('isNetworkError', () => {
     expect(isNetworkError(error)).toBe(true)
   })
 
+  it('recognises a request that got no answer in time', () => {
+    expect(isNetworkError(new DOMException('Timed out', 'TimeoutError'))).toBe(true)
+  })
+
   it('leaves HTTP failures and other errors alone', () => {
     const httpError = new Error('GET /emails responded 500')
     httpError.status = 500

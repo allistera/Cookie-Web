@@ -159,6 +159,26 @@ describe('jsonRequest', () => {
     expect(isOnline.value).toBe(true)
   })
 
+  it.each([
+    ['marks the app offline', {}, 30_000, false],
+    ['leaves the online state alone when untracked', UNTRACKED, 180_000, true],
+  ])('a request with no answer in time %s', async (_name, options, wait, online) => {
+    vi.useFakeTimers()
+    try {
+      noteNetworkSuccess()
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(() => new Promise(() => {})),
+      )
+      const pending = jsonRequest('https://w.test/slow', options).catch((e) => e)
+      await vi.advanceTimersByTimeAsync(wait)
+      expect(await pending).toMatchObject({ name: 'TimeoutError' })
+      expect(isOnline.value).toBe(online)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('aborts a stalled request after timeoutMs', async () => {
     vi.useFakeTimers()
     try {
