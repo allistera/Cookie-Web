@@ -257,4 +257,12 @@ describe('DocumentVersionHistory', () => {
     expect(wrapper.findAll('.version-row')[1].text()).toContain('Restored')
     wrapper.unmount()
   })
+
+  it("compares with the current document's tabs, not only its first", async () => {
+    const tabs = [{ id: 'n', parentId: null, title: 'Notes', blocks: [] }]
+    const wrapper = await mountPanel({ current: { ...CURRENT, tabs } })
+    await wrapper.get(`[data-version-id="${V1}"]`).trigger('click')
+    await flushPromises()
+    expect(wrapper.emitted('view').at(-1)[0].newer.tabs).toEqual(tabs)
+  })
 })

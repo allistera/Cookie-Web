@@ -35,7 +35,11 @@ const KIND_LABELS = {
 }
 
 const diff = computed(() => diffDocuments(props.older, props.newer))
-const contentChanged = computed(() => diff.value.blocks.some((row) => row.kind !== 'unchanged'))
+const contentChanged = computed(
+  () =>
+    diff.value.blocks.some((row) => row.kind !== 'unchanged') ||
+    diff.value.tabs.some((tab) => tab.kind !== 'kept' || tab.renamedFrom),
+)
 
 function isText(row) {
   return TEXT_BLOCK_TYPES.includes(row.type)
@@ -74,32 +78,43 @@ function rowText(row) {
       <li v-if="diff.colorChanged">Background changed</li>
     </ul>
     <p v-if="!contentChanged" class="version-notes">No changes to the content.</p>
-    <div class="version-blocks">
-      <div
-        v-for="(row, index) in diff.blocks"
-        :key="index"
-        class="version-block"
-        :class="[`version-block-${row.kind}`, `version-block-${row.type}`]"
-      >
-        <template v-if="isText(row)">
-          <span v-if="row.kind !== 'unchanged'" class="visually-hidden"
-            >{{ KIND_LABELS[row.kind] }}:
-          </span>
-          <template v-if="row.words">
-            <template v-for="(part, partIndex) in row.words" :key="partIndex">
-              <ins v-if="part.op === 'add'">{{ part.text }}</ins>
-              <del v-else-if="part.op === 'del'">{{ part.text }}</del>
-              <span v-else>{{ part.text }}</span>
+    <section v-for="tab in diff.tabs" :key="tab.id" class="version-tab">
+      <h2 v-if="diff.tabs.length > 1" class="version-tab-title">
+        <del v-if="tab.kind === 'removed'">{{ tab.title }}</del>
+        <ins v-else-if="tab.kind === 'added'">{{ tab.title }}</ins>
+        <template v-else>{{ tab.title }}</template>
+        <span v-if="tab.kind !== 'kept'" class="version-tab-note">{{ KIND_LABELS[tab.kind] }}</span>
+        <span v-else-if="tab.renamedFrom" class="version-tab-note"
+          >Renamed from {{ tab.renamedFrom }}</span
+        >
+      </h2>
+      <div class="version-blocks">
+        <div
+          v-for="(row, index) in tab.blocks"
+          :key="index"
+          class="version-block"
+          :class="[`version-block-${row.kind}`, `version-block-${row.type}`]"
+        >
+          <template v-if="isText(row)">
+            <span v-if="row.kind !== 'unchanged'" class="visually-hidden"
+              >{{ KIND_LABELS[row.kind] }}:
+            </span>
+            <template v-if="row.words">
+              <template v-for="(part, partIndex) in row.words" :key="partIndex">
+                <ins v-if="part.op === 'add'">{{ part.text }}</ins>
+                <del v-else-if="part.op === 'del'">{{ part.text }}</del>
+                <span v-else>{{ part.text }}</span>
+              </template>
             </template>
+            <template v-else>{{ rowText(row) }}</template>
           </template>
-          <template v-else>{{ rowText(row) }}</template>
-        </template>
-        <template v-else>
-          <span class="version-rich-type">{{ richLabel(row.type) }}</span>
-          <span class="version-rich-status">{{ KIND_LABELS[row.kind] }}</span>
-        </template>
+          <template v-else>
+            <span class="version-rich-type">{{ richLabel(row.type) }}</span>
+            <span class="version-rich-status">{{ KIND_LABELS[row.kind] }}</span>
+          </template>
+        </div>
       </div>
-    </div>
+    </section>
   </article>
 </template>
 
@@ -156,6 +171,20 @@ del {
   margin: 0 0 12px;
   font-size: var(--page-title-size);
   overflow-wrap: anywhere;
+}
+.version-tab + .version-tab {
+  margin-top: 32px;
+}
+.version-tab-title {
+  margin: 0 0 12px;
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+.version-tab-note {
+  margin-left: 8px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--text-secondary);
 }
 .version-notes {
   margin: 0 0 12px;
