@@ -112,7 +112,7 @@ function mockApi() {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url) => {
-      if (url === CALENDARS_ENDPOINT) {
+      if (String(url).split('?')[0] === CALENDARS_ENDPOINT) {
         return { ok: true, json: async () => ({ calendars: calendarRows }) }
       }
       if (String(url).startsWith(`${TASKS_API_URL}/task-items`)) {
@@ -289,7 +289,7 @@ describe('CalendarRail', () => {
   it('says so when the events cannot be loaded', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     fetch.mockImplementation(async (url) =>
-      url === CALENDARS_ENDPOINT
+      String(url).split('?')[0] === CALENDARS_ENDPOINT
         ? { ok: true, json: async () => ({ calendars: [] }) }
         : { ok: false, status: 503, json: async () => ({}) },
     )
@@ -553,7 +553,7 @@ describe('CalendarRail: an email dropped on the timeline', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url, init = {}) => {
-        if (url === CALENDARS_ENDPOINT && calendarsGate) await calendarsGate
+        if (String(url).split('?')[0] === CALENDARS_ENDPOINT && calendarsGate) await calendarsGate
         if (url === EVENTS_ENDPOINT && init.method) {
           writes.push({ method: init.method, body: JSON.parse(init.body) })
           return init.method === 'POST' ? postAnswer : deleteAnswer

@@ -839,7 +839,8 @@ describe("Today's Events card", () => {
       vi.fn(async (url) => {
         if (url === calendarEventsUrl('2026-10-27', TODAY))
           return { ok: true, json: async () => ({ events }) }
-        if (url === CALENDARS_ENDPOINT) return { ok: true, json: async () => ({ calendars }) }
+        if (String(url).split('?')[0] === CALENDARS_ENDPOINT)
+          return { ok: true, json: async () => ({ calendars }) }
         return { ok: true, json: async () => ({}) }
       }),
     )
@@ -970,7 +971,9 @@ describe("Today's Events card", () => {
 
     expect(wrapper.find('[data-testid="events-card"]').exists()).toBe(false)
     expect(wrapper.text()).not.toContain("Today's Events")
-    expect(fetch.mock.calls.some(([url]) => url === CALENDARS_ENDPOINT)).toBe(false)
+    expect(fetch.mock.calls.some(([url]) => String(url).split('?')[0] === CALENDARS_ENDPOINT)).toBe(
+      false,
+    )
   })
 
   it('disappears once a refresh finds no events left', async () => {

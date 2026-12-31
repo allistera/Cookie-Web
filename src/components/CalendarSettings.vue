@@ -6,6 +6,7 @@ import { useToastStore } from '../stores/toasts'
 import {
   CALENDARS_ENDPOINT,
   GOOGLE_CALENDAR_ENDPOINT,
+  browserTimeZone,
   calendarSession,
   isCalendarSessionCurrent,
   useCalendars,
@@ -237,7 +238,10 @@ async function createCalendar() {
         body: {
           name,
           color: CALENDAR_PALETTE[calendars.value.length % CALENDAR_PALETTE.length].color,
-          subscriptionUrl: createMode.value === 'subscription' ? subscriptionUrl : undefined,
+          ...(createMode.value === 'subscription' && {
+            subscriptionUrl,
+            timeZone: browserTimeZone(),
+          }),
         },
       })
     } catch (error) {

@@ -18,7 +18,7 @@ async function openWeek(page) {
   await page.clock.setFixedTime(new Date('2026-07-14T10:24:00Z'))
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
   await page.setViewportSize({ width: 1280, height: 800 })
-  await page.route(CALENDAR_API_URL + '/calendars', (route) =>
+  await page.route(CALENDAR_API_URL + '/calendars*', (route) =>
     route.fulfill({
       json: {
         defaultCalendarId: 'personal',

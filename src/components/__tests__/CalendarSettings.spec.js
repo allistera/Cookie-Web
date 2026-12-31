@@ -128,7 +128,8 @@ function mockCalendarApi({
         }
         throw new Error(`Unexpected fetch: ${method} ${url}`)
       }
-      if (url !== ENDPOINT) throw new Error(`Unexpected fetch: ${method} ${url}`)
+      if (String(url).split('?')[0] !== ENDPOINT)
+        throw new Error(`Unexpected fetch: ${method} ${url}`)
 
       if (method === 'GET') {
         return {
@@ -360,6 +361,9 @@ describe('CalendarSettings', () => {
           JSON.parse(options.body).subscriptionUrl === 'https://example.com/team.ics',
       )
     expect(createCall).toBeTruthy()
+    expect(JSON.parse(createCall[1].body).timeZone).toBe(
+      Intl.DateTimeFormat().resolvedOptions().timeZone,
+    )
 
     await wrapper.get('button[aria-label="Sync Team Feed"]').trigger('click')
     await flushPromises()
@@ -546,7 +550,7 @@ describe('CalendarSettings Google Calendar', () => {
 
     const calendarGetsBefore = vi
       .mocked(fetch)
-      .mock.calls.filter(([url]) => url === ENDPOINT).length
+      .mock.calls.filter(([url]) => String(url).split('?')[0] === ENDPOINT).length
     await team.setValue(true)
     await flushPromises()
 
@@ -555,9 +559,9 @@ describe('CalendarSettings Google Calendar', () => {
     })
     expect(wrapper.get('input[aria-label="Show Team in Cookie"]').element.checked).toBe(true)
     // The shared calendar list is refreshed so the Calendar sidebar follows.
-    expect(vi.mocked(fetch).mock.calls.filter(([url]) => url === ENDPOINT).length).toBe(
-      calendarGetsBefore + 1,
-    )
+    expect(
+      vi.mocked(fetch).mock.calls.filter(([url]) => String(url).split('?')[0] === ENDPOINT).length,
+    ).toBe(calendarGetsBefore + 1)
 
     await wrapper.get('input[aria-label="Show me@example.com in Cookie"]').setValue(false)
     await flushPromises()
@@ -572,8 +576,11 @@ describe('CalendarSettings Google Calendar', () => {
     })
     const wrapper = await mountManager()
     const calendarGets = () =>
-      vi.mocked(fetch).mock.calls.filter(([url, options]) => url === ENDPOINT && !options?.method)
-        .length
+      vi
+        .mocked(fetch)
+        .mock.calls.filter(
+          ([url, options]) => String(url).split('?')[0] === ENDPOINT && !options?.method,
+        ).length
     const getsBefore = calendarGets()
 
     // Only a calendar that shows in Cookie has a colour to change.
@@ -654,7 +661,7 @@ describe('CalendarSettings Google Calendar', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url, options = {}) =>
-        url === ENDPOINT && !options.method
+        String(url).split('?')[0] === ENDPOINT && !options.method
           ? { ok: false, status: 503, json: async () => ({ error: 'down' }) }
           : original(url, options),
       ),

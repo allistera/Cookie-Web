@@ -40,7 +40,7 @@ function mockApi() {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url) => {
-      if (url === CALENDARS_ENDPOINT) {
+      if (String(url).split('?')[0] === CALENDARS_ENDPOINT) {
         return {
           ok: true,
           json: async () => ({ calendars: [{ id: 'work', name: 'Work', color: '#4f7c6b' }] }),

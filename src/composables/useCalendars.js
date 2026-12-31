@@ -104,7 +104,9 @@ export function useCalendars(authHeaders, notify) {
     try {
       const headers = await authHeaders()
       if (session !== generation.value) return false
-      const body = await jsonRequest(CALENDARS_ENDPOINT, { ...UNTRACKED, headers })
+      // The zone is what the Worker refreshes stale subscribed feeds in.
+      const url = `${CALENDARS_ENDPOINT}?timeZone=${encodeURIComponent(browserTimeZone())}`
+      const body = await jsonRequest(url, { ...UNTRACKED, headers })
       if (session !== generation.value) return false
       if (!Array.isArray(body.calendars)) throw new Error('Invalid calendars response')
       calendars.value = body.calendars ?? []
@@ -136,7 +138,7 @@ export function useCalendars(authHeaders, notify) {
       ...UNTRACKED,
       method: 'POST',
       headers,
-      body: { action: 'sync', id },
+      body: { action: 'sync', id, timeZone: browserTimeZone() },
     }).catch((error) => {
       if (!error.status) throw error
       ok = false

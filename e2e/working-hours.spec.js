@@ -16,7 +16,7 @@ test('Working Hours set once in Calendar settings apply to Daily Capacity and Sh
   const calendarId = '11111111-1111-1111-1111-111111111111'
   let workingHours = { days: [1, 2, 3, 4, 5], start: '09:00', end: '17:00' }
 
-  await page.route(`${CALENDAR_API_URL}/calendars`, async (route) => {
+  await page.route(`${CALENDAR_API_URL}/calendars*`, async (route) => {
     const req = route.request()
     if (req.method() === 'PATCH') {
       const body = req.postDataJSON()

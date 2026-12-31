@@ -412,7 +412,7 @@ describe('CalendarView', () => {
               }),
           }
         }
-        if (url === CALENDARS_ENDPOINT && method === 'GET') {
+        if (String(url).split('?')[0] === CALENDARS_ENDPOINT && method === 'GET') {
           return { ok: true, json: async () => clone({ calendars: SEED_CALENDARS }) }
         }
         throw new Error(`Unexpected fetch: ${method} ${url}`)
@@ -430,7 +430,7 @@ describe('CalendarView', () => {
         if (isEventsEndpoint(url) && method === 'GET') {
           return { ok: true, json: async () => clone({ events }) }
         }
-        if (url === CALENDARS_ENDPOINT && method === 'GET') {
+        if (String(url).split('?')[0] === CALENDARS_ENDPOINT && method === 'GET') {
           return { ok: true, json: async () => clone({ calendars: SEED_CALENDARS }) }
         }
         throw new Error(`Unexpected fetch: ${method} ${url}`)
