@@ -304,3 +304,153 @@ test('an old Today link preserves its query and handles empty, slow and failed s
   await page.getByRole('button', { name: 'Try again' }).click()
   await expect(heading).toContainText('Clear for the rest of today.')
 })
+
+test('Today surfaces live OTP codes, live important mail and lets unscheduled today tasks be added to the calendar', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'light' })
+  await page.clock.setFixedTime(new Date('2026-07-14T09:20:00Z'))
+  await page.setViewportSize({ width: 1280, height: 800 })
+
+  const messagePatches = []
+  const taskPatches = []
+  await page.route(`${MESSAGES_API_URL}/messages`, async (route) => {
+    if (route.request().method() === 'PATCH') {
+      messagePatches.push(route.request().postDataJSON())
+      return route.fulfill({ status: 204, body: '' })
+    }
+    return route.continue()
+  })
+  await page.route(`${TASKS_API_URL}/task-items`, async (route) => {
+    if (route.request().method() === 'PATCH') {
+      const body = route.request().postDataJSON()
+      taskPatches.push(body)
+      return route.fulfill({
+        json: {
+          item: {
+            id: body.id,
+            content: 'Pay electricity bill',
+            dueDate: body.dueDate,
+            dueTime: body.dueTime,
+            timeZone: body.timeZone,
+            durationMinutes: 30,
+          },
+        },
+      })
+    }
+    return route.continue()
+  })
+  await page.route(tasksUrl, (route) =>
+    route.fulfill({
+      json: {
+        tasks: [
+          {
+            id: 't-unscheduled',
+            source: 'task',
+            content: 'Pay electricity bill',
+            description: 'Account ends in 4910.',
+            due_date: '2026-07-14',
+            due_time: null,
+            duration_minutes: 30,
+          },
+        ],
+        digest: null,
+        live: {
+          codes: [
+            {
+              message_id: 'm-otp-1',
+              from_name: 'GitHub',
+              from_address: 'noreply@github.com',
+              subject: '482910 is your GitHub verification code',
+              code: '482910',
+              snippet: 'Enter 482910 to sign in.',
+              received_at: '2026-07-14T09:19:00Z',
+            },
+          ],
+          mail: [
+            {
+              message_id: 'm-live-1',
+              from_name: 'Maya',
+              from_address: 'maya@example.com',
+              subject: 'Need numbers before standup',
+              preview: 'Can you confirm the Q3 forecast before 10 am?',
+              sent_at: '2026-07-14T09:15:00Z',
+              sort_at: '2026-07-14T09:15:00Z',
+              reason: 'important',
+              unread: true,
+              is_sent: false,
+            },
+          ],
+        },
+      },
+    }),
+  )
+  await page.route(promisesUrl, (route) => route.fulfill({ json: { commitments: [] } }))
+  await page.route(eventsUrl, (route) =>
+    route.fulfill({
+      json: {
+        events: [
+          {
+            id: 'ev-soon',
+            title: 'Design review',
+            date: '2026-07-14',
+            start: '13:45',
+            duration: 30,
+          },
+        ],
+      },
+    }),
+  )
+
+  await page.goto('/today')
+
+  // Live OTP card appears above the list with copy and done actions.
+  const otpRegion = page.getByRole('region', { name: 'Live verification codes' })
+  await expect(otpRegion).toBeVisible()
+  await expect(otpRegion).toContainText('GitHub')
+  await expect(otpRegion).toContainText('482910')
+  await otpRegion.getByRole('button', { name: 'Copy code' }).click()
+  await expect(otpRegion.getByRole('button', { name: 'Copied' })).toBeVisible()
+  await otpRegion.getByRole('button', { name: 'Archive verification code from GitHub' }).click()
+  await expect(otpRegion).toHaveCount(0)
+  await expect
+    .poll(() => messagePatches)
+    .toContainEqual({
+      id: 'm-otp-1',
+      is_archived: true,
+      is_unread: false,
+    })
+
+  // Live important mail leads the list, followed by the unscheduled today task.
+  const list = page.getByRole('list', { name: 'Needs your attention' })
+  const rows = list.getByRole('listitem')
+  await expect(rows).toHaveCount(2)
+  await expect(rows.first()).toContainText('Need numbers before standup')
+  await expect(rows.first()).toContainText('5 min ago')
+  await expect(rows.last()).toContainText('Pay electricity bill')
+  await expect(rows.last()).toContainText('Today · Not in calendar')
+
+  // Expanding the unscheduled task lets the user add it straight to today's calendar.
+  await rows
+    .last()
+    .getByRole('button', { name: /^Pay electricity bill/ })
+    .click()
+  const addButton = rows.last().getByRole('button', { name: /^Add to calendar \(\d{2}:\d{2}\)$/ })
+  await expect(addButton).toBeVisible()
+  const slotMatch = (await addButton.textContent()).match(/(\d{2}:\d{2})/)
+  const chosenTime = slotMatch[1]
+  await addButton.click()
+
+  await expect
+    .poll(() => taskPatches[0])
+    .toMatchObject({
+      id: 't-unscheduled',
+      dueDate: '2026-07-14',
+      dueTime: chosenTime,
+    })
+  await expect(rows.last()).toContainText(`In calendar · ${chosenTime}`)
+  const calendar = page.getByRole('complementary', { name: "Today's calendar" })
+  await expect(calendar.getByRole('link', { name: /Pay electricity bill/ })).toBeVisible()
+})

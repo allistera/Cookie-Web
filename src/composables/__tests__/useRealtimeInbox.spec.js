@@ -1015,4 +1015,18 @@ describe('useRealtimeInbox', () => {
     expect(client.connect).toHaveBeenCalledTimes(1)
     resetConnectivityForTests()
   })
+
+  it('bumps store.realtimeVersion on realtime pings so live views like Today refresh immediately', async () => {
+    const client = makeMockClient()
+    store.userId = 'user-1'
+    await mount(client)
+    client.setStatus('SUBSCRIBED')
+
+    const initial = store.realtimeVersion
+    client.ping({ op: 'INSERT' })
+    expect(store.realtimeVersion).toBe(initial + 1)
+
+    client.ping({ op: 'UPDATE' })
+    expect(store.realtimeVersion).toBe(initial + 2)
+  })
 })

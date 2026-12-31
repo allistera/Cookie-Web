@@ -32,7 +32,10 @@ watch(
   { flush: 'post' },
 )
 
-function calendarLink(event) {
+function itemLink(event) {
+  if (event.kind === 'task' && event.taskId) {
+    return { name: 'tasks', query: { project: 'today', task: event.taskId } }
+  }
   const { date, id } = event.segmentOf ?? event
   return { name: 'calendar', query: { date, event: id } }
 }
@@ -54,7 +57,11 @@ function calendarLink(event) {
     >
       <div v-for="entry in schedule.past" :key="entry.event.id" class="point">
         <time>{{ entry.start }}</time>
-        <RouterLink :to="calendarLink(entry.event)" :title="`${entry.start} – ${entry.end}`">
+        <RouterLink
+          :class="{ task: entry.event.kind === 'task' }"
+          :to="itemLink(entry.event)"
+          :title="`${entry.start} – ${entry.end}`"
+        >
           {{ entry.event.title }}
         </RouterLink>
       </div>
@@ -70,7 +77,7 @@ function calendarLink(event) {
       </p>
       <div v-for="event in schedule.allDay" :key="event.id" class="point">
         <span>All day</span>
-        <RouterLink :to="calendarLink(event)">{{ event.title }}</RouterLink>
+        <RouterLink :to="itemLink(event)">{{ event.title }}</RouterLink>
       </div>
       <template v-for="(entry, index) in schedule.entries" :key="entry.event.id">
         <p v-if="entry.free && !failed" class="gap" :style="{ '--minutes': entry.free }">
@@ -79,12 +86,20 @@ function calendarLink(event) {
         <div class="point">
           <time>{{ entry.start }}</time>
           <RouterLink
-            :class="{ next: index === 0 }"
-            :to="calendarLink(entry.event)"
+            :class="{
+              next: index === 0,
+              task: entry.event.kind === 'task',
+              ongoing: entry.ongoing,
+            }"
+            :to="itemLink(entry.event)"
             :title="`${entry.start} – ${entry.end}`"
           >
             {{ entry.event.title }}
-            <small v-if="entry.ongoing">Until {{ entry.end }}</small>
+            <small v-if="entry.ongoing && entry.event.kind === 'task'">
+              Task · Until {{ entry.end }}
+            </small>
+            <small v-else-if="entry.ongoing">Until {{ entry.end }}</small>
+            <small v-else-if="entry.event.kind === 'task'">Task</small>
           </RouterLink>
         </div>
       </template>
@@ -199,9 +214,14 @@ a {
   font-size: 16px;
   background: var(--light-sage);
 }
+a.task {
+  border: 1px dashed var(--heading-accent);
+  background: var(--bg-card);
+}
 a.next {
   background: var(--cookie-ink);
   color: var(--cookie-paper);
+  border-color: transparent;
 }
 small {
   font-size: var(--font-small);

@@ -1,4 +1,5 @@
 import { getActivePinia } from 'pinia'
+import { ref } from 'vue'
 import { registerCalendarReset } from '../composables/calendarOwner'
 import {
   calendarEventsUrl,
@@ -56,14 +57,17 @@ export function seedCalendarEventsCache(from, to, body, session = calendarSessio
   recordEntry(currentBucket(), session, from, to, body)
 }
 
+export const calendarEventsRevision = ref(0)
+
 /**
  * Drops cached `/calendar-events` ranges (called on account switch and after
  * local event mutations so rails reflect changes immediately).
  */
-export function invalidateCalendarEventsCache() {
+export function invalidateCalendarEventsCache({ silent = false } = {}) {
   const bucket = currentBucket()
   bucket.entries = []
   bucket.inFlight = []
+  if (!silent) calendarEventsRevision.value += 1
 }
 
 /**
@@ -116,4 +120,4 @@ export async function fetchCalendarEventsRange(
   }
 }
 
-registerCalendarReset(invalidateCalendarEventsCache)
+registerCalendarReset(() => invalidateCalendarEventsCache({ silent: true }))

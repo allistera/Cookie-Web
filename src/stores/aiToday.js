@@ -33,6 +33,11 @@ export function aiTodayState() {
     // AI Today's news round-up, { created_at, sections } or null. Also
     // arrives with tasks.
     news: null,
+
+    // Live right-now signals arriving with GET /tasks: fresh OTP verification
+    // codes and urgent/due live inbox mail.
+    liveCodes: [],
+    liveMail: [],
   }
 }
 
@@ -49,7 +54,7 @@ export const aiTodayActions = {
     try {
       const headers = await this.authHeaders()
       if (generation !== this.composeGeneration || seq !== tasksLoadSeq) return
-      const { tasks, digest, news } = await jsonRequest(`${TASKS_API_URL}/tasks`, {
+      const { tasks, digest, news, live } = await jsonRequest(`${TASKS_API_URL}/tasks`, {
         ...UNTRACKED,
         headers,
         params: { date: localToday() },
@@ -58,6 +63,8 @@ export const aiTodayActions = {
       this.tasks = tasks
       this.digest = digest ?? null
       this.news = news ?? null
+      this.liveCodes = Array.isArray(live?.codes) ? live.codes : []
+      this.liveMail = Array.isArray(live?.mail) ? live.mail : []
       this.tasksLoaded = true
     } catch (error) {
       if (generation !== this.composeGeneration || seq !== tasksLoadSeq) return
@@ -101,6 +108,8 @@ export const aiTodayActions = {
     if (generation !== this.composeGeneration) return
     item.unread = false
     item.done = true
+    this.liveCodes = this.liveCodes.filter((code) => code.message_id !== item.message_id)
+    this.liveMail = this.liveMail.filter((mail) => mail.message_id !== item.message_id)
     if (email) {
       removeFromCapturedLists(email, positions)
       for (const copy of matchingEmailCopies(this, email)) {
@@ -173,5 +182,6 @@ export const aiTodayActions = {
   // Throws on failure so the caller can roll back its optimistic UI.
   async rescheduleDigestItem(item, scheduledFor) {
     await this.updateMessage(item.message_id, { scheduled_for: scheduledFor })
+    this.liveMail = this.liveMail.filter((mail) => mail.message_id !== item.message_id)
   },
 }

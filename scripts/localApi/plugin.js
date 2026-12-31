@@ -2549,6 +2549,9 @@ export function localApiPlugin() {
           content: 'Renew car insurance',
           description: 'Policy lapses on Friday — compare two quotes first.',
           due_date: null,
+          due_time: null,
+          duration_minutes: 30,
+          time_zone: null,
           priority: null,
           url: null,
           message_id: null,
@@ -2560,6 +2563,9 @@ export function localApiPlugin() {
           content: 'Book dentist appointment',
           description: 'Six-month check-up for the whole family.',
           due_date: null,
+          due_time: null,
+          duration_minutes: 30,
+          time_zone: null,
           priority: null,
           url: null,
           message_id: null,
@@ -2678,6 +2684,7 @@ export function localApiPlugin() {
           },
         ],
       },
+      live: { codes: [], mail: [] },
     }
   }
 

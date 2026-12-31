@@ -1,6 +1,10 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useInboxStore } from '../stores/inbox'
-import { fetchCalendarEventsRange, invalidateCalendarEventsCache } from '../lib/calendarEventsCache'
+import {
+  calendarEventsRevision,
+  fetchCalendarEventsRange,
+  invalidateCalendarEventsCache,
+} from '../lib/calendarEventsCache'
 import { addDays } from '../features/tasks/taskSchedule'
 import { dateKey, normalizeCalendarEvent } from '../utils/calendarDates'
 import { eventDaySegments } from '../utils/calendarEventSegments'
@@ -63,6 +67,10 @@ function clearDay() {
 watch(calendarSession, () => {
   clearDay()
   if (consumers) void refresh()
+})
+
+watch(calendarEventsRevision, () => {
+  if (consumers) void refresh({ force: true })
 })
 
 function refresh({ force = false } = {}) {
@@ -172,5 +180,5 @@ export function useTodayCalendarEvents() {
 export function resetTodayCalendarEventsForTests() {
   request += 1
   clearDay()
-  invalidateCalendarEventsCache()
+  invalidateCalendarEventsCache({ silent: true })
 }
