@@ -1541,6 +1541,51 @@ describe('Inbox Store', () => {
     expect(store.traditionalEmails.map((email) => email.id)).toEqual(['d3'])
   })
 
+  describe('undo after the list was replaced', () => {
+    const row = (id) => ({ id, sender: 'Sender', subject: id, unread: false, labels: [] })
+    let store
+
+    beforeEach(() => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => ({ ok: true, json: async () => ({ message: {} }) })),
+      )
+      store = useInboxStore()
+      store.traditionalEmails = ['a', 'b', 'c'].map(row)
+      store.isInboxLoaded = true
+    })
+    const ids = (list) => list.map((email) => email.id)
+
+    it.each([
+      ['Done', () => store.archiveEmail(store.traditionalEmails[1], false)],
+      ['a delete', () => store.deleteEmail(store.traditionalEmails[1], false)],
+      ['a spam report', () => store.setSpam(store.traditionalEmails[1], true, false)],
+    ])('puts the email back in the inbox on screen after %s', async (_name, act) => {
+      const undo = act()
+      store.traditionalEmails = ['a', 'c'].map(row)
+      await undo()
+      expect(ids(store.traditionalEmails)).toEqual(['a', 'b', 'c'])
+    })
+
+    it('does not put the email among search results that replaced the inbox', async () => {
+      const undo = store.archiveEmail(store.traditionalEmails[1], false)
+      store.activeSearchQuery = 'other'
+      store.traditionalEmails = [row('x')]
+      await undo()
+      expect(ids(store.traditionalEmails)).toEqual(['x'])
+    })
+
+    it('does not put the email in a different label', async () => {
+      store.labelFolderName = 'Work'
+      store.labelEmails = [row('b')]
+      const undo = store.deleteEmail(store.labelEmails[0], false)
+      store.labelFolderName = 'Home'
+      store.labelEmails = [row('y')]
+      await undo()
+      expect(ids(store.labelEmails)).toEqual(['y'])
+    })
+  })
+
   it('lets an undone Done reappear in later inbox pages', async () => {
     const listRow = (id) => ({
       id,

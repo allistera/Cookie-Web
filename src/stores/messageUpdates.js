@@ -119,25 +119,48 @@ function serializePerMessage(pending, id, run) {
 // Starred, a label, search results and the inbox is a different object in
 // each list. Membership is therefore by id, and each list's own copy is
 // what gets put back on Undo.
-function captureListPositions(email, lists) {
-  return lists.map((list) => {
+//
+// Lists are named by state key and read again when they are changed: a refresh
+// replaces the array, and putting a row back in the old one shows nothing.
+function captureListPositions(store, email, keys) {
+  return keys.map((key) => {
+    const list = store[key]
     const index = list.findIndex((item) => item.id === email.id)
-    return { list, index, item: index > -1 ? list[index] : null }
+    return {
+      key,
+      contents: listContents(store, key),
+      index,
+      item: index > -1 ? list[index] : null,
+      nextId: index > -1 ? list[index + 1]?.id : undefined,
+    }
   })
 }
 
-function removeFromCapturedLists(email, positions) {
-  for (const { list } of positions) {
-    const index = list.findIndex((item) => item.id === email.id)
-    if (index > -1) list.splice(index, 1)
-  }
+// What a list that can be switched to other mail is showing.
+function listContents(store, key) {
+  if (key === 'traditionalEmails') return store.activeSearchQuery
+  if (key === 'labelEmails') return store.labelFolderName
+  if (key === 'doneEmails') return store.donePageIndex
+  return null
 }
 
-function restoreCapturedLists(email, positions) {
-  for (const { list, index, item } of positions) {
-    if (index > -1 && !list.some((candidate) => candidate.id === email.id)) {
-      list.splice(Math.min(index, list.length), 0, item ?? email)
-    }
+function removeFromList(list, id) {
+  const index = list.findIndex((item) => item.id === id)
+  if (index > -1) list.splice(index, 1)
+}
+
+function removeFromCapturedLists(store, email, positions) {
+  for (const { key } of positions) removeFromList(store[key], email.id)
+}
+
+function restoreCapturedLists(store, email, positions) {
+  for (const { key, contents, index, item, nextId } of positions) {
+    const list = store[key]
+    if (index === -1 || contents !== listContents(store, key)) continue
+    if (list.some((candidate) => candidate.id === email.id)) continue
+    // Mail that arrived meanwhile moves the row it was above.
+    const next = nextId === undefined ? -1 : list.findIndex(({ id }) => id === nextId)
+    list.splice(next > -1 ? next : Math.min(index, list.length), 0, item ?? email)
   }
 }
 
@@ -261,6 +284,7 @@ export {
   reversibleMessageUpdate,
   trackInboxRemoval,
   captureListPositions,
+  removeFromList,
   removeFromCapturedLists,
   restoreCapturedLists,
   latestSpamAction,

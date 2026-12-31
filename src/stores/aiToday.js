@@ -83,12 +83,12 @@ export const aiTodayActions = {
     const generation = this.composeGeneration
     const email = this.emailById(item.message_id)
     const positions = email
-      ? captureListPositions(email, [
-          this.traditionalEmails,
-          this.starredEmails,
-          this.labelEmails,
-          this.snoozedEmails,
-          this.spamEmails,
+      ? captureListPositions(this, email, [
+          'traditionalEmails',
+          'starredEmails',
+          'labelEmails',
+          'snoozedEmails',
+          'spamEmails',
         ])
       : []
     const wasUnreadInbox = email
@@ -111,7 +111,7 @@ export const aiTodayActions = {
     this.liveCodes = this.liveCodes.filter((code) => code.message_id !== item.message_id)
     this.liveMail = this.liveMail.filter((mail) => mail.message_id !== item.message_id)
     if (email) {
-      removeFromCapturedLists(email, positions)
+      removeFromCapturedLists(this, email, positions)
       for (const copy of matchingEmailCopies(this, email)) {
         copy.unread = false
         copy.isArchived = true

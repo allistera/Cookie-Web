@@ -2,7 +2,7 @@ import { cacheMailSchedule, offlineOwner } from '../lib/offlineCache'
 import { isNetworkError, noteNetworkFailure } from '../lib/connectivity'
 import { OUTBOX_STORE, getOfflineDb } from '../lib/offlineDb'
 import { enqueueOutbox, enqueueOutboxBatch, refreshOutboxPending, stillQueued } from '../lib/outbox'
-import { MESSAGE_PATCH, allEmailLists, matchingEmailCopies } from './mailboxModel'
+import { EMAIL_LIST_KEYS, MESSAGE_PATCH, matchingEmailCopies } from './mailboxModel'
 import { MESSAGES_API_URL } from '../lib/apiWorkers'
 import { jsonRequest } from '../lib/jsonRequest'
 import {
@@ -19,6 +19,7 @@ import {
   trackInboxRemoval,
   captureListPositions,
   removeFromCapturedLists,
+  removeFromList,
   restoreCapturedLists,
   latestSpamAction,
   pendingSpamUpdates,
@@ -289,12 +290,12 @@ export const messageActions = {
   // it was open) and persists the archive flag.
   archiveEmail(email, shouldNotify = true, undoActions = null, persist = null) {
     if (!email) return null
-    const positions = captureListPositions(email, [
-      this.traditionalEmails,
-      this.starredEmails,
-      this.labelFolderKeepsDone ? [] : this.labelEmails,
-      this.snoozedEmails,
-      this.spamEmails,
+    const positions = captureListPositions(this, email, [
+      'traditionalEmails',
+      'starredEmails',
+      ...(this.labelFolderKeepsDone ? [] : ['labelEmails']),
+      'snoozedEmails',
+      'spamEmails',
     ])
     const wasUnread = email.unread
     const wasUnreadInbox = positions[0].index > -1 && wasUnread && isInboxRow(this, email)
@@ -314,29 +315,28 @@ export const messageActions = {
     const apply = () => {
       if (applied) return
       applied = true
-      removeFromCapturedLists(email, positions)
+      removeFromCapturedLists(this, email, positions)
       email.unread = false
       email.isArchived = true
       this.releaseEmail(email.id)
       if (wasUnreadInbox) this.unreadInboxCount = Math.max(0, this.unreadInboxCount - 1)
       if (leavesSpam) this.spamCount = Math.max(0, this.spamCount - 1)
       if (leavesSnoozed) this.snoozedCount = Math.max(0, this.snoozedCount - 1)
-      if (addToDone && !this.doneEmails.includes(email)) this.doneEmails.unshift(email)
+      if (addToDone && !this.doneEmails.some((item) => item.id === email.id)) {
+        this.doneEmails.unshift(email)
+      }
     }
     const restore = () => {
       if (!applied) return
       applied = false
       untrackInboxRemoval(email.id)
-      restoreCapturedLists(email, positions)
+      restoreCapturedLists(this, email, positions)
       email.unread = wasUnread
       email.isArchived = wasArchived
       if (wasUnreadInbox) this.unreadInboxCount++
       if (leavesSpam) this.spamCount++
       if (leavesSnoozed) this.snoozedCount++
-      if (addToDone) {
-        const doneIndex = this.doneEmails.indexOf(email)
-        if (doneIndex > -1) this.doneEmails.splice(doneIndex, 1)
-      }
+      if (addToDone) removeFromList(this.doneEmails, email.id)
     }
 
     const { persistence, undo } = reversibleMessageUpdate(this, {
@@ -374,11 +374,11 @@ export const messageActions = {
     const live = !email.isArchived && !isWithheld(email)
     const leaving = spam
       ? searching
-        ? [this.snoozedEmails]
-        : [this.traditionalEmails, this.snoozedEmails]
-      : [this.spamEmails]
-    const positions = captureListPositions(email, leaving)
-    const inboxPosition = positions.find(({ list }) => list === this.traditionalEmails)
+        ? ['snoozedEmails']
+        : ['traditionalEmails', 'snoozedEmails']
+      : ['spamEmails']
+    const positions = captureListPositions(this, email, leaving)
+    const inboxPosition = positions.find(({ key }) => key === 'traditionalEmails')
     // A search result stays put, but the badge still follows the server's
     // count: it drops when an unread inbox row becomes spam and rises when
     // an unread, live, unsnoozed email leaves spam.
@@ -387,13 +387,13 @@ export const messageActions = {
       : Boolean(inboxPosition && inboxPosition.index > -1 && email.unread)
     let destination = null
     if (!live) destination = null
-    else if (spam && this.isSpamLoaded) destination = this.spamEmails
-    else if (!spam && snoozed && this.isSnoozedLoaded) destination = this.snoozedEmails
+    else if (spam && this.isSpamLoaded) destination = 'spamEmails'
+    else if (!spam && snoozed && this.isSnoozedLoaded) destination = 'snoozedEmails'
     else if (!spam && !snoozed && this.isInboxLoaded && !searching) {
-      destination = this.traditionalEmails
+      destination = 'traditionalEmails'
     }
     const entersInbox =
-      destination === this.traditionalEmails ||
+      destination === 'traditionalEmails' ||
       (searching && !spam && live && !snoozed && !email.isSent)
     let applied = false
 
@@ -402,9 +402,9 @@ export const messageActions = {
       applied = true
       for (const copy of matchingEmailCopies(this, email)) copy.isSpam = spam
       for (const { item } of positions) if (item) item.isSpam = spam
-      removeFromCapturedLists(email, positions)
-      if (destination && !destination.some((item) => item.id === email.id))
-        destination.unshift(email)
+      removeFromCapturedLists(this, email, positions)
+      if (destination && !this[destination].some((item) => item.id === email.id))
+        this[destination].unshift(email)
       this.releaseEmail(email.id)
       if (wasUnreadInbox) this.unreadInboxCount = Math.max(0, this.unreadInboxCount - 1)
       if (entersInbox && email.unread) this.unreadInboxCount++
@@ -419,11 +419,10 @@ export const messageActions = {
       if (spam) untrackInboxRemoval(email.id)
       for (const copy of matchingEmailCopies(this, email)) copy.isSpam = wasSpam
       for (const { item } of positions) if (item) item.isSpam = wasSpam
-      if (destination) {
-        const index = destination.findIndex((item) => item.id === email.id)
-        if (index > -1) destination.splice(index, 1)
-      }
-      restoreCapturedLists(email, positions)
+      // Search results opened since list mail from every folder, so it stays.
+      if (destination && !(destination === 'traditionalEmails' && this.activeSearchQuery))
+        removeFromList(this[destination], email.id)
+      restoreCapturedLists(this, email, positions)
       if (wasUnreadInbox) this.unreadInboxCount++
       if (entersInbox && email.unread) {
         this.unreadInboxCount = Math.max(0, this.unreadInboxCount - 1)
@@ -458,7 +457,7 @@ export const messageActions = {
   // list (including Done) and persists the is_deleted flag.
   deleteEmail(email, shouldNotify = true, undoActions = null, persist = null) {
     if (!email) return null
-    const positions = captureListPositions(email, allEmailLists(this))
+    const positions = captureListPositions(this, email, EMAIL_LIST_KEYS)
     const wasUnreadInbox = positions[0].index > -1 && email.unread && isInboxRow(this, email)
     // Done hides spam and snoozed mail too, so only a live row lowers
     // either count.
@@ -473,7 +472,7 @@ export const messageActions = {
     const apply = () => {
       if (applied) return
       applied = true
-      removeFromCapturedLists(email, positions)
+      removeFromCapturedLists(this, email, positions)
       this.releaseEmail(email.id)
       if (wasUnreadInbox) this.unreadInboxCount = Math.max(0, this.unreadInboxCount - 1)
       if (leavesStarred) this.adjustStarredCount(-1)
@@ -486,7 +485,7 @@ export const messageActions = {
       if (!applied) return
       applied = false
       untrackInboxRemoval(email.id)
-      restoreCapturedLists(email, positions)
+      restoreCapturedLists(this, email, positions)
       if (wasUnreadInbox) this.unreadInboxCount++
       if (leavesStarred) this.adjustStarredCount(1)
       if (leavesScreening) this.screeningCount++
