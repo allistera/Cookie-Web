@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { useInboxStore } from '../stores/inbox'
+import { useProjectsStore } from '../stores/projects'
 import { useRecycleBinStore } from '../stores/recycleBin'
 import { useToastStore } from '../stores/toasts'
 
@@ -12,6 +13,7 @@ const TABS = [
   { key: 'document', label: 'Docs', icon: 'description' },
   { key: 'file', label: 'Files', icon: 'attach_file' },
   { key: 'task', label: 'Tasks', icon: 'task_alt' },
+  { key: 'project', label: 'Projects', icon: 'folder' },
   { key: 'event', label: 'Events', icon: 'calendar_month' },
 ]
 
@@ -79,6 +81,7 @@ async function restoreItem(item) {
     return
   }
   if (restored.type === 'email') void inboxStore.refreshInbox()
+  if (restored.type === 'project') void useProjectsStore().loadProjects({ force: true })
   const message = restored.fallback
     ? `Restored "${restored.title}". ${restored.fallback}`
     : `Restored "${restored.title}".`
@@ -149,7 +152,7 @@ onMounted(() => {
         </button>
       </div>
       <p class="page-subtitle">
-        Deleted emails, documents, files, tasks and events stay here for
+        Deleted emails, documents, files, tasks, projects and events stay here for
         {{ store.retentionDays }} days before permanent removal.
       </p>
     </header>

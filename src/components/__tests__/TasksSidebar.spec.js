@@ -241,7 +241,9 @@ describe('TasksSidebar', () => {
     await wrapper.get('.project-menu [data-action="delete"]').trigger('click')
     await flushPromises()
 
-    expect(confirm).toHaveBeenCalledWith('Delete Work and its 1 sub-project?')
+    expect(confirm).toHaveBeenCalledWith(
+      'Delete Work and its 1 sub-project? You can restore it from the Recycle Bin.',
+    )
     expect(remove).not.toHaveBeenCalled()
   })
 
@@ -264,7 +266,9 @@ describe('TasksSidebar', () => {
     await wrapper.get('.project-menu [data-action="delete"]').trigger('click')
     await flushPromises()
 
-    expect(confirm).toHaveBeenCalledWith('Delete Work and its 2 sub-projects?')
+    expect(confirm).toHaveBeenCalledWith(
+      'Delete Work and its 2 sub-projects? You can restore it from the Recycle Bin.',
+    )
     expect(remove).not.toHaveBeenCalled()
   })
 
@@ -306,7 +310,9 @@ describe('TasksSidebar', () => {
     await flushPromises()
 
     expect(count).toHaveBeenCalledWith(['p1'])
-    expect(confirm).toHaveBeenCalledWith('Delete Work and its 7 tasks?')
+    expect(confirm).toHaveBeenCalledWith(
+      'Delete Work and its 7 tasks? You can restore it from the Recycle Bin.',
+    )
     expect(remove).not.toHaveBeenCalled()
   })
 
@@ -325,7 +331,9 @@ describe('TasksSidebar', () => {
     await wrapper.get('.project-menu [data-action="delete"]').trigger('click')
     await flushPromises()
 
-    expect(confirm).toHaveBeenCalledWith('Delete Work and its 1 task?')
+    expect(confirm).toHaveBeenCalledWith(
+      'Delete Work and its 1 task? You can restore it from the Recycle Bin.',
+    )
   })
 
   it('names both sub-projects and tasks when a project has both', async () => {
@@ -347,7 +355,9 @@ describe('TasksSidebar', () => {
     await flushPromises()
 
     expect(count).toHaveBeenCalledWith(['p1', 'p2'])
-    expect(confirm).toHaveBeenCalledWith('Delete Work and its 1 sub-project and 7 tasks?')
+    expect(confirm).toHaveBeenCalledWith(
+      'Delete Work and its 1 sub-project and 7 tasks? You can restore it from the Recycle Bin.',
+    )
   })
 
   it('routes to the Inbox when the deleted project is the one being viewed', async () => {

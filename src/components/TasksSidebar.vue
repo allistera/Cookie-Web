@@ -336,8 +336,8 @@ function onTaskDrop(target, event) {
 }
 
 // The cascade is the one destructive edge here: the whole subtree — and
-// every task in it, plus the project's own tasks — goes with the parent, and
-// there is no undo endpoint. Both counts must be named before doing it: a
+// every task in it, plus the project's own tasks — goes to the Recycle Bin
+// with the parent. Both counts must be named before doing it: a
 // project can have no sub-projects at all and still lose tasks with a single
 // click, which is the part a prompt gated only on sub-project count misses
 // entirely. store.descendantIds is the same walk deleteProject uses to know
@@ -364,7 +364,8 @@ async function removeProject(project) {
     const plural = taskCount === 1 ? 'task' : 'tasks'
     parts.push(`${taskCount} ${plural}`)
   }
-  if (parts.length && !confirm(`Delete ${project.name} and its ${parts.join(' and ')}?`)) return
+  const question = `Delete ${project.name} and its ${parts.join(' and ')}? You can restore it from the Recycle Bin.`
+  if (parts.length && !confirm(question)) return
 
   // Capture before the delete resolves: once it succeeds the route may still
   // point at a project the server has just cascaded away.

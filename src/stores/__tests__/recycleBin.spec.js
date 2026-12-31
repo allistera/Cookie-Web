@@ -44,7 +44,7 @@ describe('recycle bin store', () => {
     const fetchMock = vi.fn().mockResolvedValue(
       ok({
         items: [docItem, emailItem],
-        counts: { all: 2, email: 1, document: 1, file: 0, task: 0, event: 0 },
+        counts: { all: 2, email: 1, document: 1, file: 0, task: 0, event: 0, project: 0 },
         retentionDays: 30,
       }),
     )
@@ -53,12 +53,20 @@ describe('recycle bin store', () => {
     expect(await store.load('all')).toBe(true)
     expect(fetchMock.mock.calls[0][0]).toBe(`${TASKS_API_URL}/recycle-bin?type=all`)
     expect(store.items).toEqual([docItem, emailItem])
-    expect(store.counts).toEqual({ all: 2, email: 1, document: 1, file: 0, task: 0, event: 0 })
+    expect(store.counts).toEqual({
+      all: 2,
+      email: 1,
+      document: 1,
+      file: 0,
+      task: 0,
+      event: 0,
+      project: 0,
+    })
   })
 
   it('restores an item and removes it from the loaded list and counts', async () => {
     store.items = [docItem, emailItem]
-    store.counts = { all: 2, email: 1, document: 1, file: 0, task: 0, event: 0 }
+    store.counts = { all: 2, email: 1, document: 1, file: 0, task: 0, event: 0, project: 0 }
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue(
@@ -83,7 +91,7 @@ describe('recycle bin store', () => {
 
   it('permanently deletes one item and empties the active filter', async () => {
     store.items = [docItem, emailItem]
-    store.counts = { all: 2, email: 1, document: 1, file: 0, task: 0, event: 0 }
+    store.counts = { all: 2, email: 1, document: 1, file: 0, task: 0, event: 0, project: 0 }
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(ok({ deleted: 1 }))
@@ -91,7 +99,7 @@ describe('recycle bin store', () => {
       .mockResolvedValueOnce(
         ok({
           items: [],
-          counts: { all: 0, email: 0, document: 0, file: 0, task: 0, event: 0 },
+          counts: { all: 0, email: 0, document: 0, file: 0, task: 0, event: 0, project: 0 },
           retentionDays: 30,
         }),
       )
@@ -106,7 +114,7 @@ describe('recycle bin store', () => {
 
   it('surfaces errors without losing state on failed restore', async () => {
     store.items = [docItem]
-    store.counts = { all: 1, email: 0, document: 1, file: 0, task: 0, event: 0 }
+    store.counts = { all: 1, email: 0, document: 1, file: 0, task: 0, event: 0, project: 0 }
     vi.spyOn(console, 'error').mockImplementation(() => {})
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(failure(500, { error: 'Database offline' })))
 
