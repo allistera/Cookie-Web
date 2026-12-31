@@ -1,4 +1,5 @@
 import { deepEqual } from '../../lib/deepEqual'
+import { buildTabTree, flattenTabTree, resolveDocumentTabs } from './documentTabs'
 
 // Version history's diff: blocks aligned by Editor.js id, and a word diff
 // inside text blocks. Own LCS, no dependency; loaded only with the
@@ -194,11 +195,42 @@ function diffBlocks(before, after, budget) {
   return rows
 }
 
+// The document's tabs matched by id, in the newer state's order, then the ones
+// it no longer has. A state from before tabs is one tab holding its blocks.
+function diffTabs(before, after, budget) {
+  const older = new Map(tabsInOrder(before).map((tab) => [tab.id, tab]))
+  const rows = tabsInOrder(after).map((tab) => {
+    const previous = older.get(tab.id)
+    older.delete(tab.id)
+    return {
+      id: tab.id,
+      title: tab.title,
+      kind: previous ? 'kept' : 'added',
+      renamedFrom: previous && previous.title !== tab.title ? previous.title : '',
+      blocks: diffBlocks(previous?.blocks ?? [], tab.blocks, budget),
+    }
+  })
+  for (const tab of older.values())
+    rows.push({
+      id: tab.id,
+      title: tab.title,
+      kind: 'removed',
+      renamedFrom: '',
+      blocks: diffBlocks(tab.blocks, [], budget),
+    })
+  return rows
+}
+
+function tabsInOrder(doc) {
+  return flattenTabTree(buildTabTree(resolveDocumentTabs(doc)))
+}
+
 // What changed from `before` (the older state) to `after` (the newer).
 export function diffDocuments(before, after) {
   const budget = { cells: DOCUMENT_WORD_CELLS }
   const titleBefore = String(before?.title ?? '')
   const titleAfter = String(after?.title ?? '')
+  const tabs = diffTabs(before, after, budget)
   return {
     title: {
       before: titleBefore,
@@ -207,10 +239,8 @@ export function diffDocuments(before, after) {
     },
     emojiChanged: (before?.emoji || '') !== (after?.emoji || ''),
     colorChanged: (before?.color || null) !== (after?.color || null),
-    blocks: diffBlocks(
-      Array.isArray(before?.blocks) ? before.blocks : [],
-      Array.isArray(after?.blocks) ? after.blocks : [],
-      budget,
-    ),
+    tabs,
+    // Every tab's rows together.
+    blocks: tabs.flatMap((tab) => tab.blocks),
   }
 }

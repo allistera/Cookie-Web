@@ -1550,4 +1550,56 @@ describe('a saved filter view', () => {
     expect(load).toHaveBeenCalledTimes(1)
     wrapper.unmount()
   })
+
+  it('tries the new day again once back online, keeping the list meanwhile', async () => {
+    vi.useFakeTimers({ now: new Date(2026, 9, 17, 23, 59, 58) })
+    try {
+      const items = useTaskItemsStore()
+      const task = { id: 'a', content: 'Late', dueDate: '2026-10-17', projectId: null, priority: 4 }
+      let online = true
+      vi.spyOn(items, 'request').mockImplementation(async () => {
+        if (!online) throw new TypeError('Failed to fetch')
+        return { items: [task] }
+      })
+      await router.push('/tasks?project=today')
+      const wrapper = mountView()
+      await vi.advanceTimersByTimeAsync(500)
+      online = false
+      await vi.advanceTimersByTimeAsync(3000)
+      expect(wrapper.text()).toContain('Late')
+      expect(items.loadedDate).toBe('2026-10-17')
+      online = true
+      window.dispatchEvent(new Event('online'))
+      await vi.advanceTimersByTimeAsync(100)
+      expect(items.loadedDate).toBe('2026-10-18')
+      wrapper.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('loads the new day into Today when midnight passes', async () => {
+    vi.useFakeTimers({ now: new Date(2026, 9, 17, 23, 59, 58) })
+    try {
+      const items = useTaskItemsStore()
+      vi.spyOn(items, 'authHeaders').mockResolvedValue({})
+      const row = (id, dueDate) => ({ id, content: id, dueDate, projectId: null, priority: 4 })
+      vi.mocked(fetch).mockImplementation(async (url) => {
+        const date = new URL(url, 'https://x.test').searchParams.get('date')
+        const rows = [row('Late', '2026-10-17')]
+        if (date === '2026-10-18') rows.push(row('Newly due', '2026-10-18'))
+        return { ok: true, json: async () => ({ items: rows, projects: [], labels: [] }) }
+      })
+      await router.push('/tasks?project=today')
+      const wrapper = mountView()
+      await vi.advanceTimersByTimeAsync(500)
+      expect(wrapper.text()).toContain('Late')
+      expect(wrapper.text()).not.toContain('Newly due')
+      await vi.advanceTimersByTimeAsync(3000)
+      expect(wrapper.text()).toContain('Newly due')
+      wrapper.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

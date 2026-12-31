@@ -91,4 +91,42 @@ describe('DocumentVersionView', () => {
     expect(wrapper.findAll('.version-block')[0].text()).toBe('☑ Milk')
     expect(wrapper.find('.version-block-header').exists()).toBe(true)
   })
+
+  describe('tabs', () => {
+    const tab = (id, title, blocks) => ({ id, parentId: null, title, blocks })
+    const tabbed = (...tabs) => state(tabs[0].blocks, { tabs })
+    const main = tab('main', 'Plan', [p('a', 'Same')])
+
+    it('shows what changed in a tab other than the first', () => {
+      const wrapper = mountView(
+        tabbed(main, tab('n', 'Notes', [p('b', 'the quick fox')])),
+        tabbed(main, tab('n', 'Notes', [p('b', 'the slow fox')])),
+      )
+      expect(wrapper.text()).not.toContain('No changes to the content.')
+      const sections = wrapper.findAll('.version-tab')
+      expect(sections.map((section) => section.get('h2').text())).toEqual(['Plan', 'Notes'])
+      expect(sections[1].get('ins').text()).toBe('slow')
+    })
+
+    it('shows added, removed and renamed tabs', () => {
+      const wrapper = mountView(
+        tabbed(main, tab('n', 'Notes', [p('b', 'Gone')]), tab('r', 'Draft', [])),
+        tabbed(main, tab('r', 'Final', []), tab('x', 'Extra', [])),
+      )
+      const headings = wrapper.findAll('.version-tab h2').map((heading) => heading.text())
+      expect(headings).toHaveLength(4)
+      expect(headings[1]).toContain('Final')
+      expect(headings[1]).toContain('Renamed from Draft')
+      expect(headings[2]).toMatch(/Extra.*Added/)
+      expect(headings[3]).toMatch(/Notes.*Removed/)
+      expect(wrapper.text()).toContain('Gone')
+      expect(wrapper.text()).not.toContain('No changes to the content.')
+    })
+
+    it('matches a version from before tabs with the first tab', () => {
+      const wrapper = mountView(state([p('a', 'Same')]), tabbed({ ...main, title: 'Tab 1' }))
+      expect(wrapper.text()).toContain('No changes to the content.')
+      expect(wrapper.find('.version-tab h2').exists()).toBe(false)
+    })
+  })
 })

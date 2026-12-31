@@ -207,6 +207,24 @@ async function applyUndoBatch(ids, completed) {
   }
 }
 
+// A repeating task was not completed but moved to its next date, so undoing it
+// is moving it back. Only from that date: a change made since is kept.
+async function undoOccurrence(task, nextDueDate) {
+  replaceTasks(
+    props.tasks.map((item) => (item.id === task.id ? { ...item, dueDate: task.dueDate } : item)),
+  )
+  try {
+    await itemsStore.request('PATCH', {
+      body: { id: task.id, dueDate: task.dueDate, ifDueDate: nextDueDate },
+    })
+    announcement.value = 'Restored the task to its earlier date.'
+    notifyToday()
+  } catch {
+    toasts.notify('Couldn’t undo that change. Please try again.', 'error')
+  }
+  emit('reload')
+}
+
 async function toggleComplete(row) {
   if (busy.value || row.kind !== 'task') return
   const task = row.node
@@ -230,14 +248,14 @@ async function toggleComplete(row) {
   )
   try {
     const body = { id: task.id, completed: nextCompleted, cascade: true }
-    if (nextCompleted && task.recurrence && task.dueDate) {
+    const repeats = Boolean(nextCompleted && task.recurrence && task.dueDate)
+    if (repeats) {
       body.today = props.today
       body.expectedDueDate = task.dueDate
     }
     const response = await itemsStore.request('PATCH', { body })
-    const serverChanged = Array.isArray(response?.changedIds)
-      ? response.changedIds
-      : expectedChanged
+    // Moving a repeating task on leaves its sub-tasks as they are.
+    const serverChanged = repeats ? [task.id] : (response?.changedIds ?? expectedChanged)
     const count = serverChanged.length
     const label = nextCompleted
       ? count > 1
@@ -251,7 +269,10 @@ async function toggleComplete(row) {
       toasts.notify(label, 'info', {
         label: 'Undo',
         timeout: 8000,
-        run: () => applyUndoBatch(serverChanged, !nextCompleted),
+        run: () =>
+          repeats
+            ? undoOccurrence(task, response.item.dueDate)
+            : applyUndoBatch(serverChanged, !nextCompleted),
       })
     }
     notifyToday()

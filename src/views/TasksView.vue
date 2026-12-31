@@ -307,6 +307,17 @@ watch(project, (next) => {
   if (isFilterProject(next)) filters.loadFilters()
 })
 
+// Today, Upcoming and filters list what is due as of a date, so a list left open
+// past midnight is read again. loadItems skips a list already on the right day:
+// the second try is for a laptop that wakes before its network does.
+function loadNewDay() {
+  if (items.loadedProject === project.value)
+    void items.loadItems(project.value, { preserveOnError: true })
+}
+watch(today, loadNewDay)
+onMounted(() => window.addEventListener('online', loadNewDay))
+onBeforeUnmount(() => window.removeEventListener('online', loadNewDay))
+
 const titleEdit = useInlineEdit({
   read: () => current.value?.name ?? '',
   // An empty title is not a rename: leaving edit mode keeps the existing name,

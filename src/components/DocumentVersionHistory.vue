@@ -16,7 +16,7 @@ import { useDocumentsStore } from '../stores/documents'
 // parent, which flushes the editor's pending save first.
 const props = defineProps({
   documentId: { type: String, required: true },
-  // The open document as the editor has it: { title, emoji, color, blocks, updated_at }.
+  // The open document as the editor has it: { title, emoji, color, blocks, tabs, updated_at }.
   current: { type: Object, required: true },
   // The parent's last restore or naming failure, shown with the panel's own.
   error: { type: String, default: '' },
@@ -70,8 +70,8 @@ function optionLabel(version) {
 
 // The current document in a version's shape, newest of all.
 function currentState() {
-  const { title, emoji, color, blocks, updated_at } = props.current
-  return { id: CURRENT, title, emoji, color, blocks, edited_at: updated_at, current: true }
+  const { title, emoji, color, blocks, tabs, updated_at } = props.current
+  return { id: CURRENT, title, emoji, color, blocks, tabs, edited_at: updated_at, current: true }
 }
 
 async function reload() {

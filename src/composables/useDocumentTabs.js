@@ -123,7 +123,16 @@ export function useDocumentTabs({ store, route, editorComponent, editorScroller 
   }
 
   async function deleteTab(tabId) {
-    if (!store.openDoc) return
+    const doomed = docTabs.value.find((tab) => tab.id === tabId)
+    if (!store.openDoc || !doomed) return
+    const subtabs = docTabs.value.length - removeDocumentTab(docTabs.value, tabId).length - 1
+    const others = subtabs > 0 ? ` and its ${subtabs} subtab${subtabs === 1 ? '' : 's'}` : ''
+    if (
+      !window.confirm(
+        `Delete tab "${doomed.title}"${others}?\n\nEverything written there goes too. This action cannot be undone.`,
+      )
+    )
+      return
     await editorComponent.value?.flushPendingBlocks?.()
     const nextTabs = removeDocumentTab(docTabs.value, tabId)
     if (nextTabs === docTabs.value) return
