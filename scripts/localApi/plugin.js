@@ -2714,7 +2714,15 @@ export function localApiPlugin() {
         const all = [...deletedEmails, ...state.recycleBin].sort(
           (a, b) => Date.parse(b.deletedAt) - Date.parse(a.deletedAt),
         )
-        const counts = { all: all.length, email: 0, document: 0, file: 0, task: 0, event: 0 }
+        const counts = {
+          all: all.length,
+          email: 0,
+          document: 0,
+          file: 0,
+          task: 0,
+          event: 0,
+          project: 0,
+        }
         for (const item of all) if (counts[item.type] !== undefined) counts[item.type] += 1
         const items = type === 'all' ? all : all.filter((item) => item.type === type)
         return json(res, { items, counts, retentionDays: 30 })

@@ -5,7 +5,15 @@ import { authHeaders } from '../lib/authHeaders'
 import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import { onOfflineOwnerChange } from '../lib/offlineCache'
 
-const EMPTY_COUNTS = () => ({ all: 0, email: 0, document: 0, file: 0, task: 0, event: 0 })
+const EMPTY_COUNTS = () => ({
+  all: 0,
+  email: 0,
+  document: 0,
+  file: 0,
+  task: 0,
+  event: 0,
+  project: 0,
+})
 
 export const useRecycleBinStore = defineStore('recycleBin', {
   state: () => ({

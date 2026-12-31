@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import RecycleBinView from '../RecycleBinView.vue'
 import { useInboxStore } from '../../stores/inbox'
+import { useProjectsStore } from '../../stores/projects'
 import { useRecycleBinStore } from '../../stores/recycleBin'
 import { useToastStore } from '../../stores/toasts'
 
@@ -41,7 +42,7 @@ describe('RecycleBinView', () => {
     vi.spyOn(store, 'load').mockImplementation(async (type = 'all') => {
       store.filter = type
       store.items = type === 'all' ? [...items] : items.filter((entry) => entry.type === type)
-      store.counts = { all: 2, email: 1, document: 1, file: 0, task: 0, event: 0 }
+      store.counts = { all: 2, email: 1, document: 1, file: 0, task: 0, event: 0, project: 0 }
       return true
     })
     router = createRouter({
@@ -105,6 +106,28 @@ describe('RecycleBinView', () => {
     )
     await notify.mock.calls[0][2].run()
     expect(router.currentRoute.value.path).toBe('/documents/d1')
+  })
+
+  it('restores a project and reloads the sidebar list', async () => {
+    const project = { ...items[0], id: 'b1', type: 'project', title: 'Work', subtitle: '3 tasks' }
+    items.unshift(project)
+    vi.spyOn(store, 'restore').mockResolvedValue({
+      id: 'p1',
+      type: 'project',
+      title: 'Work',
+      destination: '/tasks?project=p1',
+      fallback: null,
+    })
+    const reload = vi.spyOn(useProjectsStore(), 'loadProjects').mockResolvedValue(true)
+    try {
+      await render()
+      expect(wrapper.get('.recycle-bin-icon').text()).toBe('folder')
+      await wrapper.get('.recycle-bin-restore').trigger('click')
+      await flushPromises()
+      expect(reload).toHaveBeenCalledWith({ force: true })
+    } finally {
+      items.shift()
+    }
   })
 
   it('switches tabs, confirms permanent delete, and confirms emptying the bin', async () => {
