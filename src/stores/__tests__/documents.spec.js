@@ -272,6 +272,76 @@ describe('documents store', () => {
     expect(JSON.parse(patches[1][1].body).updatedAt).toBe('t1')
   })
 
+  it('still conflicts after a star when the document was edited elsewhere', async () => {
+    store.documents = structuredClone(DOCS)
+    store.openDoc = { ...structuredClone(DOCS[0]), blocks: [] }
+    const fetchMock = stubFetch({
+      PATCH: (url, body) =>
+        body.starred === undefined
+          ? { ok: false, status: 409, json: async () => ({}) }
+          : ok({
+              document: { ...DOCS[0], starred: true, updated_at: 't2' },
+              // Another device saved t1 on top of the t0 this one holds.
+              previousUpdatedAt: 't1',
+            }),
+    })
+
+    await store.toggleStar('d-1')
+    expect(store.openDoc.starred).toBe(true)
+    expect(store.openDoc.updated_at).toBe('t0')
+
+    store.scheduleContentSave('d-1', { blocks: [] })
+    expect(await store.flushPendingSave()).toBe(false)
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body).updatedAt).toBe('t0')
+    expect(store.saveConflict).toBe(true)
+  })
+
+  it('takes its own star and move as one chain, whichever answers first', async () => {
+    store.documents = structuredClone(DOCS)
+    store.openDoc = { ...structuredClone(DOCS[0]), blocks: [] }
+    const star = Promise.withResolvers()
+    const move = Promise.withResolvers()
+    vi.spyOn(store, 'request').mockReturnValueOnce(star.promise).mockReturnValueOnce(move.promise)
+    const starred = store.updateDocumentMeta('d-1', { starred: true })
+    const moved = store.updateDocumentMeta('d-1', { folderId: null })
+    move.resolve({
+      document: { ...DOCS[0], starred: true, folder_id: null, updated_at: 't2' },
+      previousUpdatedAt: 't1',
+    })
+    await moved
+    expect(store.openDoc.updated_at).toBe('t0')
+    star.resolve({
+      document: { ...DOCS[0], starred: true, updated_at: 't1' },
+      previousUpdatedAt: 't0',
+    })
+    await starred
+    expect(store.openDoc).toMatchObject({ updated_at: 't2', starred: true, folder_id: null })
+  })
+
+  it('does not conflict with its own star when the save before it answers last', async () => {
+    store.documents = structuredClone(DOCS)
+    store.openDoc = { ...structuredClone(DOCS[0]), blocks: [] }
+    const content = Promise.withResolvers()
+    const star = Promise.withResolvers()
+    vi.spyOn(store, 'request')
+      .mockReturnValueOnce(content.promise)
+      .mockReturnValueOnce(star.promise)
+    store.scheduleContentSave('d-1', { title: 'Mine' })
+    const saved = store.flushPendingSave()
+    const starred = store.updateDocumentMeta('d-1', { starred: true })
+    star.resolve({
+      document: { ...DOCS[0], title: 'Mine', starred: true, updated_at: 't2' },
+      previousUpdatedAt: 't1',
+    })
+    await starred
+    content.resolve({
+      document: { ...DOCS[0], title: 'Mine', starred: false, updated_at: 't1' },
+      previousUpdatedAt: 't0',
+    })
+    await saved
+    expect(store.openDoc).toMatchObject({ updated_at: 't2', starred: true, title: 'Mine' })
+  })
+
   it('shows a renamed document title at once and keeps it after the PATCH', async () => {
     store.documents = structuredClone(DOCS)
     store.openDoc = { ...structuredClone(DOCS[0]), blocks: [] }

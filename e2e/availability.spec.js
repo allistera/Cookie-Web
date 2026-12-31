@@ -6,7 +6,7 @@ const feedId = '22222222-2222-2222-2222-222222222222'
 
 async function calendarFixtures(page, { incomplete = false } = {}) {
   await page.clock.setFixedTime(new Date('2030-01-01T12:00:00Z'))
-  await page.route(`${CALENDAR_API_URL}/calendars`, (route) =>
+  await page.route(`${CALENDAR_API_URL}/calendars*`, (route) =>
     route.fulfill({
       json: {
         calendars: [

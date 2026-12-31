@@ -109,7 +109,7 @@ function seedFixture() {
 }
 
 async function mountTreeRoutes(page, state, events = []) {
-  await page.route(CALENDAR_API_URL + '/calendars', (route) =>
+  await page.route(CALENDAR_API_URL + '/calendars*', (route) =>
     route.fulfill({
       json: { defaultCalendarId: 'personal', calendars: [{ id: 'personal', name: 'Personal' }] },
     }),
@@ -373,7 +373,7 @@ test('Projects stays fast with 1,000+ tasks and handles empty and error states',
     completedAt: null,
     createdAt: '2026-07-14T10:00:00Z',
   }))
-  await page.route(CALENDAR_API_URL + '/calendars', (route) =>
+  await page.route(CALENDAR_API_URL + '/calendars*', (route) =>
     route.fulfill({ json: { defaultCalendarId: 'personal', calendars: [] } }),
   )
   await page.route(CALENDAR_API_URL + '/calendar-events?*', (route) =>

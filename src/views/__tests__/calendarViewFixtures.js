@@ -362,7 +362,7 @@ export function mockCalendarApi({
         return { ok: true, json: async () => clone({ item: task }) }
       }
 
-      if (url === CALENDARS_ENDPOINT) {
+      if (String(url).split('?')[0] === CALENDARS_ENDPOINT) {
         if (method === 'GET') {
           return { ok: true, json: async () => clone({ calendars, defaultCalendarId }) }
         }

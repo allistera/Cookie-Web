@@ -71,7 +71,7 @@ export async function enqueueOutboxBatch(entries, owner = offlineOwner()) {
         .map((entry) => [`${entry.kind}\0${entry.key}`, entry]),
     )
     const writes = new Map()
-    for (const { kind, key, group, payload, baseBlocks } of entries) {
+    for (const { kind, key, group, payload, baseBlocks, baseTabs } of entries) {
       const compoundKey = `${kind}\0${key}`
       const existing = writes.get(compoundKey) ?? byKey.get(compoundKey)
       const revision = existing ? (existing.revision ?? 1) + 1 : 1
@@ -81,6 +81,7 @@ export async function enqueueOutboxBatch(entries, owner = offlineOwner()) {
           ? {
               ...existing,
               ...(baseBlocks && !existing.payload.blocks && { baseBlocks }),
+              ...(baseTabs && !existing.payload.tabs && { baseTabs }),
               payload: { ...existing.payload, ...payload },
               revision,
               // A new read can repeat the same value. A coalesced star,
@@ -97,6 +98,7 @@ export async function enqueueOutboxBatch(entries, owner = offlineOwner()) {
               payload,
               ...(group !== undefined && group !== key && { group }),
               ...(baseBlocks && { baseBlocks }),
+              ...(baseTabs && { baseTabs }),
               revision: 1,
               createdAt: Date.now(),
             },

@@ -4,6 +4,7 @@ describe('useCalendars', () => {
   let authHeaders
   let notify
   let CALENDARS_ENDPOINT
+  let browserTimeZone
   let useCalendars
   let setCalendarsOwner
 
@@ -12,7 +13,7 @@ describe('useCalendars', () => {
   // tests so they don't leak into each other.
   beforeEach(async () => {
     vi.resetModules()
-    ;({ CALENDARS_ENDPOINT, useCalendars } = await import('../useCalendars'))
+    ;({ CALENDARS_ENDPOINT, browserTimeZone, useCalendars } = await import('../useCalendars'))
     ;({ setCalendarsOwner } = await import('../calendarOwner'))
     authHeaders = vi.fn().mockResolvedValue({})
     notify = vi.fn()
@@ -38,7 +39,9 @@ describe('useCalendars', () => {
     )
     await loadCalendars()
 
-    expect(fetch).toHaveBeenCalledWith(CALENDARS_ENDPOINT, { headers: {} })
+    expect(fetch).toHaveBeenCalledWith(expect.stringContaining(CALENDARS_ENDPOINT), {
+      headers: {},
+    })
     expect(calendars.value).toHaveLength(2)
     expect(writableCalendars.value.map((c) => c.id)).toEqual(['work'])
     expect(subscribedCalendars.value.map((c) => c.id)).toEqual(['holidays'])
@@ -172,6 +175,15 @@ describe('useCalendars', () => {
     expect(calendars.value).toEqual([{ id: 'shared-test-id', name: 'New calendar' }])
   })
 
+  it('names the browser time zone, which subscribed feeds are refreshed in', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ calendars: [] }) }),
+    )
+    await useCalendars(authHeaders, notify).loadCalendars()
+    expect(new URL(fetch.mock.calls[0][0]).searchParams.get('timeZone')).toBe(browserTimeZone())
+  })
+
   it('notifies and leaves calendars untouched on a failed load', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 500 }))
     vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -201,7 +213,7 @@ describe('useCalendars', () => {
     expect(fetch).toHaveBeenCalledWith(CALENDARS_ENDPOINT, {
       method: 'POST',
       headers: {},
-      body: JSON.stringify({ action: 'sync', id: 'hol' }),
+      body: JSON.stringify({ action: 'sync', id: 'hol', timeZone: browserTimeZone() }),
     })
     expect(result).toEqual({ ok: false, errorMessage: 'feed offline' })
     expect(calendars.value[0]).toEqual({

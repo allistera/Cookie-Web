@@ -520,14 +520,21 @@ function createEditor({ EditorJS, Header, List, Delimiter, ImageTool, DragDrop }
       // Code is attached first so it claims a paste before the table handler.
       const detachCode = attachCodePaste({ editor, holder: holder.value })
       const detachTable = attachTablePaste({ editor, holder: holder.value })
-      const onHeadingInput = () => scheduleHeadingsEmit()
-      holder.value.addEventListener('input', onHeadingInput)
+      // Editor.js batches changes and reports them some 400 ms later. Taking
+      // the browser's own event as well means a tab switch, unmount or closed
+      // page inside that window still has an edit to flush. The block menu's
+      // filter field is typing too, but not into the document.
+      const onEditorInput = (event) => {
+        scheduleHeadingsEmit()
+        if (!event.target.closest?.('.ce-popover')) scheduleBlocksSave()
+      }
+      holder.value.addEventListener('input', onEditorInput)
       detachEditorListeners = () => {
         history.detach()
         history = null
         detachCode()
         detachTable()
-        holder.value?.removeEventListener('input', onHeadingInput)
+        holder.value?.removeEventListener('input', onEditorInput)
       }
       headingCollapse = createHeadingCollapse({
         editor,

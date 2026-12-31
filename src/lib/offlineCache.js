@@ -140,28 +140,35 @@ export async function cacheMailSchedule(id, message, owner, wasWaiting) {
 // can arrive first, so track the last confirmed body separately. A full
 // document GET supplies both versions. Compare and write in one transaction
 // so interleaved responses (including other tabs) cannot undo each other.
-export function cacheDocumentUpdate(id, update, owner) {
+// `latestOwnVersion` maps a body's version to the one this browser's own
+// later writes gave it: a star on top of the cached body leaves it current,
+// while a star on top of someone else's edit must not make it look so.
+export function cacheDocumentUpdate(id, update, owner, latestOwnVersion) {
   return getOfflineDb().mutate(CACHE_STORE, cacheKey(`document:${id}`, owner), (entry) => {
     if (!entry?.value || owner !== offlineOwner() || !update.updated_at) return
-    return mergeCachedDocument(entry, toPlain(update))
+    return mergeCachedDocument(entry, toPlain(update), latestOwnVersion)
   })
 }
 
 // Both full reads and partial writes can arrive out of order. A full read
 // confirms its blocks at the returned version, just like a body PATCH.
-function mergeCachedDocument(entry, update) {
-  const { blocks, ...metadata } = update
+function mergeCachedDocument(entry, update, latestOwnVersion = (version) => version) {
+  const { blocks, tabs, ...metadata } = update
   const previous = entry?.value ?? {}
   const blocksUpdatedAt = entry?.blocksUpdatedAt ?? previous.updated_at
   const takeMetadata = !previous.updated_at || update.updated_at >= previous.updated_at
   const takeBlocks = blocks && (!blocksUpdatedAt || update.updated_at >= blocksUpdatedAt)
-  if (!takeMetadata && !takeBlocks) return
+  const confirmedAt = latestOwnVersion(takeBlocks ? update.updated_at : blocksUpdatedAt)
+  if (!takeMetadata && !takeBlocks && confirmedAt === blocksUpdatedAt) return
   const value = { ...previous }
   if (takeMetadata) Object.assign(value, metadata)
-  if (takeBlocks) value.blocks = blocks
+  if (takeBlocks) {
+    value.blocks = blocks
+    if (tabs) value.tabs = tabs
+  }
   return {
     value,
-    blocksUpdatedAt: takeBlocks ? update.updated_at : blocksUpdatedAt,
+    blocksUpdatedAt: confirmedAt,
     savedAt: Date.now(),
   }
 }

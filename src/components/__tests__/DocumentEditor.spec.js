@@ -63,6 +63,48 @@ describe('DocumentEditor', () => {
     })
   })
 
+  // Editor.js batches changes and reports them about 400 ms after the last
+  // one; the document can be left well inside that.
+  it.each(['unmounting', 'switching tab', 'hiding the page'])(
+    'keeps what was typed just before %s',
+    async (leaving) => {
+      const store = useDocumentsStore()
+      vi.spyOn(store, 'flushPendingSave').mockResolvedValue(true)
+      const onSave = vi.fn()
+      const wrapper = mount(DocumentEditor, {
+        attachTo: document.body,
+        props: {
+          doc: {
+            id: 'doc-1',
+            title: 'Doc',
+            blocks: [{ type: 'paragraph', data: { text: 'Old' } }],
+          },
+          onSave,
+          onDirty: () => store.markContentDirty(),
+        },
+      })
+      await vi.waitFor(() =>
+        expect(wrapper.get('.document-blocks').attributes('aria-busy')).toBe('false'),
+      )
+      const paragraph = wrapper.get('.ce-paragraph').element
+      paragraph.textContent = 'Last words'
+      paragraph.dispatchEvent(new InputEvent('input', { bubbles: true }))
+      // At once, so the page can warn about an unsaved edit.
+      expect(store.saveState).toBe('saving')
+
+      if (leaving === 'unmounting') wrapper.unmount()
+      else if (leaving === 'switching tab') await wrapper.vm.flushPendingBlocks()
+      else window.dispatchEvent(new Event('pagehide'))
+      // Sooner than Editor.js's batching and the debounce would hand it over.
+      await vi.waitFor(() => expect(onSave).toHaveBeenCalled(), { timeout: 600 })
+      expect(onSave).toHaveBeenCalledWith({
+        id: 'doc-1',
+        blocks: [expect.objectContaining({ data: { text: 'Last words' } })],
+      })
+      if (leaving !== 'unmounting') wrapper.unmount()
+    },
+  )
+
   it('hands the blocks over and sends the pending save when the page is hidden', async () => {
     const store = useDocumentsStore()
     const flush = vi.spyOn(store, 'flushPendingSave').mockResolvedValue(true)
