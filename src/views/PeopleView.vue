@@ -98,7 +98,13 @@ function syncProfileDraft(value) {
   draft.linkedinUrl = value.linkedinUrl || ''
   draft.notes = value.notes || ''
   lastSavedProfile.value = profileSnapshot()
-  profileDirty.value = false
+  // An edit that could not be saved before another person was opened.
+  const unsaved = peopleStore.profileDrafts[value.address]
+  if (unsaved) {
+    Object.assign(draft, unsaved)
+    peopleStore.profileSaveState = 'error'
+  }
+  profileDirty.value = Boolean(unsaved)
 }
 
 watch(person, syncProfileDraft, { immediate: true })
@@ -108,17 +114,19 @@ function persistProfile() {
   const address = profileOwner
   const fields = { ...draft }
   const serialized = JSON.stringify(fields)
-  if (!address || !profileDirty.value || serialized === lastSavedProfile.value) {
-    return Promise.resolve(true)
+  if (!address || !profileDirty.value) return saveChain
+  if (serialized === lastSavedProfile.value) {
+    // Edited back to what is saved, so an earlier failed edit is not wanted.
+    delete peopleStore.profileDrafts[address]
+    return saveChain
   }
   profileDirty.value = false
   saveChain = saveChain.then(async () => {
-    if (await peopleStore.saveProfile(address, fields)) {
-      lastSavedProfile.value = serialized
-      return true
-    }
-    if (profileSnapshot() === serialized) profileDirty.value = true
-    return false
+    const saved = await peopleStore.saveProfile(address, fields)
+    if (profileOwner !== address) return saved
+    if (saved) lastSavedProfile.value = serialized
+    else if (profileSnapshot() === serialized) profileDirty.value = true
+    return saved
   })
   return saveChain
 }

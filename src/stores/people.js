@@ -5,6 +5,7 @@ import { jsonRequest, UNTRACKED } from '../lib/jsonRequest'
 import { addDays, localToday } from '../lib/localDate'
 import { calendarEventsUrl } from '../composables/useCalendars'
 import { useInboxStore } from './inbox'
+import { useToastStore } from './toasts'
 
 function cleanAddress(value) {
   return String(value ?? '')
@@ -49,6 +50,8 @@ export const usePeopleStore = defineStore('people', {
     detailRequestId: 0,
     profileSaveState: 'idle',
     profileSaveSeq: 0,
+    // Profile edits that could not be saved, by address, until they are.
+    profileDrafts: {},
     mutatingKey: '',
   }),
 
@@ -239,6 +242,7 @@ export const usePeopleStore = defineStore('people', {
           body: { address: normalized, ...fields },
         })
         if (!isCurrentAccount()) return false
+        delete this.profileDrafts[normalized]
         if (this.detail?.person?.address === normalized && seq === this.profileSaveSeq) {
           this.detail = {
             ...this.detail,
@@ -263,7 +267,17 @@ export const usePeopleStore = defineStore('people', {
         if (this.detail?.person?.address === normalized && seq === this.profileSaveSeq) {
           this.profileSaveState = 'error'
         }
-        inbox.notify(error.userMessage || 'Could not save profile changes.', 'error')
+        this.profileDrafts[normalized] = fields
+        const reason = error.userMessage ? ` ${error.userMessage}` : ''
+        useToastStore().notify(`Could not save your changes to ${normalized}.${reason}`, 'error', {
+          label: 'Retry',
+          undo: false,
+          timeout: 8000,
+          run: () => {
+            const draft = this.profileDrafts[normalized]
+            return draft && this.saveProfile(normalized, draft)
+          },
+        })
         return false
       }
     },

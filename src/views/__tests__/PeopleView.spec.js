@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import PeopleView from '../PeopleView.vue'
 import { useInboxStore } from '../../stores/inbox'
 import { usePeopleStore } from '../../stores/people'
+import { useToastStore } from '../../stores/toasts'
 
 function makeRouter(initialPath = '/people') {
   const router = createRouter({
@@ -337,5 +338,87 @@ describe('PeopleView', () => {
     await wrapper.get('.date-form input[placeholder*="Birthday"]').setValue('Work anniversary')
     await wrapper.get('.date-form').trigger('submit.prevent')
     expect(addDate).toHaveBeenCalled()
+  })
+
+  describe('a profile edit that fails to save', () => {
+    const profile = (address) => ({
+      address,
+      name: address,
+      company: '',
+      role: '',
+      notes: '',
+      screening: { key: null, decision: null },
+      stats: { totalCount: 0, sentCount: 0, receivedCount: 0, daysSinceContact: 1 },
+      keepInTouch: { days: null, nextAt: null, due: false, suggested: false },
+    })
+    async function editThenSwitch() {
+      const router = makeRouter('/people/a@x.test')
+      await router.isReady()
+      const store = usePeopleStore()
+      const inbox = useInboxStore()
+      vi.spyOn(inbox, 'authHeaders').mockResolvedValue({})
+      let failing = true
+      const saved = []
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (url, options = {}) => {
+          if (options.method === 'PATCH') {
+            if (failing) return Response.json({ error: 'down' }, { status: 500 })
+            const body = JSON.parse(options.body)
+            saved.push(body)
+            return Response.json({ contact: body })
+          }
+          if (!String(url).includes('people/detail')) return Response.json({ events: [] })
+          const address = new URL(url, 'https://x.test').searchParams.get('address')
+          return Response.json({
+            person: profile(address),
+            conversations: [],
+            files: [],
+            commitments: [],
+            dates: [],
+            events: { upcoming: [], past: [] },
+          })
+        }),
+      )
+      const wrapper = mount(PeopleView, { global: { plugins: [router] } })
+      await flushPromises()
+      await wrapper.get('textarea').setValue('Met in Leeds')
+      await router.push('/people/b@x.test')
+      await flushPromises()
+      return {
+        wrapper,
+        router,
+        store,
+        saved,
+        recover: () => {
+          failing = false
+        },
+      }
+    }
+
+    it('is still there on returning to that person, and is not put on the other one', async () => {
+      const { wrapper, router, store } = await editThenSwitch()
+      expect(store.detail.person.address).toBe('b@x.test')
+      expect(wrapper.get('textarea').element.value).toBe('')
+      await router.push('/people/a@x.test')
+      await flushPromises()
+      expect(wrapper.get('textarea').element.value).toBe('Met in Leeds')
+      expect(store.profileSaveState).toBe('error')
+      wrapper.unmount()
+    })
+
+    it('can be saved again from the message', async () => {
+      const { wrapper, saved, recover, store } = await editThenSwitch()
+      const toasts = useToastStore()
+      const toast = toasts.toasts.find(({ action }) => action?.label === 'Retry')
+      expect(toast.message).toContain('a@x.test')
+      recover()
+      await toasts.runToastAction(toast.id)
+      expect(saved).toEqual([
+        expect.objectContaining({ address: 'a@x.test', notes: 'Met in Leeds' }),
+      ])
+      expect(store.profileDrafts).toEqual({})
+      wrapper.unmount()
+    })
   })
 })
