@@ -151,18 +151,21 @@ export function mapEmailRow(message) {
   }
 }
 
+// The store's lists of mail, by state key.
+const EMAIL_LIST_KEYS = [
+  'traditionalEmails',
+  'starredEmails',
+  'labelEmails',
+  'sentEmails',
+  'spamEmails',
+  'screeningEmails',
+  'blockedEmails',
+  'snoozedEmails',
+  'doneEmails',
+]
+
 function allEmailLists(store) {
-  return [
-    store.traditionalEmails,
-    store.starredEmails,
-    store.labelEmails,
-    store.sentEmails,
-    store.spamEmails,
-    store.screeningEmails,
-    store.blockedEmails,
-    store.snoozedEmails,
-    store.doneEmails,
-  ]
+  return EMAIL_LIST_KEYS.map((key) => store[key])
 }
 
 function matchingEmailCopies(store, email) {
@@ -193,4 +196,4 @@ function setImportanceFields(store, email, isPriority, category) {
   }
 }
 
-export { allEmailLists, setImportanceFields, matchingEmailCopies }
+export { EMAIL_LIST_KEYS, allEmailLists, setImportanceFields, matchingEmailCopies }
