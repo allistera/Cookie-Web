@@ -71,6 +71,9 @@ export function usePlan() {
   const session = calendarSession()
   let disposed = false
   let sequence = 0
+  // Whether the calendar still has to be read: a load of the tasks alone that
+  // overtakes a full one takes the calendar over from it.
+  let calendarDue = true
   const current = () => !disposed && isCalendarSessionCurrent(session)
 
   // One fast tree read brings back every open and completed task across every
@@ -88,7 +91,9 @@ export function usePlan() {
     )
   }
 
-  async function refresh() {
+  async function refresh({ tasksOnly = false } = {}) {
+    if (!tasksOnly || incomplete.value) calendarDue = true
+    const withCalendar = calendarDue
     const request = ++sequence
     const valid = () => request === sequence && current()
     loading.value = true
@@ -97,13 +102,16 @@ export function usePlan() {
     const range = { from: addDays(monday.value, -30), to: addDays(monday.value, 30) }
     const [rows, eventsReady, calendarsReady] = await Promise.all([
       readTasks(valid).catch(() => null),
-      calendar.loadEvents(range),
-      loadCalendars(),
+      withCalendar ? calendar.loadEvents(range) : true,
+      withCalendar ? loadCalendars() : true,
     ])
     if (!valid()) return false
     tasksFailed.value = !rows
     if (rows) tasks.value = rows
-    calendarFailed.value = !eventsReady || !calendarsReady
+    if (withCalendar) {
+      calendarDue = false
+      calendarFailed.value = !eventsReady || !calendarsReady
+    }
     loading.value = false
     return !tasksFailed.value && !incomplete.value
   }
@@ -111,17 +119,28 @@ export function usePlan() {
   function reload() {
     if (!saving.value && current()) void refresh()
   }
+  // After an edit to a task or project, which changes no calendar event. The
+  // write is seen here and the projects tree asks for a reload as well, one
+  // right after the other, so both are answered by one load.
+  let reloadTimer = null
+  function reloadTasks() {
+    reloadTimer ??= setTimeout(() => {
+      reloadTimer = null
+      if (!saving.value && current()) void refresh({ tasksOnly: true })
+    })
+  }
   onMounted(reload)
   watch(monday, reload)
   useVisibleInterval(() => {
     now.value = new Date()
   }, 15000)
   useVisibleInterval(reload, 300000, { minVisibleGapMs: 30_000 })
-  const stop = subscribeTaskMutations(items, reload, {
+  const stop = subscribeTaskMutations(items, reloadTasks, {
     ignore: ([, options]) => options?.params === '/interpret',
   })
   onBeforeUnmount(() => {
     disposed = true
+    clearTimeout(reloadTimer)
     stop()
     calendar.reset()
   })
@@ -261,6 +280,7 @@ export function usePlan() {
     loading,
     saving,
     reload,
+    reloadTasks,
     addTask,
     addError,
     schedule,

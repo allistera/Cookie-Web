@@ -30,6 +30,7 @@ const {
   loading,
   saving,
   reload,
+  reloadTasks,
   addTask,
   addError,
   schedule,
@@ -120,7 +121,7 @@ function updateTasks(next) {
       :failed="tasksFailed"
       :saving="saving"
       :can-schedule="Boolean(destination) && !incomplete && !tasksFailed"
-      @reload="reload"
+      @reload="reloadTasks"
       @find-time="schedule($event)"
       @see-in-week="seeInWeek"
       @tasks-updated="updateTasks"
