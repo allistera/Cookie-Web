@@ -73,6 +73,7 @@ describe('NextCalendarEvent', () => {
     expect(wrapper.text()).toContain('in 28 min')
     expect(fetch).toHaveBeenCalledWith(calendarEventsUrl('2026-10-02', '2026-10-09'), {
       headers: { Authorization: 'test' },
+      signal: expect.any(AbortSignal),
     })
   })
   it('updates the countdown and advances after the start time', async () => {
@@ -133,6 +134,7 @@ describe('NextCalendarEvent', () => {
     await vi.advanceTimersByTimeAsync(15_000)
     expect(fetch).toHaveBeenLastCalledWith(calendarEventsUrl('2026-10-03', '2026-10-10'), {
       headers: { Authorization: 'test' },
+      signal: expect.any(AbortSignal),
     })
     wrapper.unmount()
     wrapper = null

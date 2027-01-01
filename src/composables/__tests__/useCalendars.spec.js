@@ -41,6 +41,7 @@ describe('useCalendars', () => {
 
     expect(fetch).toHaveBeenCalledWith(expect.stringContaining(CALENDARS_ENDPOINT), {
       headers: {},
+      signal: expect.any(AbortSignal),
     })
     expect(calendars.value).toHaveLength(2)
     expect(writableCalendars.value.map((c) => c.id)).toEqual(['work'])
@@ -73,6 +74,7 @@ describe('useCalendars', () => {
       method: 'PATCH',
       headers: {},
       body: JSON.stringify({ defaultCalendarId: null }),
+      signal: expect.any(AbortSignal),
     })
     expect(defaultCalendarId.value).toBeNull()
 
@@ -214,6 +216,7 @@ describe('useCalendars', () => {
       method: 'POST',
       headers: {},
       body: JSON.stringify({ action: 'sync', id: 'hol', timeZone: browserTimeZone() }),
+      signal: expect.any(AbortSignal),
     })
     expect(result).toEqual({ ok: false, errorMessage: 'feed offline' })
     expect(calendars.value[0]).toEqual({

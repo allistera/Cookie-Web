@@ -744,3 +744,29 @@ describe('fake API document tabs', () => {
     })
   })
 })
+
+// `blocks` is the first tab; a Cookie link that lives only on a later tab
+// still belongs in GET /documents/links.
+describe('fake API document links across tabs', () => {
+  const text = (value) => [{ type: 'paragraph', data: { text: value } }]
+  const tab = (id, blocks, parentId = null) => ({ id, parentId, title: id, blocks })
+
+  it('finds a link that lives only on a later tab', async () => {
+    const api = session()
+    const { documents } = (await api.get(TASKS, '/documents')).body
+    const [source, target] = documents
+    const href = `/documents/${target.id}`
+    await api.patch(TASKS, '/documents', {
+      id: source.id,
+      tabs: [tab('main', text('First tab')), tab('later', text(`<a href="${href}">Plan</a>`))],
+    })
+
+    const outgoing = await api.get(TASKS, `/documents/links?document=${source.id}`)
+    expect(outgoing.body.links).toEqual([
+      { type: 'document', id: target.id, date: null, exists: true, projectId: null },
+    ])
+
+    const mentions = await api.get(TASKS, `/documents/links?type=document&id=${target.id}`)
+    expect(mentions.body.mentions.map((row) => row.documentId)).toContain(source.id)
+  })
+})

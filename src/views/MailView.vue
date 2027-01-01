@@ -17,6 +17,7 @@ import { mailDate, mailPoints, mailTabs } from '../features/mail/mailView'
 import EmailBody from '../components/EmailBody.vue'
 import EmptyInboxState from '../components/EmptyInboxState.vue'
 import MailReply from '../components/MailReply.vue'
+import VirtualList from '../components/VirtualList.vue'
 
 const route = useRoute()
 const store = useInboxStore()
@@ -46,10 +47,13 @@ const {
 })
 const selectedKey = ref('')
 const pane = ref(null)
+const listPane = ref(null)
 const list = ref(null)
 const fullPost = ref(false)
 const menu = ref(null)
 const menuButton = ref(null)
+// A first guess until VirtualList measures the row: sender, date and subject.
+const estimateMailRow = () => 80
 
 const entries = computed(() => {
   const emails = tab.value.id ? filteredEmails.value : store.importantInboxEmails
@@ -123,7 +127,7 @@ watch(
   ([folder, rows], [previousFolder, previous]) => {
     const changed = folder !== previousFolder
     if (changed) {
-      if (list.value) list.value.scrollTop = 0
+      if (list.value?.$el) list.value.$el.scrollTop = 0
       fullPost.value = false
       closeMenu()
     } else if (rows.some((row) => row.key === selectedKey.value)) return
@@ -153,7 +157,7 @@ watch(
 
 function focusReader() {
   const target = pane.value || menuButton.value
-  list.value?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' })
+  if (selectedKey.value) list.value?.scrollToKey(selectedKey.value)
   target?.focus()
 }
 
@@ -174,7 +178,7 @@ function isMailTarget(target) {
   }
   return (
     pane.value?.contains(target) ||
-    list.value?.contains(target) ||
+    listPane.value?.contains(target) ||
     target.matches('a[aria-current="page"]')
   )
 }
@@ -214,9 +218,12 @@ function onKeydown(event) {
   if (next) choose(next, true)
 }
 
-function focusSelected(event) {
+async function focusSelected(event) {
   if (event.defaultPrevented || isEditableTarget(event)) return
-  list.value?.querySelector('[aria-current]')?.focus()
+  if (!selectedKey.value) return
+  list.value?.scrollToKey(selectedKey.value)
+  await nextTick()
+  listPane.value?.querySelector('[aria-current]')?.focus()
 }
 
 function archive() {
@@ -294,7 +301,7 @@ onBeforeUnmount(() => {
           </div>
         </details>
       </div>
-      <div v-if="!showEmptyInbox" ref="list" class="mail-rows">
+      <div v-if="!showEmptyInbox" ref="listPane" class="mail-rows">
         <p v-if="!loaded && !isLoadingMore" role="alert">
           Couldn’t load emails. <button type="button" @click="retry">Try again</button>
         </p>
@@ -305,21 +312,36 @@ onBeforeUnmount(() => {
         <p v-else-if="!entries.length && loaded && !(isFeed && postsFailed)" role="status">
           {{ showLoadMore ? 'No matches on this page.' : tab.empty }}
         </p>
-        <ul :aria-label="tab.label">
-          <li v-for="item in entries" :key="item.key">
-            <button
-              class="mail-row"
-              type="button"
-              :aria-current="item.key === selectedKey ? 'true' : undefined"
-              @click="choose(item, $event.detail === 0)"
-            >
-              <span>{{ item.sender }}</span>
-              <time :datetime="item.date">{{ mailDate(item.date) }}</time>
-              <strong>{{ item.title }}</strong>
+        <VirtualList
+          v-if="entries.length"
+          ref="list"
+          class="mail-virtual-list"
+          :items="entries"
+          :estimate="estimateMailRow"
+          role="list"
+          :aria-label="tab.label"
+        >
+          <template #default="{ item }">
+            <div role="listitem">
+              <button
+                class="mail-row"
+                type="button"
+                :aria-current="item.key === selectedKey ? 'true' : undefined"
+                @click="choose(item, $event.detail === 0)"
+              >
+                <span>{{ item.sender }}</span>
+                <time :datetime="item.date">{{ mailDate(item.date) }}</time>
+                <strong>{{ item.title }}</strong>
+              </button>
+            </div>
+          </template>
+          <template #footer>
+            <button v-if="showLoadMore" type="button" :disabled="isLoadingMore" @click="loadMore">
+              {{ isLoadingMore ? 'Loading…' : 'Load more' }}
             </button>
-          </li>
-        </ul>
-        <button v-if="showLoadMore" type="button" :disabled="isLoadingMore" @click="loadMore">
+          </template>
+        </VirtualList>
+        <button v-else-if="showLoadMore" type="button" :disabled="isLoadingMore" @click="loadMore">
           {{ isLoadingMore ? 'Loading…' : 'Load more' }}
         </button>
       </div>
@@ -550,13 +572,18 @@ details[open] summary,
 }
 .mail-rows {
   margin-top: var(--space-2);
-  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
 }
-.mail-rows ul {
-  list-style: none;
+.mail-virtual-list {
+  flex: 1;
+  min-height: 0;
 }
-.mail-rows li + li {
-  margin-top: 4px;
+.mail-virtual-list :deep(.virtual-row) {
+  padding-bottom: 4px;
 }
 .mail-row {
   display: grid;
@@ -710,6 +737,10 @@ h1 {
     width: 100%;
   }
   .mail-rows {
+    flex: none;
+    max-height: 32vh;
+  }
+  .mail-virtual-list {
     max-height: 32vh;
   }
   article {

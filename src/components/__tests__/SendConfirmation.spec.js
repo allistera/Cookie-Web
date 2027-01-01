@@ -34,6 +34,7 @@ describe('agent send confirmations', () => {
       {
         method: 'POST',
         headers: { Authorization: 'Bearer test-token' },
+        signal: expect.any(AbortSignal),
       },
     )
     expect(wrapper.get('code').text()).toBe('one-use-code')

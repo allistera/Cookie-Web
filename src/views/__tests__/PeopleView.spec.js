@@ -340,6 +340,59 @@ describe('PeopleView', () => {
     expect(addDate).toHaveBeenCalled()
   })
 
+  it('marks a due-today commitment late after local midnight without reloading', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2026, 11, 30, 23, 59, 59))
+    try {
+      const router = makeRouter('/people/alex%40example.com')
+      await router.isReady()
+
+      const store = usePeopleStore()
+      const loadPerson = vi.spyOn(store, 'loadPerson').mockImplementation(async () => {
+        store.today = '2026-12-30'
+        store.detail = {
+          today: '2026-12-30',
+          person: {
+            address: 'alex@example.com',
+            name: 'Alex Morgan',
+            company: '',
+            role: '',
+            notes: '',
+            screening: { key: null, decision: null },
+            stats: { totalCount: 1, sentCount: 0, receivedCount: 1, daysSinceContact: 1 },
+            keepInTouch: { days: null, nextAt: null, due: false, suggested: false },
+          },
+          conversations: [],
+          files: [],
+          commitments: [
+            {
+              id: 'c1',
+              status: 'open',
+              quote: 'I will share the final timeline',
+              dueOn: '2026-12-30',
+              direction: 'from_you',
+              taskId: null,
+              message: { id: 'm1', subject: 'Contract review', is_sent: true },
+            },
+          ],
+          dates: [],
+          events: { upcoming: [], past: [] },
+        }
+      })
+
+      const wrapper = mount(PeopleView, { global: { plugins: [router] } })
+      await flushPromises()
+      expect(wrapper.get('.commitment-due').classes()).not.toContain('late')
+
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(wrapper.get('.commitment-due').classes()).toContain('late')
+      expect(loadPerson).toHaveBeenCalledTimes(1)
+      wrapper.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   describe('a profile edit that fails to save', () => {
     const profile = (address) => ({
       address,

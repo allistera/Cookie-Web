@@ -170,7 +170,10 @@ describe('CalendarRail', () => {
   it("opens on today and shows the day's all-day and timed events", async () => {
     await render()
 
-    expect(fetch).toHaveBeenCalledWith(eventsUrl(TODAY), { headers: {} })
+    expect(fetch).toHaveBeenCalledWith(eventsUrl(TODAY), {
+      headers: {},
+      signal: expect.any(AbortSignal),
+    })
     expect(wrapper.get('.cr-title').text()).toContain('Today')
     expect(wrapper.get('.cr-all-day-chip').text()).toBe('Bin collection')
     expect(wrapper.findAll('.cr-event').map((e) => e.find('strong').text())).toEqual([
@@ -252,6 +255,7 @@ describe('CalendarRail', () => {
 
     expect(fetch).toHaveBeenCalledWith(eventsUrl('2026-11-04'), {
       headers: {},
+      signal: expect.any(AbortSignal),
     })
     expect(wrapper.get('.cr-title').text()).not.toContain('Today')
     expect(wrapper.find('.cr-up-next').exists()).toBe(false)
@@ -280,6 +284,7 @@ describe('CalendarRail', () => {
 
     expect(fetch).toHaveBeenCalledWith(eventsUrl('2026-11-04'), {
       headers: {},
+      signal: expect.any(AbortSignal),
     })
     await wrapper.setProps({ date: new Date(2026, 10, 3) })
     await flushPromises()
@@ -303,7 +308,10 @@ describe('CalendarRail', () => {
     taskItems = TASKS
     await render()
 
-    expect(fetch).toHaveBeenCalledWith(TODAY_TASKS_URL, { headers: {} })
+    expect(fetch).toHaveBeenCalledWith(TODAY_TASKS_URL, {
+      headers: {},
+      signal: expect.any(AbortSignal),
+    })
     const chips = wrapper.findAll('.cr-all-day-chip')
     expect(chips.map((chip) => chip.get('.cr-chip-title').text())).toEqual([
       'Bin collection',

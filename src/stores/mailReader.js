@@ -414,6 +414,7 @@ export const mailReader = {
         // Slightly longer than the server's own three-minute AI budget so
         // the server verdict, not this abort, decides the outcome.
         signal: AbortSignal.timeout(190_000),
+        timeoutMs: 190_000,
       })
       if (generation !== this.composeGeneration) return
       if (result.status === 'unsubscribed') {

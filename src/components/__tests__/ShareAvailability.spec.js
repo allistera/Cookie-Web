@@ -85,6 +85,36 @@ describe('Share availability review', () => {
     expect(wrapper.emitted('insert')).toBeUndefined()
   })
 
+  it('includes Google calendars when checking availability', async () => {
+    const googleCalendar = {
+      id: 'google:me@example.com',
+      name: 'Personal',
+      source: 'google',
+    }
+    fetchMock.mockReset().mockResolvedValueOnce(json({ calendars: [calendar, googleCalendar] }))
+    fetchMock.mockResolvedValueOnce(
+      json({
+        complete: true,
+        busy: [],
+        sources: [],
+        window: { start: Date.now(), end: Date.now() + 86_400_000 },
+        checkedAt: new Date().toISOString(),
+      }),
+    )
+    const dialog = await openDialog()
+    expect(dialog.text()).toContain('Personal')
+    await dialog.findAll('input[type="checkbox"]').at(-1).setValue(true)
+    await dialog.get('form').trigger('submit')
+    await flushPromises()
+    const availabilityCall = fetchMock.mock.calls.find(([url]) =>
+      String(url).includes('/calendar-availability'),
+    )
+    expect(JSON.parse(availabilityCall[1].body).calendarIds).toEqual([
+      calendar.id,
+      googleCalendar.id,
+    ])
+  })
+
   it('cannot suggest times after a failed fresh check', async () => {
     fetchMock.mockResolvedValueOnce(
       json({ complete: false, busy: [], sources: [], error: 'Availability is incomplete.' }),

@@ -464,7 +464,8 @@ describe('requestSuggestion', () => {
       'Content-Type': 'application/json',
       Authorization: 'Bearer token',
     })
-    expect(options.signal).toBe(signal)
+    expect(options.signal.aborted).toBe(false)
+    expect(signal.aborted).toBe(false)
     expect(JSON.parse(options.body)).toEqual({ text: 'Thanks for', subject: 'Kitchen' })
   })
 
