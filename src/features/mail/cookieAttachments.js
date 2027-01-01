@@ -7,9 +7,11 @@ import { TASKS_API_URL } from '../../lib/apiWorkers'
 import { MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS } from './attachmentLimits'
 import { authHeaders } from '../../lib/authHeaders'
 import { folderBreadcrumb } from '../documents/documentFiles'
+import { buildTabTree, flattenTabTree, resolveDocumentTabs } from '../documents/documentTabs'
 import { flattenDocumentsTree } from '../documents/documentsTree'
 import { jsonRequest, UNTRACKED } from '../../lib/jsonRequest'
 import { loadCriticalChunk } from '../../lib/staleChunkReload'
+import { escapeHtml } from './composeHtml'
 
 const MAX_MB = MAX_ATTACHMENT_BYTES / 1024 / 1024
 
@@ -191,6 +193,19 @@ function queuePdf(render) {
   return result
 }
 
+// Everything written in a document, as one run of blocks: each tab under its
+// title, in the order the tab list shows them. The title of an only tab says
+// nothing the document's own does not, so it is left out.
+function documentPdfBlocks(document) {
+  const tabs = flattenTabTree(buildTabTree(resolveDocumentTabs(document)))
+  if (tabs.length === 1) return tabs[0].blocks
+  return tabs.flatMap(({ title, blocks }) => [
+    // Header text is HTML; a tab's title is plain text.
+    { type: 'header', data: { text: escapeHtml(title), level: 2 } },
+    ...blocks,
+  ])
+}
+
 // The picked files and documents as uploads: { name, load }, where load()
 // resolves to the File to send. Nothing is read until load() is called, so
 // the caller decides how many to read at once. Email attachments are left
@@ -225,7 +240,7 @@ export function cookieUploads(
           load: async () => {
             const document = await fetchDocument(item.id)
             const title = document.title ?? item.title
-            const blob = await queuePdf(() => renderPdf(document.blocks ?? [], title))
+            const blob = await queuePdf(() => renderPdf(documentPdfBlocks(document), title))
             return new File([blob], pdfFilename(title), { type: 'application/pdf' })
           },
         },
