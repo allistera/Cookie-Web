@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
+import { useLocalToday } from '../composables/useLocalToday'
 import CommitmentTaskAction from '../components/CommitmentTaskAction.vue'
 import PeopleDirectory from '../components/PeopleDirectory.vue'
 import PersonDatesSection from '../components/PersonDatesSection.vue'
@@ -27,6 +28,7 @@ const peopleStore = usePeopleStore()
 const inbox = useInboxStore()
 const tasks = useTaskItemsStore()
 const toasts = useToastStore()
+const today = useLocalToday()
 
 // Detail UI state
 const conversationFilter = ref('all')
@@ -510,7 +512,7 @@ async function clearKeepInTouch(address) {
                         <p class="commitment-quote">{{ item.quote }}</p>
                         <span
                           class="commitment-due"
-                          :class="{ late: item.dueOn && item.dueOn < peopleStore.today }"
+                          :class="{ late: item.dueOn && item.dueOn < today }"
                         >
                           {{ item.dueOn ? `Due ${formatYmd(item.dueOn)}` : 'No deadline' }}
                         </span>
