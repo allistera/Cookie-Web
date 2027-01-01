@@ -2460,8 +2460,9 @@ export function localApiPlugin() {
   }
 
   // GET /documents/links — mirrors documentLinksApi.js. The Worker keeps an
-  // index of the Cookie links in each document's blocks; this reads them from
-  // the blocks on every request, which gives the same answer.
+  // index of the Cookie links in each document's tabs; this reads them from
+  // every tab on every request, which gives the same answer. `blocks` is only
+  // the first tab.
   const LINK_TYPES = ['document', 'email', 'task', 'event']
   const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
   const documentLinks = (document) => {
@@ -2481,7 +2482,8 @@ export function localApiPlugin() {
         links.set(`${link.type}\u0000${link.id}`, links.get(`${link.type}\u0000${link.id}`) ?? link)
       }
     }
-    for (const block of document.blocks ?? []) {
+    const blocks = resolveDocumentTabs(document).flatMap((tab) => tab.blocks ?? [])
+    for (const block of blocks) {
       const data = block?.data
       if (Object(data) !== data) continue
       if (block.type === 'paragraph' || block.type === 'header') add(data.text)
