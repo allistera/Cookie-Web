@@ -341,6 +341,39 @@ describe('cookieUploads', () => {
     expect(await file.text()).toBe('%PDF-doc')
   })
 
+  describe('a document with tabs', () => {
+    const text = (value) => ({ type: 'paragraph', data: { text: value } })
+    const tab = (id, title, parentId = null) => ({ id, parentId, title, blocks: [text(id)] })
+    const rendered = async (document) => {
+      const renderPdf = vi.fn(async () => new Blob(['%PDF-doc']))
+      const [upload] = cookieUploads([pick('document', cookieDocument())], {
+        fetchDocument: async () => ({ id: 'doc-1', title: 'Plan', ...document }),
+        renderPdf,
+      })
+      await upload.load()
+      return renderPdf.mock.calls[0][0]
+    }
+
+    it('puts every tab in the PDF, under its title, in the order the sidebar shows', async () => {
+      const tabs = [tab('one', 'Costs & <b>fees</b>'), tab('two', 'Dates'), tab('sub', 'Q1', 'one')]
+
+      expect(await rendered({ blocks: [text('one')], tabs })).toEqual([
+        { type: 'header', data: { text: 'Costs &amp; &lt;b&gt;fees&lt;/b&gt;', level: 2 } },
+        text('one'),
+        { type: 'header', data: { text: 'Q1', level: 2 } },
+        text('sub'),
+        { type: 'header', data: { text: 'Dates', level: 2 } },
+        text('two'),
+      ])
+    })
+
+    it('leaves out the title of an only tab', async () => {
+      expect(await rendered({ blocks: [text('stale')], tabs: [tab('one', 'Tab 1')] })).toEqual([
+        text('one'),
+      ])
+    })
+  })
+
   it('makes one PDF at a time, since each takes over the page to render', async () => {
     let rendering = 0
     let most = 0
