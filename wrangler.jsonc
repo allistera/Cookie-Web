@@ -31,6 +31,7 @@
   ],
   "services": [
     { "binding": "AI", "service": "cookie-web-ai" },
+    { "binding": "AUTOMATIONS", "service": "cookie-web-automations" },
     { "binding": "CALENDAR", "service": "cookie-web-calendar" },
     { "binding": "DRAFTS", "service": "cookie-web-drafts" },
     { "binding": "EMAILS", "service": "cookie-web-emails" },
