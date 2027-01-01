@@ -49,6 +49,31 @@ describe('mergeDocumentTabs', () => {
     )
   })
 
+  it('keeps a reorder that happened only on the other device', () => {
+    const start = [tab('a', 'A'), tab('b', 'B'), tab('c', 'C')]
+    const local = [tab('a', 'A local'), tab('b', 'B'), tab('c', 'C')]
+    const remote = [tab('c', 'C'), tab('a', 'A'), tab('b', 'B')]
+    expect(mergeDocumentTabs(start, local, remote)).toEqual([
+      tab('c', 'C'),
+      tab('a', 'A local'),
+      tab('b', 'B'),
+    ])
+  })
+
+  it('keeps the local order when this device reordered the tabs', () => {
+    const start = [tab('a', 'A'), tab('b', 'B'), tab('c', 'C')]
+    const local = [tab('c', 'C'), tab('a', 'A'), tab('b', 'B')]
+    const remote = [tab('a', 'A'), tab('b', 'B remote'), tab('c', 'C')]
+    expect(mergeDocumentTabs(start, local, remote).map(({ id }) => id)).toEqual(['c', 'a', 'b'])
+  })
+
+  it('keeps every tab in local order when both sides reordered', () => {
+    const start = [tab('a', 'A'), tab('b', 'B'), tab('c', 'C')]
+    const local = [tab('b', 'B'), tab('a', 'A'), tab('c', 'C')]
+    const remote = [tab('c', 'C'), tab('b', 'B'), tab('a', 'A')]
+    expect(mergeDocumentTabs(start, local, remote).map(({ id }) => id)).toEqual(['b', 'a', 'c'])
+  })
+
   it('keeps tabs added on either side, each after the tab it followed', () => {
     const local = [tab('a', 'A'), tab('b', 'B'), tab('mine', 'New here')]
     const remote = [tab('a', 'A'), tab('theirs', 'New there'), tab('b', 'B')]

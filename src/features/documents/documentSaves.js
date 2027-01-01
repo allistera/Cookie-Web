@@ -259,27 +259,52 @@ export function mergeDocumentBlocks(base, local, remote) {
 // The same three-way merge for a document's tabs, matched by id: a tab only
 // one side changed is taken from that side, and one both changed is merged
 // block by block. A deletion stands unless the other side edited the tab.
-// Without a common version, the local copy of a shared tab wins.
+// Order follows the side that reordered; a remote-only reorder is kept, and
+// if both sides reordered the local order wins. Without a common version,
+// the local copy of a shared tab wins.
 export function mergeDocumentTabs(base, local, remote) {
   const index = (tabs) => new Map((tabs ?? []).map((tab) => [tab.id, tab]))
   const original = index(base)
   const ours = index(local)
   const theirs = index(remote)
+  const kept = new Map()
+  for (const tab of local ?? []) {
+    const before = original.get(tab.id)
+    const other = theirs.get(tab.id)
+    if (other) kept.set(tab.id, mergeTab(before, tab, other))
+    else if (!deepEqual(tab, before)) kept.set(tab.id, tab)
+  }
+  for (const tab of remote ?? []) {
+    if (!kept.has(tab.id) && !ours.has(tab.id) && !deepEqual(tab, original.get(tab.id)))
+      kept.set(tab.id, tab)
+  }
+  const survivingOriginal = new Set([...kept.keys()].filter((id) => original.has(id)))
+  const orderOf = (tabs) =>
+    (tabs ?? []).map((tab) => tab.id).filter((id) => survivingOriginal.has(id))
+  const reordered = (tabs, side) =>
+    Boolean(base) &&
+    !deepEqual(
+      orderOf(tabs),
+      orderOf(base).filter((id) => index(side).has(id)),
+    )
+  // A remote-only reorder uses the remote list as the skeleton so that order
+  // is kept; otherwise local order wins, including when both sides reordered.
+  const useRemoteOrder = reordered(remote, remote) && !reordered(local, local)
+  const primary = useRemoteOrder ? remote : local
+  const secondary = useRemoteOrder ? local : remote
+  const primaryIndex = useRemoteOrder ? theirs : ours
   const additions = new Map()
   let anchor = null
-  for (const tab of remote) {
-    if (ours.has(tab.id)) anchor = tab.id
-    else if (!deepEqual(tab, original.get(tab.id))) {
+  for (const tab of secondary ?? []) {
+    if (primaryIndex.has(tab.id)) anchor = tab.id
+    else if (kept.has(tab.id)) {
       if (!additions.has(anchor)) additions.set(anchor, [])
-      additions.get(anchor).push(tab)
+      additions.get(anchor).push(kept.get(tab.id))
     }
   }
   const merged = [...(additions.get(null) ?? [])]
-  for (const tab of local) {
-    const before = original.get(tab.id)
-    const other = theirs.get(tab.id)
-    if (other) merged.push(mergeTab(before, tab, other))
-    else if (!deepEqual(tab, before)) merged.push(tab)
+  for (const tab of primary ?? []) {
+    if (kept.has(tab.id)) merged.push(kept.get(tab.id))
     merged.push(...(additions.get(tab.id) ?? []))
   }
   // Also moves a tab whose parent is gone, or now sits under it, to the root.
