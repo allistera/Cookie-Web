@@ -834,6 +834,7 @@ describe('Inbox Store', () => {
 
     expect(fetch).toHaveBeenCalledWith(`${EMAILS_API_URL}/emails?limit=50`, {
       headers: { Authorization: 'Bearer test-access-token' },
+      signal: expect.any(AbortSignal),
     })
     expect(store.traditionalEmails).toEqual([
       {
@@ -887,6 +888,7 @@ describe('Inbox Store', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(fetchMock).toHaveBeenCalledWith(`${EMAILS_API_URL}/emails/state`, {
       headers: { Authorization: 'Bearer test-access-token' },
+      signal: expect.any(AbortSignal),
     })
     expect(store.unreadInboxCount).toBe(9)
     expect(store.userId).toBe('user-1')
@@ -1048,7 +1050,7 @@ describe('Inbox Store', () => {
     await store.loadMoreEmails()
     expect(fetch).toHaveBeenLastCalledWith(
       `${EMAILS_API_URL}/emails?limit=50&before=2026-07-01T00%3A00%3A00Z%7C11111111-1111-1111-1111-111111111111`,
-      { headers: { Authorization: 'Bearer test-access-token' } },
+      { headers: { Authorization: 'Bearer test-access-token' }, signal: expect.any(AbortSignal) },
     )
     expect(store.traditionalEmails.map((e) => e.id)).toEqual(['a', 'b'])
     expect(store.hasMoreEmails).toBe(false)
@@ -1752,6 +1754,7 @@ describe('Inbox Store', () => {
 
     expect(fetch).toHaveBeenCalledWith(`${EMAILS_API_URL}/emails?folder=sent&limit=50`, {
       headers: { Authorization: 'Bearer test-access-token' },
+      signal: expect.any(AbortSignal),
     })
     expect(store.sentEmails).toHaveLength(1)
     expect(store.sentEmails[0].to).toBe('info@citytileandstone.com')
@@ -1803,7 +1806,7 @@ describe('Inbox Store', () => {
     await store.loadMoreSentEmails()
     expect(fetch).toHaveBeenLastCalledWith(
       `${EMAILS_API_URL}/emails?folder=sent&limit=50&before=2026-07-01T00%3A00%3A00Z%7C11111111-1111-1111-1111-111111111111`,
-      { headers: { Authorization: 'Bearer test-access-token' } },
+      { headers: { Authorization: 'Bearer test-access-token' }, signal: expect.any(AbortSignal) },
     )
     expect(store.sentEmails.map((e) => e.id)).toEqual(['a', 'b'])
     expect(store.hasMoreSent).toBe(false)
@@ -1901,6 +1904,7 @@ describe('Inbox Store', () => {
       `${RECEIPTS_API_URL}/read-receipts?messageIds=${row.id}`,
       {
         headers: { Authorization: 'Bearer test-access-token' },
+        signal: expect.any(AbortSignal),
       },
     )
     expect(store.sentEmails[0]).toMatchObject({ readAt: openedAt, readCount: 2 })
@@ -1935,6 +1939,7 @@ describe('Inbox Store', () => {
 
     expect(fetch).toHaveBeenCalledWith(`${EMAILS_API_URL}/emails?folder=spam&limit=50`, {
       headers: { Authorization: 'Bearer test-access-token' },
+      signal: expect.any(AbortSignal),
     })
     expect(store.spamEmails.map((email) => email.id)).toEqual(['spam-1'])
   })
@@ -1968,6 +1973,7 @@ describe('Inbox Store', () => {
 
     expect(fetch).toHaveBeenCalledWith(`${EMAILS_API_URL}/emails?folder=starred&limit=50`, {
       headers: { Authorization: 'Bearer test-access-token' },
+      signal: expect.any(AbortSignal),
     })
     expect(store.starredEmails.map((email) => email.id)).toEqual(['star-1'])
     expect(store.isStarredLoaded).toBe(true)
@@ -2005,6 +2011,7 @@ describe('Inbox Store', () => {
       `${EMAILS_API_URL}/emails?folder=label&label=Home&limit=50`,
       {
         headers: { Authorization: 'Bearer test-access-token' },
+        signal: expect.any(AbortSignal),
       },
     )
     expect(store.labelEmails.map((email) => email.id)).toEqual(['lab-1'])
@@ -2041,6 +2048,7 @@ describe('Inbox Store', () => {
 
       expect(fetch).toHaveBeenCalledWith(`${EMAILS_API_URL}/emails?folder=done&limit=100`, {
         headers: { Authorization: 'Bearer test-access-token' },
+        signal: expect.any(AbortSignal),
       })
       expect(store.doneEmails.map((email) => email.id)).toEqual(['done-a', 'done-b'])
       expect(store.isDoneLoaded).toBe(true)
@@ -2072,7 +2080,7 @@ describe('Inbox Store', () => {
       const expectedCursor = encodeURIComponent(`${first[1].sent_at}|a2`)
       expect(fetch).toHaveBeenLastCalledWith(
         `${EMAILS_API_URL}/emails?folder=done&limit=100&before=${expectedCursor}`,
-        { headers: { Authorization: 'Bearer test-access-token' } },
+        { headers: { Authorization: 'Bearer test-access-token' }, signal: expect.any(AbortSignal) },
       )
       expect(store.donePageIndex).toBe(1)
       expect(store.doneEmails.map((email) => email.id)).toEqual(['b1', 'b2'])
@@ -2081,6 +2089,7 @@ describe('Inbox Store', () => {
       await store.prevDonePage()
       expect(fetch).toHaveBeenLastCalledWith(`${EMAILS_API_URL}/emails?folder=done&limit=100`, {
         headers: { Authorization: 'Bearer test-access-token' },
+        signal: expect.any(AbortSignal),
       })
       expect(store.donePageIndex).toBe(0)
       expect(store.doneEmails.map((email) => email.id)).toEqual(['a1', 'a2'])
@@ -2126,6 +2135,7 @@ describe('Inbox Store', () => {
         subject: '',
         existingText: '',
       }),
+      signal: expect.any(AbortSignal),
     })
     expect(store.aiDraftPreview).toBe('Generated body \\o/')
     expect(store.composerSubject).toBe('Hello :)')
@@ -2165,6 +2175,7 @@ describe('Inbox Store', () => {
         subject: '',
         existingText: 'Thanks for the update.',
       }),
+      signal: expect.any(AbortSignal),
     })
   })
 
@@ -2347,6 +2358,7 @@ describe('Inbox Store', () => {
         Authorization: 'Bearer test-access-token',
       },
       body: JSON.stringify({ id: 'msg-1', action: 'add_label', label_id: 'lbl-1' }),
+      signal: expect.any(AbortSignal),
     })
     expect(email.labels).toEqual([{ name: 'Work', color: '#3b82f6', kind: 'user' }])
 
@@ -2392,6 +2404,7 @@ describe('Inbox Store', () => {
         Authorization: 'Bearer test-access-token',
       },
       body: JSON.stringify({ id: email.id }),
+      signal: expect.any(AbortSignal),
     })
     expect(store.openEmailSummary).toBe('The contractor confirmed the Tuesday delivery.')
     expect(store.threadSummaries.get('thread-1')).toBe(
@@ -2629,6 +2642,7 @@ describe('Inbox Store', () => {
       `${MESSAGES_API_URL}/messages?id=${email.id}&calendar=deferred`,
       {
         headers: { Authorization: 'Bearer test-access-token' },
+        signal: expect.any(AbortSignal),
       },
     )
     expect(fetchMock).toHaveBeenNthCalledWith(
@@ -4242,6 +4256,7 @@ describe('Inbox Store', () => {
     expect(store.activeSearchQuery).toBe('')
     expect(fetch).toHaveBeenCalledWith(`${EMAILS_API_URL}/emails?limit=50`, {
       headers: { Authorization: 'Bearer test-access-token' },
+      signal: expect.any(AbortSignal),
     })
   })
 
@@ -4314,6 +4329,7 @@ describe('Inbox Store', () => {
         Authorization: 'Bearer test-access-token',
       },
       body: JSON.stringify({ id: 'label-1', name: 'Money' }),
+      signal: expect.any(AbortSignal),
     })
     expect(store.labels.find((item) => item.id === 'label-1')).toMatchObject({
       name: 'Money',
@@ -4343,6 +4359,7 @@ describe('Inbox Store', () => {
 
     expect(fetch).toHaveBeenCalledWith(`${LABELS_API_URL}/labels/rules`, {
       headers: { Authorization: 'Bearer test-access-token' },
+      signal: expect.any(AbortSignal),
     })
     expect(store.rules).toEqual([rule])
   })
@@ -4374,6 +4391,7 @@ describe('Inbox Store', () => {
         ...payload,
         time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       }),
+      signal: expect.any(AbortSignal),
     })
     expect(store.rules).toEqual([rule])
     expect(useToastStore().toasts.at(-1)?.message).toBe('Rule created.')
@@ -4399,6 +4417,7 @@ describe('Inbox Store', () => {
         ...payload,
         time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       }),
+      signal: expect.any(AbortSignal),
     })
   })
 
@@ -4421,6 +4440,7 @@ describe('Inbox Store', () => {
         actions,
         time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       }),
+      signal: expect.any(AbortSignal),
     })
 
     await store.updateRule(rule, { enabled: false })
@@ -4428,6 +4448,7 @@ describe('Inbox Store', () => {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test-access-token' },
       body: JSON.stringify({ id: 'rule-1', enabled: false }),
+      signal: expect.any(AbortSignal),
     })
   })
 
@@ -4504,6 +4525,7 @@ describe('Inbox Store', () => {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test-access-token' },
       body: JSON.stringify({ id: 'rule-1', enabled: false }),
+      signal: expect.any(AbortSignal),
     })
   })
 
@@ -4518,6 +4540,7 @@ describe('Inbox Store', () => {
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test-access-token' },
       body: JSON.stringify({ id: 'rule-1' }),
+      signal: expect.any(AbortSignal),
     })
     expect(store.rules).toEqual([{ id: 'rule-2' }])
     expect(useToastStore().toasts.at(-1)?.message).toBe('Rule deleted.')
@@ -4621,6 +4644,7 @@ describe('Inbox Store', () => {
         messageId: 'sent-1',
         followUpAt: '2026-08-20T09:00:00.000Z',
       }),
+      signal: expect.any(AbortSignal),
     })
 
     await store.setMessageFollowUp(inboxEmail, null)
@@ -4671,6 +4695,7 @@ describe('Inbox Store', () => {
         Authorization: 'Bearer test-access-token',
       },
       body: JSON.stringify({ id: 'abc-123', is_unread: false }),
+      signal: expect.any(AbortSignal),
     })
   })
 
@@ -4999,6 +5024,7 @@ describe('Inbox Store', () => {
           Authorization: 'Bearer test-access-token',
         },
         body: JSON.stringify({ id: 'abc-123', is_archived: true, is_unread: false }),
+        signal: expect.any(AbortSignal),
       }),
     )
 
@@ -5016,6 +5042,7 @@ describe('Inbox Store', () => {
         Authorization: 'Bearer test-access-token',
       },
       body: JSON.stringify({ id: 'abc-123', is_archived: false, is_unread: true }),
+      signal: expect.any(AbortSignal),
     })
   })
 
@@ -5056,6 +5083,7 @@ describe('Inbox Store', () => {
           method: 'PATCH',
           headers,
           body: JSON.stringify({ id: 'abc-123', is_spam: true }),
+          signal: expect.any(AbortSignal),
         }),
       )
 
@@ -5071,6 +5099,7 @@ describe('Inbox Store', () => {
         method: 'PATCH',
         headers,
         body: JSON.stringify({ id: 'abc-123', is_spam: false }),
+        signal: expect.any(AbortSignal),
       })
     })
 
@@ -5094,6 +5123,7 @@ describe('Inbox Store', () => {
           method: 'PATCH',
           headers,
           body: JSON.stringify({ id: 'abc-123', is_spam: false }),
+          signal: expect.any(AbortSignal),
         }),
       )
       expect(useToastStore().toasts.some((item) => item.message === 'Marked not spam.')).toBe(true)
@@ -5770,6 +5800,7 @@ describe('Inbox Store', () => {
       expect(fetch).toHaveBeenCalledTimes(1)
       expect(fetch).toHaveBeenCalledWith(`${EMAILS_API_URL}/emails/spam-retention`, {
         headers: { Authorization: 'Bearer test-access-token' },
+        signal: expect.any(AbortSignal),
       })
     })
 
@@ -5800,6 +5831,7 @@ describe('Inbox Store', () => {
         method: 'PUT',
         headers,
         body: JSON.stringify({ spamRetentionDays: 7.9 }),
+        signal: expect.any(AbortSignal),
       })
     })
 
@@ -5906,6 +5938,7 @@ describe('Inbox Store', () => {
         Authorization: 'Bearer test-access-token',
       },
       body: JSON.stringify({ id: 'abc-123', is_deleted: false }),
+      signal: expect.any(AbortSignal),
     })
   })
 
@@ -6017,7 +6050,7 @@ describe('Inbox Store', () => {
     expect(store.openEmailSummary).toBe('The saved project update.')
     expect(fetchMock).toHaveBeenCalledWith(
       `${MESSAGES_API_URL}/messages?id=11111111-1111-1111-1111-111111111111&calendar=deferred`,
-      { headers: { Authorization: 'Bearer test-access-token' } },
+      { headers: { Authorization: 'Bearer test-access-token' }, signal: expect.any(AbortSignal) },
     )
 
     // Second call for the same id is served from cache — no second request.
@@ -6280,6 +6313,7 @@ describe('Inbox Store', () => {
 
     expect(fetch).toHaveBeenCalledWith(`${MESSAGES_API_URL}/messages/attachment-content?id=att-1`, {
       headers: { Authorization: 'Bearer test-access-token' },
+      signal: expect.any(AbortSignal),
     })
     expect(URL.createObjectURL).toHaveBeenCalledWith(bytes)
     expect(click).toHaveBeenCalledOnce()
@@ -6572,6 +6606,7 @@ describe('Inbox Store', () => {
         `${MESSAGES_API_URL}/messages?id=msg-9&calendar=deferred`,
         {
           headers: { Authorization: 'Bearer test-access-token' },
+          signal: expect.any(AbortSignal),
         },
       ),
     )
@@ -6603,6 +6638,7 @@ describe('Inbox Store', () => {
         Authorization: 'Bearer test-access-token',
       },
       body: JSON.stringify({ id: 'msg-1', scheduled_for: '2026-07-15T07:00:00.000Z' }),
+      signal: expect.any(AbortSignal),
     })
     expect(useToastStore().toasts.at(-1).message).toBe('Scheduled for Tomorrow.')
     expect(useToastStore().toasts.at(-1).action.label).toBe('Undo')
@@ -6619,6 +6655,7 @@ describe('Inbox Store', () => {
         Authorization: 'Bearer test-access-token',
       },
       body: JSON.stringify({ id: 'msg-1', scheduled_for: null }),
+      signal: expect.any(AbortSignal),
     })
   })
 
@@ -6946,6 +6983,7 @@ describe('email Categories', () => {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({ id: 'm1', action: 'set_category', category_id: 'c2' }),
+      signal: expect.any(AbortSignal),
     })
     expect(store.traditionalEmails[0].category).toEqual(category)
     expect(store.starredEmails[0].category).toEqual(category)

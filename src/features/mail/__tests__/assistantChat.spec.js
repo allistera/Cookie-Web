@@ -175,7 +175,8 @@ describe('loadListedEmails', () => {
     expect(url).toBe(
       `${SEARCH_API_URL}/search?ids=${encodeURIComponent(ids.slice(0, MAX_LISTED_EMAILS).join(','))}`,
     )
-    expect(init).toEqual({ headers: { Authorization: 'Bearer t' }, signal })
+    expect(init.headers).toEqual({ Authorization: 'Bearer t' })
+    expect(init.signal.aborted).toBe(false)
   })
 
   it('throws on a failed response', async () => {

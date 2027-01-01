@@ -48,6 +48,34 @@ describe('task items store', () => {
     expect(store.items).toHaveLength(1)
   })
 
+  it('does not post a second task when a timed-out create is retried', async () => {
+    store.loadedProject = 'p1'
+    const created = {
+      ...ITEM,
+      id: 't-created',
+      createdAt: new Date().toISOString(),
+    }
+    let posts = 0
+    let lists = 0
+    stubFetch(async (_url, init) => {
+      if (init?.method === 'POST') {
+        posts += 1
+        throw new DOMException('The operation was aborted due to timeout', 'TimeoutError')
+      }
+      lists += 1
+      // The first lookup still misses the row the timed-out POST created.
+      return { ok: true, json: async () => ({ items: lists > 1 ? [created] : [] }) }
+    })
+
+    expect(await store.createItem({ content: 'Ship it', projectId: 'p1' })).toBeNull()
+    expect(posts).toBe(1)
+
+    const retried = await store.createItem({ content: 'Ship it', projectId: 'p1' })
+    expect(retried).toMatchObject({ id: 't-created' })
+    expect(posts).toBe(1)
+    expect(store.items.map((row) => row.id)).toEqual(['t-created'])
+  })
+
   it('forwards parsed scheduling metadata when creating', async () => {
     stubFetch(async () => ({ ok: true, json: async () => ({ item: ITEM }) }))
 

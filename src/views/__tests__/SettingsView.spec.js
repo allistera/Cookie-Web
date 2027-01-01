@@ -287,6 +287,7 @@ describe('SettingsView', () => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ instruction: 'Tag invoices Finance' }),
+      signal: expect.any(AbortSignal),
     })
     expect(store.rules).toHaveLength(1)
     expect(wrapper.get('.rule-editor-form > input').element.value).toBe('Generated rule')
@@ -1033,6 +1034,7 @@ describe('SettingsView', () => {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: 'l2', auto_apply: true }),
+        signal: expect.any(AbortSignal),
       }),
     )
     expect(store.labels[1].auto_apply).toBe(true)
@@ -1060,6 +1062,7 @@ describe('SettingsView', () => {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id: 'l1', name: 'Money' }),
+      signal: expect.any(AbortSignal),
     })
     expect(wrapper.find('.label-rename-input').exists()).toBe(false)
     expect(wrapper.findAll('.ni-label-pill').some((pill) => pill.text() === 'Money')).toBe(true)
@@ -1093,6 +1096,7 @@ describe('SettingsView', () => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name: 'Receipts', color: '#1a73e8', description: '' }),
+      signal: expect.any(AbortSignal),
     })
     expect(wrapper.findAll('.label-table-row')).toHaveLength(3)
     expect(wrapper.find('.label-input').element.value).toBe('')
@@ -1110,6 +1114,7 @@ describe('SettingsView', () => {
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id: 'l1' }),
+      signal: expect.any(AbortSignal),
     })
   })
 
@@ -1177,6 +1182,7 @@ describe('SettingsView', () => {
         name: 'Building projects',
         description: 'Current construction work',
       }),
+      signal: expect.any(AbortSignal),
     })
     expect(wrapper.find('.label-description').text()).toBe('Current construction work')
   })
@@ -1565,6 +1571,7 @@ describe('SettingsView', () => {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: 'r1', enabled: false }),
+        signal: expect.any(AbortSignal),
       }),
     )
     expect(store.rules[0].enabled).toBe(false)
@@ -1729,6 +1736,7 @@ describe('SettingsView', () => {
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id: 'r1' }),
+      signal: expect.any(AbortSignal),
     })
   })
 

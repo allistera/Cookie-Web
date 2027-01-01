@@ -27,6 +27,7 @@ export async function requestFollowThrough(store, { document, signal }) {
     headers: await store.authHeaders({ 'Content-Type': 'application/json' }),
     body,
     signal: AbortSignal.any([signal, AbortSignal.timeout(70_000)]),
+    timeoutMs: 70_000,
   })
   if (
     !Array.isArray(result?.tasks) ||

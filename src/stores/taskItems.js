@@ -288,6 +288,10 @@ export const useTaskItemsStore = defineStore('taskItems', {
     // inline project row). The owner consumes it, on mount too if it was
     // raised from another app.
     viewActionRequest: null,
+    // Creates whose POST timed out or lost the network before the answer
+    // arrived. The Worker assigns ids and has no idempotency key, so a retry
+    // looks the task up before posting again.
+    pendingCreates: [],
   }),
 
   getters: {
@@ -570,33 +574,123 @@ export const useTaskItemsStore = defineStore('taskItems', {
       else item.detailOnly = true
     },
 
+    acceptCreatedItem(item) {
+      if (this.belongsToLoadedList(item) && !this.items.some((row) => row.id === item.id)) {
+        this.markSubtaskRow(item)
+        this.items.push(item)
+      }
+      this.refreshProjectCounts()
+      if (item.labels?.length) this.refreshLabelCounts()
+      return item
+    },
+
+    rememberPendingCreate(key, body, startedAt) {
+      this.pendingCreates = [
+        ...this.pendingCreates.filter((entry) => entry.key !== key),
+        { key, body, startedAt },
+      ]
+    },
+
+    forgetPendingCreate(key) {
+      this.pendingCreates = this.pendingCreates.filter((entry) => entry.key !== key)
+    },
+
+    // Lists the rows a create would land among, so a timed-out POST can be
+    // matched to the task the Worker already stored. Throws when the list
+    // cannot be read: posting again then could insert a second task.
+    async listCreateCandidates(body) {
+      if (body.parentId) {
+        const items = []
+        let after = null
+        do {
+          const params = new URLSearchParams({ view: 'detail', id: body.parentId })
+          if (after) params.set('after', after)
+          const page = await this.request('GET', { params: `?${params}` })
+          items.push(...(page.subtasks ?? []))
+          after = page.nextCursor ?? null
+        } while (after)
+        return items
+      }
+      const project = body.projectId ?? 'inbox'
+      const { items } = await this.request('GET', {
+        params: `?project=${encodeURIComponent(project)}`,
+      })
+      return Array.isArray(items) ? items : []
+    },
+
+    createdTaskMatches(item, body, startedAt) {
+      if (!item || item.content !== body.content) return false
+      if ((item.parentId ?? null) !== (body.parentId ?? null)) return false
+      if (body.parentId == null && (item.projectId ?? null) !== (body.projectId ?? null)) {
+        return false
+      }
+      if (
+        body.sourceCommitmentId &&
+        item.sourceCommitment?.id !== body.sourceCommitmentId &&
+        item.sourceCommitmentId !== body.sourceCommitmentId
+      ) {
+        return false
+      }
+      const created = Date.parse(item.createdAt)
+      if (!Number.isNaN(created)) return created >= startedAt - 60_000
+      return !this.items.some((row) => row.id === item.id)
+    },
+
+    async findCreatedTask(body, startedAt) {
+      const matches = (await this.listCreateCandidates(body)).filter((item) =>
+        this.createdTaskMatches(item, body, startedAt),
+      )
+      matches.sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt))
+      return matches[0] ?? null
+    },
+
     // A sub-task sends only its parent — the server derives the project from
     // the parent row, so the two can never disagree.
     async createItem({ content, projectId = null, parentId = null, recurrence, ...fields }) {
+      const body = parentId === null ? { content, projectId } : { content, parentId }
+      if (recurrence?.trim()) Object.assign(body, { recurrence, today: localToday() })
+      for (const key of [
+        'description',
+        'dueDate',
+        'dueTime',
+        'timeZone',
+        'durationMinutes',
+        'priority',
+        'labels',
+        'sourceDocumentId',
+        'sourceCommitmentId',
+      ]) {
+        if (fields[key] !== undefined) body[key] = fields[key]
+      }
+      const pendingKey = JSON.stringify(body)
       try {
-        const body = parentId === null ? { content, projectId } : { content, parentId }
-        if (recurrence?.trim()) Object.assign(body, { recurrence, today: localToday() })
-        for (const key of [
-          'description',
-          'dueDate',
-          'dueTime',
-          'timeZone',
-          'durationMinutes',
-          'priority',
-          'labels',
-          'sourceDocumentId',
-          'sourceCommitmentId',
-        ]) {
-          if (fields[key] !== undefined) body[key] = fields[key]
+        const pending = this.pendingCreates.find((entry) => entry.key === pendingKey)
+        if (pending) {
+          const existing = await this.findCreatedTask(body, pending.startedAt)
+          if (existing) {
+            this.forgetPendingCreate(pendingKey)
+            return this.acceptCreatedItem(existing)
+          }
         }
-        const { item } = await this.request('POST', { body })
-        if (this.belongsToLoadedList(item)) {
-          this.markSubtaskRow(item)
-          this.items.push(item)
+        const startedAt = Date.now()
+        try {
+          const { item } = await this.request('POST', { body })
+          this.forgetPendingCreate(pendingKey)
+          return this.acceptCreatedItem(item)
+        } catch (error) {
+          if (!isNetworkError(error)) throw error
+          this.rememberPendingCreate(pendingKey, body, startedAt)
+          try {
+            const existing = await this.findCreatedTask(body, startedAt)
+            if (existing) {
+              this.forgetPendingCreate(pendingKey)
+              return this.acceptCreatedItem(existing)
+            }
+          } catch (lookupError) {
+            console.error('Failed to reconcile the created task:', lookupError)
+          }
+          throw error
         }
-        this.refreshProjectCounts()
-        if (item.labels?.length) this.refreshLabelCounts()
-        return item
       } catch (error) {
         console.error('Failed to create task:', error)
         this.notify(error.userMessage || 'Failed to create the task.', 'error')

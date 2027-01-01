@@ -29,6 +29,7 @@ export async function unsubscribeFromSender(subscription) {
     // Slightly longer than the server's three-minute budget for working
     // through a sender's page, so the server's verdict decides the outcome.
     signal: AbortSignal.timeout(190_000),
+    timeoutMs: 190_000,
   })
   if (result?.status === 'unsubscribed') return { status: 'unsubscribed' }
   if (isSafeUnsubscribeUrl(result?.url)) return { status: 'manual', href: result.url }

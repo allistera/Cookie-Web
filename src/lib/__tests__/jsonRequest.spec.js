@@ -47,6 +47,7 @@ describe('jsonRequest', () => {
       method: 'POST',
       headers: { X: '1' },
       body: '{"a":1}',
+      signal: expect.any(AbortSignal),
     })
   })
 
@@ -63,6 +64,7 @@ describe('jsonRequest', () => {
       headers: {},
       cache: 'no-store',
       redirect: 'error',
+      signal: expect.any(AbortSignal),
     })
   })
 
@@ -192,6 +194,97 @@ describe('jsonRequest', () => {
       const pending = jsonRequest('https://w.test/slow', { timeoutMs: 250 }).catch((e) => e)
       await vi.advanceTimersByTimeAsync(250)
       expect(await pending).toMatchObject({ name: 'TimeoutError' })
+      expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('aborts the fetch when the default timeout expires', async () => {
+    vi.useFakeTimers()
+    try {
+      const fetchMock = vi.fn(
+        (_url, init) =>
+          new Promise((_resolve, reject) => {
+            init.signal?.addEventListener('abort', () => reject(init.signal.reason))
+          }),
+      )
+      vi.stubGlobal('fetch', fetchMock)
+      const pending = jsonRequest('https://w.test/slow').catch((e) => e)
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(await pending).toMatchObject({ name: 'TimeoutError' })
+      expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('still times out when the caller passes a lifetime abort signal', async () => {
+    vi.useFakeTimers()
+    try {
+      const lifetime = new AbortController()
+      const fetchMock = vi.fn(
+        (_url, init) =>
+          new Promise((_resolve, reject) => {
+            init.signal?.addEventListener('abort', () => reject(init.signal.reason))
+          }),
+      )
+      vi.stubGlobal('fetch', fetchMock)
+      const pending = jsonRequest('https://w.test/slow', { signal: lifetime.signal }).catch(
+        (e) => e,
+      )
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(await pending).toMatchObject({ name: 'TimeoutError' })
+      expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(true)
+      expect(lifetime.signal.aborted).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('leaves a request open when the caller turns the timeout off', async () => {
+    vi.useFakeTimers()
+    try {
+      let resolveFetch
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(
+          () =>
+            new Promise((resolve) => {
+              resolveFetch = resolve
+            }),
+        ),
+      )
+      const pending = jsonRequest('https://w.test/slow', { timeoutMs: 0 })
+      await vi.advanceTimersByTimeAsync(30_000)
+      resolveFetch(respond(200, { ok: true }))
+      await expect(pending).resolves.toEqual({ ok: true })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('marks the app online when a response arrives around a timeout', async () => {
+    vi.useFakeTimers()
+    try {
+      noteNetworkSuccess()
+      let resolveFetch
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(
+          () =>
+            new Promise((resolve) => {
+              resolveFetch = resolve
+            }),
+        ),
+      )
+      const pending = jsonRequest('https://w.test/slow', { timeoutMs: 250 }).catch((e) => e)
+      await vi.advanceTimersByTimeAsync(250)
+      expect(await pending).toMatchObject({ name: 'TimeoutError' })
+      expect(isOnline.value).toBe(false)
+      resolveFetch(respond(200, { ok: true }))
+      await Promise.resolve()
+      expect(isOnline.value).toBe(true)
     } finally {
       vi.useRealTimers()
     }
@@ -211,7 +304,7 @@ describe('api', () => {
 
     expect(fetchMock.mock.calls[0]).toEqual([
       'https://labels.test/labels/rules?id=r+1',
-      { headers: { Authorization: 'Bearer tok' } },
+      { headers: { Authorization: 'Bearer tok' }, signal: expect.any(AbortSignal) },
     ])
     expect(fetchMock.mock.calls[1]).toEqual([
       'https://labels.test/labels/rules',
@@ -223,6 +316,7 @@ describe('api', () => {
           'X-Extra': '1',
         },
         body: '{"id":"r1"}',
+        signal: expect.any(AbortSignal),
       },
     ])
   })
@@ -253,6 +347,7 @@ describe('api', () => {
       method: 'POST',
       headers: { Authorization: 'Bearer own' },
       body: form,
+      signal: expect.any(AbortSignal),
     })
   })
 

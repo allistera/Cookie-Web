@@ -39,6 +39,7 @@ export async function requestDocumentChat(
     headers: await store.authHeaders({ 'Content-Type': 'application/json' }),
     body,
     signal: AbortSignal.any([signal, AbortSignal.timeout(100_000)]),
+    timeoutMs: 100_000,
   })
   if (
     !(result?.reply?.trim instanceof Function) ||
