@@ -179,6 +179,7 @@ export function useTodayCalendarEvents() {
 /** @internal */
 export function resetTodayCalendarEventsForTests() {
   request += 1
+  now.value = new Date()
   clearDay()
   invalidateCalendarEventsCache({ silent: true })
 }

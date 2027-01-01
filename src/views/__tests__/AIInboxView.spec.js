@@ -892,7 +892,9 @@ describe("Today's Events card", () => {
                 candidates: [],
                 reminder: null,
               }
-            : { events: [] },
+            : String(url).includes('/tasks?')
+              ? { tasks: store.tasks, digest: store.digest, news: store.news }
+              : { events: [] },
       })),
     )
     const wrapper = mountView()
@@ -908,6 +910,35 @@ describe("Today's Events card", () => {
     await flushPromises()
     expect(wrapper.find('.edition-toggle').exists()).toBe(false)
     expect(wrapper.find('.evening-review').exists()).toBe(false)
+  })
+
+  it('reloads tasks when the local day changes', async () => {
+    store.tasks = [{ id: 'task-old', source: 'task', content: 'Yesterday task', url: null }]
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url) => ({
+        ok: true,
+        json: async () =>
+          String(url).includes('/tasks?')
+            ? {
+                tasks: [{ id: 'task-new', source: 'task', content: 'Today task', url: null }],
+                digest: null,
+                news: null,
+              }
+            : { events: [] },
+      })),
+    )
+    const wrapper = mountView()
+    await flushPromises()
+    expect(wrapper.text()).toContain('Yesterday task')
+    expect(wrapper.text()).not.toContain('Today task')
+
+    vi.setSystemTime(new Date(2026, 10, 4, 0, 0, 5))
+    await vi.advanceTimersByTimeAsync(15000)
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Today task')
+    expect(wrapper.text()).not.toContain('Yesterday task')
   })
 
   it('lists the day’s events above the to-dos, all-day first, with their calendars', async () => {
