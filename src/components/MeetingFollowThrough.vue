@@ -18,6 +18,7 @@ const props = defineProps({
   readDocument: { type: Function, required: true },
   // Writes the decisions into the notes and saves; rejects with words to show.
   addDecisions: { type: Function, required: true },
+  activeTabId: { type: String, default: '' },
 })
 const emit = defineEmits(['close'])
 
@@ -29,6 +30,7 @@ const closeButton = ref(null)
 const state = ref('reading')
 const error = ref('')
 const documentId = ref(null)
+const tabId = ref(null)
 const taskRows = ref([])
 const decisions = ref([])
 const emails = ref([])
@@ -69,6 +71,7 @@ async function read() {
     const document = await props.readDocument()
     if (run !== serial) return
     documentId.value = document.id
+    tabId.value = document ? props.activeTabId : null
     const result = await requestFollowThrough(documents, {
       document,
       signal: controller.signal,
@@ -134,7 +137,10 @@ async function writeDecisions() {
   decisionsError.value = ''
   const run = serial
   try {
-    await props.addDecisions([...decisions.value])
+    await props.addDecisions([...decisions.value], {
+      documentId: documentId.value,
+      tabId: tabId.value,
+    })
     if (run !== serial) return
     decisions.value = []
     decisionsState.value = 'added'

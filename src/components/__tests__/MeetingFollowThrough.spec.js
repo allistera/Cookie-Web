@@ -125,9 +125,24 @@ describe('MeetingFollowThrough', () => {
     const { wrapper, addDecisions } = await mountPanel()
     await button(wrapper, 'Add to notes').trigger('click')
     await flushPromises()
-    expect(addDecisions).toHaveBeenCalledWith(['Practice moves to Thursdays.'])
+    expect(addDecisions).toHaveBeenCalledWith(['Practice moves to Thursdays.'], {
+      documentId: 'doc-1',
+      tabId: '',
+    })
     expect(wrapper.text()).toContain('Added to your notes.')
     expect(button(wrapper, 'Add to notes')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('adds decisions to the tab the notes were read from, even if the open tab later changes', async () => {
+    const { wrapper, addDecisions } = await mountPanel({ activeTabId: 'tab-1' })
+    await wrapper.setProps({ activeTabId: 'tab-2' })
+    await button(wrapper, 'Add to notes').trigger('click')
+    await flushPromises()
+    expect(addDecisions).toHaveBeenCalledWith(['Practice moves to Thursdays.'], {
+      documentId: 'doc-1',
+      tabId: 'tab-1',
+    })
     wrapper.unmount()
   })
 

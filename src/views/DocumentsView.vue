@@ -133,19 +133,32 @@ function closeFollowThrough() {
   followThroughButton.value?.focus()
 }
 
+const FOLLOW_THROUGH_CHANGED =
+  'The document changed since these notes were read. Read the notes again using the latest draft.'
+
+function followThroughSourceChanged(current, source) {
+  return (
+    (current?.id ?? null) !== (source?.documentId ?? null) ||
+    Boolean(current && source?.tabId && activeTabId.value !== source.tabId)
+  )
+}
+
 // Written the way an AI proposal is applied: save what is pending, read the
 // draft again, then save it with the decisions in and reload the editor.
-async function addDecisionsToNotes(decisions) {
-  await currentAiDocument()
+// Decisions stay on the tab the notes were read from; a later tab switch is refused.
+async function addDecisionsToNotes(decisions, source) {
+  const current = await currentAiDocument()
+  if (followThroughSourceChanged(current, source)) throw new Error(FOLLOW_THROUGH_CHANGED)
   if (!(await store.flushPendingSave()))
     throw new Error('Save your current changes before adding decisions.')
   const latest = await currentAiDocument()
+  if (followThroughSourceChanged(latest, source)) throw new Error(FOLLOW_THROUGH_CHANGED)
   const blocks = withDecisions(latest.blocks, decisions)
   if (blocks === latest.blocks) return
   // Suggested decisions count as an AI change in Version history.
   store.scheduleContentSave(latest.id, {
     title: latest.title,
-    ...blocksPayloadForTab(latest.id, blocks),
+    ...blocksPayloadForTab(latest.id, blocks, source.tabId || activeTabId.value),
     source: 'ai',
   })
   store.editorRevision++
@@ -742,6 +755,7 @@ async function deleteFromDashboard(doc) {
         :key="String(route.params.id)"
         :read-document="currentAiDocument"
         :add-decisions="addDecisionsToNotes"
+        :active-tab-id="activeTabId"
         @close="closeFollowThrough"
       />
     </Transition>
