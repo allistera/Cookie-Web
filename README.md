@@ -686,6 +686,12 @@ Pushes to `main` run CI, which then has Cloudflare build and publish the app. Th
 
 A tab left open across a deployment still runs the old code, and the lazy chunks it would fetch next no longer exist. A view that fails to load for that reason reloads the page once (`src/lib/staleChunkReload.js`). Code that a write needs (sending mail, uploading an attachment, saving a setting, making a document into a PDF) is fetched before the write can be asked for where possible, and never reloads the page: if it cannot be fetched, the person is told Cookie was updated and offered a Reload that keeps the message.
 
+### Releasing after the Worker
+
+This app publishes by itself after a merge, but Cookie-Worker is deployed by hand. `needed-worker.json` names the Cookie-Worker commit this app needs, and the `deploy` job publishes only once every Worker in `src/lib/apiWorkers.js` runs that commit or a later one. It waits ten minutes for a deploy that is under way, then fails and says which Workers are behind. Deploy them, then re-run the job.
+
+When a change here needs a change there, merge the Worker's pull request first and put its merge commit on Cookie-Worker's `main` in `needed-worker.json`, in the pull request that needs it. Nothing can tell that this was forgotten. The check also stops releases after a Worker is rolled back past that commit, and after a Worker is published without the `Deploy` workflow. It does not cover publishing by hand or the Vercel copy.
+
 ### Cloudflare Workers Static Assets
 
 The `cookie-web` Cloudflare Worker (`wrangler.jsonc`, `worker/`) serves `mail.infinitywave.online`. After the checks and E2E tests pass on `main`, the `deploy` job in `ci.yml` asks Cloudflare Workers Builds to build and publish that commit, and fails if the build does. Automatic builds on push stay off in Cloudflare, because they would not wait for the tests. Sign-in works only on that domain, not on the Worker's `workers.dev` address, because Auth0 and the API Workers accept only the production origin.
