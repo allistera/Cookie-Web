@@ -2696,6 +2696,20 @@ export function localApiPlugin() {
               },
             ],
           },
+          {
+            emoji: '✨',
+            title: 'Picked for you',
+            items: [
+              {
+                title: 'A faster way to build containers',
+                url: 'https://news.example/containers',
+                description:
+                  'The new builder reuses layers between projects, cutting builds by half.',
+                note: '',
+                meta: 'Hacker News · ▲ 412',
+              },
+            ],
+          },
         ],
       },
       live: { codes: [], mail: [] },
@@ -5420,12 +5434,18 @@ export function localApiPlugin() {
       instruction: 'Rebuild AI Today.',
       expression: '0 9-19 * * *',
     },
+    news_picks: {
+      id: 'system-news-picks',
+      name: 'News Picks',
+      instruction: 'Refresh my news picks.',
+      expression: '0 * * * *',
+    },
   }
   // Added once there is a reason for it and kept as the person changes it;
   // the Todoist one goes with the connection.
   const fixtureSystemAutomations = (state) => {
     state.systemAutomations ??= {}
-    const wanted = state.todoist?.connected ? ['todoist_sync', 'ai_today'] : ['ai_today']
+    const wanted = [...(state.todoist?.connected ? ['todoist_sync'] : []), 'ai_today', 'news_picks']
     for (const handler of Object.keys(state.systemAutomations)) {
       if (!wanted.includes(handler)) delete state.systemAutomations[handler]
     }
@@ -5435,7 +5455,9 @@ export function localApiPlugin() {
       const timeZone =
         handler === 'todoist_sync' ? state.todoist.timeZone || 'Europe/London' : 'Europe/London'
       const trigger = { type: 'cron', expression: job.expression, timeZone }
-      const enabled = handler === 'ai_today' || state.todoist.enabled !== false
+      // News Picks starts switched off.
+      const enabled =
+        handler === 'todoist_sync' ? state.todoist.enabled !== false : handler === 'ai_today'
       state.systemAutomations[handler] = {
         id: job.id,
         name: job.name,
@@ -5542,6 +5564,11 @@ export function localApiPlugin() {
       logs.push({ tool: 'cookie_refresh_ai_today', failed: false, simulated: true })
       plannedActions.push({ tool: 'cookie_refresh_ai_today', arguments: {} })
     }
+    if (task.includes('news picks')) {
+      said.push('Would refresh your news picks.')
+      logs.push({ tool: 'cookie_refresh_news_picks', failed: false, simulated: true })
+      plannedActions.push({ tool: 'cookie_refresh_news_picks', arguments: {} })
+    }
     if (!said.length) said.push('Would make no changes.')
     const nowIso = new Date().toISOString()
     const chainedAutomations = automationId
@@ -5606,6 +5633,10 @@ export function localApiPlugin() {
     if (task.includes('ai today')) {
       said.push('I rebuilt AI Today.')
       logs.push({ tool: 'cookie_refresh_ai_today', failed: false })
+    }
+    if (task.includes('news picks')) {
+      said.push('Picked 8 stories.')
+      logs.push({ tool: 'cookie_refresh_news_picks', failed: false })
     }
     if (!said.length) said.push('I read your tasks and found nothing that needed doing.')
     const run = {

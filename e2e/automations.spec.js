@@ -131,7 +131,7 @@ test('an automation is created from its template, run now, switched off and dele
   page.once('dialog', (dialog) => dialog.accept())
   await row.getByRole('button', { name: /^Delete / }).click()
   await expect(row).toHaveCount(0)
-  await expect(dashboard.getByText('You have no automations yet.')).toBeVisible()
+  await expect(dashboard.getByText('You have not created any automations yet.')).toBeVisible()
   await expect(dashboard.getByRole('status')).toHaveText('No automation runs yet.')
 })
 
@@ -392,11 +392,33 @@ test('system automations run in the background and stay hidden on the dashboard'
 
   await page.goto('/automations')
   const dashboard = page.getByTestId('automations-dashboard')
-  await expect(dashboard.getByText('You have no automations yet.')).toBeVisible()
+  await expect(dashboard.getByText('You have not created any automations yet.')).toBeVisible()
   await showHistory(dashboard)
   await expect(dashboard.getByText('No automation runs yet.')).toBeVisible()
-  await expect(dashboard.getByTestId('dashboard-automation')).toHaveCount(0)
+  // News Picks, which its owner switches on, is the one that is listed.
+  await expect(dashboard.getByTestId('dashboard-automation')).toHaveCount(1)
   await expect(dashboard.getByTestId('dashboard-run')).toHaveCount(0)
+})
+
+test('News Picks starts switched off and can be run, switched on and rescheduled', async ({
+  page,
+}) => {
+  await page.goto('/automations')
+  const dashboard = page.getByTestId('automations-dashboard')
+  const picks = dashboard.getByTestId('dashboard-automation').filter({ hasText: 'news picks' })
+  const power = picks.getByRole('switch')
+  await expect(power).not.toBeChecked()
+
+  await picks.locator('.rule-summary').click()
+  await picks.getByRole('button', { name: 'Run News Picks now' }).click()
+  await expect(dashboard.getByTestId('dashboard-run').first()).toContainText('Picked 8 stories.')
+  await expect(power).not.toBeChecked()
+
+  await picks.locator('.dashboard-switch').click()
+  await expect(power).toBeChecked()
+  await expect(picks).toContainText('Every hour')
+  await picks.getByRole('link', { name: 'Settings for News Picks' }).click()
+  await expect(page.getByLabel('AI Task', { exact: true })).toHaveValue('Refresh my news picks.')
 })
 
 const sse = (events) => events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join('')
@@ -787,7 +809,8 @@ test('Automation switches, review and keyboard controls work across widths', asy
   const dashboard = page.getByTestId('automations-dashboard')
   const heading = dashboard.getByRole('heading', { level: 1 })
   await expect(heading).toContainText('2 running.')
-  await expect(dashboard.getByRole('switch')).toHaveCount(2)
+  // The two above, and News Picks, which starts switched off.
+  await expect(dashboard.getByRole('switch')).toHaveCount(3)
   await expect(dashboard.locator('a[href="/settings/rules"]')).toHaveCount(0)
   await page.mouse.move(0, 0)
   for (const width of [1280, 375, 1600]) {
@@ -838,7 +861,7 @@ test('Automation switches, review and keyboard controls work across widths', asy
   expect(saves).toHaveLength(1)
   await page.reload()
   await expect(dashboard.getByRole('switch', { name: 'Review my notes' })).toBeChecked()
-  await expect(dashboard.getByRole('switch')).toHaveCount(3)
+  await expect(dashboard.getByRole('switch')).toHaveCount(4)
   expect(ruleRequests).toHaveLength(0)
 
   await page.goto('/settings/rules')

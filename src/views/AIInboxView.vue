@@ -658,7 +658,8 @@ onUnmounted(() => {
           data-testid="news-empty"
         >
           No news yet. The scheduled run gathers GitHub, Product Hunt and UK headlines — add topics
-          under Settings → Personalisation to personalise Product Hunt and optionally GitHub.
+          under Settings → Personalisation to personalise Product Hunt and optionally GitHub. Switch
+          on News Picks in Automations for stories chosen from technology news.
         </p>
       </section>
     </div>

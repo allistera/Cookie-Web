@@ -1239,8 +1239,8 @@ function toggleRuleEnabled(rule) {
           >
             <h3 class="settings-section-title">AI Today interests</h3>
             <p class="settings-section-hint">
-              Topics used to personalise Product Hunt launches and, optionally, GitHub repositories.
-              UK headlines are never filtered.
+              Topics used to personalise Product Hunt launches, news picks and, optionally, GitHub
+              repositories. UK headlines are never filtered.
             </p>
             <label class="settings-row">
               <div class="settings-row-text">

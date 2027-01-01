@@ -912,6 +912,8 @@ No migration is needed; deploy the Worker before the web client.
 
 GitHub news shows all repositories returned by the daily top-repository feed by default. Enable **Settings → Personalisation → Personalise GitHub repositories** to rank and select repositories against your interests on the next AI Today refresh; Product Hunt continues to use your interests independently.
 
+**Picked for you**, the last section of The World Today, holds technology stories scored against the same interests. The News Picks automation builds it. It is the only automation Cookie sets up itself that the Automations page lists, because it starts switched off: switch it on, change its time or use Run now there. Cookie-Worker's README describes its sources and scoring.
+
 ### Task comments and attachments
 
 Every task has a discussion thread, shown as **Comments** under the sub-tasks

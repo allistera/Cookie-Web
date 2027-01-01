@@ -364,7 +364,9 @@ describe('AIInboxView (AI Today)', () => {
   it('shows a news empty state pointing at the settings pane', () => {
     const wrapper = mountView()
     expect(wrapper.find('[data-testid="news-sections"]').exists()).toBe(false)
-    expect(wrapper.get('[data-testid="news-empty"]').text()).toContain('Settings → Personalisation')
+    const empty = wrapper.get('[data-testid="news-empty"]').text()
+    expect(empty).toContain('Settings → Personalisation')
+    expect(empty).toContain('News Picks in Automations')
   })
 
   it('marks a group done, including read mail, and hides it', async () => {

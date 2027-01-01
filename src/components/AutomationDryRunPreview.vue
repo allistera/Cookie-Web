@@ -19,6 +19,7 @@ const TOOL_LABELS = {
   cookie_reschedule_overdue_tasks: 'Reschedule overdue tasks',
   cookie_sync_todoist: 'Sync Todoist',
   cookie_refresh_ai_today: 'Rebuild AI Today',
+  cookie_refresh_news_picks: 'Refresh news picks',
   cookie_create_task: 'Create task',
   cookie_update_task: 'Update task',
   cookie_create_task_comment: 'Add task comment',

@@ -48,7 +48,7 @@ const store = useAutomationsStore()
 const isSettings = automationSection(route.params.section).id === 'job'
 const id = String(route.query.id ?? '')
 const automation = computed(() =>
-  isSettings ? (store.personalAutomations.find((row) => row.id === id) ?? null) : null,
+  isSettings ? (store.listedAutomations.find((row) => row.id === id) ?? null) : null,
 )
 
 const job = isSettings ? null : automationJob(route.query.job)

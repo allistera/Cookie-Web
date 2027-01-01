@@ -655,7 +655,8 @@ test('Today in the top bar opens to-dos, email triage, and news', async ({ page 
 
   // The news round-up sits in its own card beneath the mail topics.
   const news = page.getByTestId('news-sections')
-  await expect(news.locator('.topic-section')).toHaveCount(3)
+  await expect(news.locator('.topic-section')).toHaveCount(4)
+  await expect(news.locator('.topic-title').last()).toContainText('✨ Picked for you')
   await expect(news.locator('.topic-title').first()).toContainText('📰 UK headlines')
   const repo = news.locator('.topic-section').nth(1).locator('a.news-link')
   await expect(repo).toHaveAttribute('href', 'https://github.com/acme/rocket')
