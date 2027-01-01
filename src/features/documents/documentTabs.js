@@ -168,6 +168,19 @@ export function primaryTabBlocks(tabs) {
 }
 
 /**
+ * Every tab for an AI read, with the open tab's live editor blocks in place
+ * of the last saved copy. Later tabs keep the blocks already on the document.
+ */
+export function tabsForAiRead(doc, activeTabId, activeBlocks) {
+  return resolveDocumentTabs(doc).map((tab) => ({
+    id: tab.id,
+    parentId: tab.parentId,
+    title: tab.title,
+    blocks: tab.id === activeTabId ? activeBlocks : tab.blocks,
+  }))
+}
+
+/**
  * A PATCH body without the `blocks` its tabs already hold: the Worker works
  * them out from the tabs, and ignores any sent beside them.
  */

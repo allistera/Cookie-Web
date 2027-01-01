@@ -25,6 +25,7 @@ import DocumentsBrowser from '../components/DocumentsBrowser.vue'
 import { useBucketCandidate } from '../composables/useBucketCandidate'
 import { documentBucketItem } from '../lib/bucketItems'
 import { documentContentKey } from '../features/documents/documentAi'
+import { tabsForAiRead } from '../features/documents/documentTabs'
 import { confirmDocumentDelete } from '../features/documents/documentDeleteConfirmation'
 import { hasDraggedFiles } from '../features/documents/documentFiles'
 import { withDecisions } from '../features/documents/meetingFollowThrough'
@@ -101,7 +102,13 @@ async function currentAiDocument() {
     throw new Error('Wait for the document to finish loading.')
   }
   const snapshot = await editorComponent.value.snapshot()
-  return { id, ...JSON.parse(JSON.stringify(snapshot)) }
+  const draft = JSON.parse(JSON.stringify(snapshot))
+  // Follow-through and document AI read every tab. The open editor only
+  // holds the active tab, so later tabs come from the document itself.
+  const tabs = JSON.parse(
+    JSON.stringify(tabsForAiRead(store.openDoc, activeTabId.value, draft.blocks)),
+  )
+  return { id, title: draft.title, blocks: draft.blocks, tabs }
 }
 
 function toggleAiPanel() {
