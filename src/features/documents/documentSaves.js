@@ -4,7 +4,7 @@ import { deepEqual } from '../../lib/deepEqual'
 import { isNetworkError } from '../../lib/connectivity'
 import { cacheDocumentUpdate, offlineOwner, readOfflineCache } from '../../lib/offlineCache'
 import { enqueueOutbox } from '../../lib/outbox'
-import { resolveDocumentTabs } from './documentTabs'
+import { resolveDocumentTabs, withoutMirroredBlocks } from './documentTabs'
 
 // One queue per store/session. Failed payloads remain owned by this queue until
 // acknowledged or explicitly saved as a copy; navigation cannot discard them.
@@ -110,7 +110,7 @@ export async function flushPendingSave() {
       try {
         const body = { id, ...content }
         if (updatedAt) body.updatedAt = updatedAt
-        const { document } = await this.request('PATCH', { body })
+        const { document } = await this.request('PATCH', { body: withoutMirroredBlocks(body) })
         if (queue.owner !== offlineOwner()) return false
         // Accepted, so it replaced exactly the version it named.
         recordOwnWrite(this, id, updatedAt, document.updated_at)

@@ -28,7 +28,7 @@ import {
   taskMatchesFilter,
 } from '../../src/features/tasks/taskFilters.js'
 import { parseCookieLink } from '../../src/features/documents/documentLinks.js'
-import { primaryTabBlocks } from '../../src/features/documents/documentTabs.js'
+import { primaryTabBlocks, resolveDocumentTabs } from '../../src/features/documents/documentTabs.js'
 import { parseTaskRecurrence, taskOccurrence } from './taskRecurrence.js'
 
 // Mirrors the validation in cookie-web-tasks/src/taskItems.js so the /task-items
@@ -2254,7 +2254,7 @@ export function localApiPlugin() {
         color: null,
         properties: [],
         blocks: structuredClone(template?.blocks ?? []),
-        tabs: [],
+        tabs: resolveDocumentTabs({ blocks: structuredClone(template?.blocks ?? []) }),
         created_at: now(),
         updated_at: now(),
       }
@@ -2304,7 +2304,9 @@ export function localApiPlugin() {
       if (Object.hasOwn(body, 'tabs')) document.tabs = jsonbOrder(body.tabs)
       // As in the Worker: `blocks` is the first root tab's, whatever was sent
       // beside the tabs, and blocks sent alone replace that tab's.
-      if (document.tabs?.length) {
+      // Without any tabs, the blocks go in one.
+      if (!document.tabs?.length) document.tabs = resolveDocumentTabs({ blocks: document.blocks })
+      else {
         if (Object.hasOwn(body, 'tabs')) document.blocks = primaryTabBlocks(document.tabs)
         else if (Object.hasOwn(body, 'blocks')) {
           const main = document.tabs.find((tab) => tab.parentId === null) ?? document.tabs[0]
