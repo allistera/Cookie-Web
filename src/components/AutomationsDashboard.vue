@@ -35,7 +35,7 @@ const menu = ref(null)
 const history = ref(null)
 const showActivity = ref(false)
 const rows = computed(() =>
-  store.personalAutomations.map((item) => ({
+  store.listedAutomations.map((item) => ({
     key: 'job-' + item.id,
     item,
     trigger: jobTrigger(item, store.automations),
@@ -109,7 +109,7 @@ async function runFromPreview() {
   const automationId = dryRunResult.value?.automationId
   if (!automationId) return
   dryRunResult.value = null
-  const automation = store.personalAutomations.find((row) => row.id === automationId)
+  const automation = store.listedAutomations.find((row) => row.id === automationId)
   if (automation) await runNow(automation)
   else await store.runNow(automationId)
 }
@@ -174,11 +174,11 @@ function remove(automation) {
         Could not load your automations.
         <button type="button" @click="load">Try again</button>
       </p>
-      <p v-else-if="!loading && !rows.length" class="dashboard-note">
+      <p v-else-if="!loading && !store.personalAutomations.length" class="dashboard-note">
         You have no automations yet.
         <RouterLink :to="createRoute">Create one</RouterLink>
       </p>
-      <ul v-else-if="!loading" class="dashboard-automations">
+      <ul v-if="!loading && !store.loadFailed && rows.length" class="dashboard-automations">
         <li v-for="row in rows" :key="row.key" data-testid="dashboard-automation">
           <div class="rule">
             <button
@@ -235,7 +235,9 @@ function remove(automation) {
               >
                 Run now
               </button>
+              <!-- Cookie would add one of its own back, so it is switched off instead. -->
               <button
+                v-if="!row.item.system"
                 type="button"
                 class="dashboard-delete"
                 :disabled="row.busy"
@@ -278,9 +280,9 @@ function remove(automation) {
           </button>
         </header>
         <p v-if="store.loadFailed">Activity is unavailable.</p>
-        <ol v-else-if="store.personalRuns.length" class="dashboard-runs">
+        <ol v-else-if="store.listedRuns.length" class="dashboard-runs">
           <li
-            v-for="run in store.personalRuns"
+            v-for="run in store.listedRuns"
             :key="run.id"
             class="dashboard-run"
             :class="`is-${run.status}`"

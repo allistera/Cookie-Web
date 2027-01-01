@@ -493,6 +493,13 @@ describe('AutomationsForm, an automation’s settings', () => {
     expect(wrapper.find('form').exists()).toBe(false)
   })
 
+  it('opens the settings of News Picks, which its owner schedules', async () => {
+    loadsWith([{ ...SAVED, system: true, handler: 'news_picks' }])
+    const { wrapper } = await mountPage('/automations/job?id=automation-1')
+
+    expect(wrapper.find('form').exists()).toBe(true)
+  })
+
   it('says an automation it cannot find was not found and links back to the Dashboard', async () => {
     loadsWith([SAVED])
     const { wrapper } = await mountPage('/automations/job?id=gone')

@@ -224,6 +224,7 @@ describe('AutomationsDashboard automations', () => {
             tool: 'cookie_create_task',
             arguments: { content: 'Approve invoice', priority: 2 },
           },
+          { tool: 'cookie_refresh_news_picks', arguments: {} },
         ],
       },
     }
@@ -244,6 +245,7 @@ describe('AutomationsDashboard automations', () => {
     )
     expect(panel.get('[data-testid="dry-run-actions"]').text()).toContain('Create task')
     expect(panel.get('[data-testid="dry-run-actions"]').text()).toContain('Approve invoice')
+    expect(panel.get('[data-testid="dry-run-actions"]').text()).toContain('Refresh news picks')
     expect(panel.findAll('.dry-run-logs li').map((li) => li.text())).toEqual([
       'cookie_list_tasksRead',
       'cookie_create_taskSimulated',
@@ -329,6 +331,50 @@ describe('AutomationsDashboard automations', () => {
     await wrapper.get('.options button').trigger('click')
     expect(wrapper.text()).toContain('No automation runs yet.')
     expect(wrapper.text()).not.toContain(SYNC.name)
+  })
+
+  describe('News Picks', () => {
+    const PICKS = {
+      ...SYNC,
+      id: 'system-2',
+      name: 'News Picks',
+      handler: 'news_picks',
+      instruction: 'Refresh my news picks.',
+      enabled: false,
+      nextRunAt: null,
+    }
+    const picksRun = {
+      ...RUN,
+      id: 'picks-run',
+      summary: 'Picked 8 stories.',
+      automationId: PICKS.id,
+      automationName: PICKS.name,
+    }
+
+    it('is listed with its runs, unlike the other automations Cookie sets up', async () => {
+      const wrapper = await mountLoaded([SYNC, PICKS], [systemRun, picksRun])
+
+      const rows = wrapper.findAll('[data-testid="dashboard-automation"]')
+      expect(rows).toHaveLength(1)
+      expect(rows[0].text()).toContain('News Picks')
+      expect(rows[0].find('button[aria-label="Run News Picks now"]').exists()).toBe(true)
+      expect(rows[0].find('a[aria-label="Settings for News Picks"]').exists()).toBe(true)
+      await wrapper.get('.options button').trigger('click')
+      expect(wrapper.findAll('[data-testid="dashboard-run"]')).toHaveLength(1)
+      expect(wrapper.get('.dashboard-run-summary').text()).toBe('Picked 8 stories.')
+    })
+
+    it('cannot be deleted, since Cookie would add it back', async () => {
+      const wrapper = await mountLoaded([PICKS, AUTOMATION])
+
+      expect(wrapper.find('button[aria-label="Delete News Picks"]').exists()).toBe(false)
+      expect(wrapper.findAll('.dashboard-delete')).toHaveLength(1)
+    })
+
+    it('still offers to create an automation when there is no other', async () => {
+      const wrapper = await mountLoaded([PICKS])
+      expect(wrapper.text()).toContain('You have no automations yet.')
+    })
   })
 
   it('names the schedule’s time zone when the person is somewhere else', async () => {

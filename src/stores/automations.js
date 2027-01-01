@@ -30,8 +30,12 @@ export const useAutomationsStore = defineStore('automations', {
 
   getters: {
     personalAutomations: (state) => state.automations.filter((row) => !row.system),
-    personalRuns() {
-      const ids = new Set(this.personalAutomations.map((row) => row.id))
+    // Of the automations Cookie sets up itself, only News Picks is shown: it
+    // starts switched off, and its owner decides whether and when it runs.
+    listedAutomations: (state) =>
+      state.automations.filter((row) => !row.system || row.handler === 'news_picks'),
+    listedRuns() {
+      const ids = new Set(this.listedAutomations.map((row) => row.id))
       return this.runs.filter((run) => ids.has(run.automationId))
     },
   },
