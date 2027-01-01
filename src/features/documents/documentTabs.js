@@ -168,6 +168,16 @@ export function primaryTabBlocks(tabs) {
 }
 
 /**
+ * A PATCH body without the `blocks` its tabs already hold: the Worker works
+ * them out from the tabs, and ignores any sent beside them.
+ */
+export function withoutMirroredBlocks(body) {
+  if (!body.tabs?.length) return body
+  const { blocks: _blocks, ...rest } = body
+  return rest
+}
+
+/**
  * Normalizes active-tab headings for the outline: only shown when the active
  * tab has at least 2 headings, with relative depth starting at 0.
  */

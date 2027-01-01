@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { expect, test } from './workerFixtures.js'
+import { savedBlocks } from './documentSaves.js'
 import { FIXTURE_SCRATCHPAD_DOCUMENT_ID as DOC } from '../scripts/localApi/fixtures/documents.js'
 import { TASKS_API_URL } from '../src/lib/apiWorkers.js'
 
@@ -56,8 +57,8 @@ test('Insert a live project, switch to a saved filter and complete a task withou
   await picker.selectOption({ label: project.name })
   await expect(list).toContainText('Book the studio')
   await expect(list).not.toContainText('Send the invitation')
-  const request = (await projectSave).request().postDataJSON()
-  expect(request.blocks.find((row) => row.type === 'taskList').data).toEqual({
+  const blocks = savedBlocks((await projectSave).request())
+  expect(blocks.find((row) => row.type === 'taskList').data).toEqual({
     source: project.id,
     label: project.name,
   })

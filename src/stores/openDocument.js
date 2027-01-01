@@ -14,6 +14,7 @@ import {
   primaryTabBlocks,
   resolveDocumentTabs,
   updateDocumentTabBlocks,
+  withoutMirroredBlocks,
 } from '../features/documents/documentTabs'
 import { isNetworkError } from '../lib/connectivity'
 import {
@@ -174,7 +175,7 @@ export const openDocument = {
     let tabs = payload.tabs
     let result
     try {
-      result = await this.request('PATCH', { body, owner })
+      result = await this.request('PATCH', { body: withoutMirroredBlocks(body), owner })
     } catch (error) {
       if (error?.status !== 409 || !payload.updatedAt) throw error
       // Rebase only the queued fields. Keep the version guard so another
@@ -202,7 +203,7 @@ export const openDocument = {
           tabs = updateDocumentTabBlocks(tabs, main.id, body.blocks)
         }
       }
-      result = await this.request('PATCH', { body, owner })
+      result = await this.request('PATCH', { body: withoutMirroredBlocks(body), owner })
     }
     if (entry && !(await stillQueued(entry))) return
     const { blocks: returnedBlocks, ...document } = result.document
@@ -267,7 +268,7 @@ export const openDocument = {
         color: original.color ?? null,
       }
       if (Array.isArray(original.tabs) && original.tabs.length) body.tabs = original.tabs
-      const { document } = await this.request('PATCH', { body })
+      const { document } = await this.request('PATCH', { body: withoutMirroredBlocks(body) })
       Object.assign(copy, document)
       if (CONTENT_FIELDS.some((field) => !sameJsonValue(this.openDoc?.[field], original[field]))) {
         this.notify('Copy saved. Your newer edits are still open.')

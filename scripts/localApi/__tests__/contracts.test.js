@@ -738,6 +738,9 @@ describe('fake API document tabs', () => {
     expect(tabs).toMatchObject([tab('sub', text('b'), 'main'), tab('main', text('c'))])
 
     await save({ blocks: text('d'), tabs: [] })
-    expect(await read()).toMatchObject({ blocks: text('d'), tabs: [] })
+    expect(await read()).toMatchObject({
+      blocks: text('d'),
+      tabs: [{ id: 'main', parentId: null, title: 'Tab 1', blocks: text('d') }],
+    })
   })
 })

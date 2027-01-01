@@ -1938,17 +1938,44 @@ describe('documents store offline', () => {
     expect(await flushOutbox()).toMatchObject({ replayed: 1, remaining: 0 })
 
     const merged = [tab('a', 'A local'), tab('b', 'B remote')]
-    expect(patch.mock.calls[1][1]).toEqual({
-      id: doc.id,
-      blocks: merged[0].blocks,
-      tabs: merged,
-      updatedAt: 't1',
-    })
+    // The Worker works blocks out from the tabs, so the text goes up once.
+    expect(patch.mock.calls.map(([, body]) => body)).toEqual([
+      { id: doc.id, tabs: [tab('a', 'A local'), tab('b', 'B')], updatedAt: 't0' },
+      { id: doc.id, tabs: merged, updatedAt: 't1' },
+    ])
+    expect(store.openDoc.blocks).toEqual(merged[0].blocks)
     // The editor must not hold, and later save back, the old second tab.
     expect(store.openDoc.tabs).toEqual(merged)
     expect(store.editorRevision).toBe(1)
     const cached = await readOfflineCache(`document:${doc.id}`)
     expect(cached.value.tabs).toEqual(merged)
+  })
+
+  it('sends the text of a document with tabs once, online and as a copy', async () => {
+    const blocks = [{ id: 'a-1', type: 'paragraph', data: { text: 'A' } }]
+    const tabs = [{ id: 'a', parentId: null, title: 'a', blocks }]
+    const patch = vi.fn((url, body) => ok({ document: { id: body.id, updated_at: 't1' } }))
+    vi.stubGlobal(
+      'fetch',
+      documentRoutes({
+        GET: () => ok({ document: { ...DOC, blocks: [], tabs: [{ ...tabs[0], blocks: [] }] } }),
+        PATCH: patch,
+        POST: () => ok({ document: { id: 'copy', updated_at: 't1' } }),
+      }),
+    )
+    const store = prepare(useDocumentsStore())
+    await store.openDocument(DOC.id)
+    store.scheduleContentSave(DOC.id, { blocks, tabs })
+    await store.flushPendingSave()
+    await store.saveConflictAsCopy()
+
+    expect(patch.mock.calls.map(([, body]) => [body.id, body.tabs, 'blocks' in body])).toEqual([
+      [DOC.id, tabs, false],
+      ['copy', tabs, false],
+    ])
+    // The page and the offline copy still hold the blocks.
+    expect(store.openDoc.blocks).toEqual(blocks)
+    expect((await readOfflineCache(`document:${DOC.id}`)).value.blocks).toEqual(blocks)
   })
 
   it('shows the tabs saved elsewhere after a title written offline is sent', async () => {

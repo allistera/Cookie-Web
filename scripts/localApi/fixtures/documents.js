@@ -1,6 +1,7 @@
 // Fixture rows in the same shape as /api/tasks?resource=documents. Served by
 // the local Vite middleware in e2e mode (and in dev when DATABASE_URL is
 // unset) so the Documents workspace works without a database.
+import { resolveDocumentTabs } from '../../../src/features/documents/documentTabs.js'
 import { jsonbOrder } from '../jsonb.js'
 import { fixtureDocumentId, fixtureFolderId } from './ids.js'
 
@@ -68,7 +69,8 @@ export function fixtureDocuments() {
     properties: [],
     ...row,
     blocks: jsonbOrder(row.blocks),
-    tabs: [],
+    // Every document has a tab; `blocks` is the first one's.
+    tabs: resolveDocumentTabs({ blocks: jsonbOrder(row.blocks) }),
     created_at: createdAt,
     updated_at: updatedAt,
   }))

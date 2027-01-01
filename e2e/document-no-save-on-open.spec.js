@@ -184,5 +184,5 @@ test('typing one character after opening saves once', async ({ page }) => {
   await expect.poll(() => patches.length, { timeout: 5000 }).toBe(1)
   await settle(page)
   expect(patches).toHaveLength(1)
-  expect(patches[0].blocks[1].data.text).toMatch(/text\.!$/)
+  expect(patches[0].tabs[0].blocks[1].data.text).toMatch(/text\.!$/)
 })
