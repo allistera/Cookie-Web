@@ -19,7 +19,7 @@ function isAuthNetworkFailure(error) {
  *   await labels.delete('/labels/rules', { body: { id } })
  *
  * Each method takes (path, { body, params, signal, headers, responseType,
- * timing, trackConnectivity }).
+ * timing, trackConnectivity, timeoutMs }).
  * A plain-object body goes as JSON; FormData, Blob and other raw bodies go as
  * they are. `headersFor` builds the signed headers: a store passes its own
  * authHeaders so tests and dead-session handling see one place.

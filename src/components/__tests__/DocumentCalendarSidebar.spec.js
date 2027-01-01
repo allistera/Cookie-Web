@@ -69,6 +69,7 @@ describe('DocumentCalendarSidebar', () => {
 
     expect(fetch).toHaveBeenCalledWith(eventsUrl('2026-08-13'), {
       headers: {},
+      signal: expect.any(AbortSignal),
     })
     expect(wrapper.get('.sidebar-all-day-chip').text()).toBe('Company Holiday')
     expect(wrapper.get('.sidebar-event').text()).toContain('Standup')
@@ -111,6 +112,7 @@ describe('DocumentCalendarSidebar', () => {
 
     expect(fetch).toHaveBeenCalledWith(eventsUrl('2026-08-14'), {
       headers: {},
+      signal: expect.any(AbortSignal),
     })
     expect(wrapper.get('.mini-month-day.selected').text()).toBe('14')
   })
