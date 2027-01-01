@@ -28,6 +28,11 @@ const reviewVersion = ref(0)
 watch([day, isEvening, () => store.composeGeneration], () => {
   editionChoice.value = null
 })
+// Tasks, digest, and news are cached for the day they were loaded. A briefing
+// left open past midnight must force a reload, the same way Today does.
+watch(day, () => {
+  void store.loadTasks({ force: true })
+})
 const { calendars, loadCalendars } = useCalendars(
   (init) => store.authHeaders(init),
   () => {},
