@@ -167,6 +167,88 @@ describe('DocumentsView', () => {
     wrapper.unmount()
   })
 
+  it('sends later-tab notes to follow-through and document AI', async () => {
+    const tab1Blocks = [{ id: 't1-b', type: 'paragraph', data: { text: 'Open tab notes' } }]
+    const tab2Blocks = [{ id: 't2-b', type: 'paragraph', data: { text: 'Later tab notes' } }]
+    store.openDoc = {
+      id: 'doc-a',
+      title: 'Tabbed',
+      blocks: tab1Blocks,
+      tabs: [
+        { id: 'tab-1', parentId: null, title: 'Overview', blocks: tab1Blocks },
+        { id: 'tab-2', parentId: null, title: 'Details', blocks: tab2Blocks },
+      ],
+    }
+    const editor = {
+      props: ['doc'],
+      emits: ['save', 'dirty'],
+      data: () => ({ editorReady: true }),
+      methods: {
+        snapshot: () => Promise.resolve({ title: 'Tabbed', blocks: tab1Blocks }),
+        flushPendingBlocks: () => Promise.resolve(),
+      },
+      template: '<div class="test-document-editor" />',
+    }
+    vi.spyOn(store, 'authHeaders').mockResolvedValue({})
+    const fetchMock = vi.fn().mockImplementation(async (url) => {
+      if (String(url).includes('meeting-follow-through')) {
+        return Response.json({ tasks: [], decisions: [], emails: [] })
+      }
+      return Response.json({ reply: 'Seen', model: 'test-model', proposal: null })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    await router.push('/documents/doc-a?tab=tab-1')
+    await router.isReady()
+    const follow = mount(RouterView, {
+      global: {
+        plugins: [router],
+        stubs: {
+          DocumentsBrowser: true,
+          EmailAttachmentsFolder: true,
+          FilePreview: true,
+          DocumentCalendarSidebar: true,
+          NewDocumentDialog: true,
+          DocumentEditor: editor,
+          MeetingFollowThrough: {
+            props: ['addDecisions', 'readDocument'],
+            data: () => ({ snapshot: null }),
+            async mounted() {
+              this.snapshot = await this.readDocument()
+            },
+            template: `<pre class="ai-snapshot">{{ JSON.stringify(snapshot) }}</pre>`,
+          },
+        },
+      },
+    })
+    await flushPromises()
+    await follow.get('[aria-label="Follow through on these notes"]').trigger('click')
+    await flushPromises()
+    await vi.waitFor(() => expect(follow.get('.ai-snapshot').text()).not.toBe('null'))
+    const followSnapshot = JSON.parse(follow.get('.ai-snapshot').text())
+    expect(followSnapshot.blocks).toEqual(tab1Blocks)
+    expect(followSnapshot.tabs.map((tab) => [tab.title, tab.blocks[0].data.text])).toEqual([
+      ['Overview', 'Open tab notes'],
+      ['Details', 'Later tab notes'],
+    ])
+    follow.unmount()
+
+    fetchMock.mockClear()
+    const ai = await mountAt('/documents/doc-a?tab=tab-1', editor)
+    await ai.get('[aria-label="Open document AI"]').trigger('click')
+    ai.get('[role=log]').element.scrollTo = vi.fn()
+    await ai.get('textarea').setValue('What is on the other tab?')
+    await ai.get('[aria-label="Send message"]').trigger('click')
+    await flushPromises()
+    const chatBody = JSON.parse(fetchMock.mock.calls[0][1].body)
+    expect(chatBody.document.blocks).toEqual(tab1Blocks)
+    expect(chatBody.document.tabs.map((tab) => [tab.title, tab.blocks[0].data.text])).toEqual([
+      ['Overview', 'Open tab notes'],
+      ['Details', 'Later tab notes'],
+    ])
+    ai.unmount()
+  })
+
   it('retains conversation history for a follow-up question', async () => {
     vi.spyOn(store, 'authHeaders').mockResolvedValue({})
     const fetchMock = vi

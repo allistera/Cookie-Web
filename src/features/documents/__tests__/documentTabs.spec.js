@@ -10,6 +10,7 @@ import {
   renameDocumentTab,
   resolveDocumentTabs,
   tabAncestorIds,
+  tabsForAiRead,
   updateDocumentTabBlocks,
 } from '../documentTabs'
 
@@ -77,6 +78,27 @@ describe('documentTabs', () => {
       { text: 'Context', depth: 0, occurrence: 0 },
       { text: 'Details', depth: 1, occurrence: 0 },
       { text: 'Context', depth: 0, occurrence: 1 },
+    ])
+  })
+
+  it('keeps later-tab blocks when assembling an AI read of the open tab', () => {
+    const open = [{ type: 'paragraph', data: { text: 'Live overview' } }]
+    const later = [{ type: 'paragraph', data: { text: 'Later notes' } }]
+    const doc = {
+      blocks: [{ type: 'paragraph', data: { text: 'Saved overview' } }],
+      tabs: [
+        {
+          id: 'tab-1',
+          parentId: null,
+          title: 'Overview',
+          blocks: [{ type: 'paragraph', data: { text: 'Saved overview' } }],
+        },
+        { id: 'tab-2', parentId: null, title: 'Details', blocks: later },
+      ],
+    }
+    expect(tabsForAiRead(doc, 'tab-1', open)).toEqual([
+      { id: 'tab-1', parentId: null, title: 'Overview', blocks: open },
+      { id: 'tab-2', parentId: null, title: 'Details', blocks: later },
     ])
   })
 })
