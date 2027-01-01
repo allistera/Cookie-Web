@@ -416,7 +416,7 @@ test('News Picks starts switched off and can be run, switched on and rescheduled
 
   await picks.locator('.dashboard-switch').click()
   await expect(power).toBeChecked()
-  await expect(picks).toContainText('06:00')
+  await expect(picks).toContainText('Every hour')
   await picks.getByRole('link', { name: 'Settings for News Picks' }).click()
   await expect(page.getByLabel('AI Task', { exact: true })).toHaveValue('Refresh my news picks.')
 })

@@ -5438,7 +5438,7 @@ export function localApiPlugin() {
       id: 'system-news-picks',
       name: 'News Picks',
       instruction: 'Refresh my news picks.',
-      expression: '0 6 * * *',
+      expression: '0 * * * *',
     },
   }
   // Added once there is a reason for it and kept as the person changes it;
