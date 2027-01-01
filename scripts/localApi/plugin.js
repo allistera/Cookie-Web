@@ -28,6 +28,7 @@ import {
   taskMatchesFilter,
 } from '../../src/features/tasks/taskFilters.js'
 import { parseCookieLink } from '../../src/features/documents/documentLinks.js'
+import { primaryTabBlocks } from '../../src/features/documents/documentTabs.js'
 import { parseTaskRecurrence, taskOccurrence } from './taskRecurrence.js'
 
 // Mirrors the validation in cookie-web-tasks/src/taskItems.js so the /task-items
@@ -2301,6 +2302,15 @@ export function localApiPlugin() {
       // blocks, tabs and properties are jsonb columns: they come back in its key order.
       if (Object.hasOwn(body, 'blocks')) document.blocks = jsonbOrder(body.blocks)
       if (Object.hasOwn(body, 'tabs')) document.tabs = jsonbOrder(body.tabs)
+      // As in the Worker: `blocks` is the first root tab's, whatever was sent
+      // beside the tabs, and blocks sent alone replace that tab's.
+      if (document.tabs?.length) {
+        if (Object.hasOwn(body, 'tabs')) document.blocks = primaryTabBlocks(document.tabs)
+        else if (Object.hasOwn(body, 'blocks')) {
+          const main = document.tabs.find((tab) => tab.parentId === null) ?? document.tabs[0]
+          main.blocks = document.blocks
+        }
+      }
       if (Object.hasOwn(body, 'tags')) document.tags = [...new Set(body.tags)]
       if (Object.hasOwn(body, 'properties')) document.properties = jsonbOrder(body.properties)
       if (Object.hasOwn(body, 'color')) document.color = body.color
@@ -2358,7 +2368,7 @@ export function localApiPlugin() {
   const handleWorkerDocumentVersions = async (req, res, state, url, segments) => {
     await ensureStubDocuments(state)
     state.docVersions ??= []
-    const versionRow = ({ blocks: _blocks, ...version }) => version
+    const versionRow = ({ blocks: _blocks, tabs: _tabs, ...version }) => version
     const snapshot = (document, name = null) => {
       const version = {
         id: randomUUID(),
@@ -2370,6 +2380,7 @@ export function localApiPlugin() {
         name,
         edited_at: document.updated_at,
         blocks: jsonbOrder(document.blocks ?? []),
+        tabs: jsonbOrder(document.tabs ?? []),
       }
       state.docVersions.unshift(version)
       return version
@@ -2390,6 +2401,7 @@ export function localApiPlugin() {
       document.emoji = version.emoji
       document.color = version.color
       document.blocks = jsonbOrder(version.blocks)
+      document.tabs = jsonbOrder(version.tabs)
       document.content_source = 'restore'
       document.updated_at = new Date().toISOString()
       bumpWorkspace(state)
