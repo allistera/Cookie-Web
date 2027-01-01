@@ -68,6 +68,7 @@ export function fixtureDocuments() {
     properties: [],
     ...row,
     blocks: jsonbOrder(row.blocks),
+    tabs: [],
     created_at: createdAt,
     updated_at: updatedAt,
   }))

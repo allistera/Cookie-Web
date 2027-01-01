@@ -714,3 +714,30 @@ describe('fake API responses', () => {
     expect(refused).toEqual([])
   })
 })
+
+// Mirrors updateDocument in Cookie-Worker: `blocks` is the first root tab's.
+describe('fake API document tabs', () => {
+  const text = (value) => [{ type: 'paragraph', data: { text: value } }]
+  const tab = (id, blocks, parentId = null) => ({ id, parentId, title: id, blocks })
+
+  it('works blocks out from the tabs, and puts blocks sent alone in the first', async () => {
+    const api = session()
+    const { id } = await someDocument(api)
+    const save = (body) => api.patch(TASKS, '/documents', { id, ...body })
+    const read = async () => (await api.get(TASKS, `/documents?id=${id}`)).body.document
+
+    await save({
+      blocks: text('stale'),
+      tabs: [tab('sub', text('b'), 'main'), tab('main', text('a'))],
+    })
+    expect((await read()).blocks).toMatchObject(text('a'))
+
+    await save({ blocks: text('c') })
+    const { blocks, tabs } = await read()
+    expect(blocks).toMatchObject(text('c'))
+    expect(tabs).toMatchObject([tab('sub', text('b'), 'main'), tab('main', text('c'))])
+
+    await save({ blocks: text('d'), tabs: [] })
+    expect(await read()).toMatchObject({ blocks: text('d'), tabs: [] })
+  })
+})
