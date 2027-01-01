@@ -175,7 +175,7 @@ function remove(automation) {
         <button type="button" @click="load">Try again</button>
       </p>
       <p v-else-if="!loading && !store.personalAutomations.length" class="dashboard-note">
-        You have no automations yet.
+        You have not created any automations yet.
         <RouterLink :to="createRoute">Create one</RouterLink>
       </p>
       <ul v-if="!loading && !store.loadFailed && rows.length" class="dashboard-automations">

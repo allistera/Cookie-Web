@@ -84,7 +84,7 @@ describe('AutomationsDashboard', () => {
     ]
     const wrapper = mountDashboard()
     expect(wrapper.get('h1').text()).toContain('Loading…')
-    expect(wrapper.text()).not.toContain('You have no automations yet.')
+    expect(wrapper.text()).not.toContain('You have not created any automations yet.')
     await flushPromises()
     expect(wrapper.get('h1 span').text()).toBe('1 running.')
     expect(wrapper.findAll('[role=switch]')).toHaveLength(2)
@@ -105,7 +105,7 @@ describe('AutomationsDashboard', () => {
     const wrapper = await mountLoaded([], [])
     expect(loadRules).not.toHaveBeenCalled()
     expect(wrapper.get('h1 span').text()).toBe('0 running.')
-    expect(wrapper.text()).toContain('You have no automations yet.')
+    expect(wrapper.text()).toContain('You have not created any automations yet.')
     expect(wrapper.find('[role=switch]').exists()).toBe(false)
     expect(wrapper.find('a[href="/settings/rules"]').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('Email rules')
@@ -156,7 +156,9 @@ describe('AutomationsDashboard automations', () => {
     const list = (await mountLoaded([], [])).get('section.dashboard-list')
 
     expect(list.get('h1 span').text()).toBe('0 running.')
-    expect(list.get('.dashboard-note').text()).toBe('You have no automations yet. Create one')
+    expect(list.get('.dashboard-note').text()).toBe(
+      'You have not created any automations yet. Create one',
+    )
     expect(list.get('.dashboard-note a').attributes('href')).toBe('/automations/new')
   })
 
@@ -327,7 +329,7 @@ describe('AutomationsDashboard automations', () => {
   it('shows both empty states when only system activity exists', async () => {
     const wrapper = await mountLoaded([SYNC], [systemRun])
 
-    expect(wrapper.text()).toContain('You have no automations yet.')
+    expect(wrapper.text()).toContain('You have not created any automations yet.')
     await wrapper.get('.options button').trigger('click')
     expect(wrapper.text()).toContain('No automation runs yet.')
     expect(wrapper.text()).not.toContain(SYNC.name)
@@ -373,7 +375,7 @@ describe('AutomationsDashboard automations', () => {
 
     it('still offers to create an automation when there is no other', async () => {
       const wrapper = await mountLoaded([PICKS])
-      expect(wrapper.text()).toContain('You have no automations yet.')
+      expect(wrapper.text()).toContain('You have not created any automations yet.')
     })
   })
 

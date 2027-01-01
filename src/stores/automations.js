@@ -9,6 +9,8 @@ import { useProjectsStore } from './projects'
 import { useTaskItemsStore } from './taskItems'
 import { useTaskLabelsStore } from './taskLabels'
 
+const RUN_TIMEOUT_MS = 300_000
+
 // The person's automations and what they did, served by the
 // cookie-web-automations Worker. Shaped after stores/todoist.js: the same
 // auth headers and request helper. The lists are small, so every change is
@@ -49,11 +51,11 @@ export const useAutomationsStore = defineStore('automations', {
       useToastStore().notify(message, kind)
     },
 
-    async request(method, path, body) {
+    async request(method, path, body, options = {}) {
       const headers = await this.authHeaders(
         body !== undefined ? { 'Content-Type': 'application/json' } : {},
       )
-      return jsonRequest(`${AUTOMATIONS_API_URL}${path}`, { method, headers, body })
+      return jsonRequest(`${AUTOMATIONS_API_URL}${path}`, { method, headers, body, ...options })
     },
 
     // Both lists, read together: the Dashboard shows them side by side.
@@ -174,7 +176,13 @@ export const useAutomationsStore = defineStore('automations', {
         id,
         async () => {
           try {
-            const { run } = await this.request('POST', '/automations/run', { id })
+            const { run } = await this.request(
+              'POST',
+              '/automations/run',
+              { id },
+              // Answered once the run ends, which can take minutes: slow, not offline.
+              { timeoutMs: RUN_TIMEOUT_MS, trackConnectivity: false },
+            )
             this.writeSeq += 1
             this.runs = [run, ...this.runs]
             this.notify(run.summary, run.status === 'failed' ? 'error' : 'success')

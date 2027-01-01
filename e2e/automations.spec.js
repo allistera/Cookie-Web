@@ -131,7 +131,7 @@ test('an automation is created from its template, run now, switched off and dele
   page.once('dialog', (dialog) => dialog.accept())
   await row.getByRole('button', { name: /^Delete / }).click()
   await expect(row).toHaveCount(0)
-  await expect(dashboard.getByText('You have no automations yet.')).toBeVisible()
+  await expect(dashboard.getByText('You have not created any automations yet.')).toBeVisible()
   await expect(dashboard.getByRole('status')).toHaveText('No automation runs yet.')
 })
 
@@ -392,7 +392,7 @@ test('system automations run in the background and stay hidden on the dashboard'
 
   await page.goto('/automations')
   const dashboard = page.getByTestId('automations-dashboard')
-  await expect(dashboard.getByText('You have no automations yet.')).toBeVisible()
+  await expect(dashboard.getByText('You have not created any automations yet.')).toBeVisible()
   await showHistory(dashboard)
   await expect(dashboard.getByText('No automation runs yet.')).toBeVisible()
   // News Picks, which its owner switches on, is the one that is listed.

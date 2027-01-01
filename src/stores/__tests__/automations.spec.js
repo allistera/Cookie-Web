@@ -2,6 +2,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { AUTOMATIONS_API_URL } from '../../lib/apiWorkers'
+import { isOnline } from '../../lib/connectivity'
 import { useAutomationsStore } from '../automations'
 import { useProjectsStore } from '../projects'
 import { useTaskItemsStore } from '../taskItems'
@@ -264,6 +265,29 @@ describe('automations store', () => {
 
     expect(store.runs.map((run) => run.id)).toEqual(['run-1', 'older'])
     expect(notify).toHaveBeenCalledWith('Moved 2 overdue tasks to today.', 'success')
+  })
+
+  it('waits minutes for a long run, without calling the app offline', async () => {
+    vi.useFakeTimers()
+    try {
+      const signals = []
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((_url, options) => {
+          signals.push(options.signal)
+          return new Promise((resolve) => setTimeout(() => resolve(ok({ run: RUN })), 200_000))
+        }),
+      )
+      const ran = store.runNow(AUTOMATION.id)
+      await vi.advanceTimersByTimeAsync(200_000)
+
+      expect(await ran).toBe(true)
+      expect(signals[0].aborted).toBe(false)
+      expect(notify).toHaveBeenCalledWith(RUN.summary, 'success')
+      expect(isOnline.value).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('reloads the task list that is open and tells whatever shows tasks, after a run', async () => {
