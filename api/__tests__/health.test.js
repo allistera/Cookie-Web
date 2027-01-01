@@ -84,7 +84,17 @@ describe('GET /api/health', () => {
     expect(res.headers.Allow).toBe('GET, HEAD')
     expect(database).not.toHaveBeenCalled()
   })
-  it('runs checks concurrently and bounds stalled headers or bodies', async () => {
+  it('accepts a slow Worker response just before the ten-second deadline', async () => {
+    vi.useFakeTimers()
+    const search = () =>
+      new Promise((resolve) => {
+        setTimeout(resolve, 9_999)
+      })
+    const pending = runHealthChecks({ search })
+    await vi.advanceTimersByTimeAsync(9_999)
+    expect((await pending).status).toBe('ok')
+  })
+  it('runs checks concurrently and aborts stalled probes at ten seconds', async () => {
     vi.useFakeTimers()
     const signals = []
     const hanging = vi.fn((signal) => {
@@ -94,7 +104,7 @@ describe('GET /api/health', () => {
     const pending = runHealthChecks({ search: hanging, tasks: hanging, database: async () => {} })
     await vi.advanceTimersByTimeAsync(0)
     expect(hanging).toHaveBeenCalledTimes(2)
-    await vi.advanceTimersByTimeAsync(HEALTH_TIMEOUT_MS)
+    await vi.advanceTimersByTimeAsync(10_000)
     expect(await pending).toEqual({
       status: 'degraded',
       checks: {

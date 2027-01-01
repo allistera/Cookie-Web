@@ -468,12 +468,13 @@ without a body. It returns `200` with `status: "ok"` when all checks pass, or
 `503` with `status: "degraded"` and an error status for each failed dependency.
 Responses use `Cache-Control: no-store` and contain only component statuses.
 
-Checks run in parallel with a three-second deadline each: a read-only Postgres
-`SELECT 1`, Meilisearch `/health`, and the `/health` routes on the twelve
-`cookie-web-*` API Workers and `cookie-mcp`. Worker probes check HTTP liveness;
-they do not authenticate users, send mail, call AI providers, or verify scheduled
-jobs. External provider credentials, schema migrations, and worker-specific
-Hyperdrive connections are not validated by these probes.
+Each check has a ten-second deadline. Set the external monitor's timeout above
+ten seconds to allow for network latency. The checks run in parallel and cover
+a read-only Postgres `SELECT 1`, Meilisearch `/health`, and the `/health` routes
+on the twelve `cookie-web-*` API Workers and `cookie-mcp`. Worker probes check
+HTTP liveness. They do not authenticate users, send mail, call AI providers, or
+verify scheduled jobs. These probes do not validate external provider
+credentials, schema migrations, or worker-specific Hyperdrive connections.
 
 Deploy the updated API Workers and `cookie-mcp` before this web release. Older
 Workers without `/health` cause readiness to return `503`. Configure

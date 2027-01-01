@@ -16,7 +16,7 @@ import {
 } from '../../src/lib/apiWorkers.js'
 
 /** @internal */
-export const HEALTH_TIMEOUT_MS = 3000
+export const HEALTH_TIMEOUT_MS = 10_000
 export const HEALTH_CACHE_MS = 30_000
 export const MEILISEARCH_HOST = 'meilisearch.infinitywave.online'
 
