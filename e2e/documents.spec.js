@@ -1,6 +1,7 @@
 import { Buffer } from 'node:buffer'
 import { readFile } from 'node:fs/promises'
 import { openTools, goToView, expect, submitSearch, test } from './workerFixtures.js'
+import { savedBlocks } from './documentSaves.js'
 import {
   FIXTURE_FLOOR_PLAN_DOCUMENT_ID as FLOOR_PLAN,
   FIXTURE_PROJECTS_FOLDER_ID,
@@ -326,10 +327,7 @@ test('A table block computes formulas, recalculates on change, and persists acro
     if (!response.url().includes('/documents') || response.request().method() !== 'PATCH')
       return false
     try {
-      const tableBlock = response
-        .request()
-        .postDataJSON()
-        ?.blocks?.find((block) => block.type === 'table')
+      const tableBlock = savedBlocks(response.request())?.find((block) => block.type === 'table')
       const sheets = tableBlock?.data?.workbook?.sheets
       const sheetId = tableBlock?.data?.workbook?.sheetOrder?.[0]
       return sheets?.[sheetId]?.cellData?.[0]?.[0]?.v === 20
@@ -701,7 +699,7 @@ test('One undo removes a whole paragraph paste and redo restores it', async ({ p
   const savedUndo = page.waitForResponse((response) => {
     if (!response.url().includes('/documents') || response.request().method() !== 'PATCH')
       return false
-    const blocks = response.request().postDataJSON()?.blocks
+    const blocks = savedBlocks(response.request())
     return blocks?.length === 1 && blocks[0].data.text === 'Keep this paragraph'
   })
   await page.keyboard.press('Control+z')
@@ -986,7 +984,7 @@ test('A Kanban task card can be dragged into another swimlane and persists', asy
     if (response.request().method() !== 'PATCH') return false
     let lanes
     try {
-      const blocks = JSON.parse(response.request().postData() || '{}').blocks
+      const blocks = savedBlocks(response.request())
       lanes = blocks?.find((block) => block.type === 'kanban')?.data?.lanes
     } catch {
       return false
@@ -1214,11 +1212,7 @@ test('Multiple spreadsheet blocks load independently and retain their own values
       !response.ok()
     )
       return false
-    const tables =
-      response
-        .request()
-        .postDataJSON()
-        ?.blocks?.filter((block) => block.type === 'table') ?? []
+    const tables = savedBlocks(response.request())?.filter((block) => block.type === 'table') ?? []
     return (
       tables.length === 3 &&
       tables.every((block, index) => {

@@ -1,4 +1,5 @@
 import { expect, test } from './workerFixtures.js'
+import { savedBlocks } from './documentSaves.js'
 import {
   FIXTURE_FLOOR_PLAN_DOCUMENT_ID as FLOOR,
   FIXTURE_SCRATCHPAD_DOCUMENT_ID as DOC,
@@ -64,10 +65,10 @@ test('related notes appear automatically, can be dismissed or opened, and only A
   const chip = page.locator(`.document-blocks a[href="/documents/${FLOOR}"]`)
   await expect(chip).toHaveText('Floor plan notes')
   await expect(floor).toHaveCount(0)
-  const body = (await saved).request().postDataJSON()
-  expect(body.blocks).toHaveLength(3)
-  expect(body.blocks[0].data.text).toContain('bay window')
-  expect(body.blocks[2].data.text).toContain('/documents/' + FLOOR)
+  const blocks = savedBlocks((await saved).request())
+  expect(blocks).toHaveLength(3)
+  expect(blocks[0].data.text).toContain('bay window')
+  expect(blocks[2].data.text).toContain('/documents/' + FLOOR)
   await page.reload()
   await expect(chip).toHaveCount(1)
   await expect(panel.getByText('Cabinet finishes')).toBeVisible()
