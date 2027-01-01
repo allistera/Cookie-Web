@@ -1,6 +1,7 @@
 import process from 'node:process'
 import {
   AI_API_URL,
+  AUTOMATIONS_API_URL,
   CALENDAR_API_URL,
   DRAFTS_API_URL,
   EMAILS_API_URL,
@@ -22,6 +23,7 @@ export const MEILISEARCH_HOST = 'meilisearch.infinitywave.online'
 // Fixed project endpoints; caller input never selects probe destinations.
 export const BACKENDS = {
   ai: AI_API_URL,
+  automations: AUTOMATIONS_API_URL,
   calendar: CALENDAR_API_URL,
   drafts: DRAFTS_API_URL,
   emails: EMAILS_API_URL,

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createHandler, HEALTH_CACHE_MS } from '../health.js'
+import * as apiWorkers from '../../src/lib/apiWorkers.js'
 import { createHealthChecks, HEALTH_TIMEOUT_MS, runHealthChecks } from '../_lib/health.js'
 import { responseRecorder } from './sendTestResponse.js'
 
@@ -120,9 +121,15 @@ describe('production health probes', () => {
     })
     const result = await runHealthChecks(checks)
     expect(result.status).toBe('ok')
-    expect(Object.keys(result.checks)).toHaveLength(14)
+    // Every API Worker the app has an address for, so that one added later is
+    // not left out.
+    const workers = Object.values(apiWorkers)
+    expect(send.mock.calls.map(([url]) => String(url))).toEqual(
+      expect.arrayContaining(workers.map((origin) => `${origin}/health`)),
+    )
+    expect(Object.keys(result.checks)).toHaveLength(workers.length + 2)
     expect(sql.mock.calls[0][0].join('')).toBe('SELECT 1')
-    expect(send).toHaveBeenCalledTimes(13)
+    expect(send).toHaveBeenCalledTimes(workers.length + 1)
     for (const [url, options] of send.mock.calls) {
       expect(new URL(url).pathname).toBe('/health')
       expect(options).toMatchObject({ method: 'GET', redirect: 'error', cache: 'no-store' })

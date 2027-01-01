@@ -469,7 +469,7 @@ without a body. It returns `200` with `status: "ok"` when all checks pass, or
 Responses use `Cache-Control: no-store` and contain only component statuses.
 
 Checks run in parallel with a three-second deadline each: a read-only Postgres
-`SELECT 1`, Meilisearch `/health`, and the `/health` routes on the eleven
+`SELECT 1`, Meilisearch `/health`, and the `/health` routes on the twelve
 `cookie-web-*` API Workers and `cookie-mcp`. Worker probes check HTTP liveness;
 they do not authenticate users, send mail, call AI providers, or verify scheduled
 jobs. External provider credentials, schema migrations, and worker-specific
