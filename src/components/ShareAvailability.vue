@@ -17,18 +17,9 @@ import { formatWorkingHoursSummary, WORKING_DAY_OPTIONS } from '../features/cale
 const emit = defineEmits(['insert', 'previewState'])
 const store = useInboxStore()
 const toasts = useToastStore()
-const {
-  calendars: allCalendars,
-  workingHours,
-  loadCalendars,
-} = useCalendars(
+const { calendars, workingHours, loadCalendars } = useCalendars(
   (init) => store.authHeaders(init),
   (message, kind) => toasts.notify(message, kind),
-)
-// Availability is computed from stored events only; Google calendars are
-// read live per window and have no server-side busy lookup.
-const calendars = computed(() =>
-  allCalendars.value.filter((calendar) => calendar.source !== 'google'),
 )
 const dialog = ref(null)
 const formId = useId()
