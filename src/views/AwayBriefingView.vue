@@ -4,6 +4,7 @@ import { useDatedCommitments } from '../composables/useDatedCommitments'
 import { usePlan } from '../composables/usePlan'
 import { awayActivity } from '../features/mail/awayActivity'
 import { awayBriefing, dateSpan, recentAbsence, sinceDay } from '../features/mail/awayBriefing'
+import { acknowledgeAway } from '../features/mail/awayPresence'
 import { attentionHeading } from '../features/mail/today'
 import { isBlocked } from '../features/tasks/taskDependencies'
 import { dateFromIso } from '../features/tasks/taskSchedule'
@@ -55,6 +56,13 @@ const range = computed(() => {
 })
 
 void inbox.loadTasks({ force: true })
+watch(
+  () => inbox.composeOwnerSub,
+  (sub) => {
+    if (sub) acknowledgeAway(sub)
+  },
+  { immediate: true },
+)
 watch([loading, () => office.loading], ([pending, checking]) => {
   if (pending || checking) return
   ready.value = true

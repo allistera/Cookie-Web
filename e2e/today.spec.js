@@ -104,17 +104,13 @@ test('Today opens by default, combines real response shapes and lets one row exp
   await expect(title).toContainText('Clear until 13:45.')
   await expect(title).toContainText('Two things need you.')
   await expect(page.getByText('Tuesday 14 July')).toBeVisible()
-  const awayLink = page.getByRole('link', { name: 'Catch up on time away' })
-  await expect(awayLink).toBeVisible()
-  expect(await awayLink.evaluate((el) => getComputedStyle(el).textDecorationLine)).toBe('none')
+  await expect(page.getByRole('link', { name: 'Catch up on time away' })).toHaveCount(0)
   const pauseButton = page.getByRole('button', { name: 'Pause inbox' })
   await expect(pauseButton).toBeVisible()
   await expect(pauseButton).toHaveAttribute('title', 'Pause inbox')
-  const awayBox = await awayLink.boundingBox()
   const pauseBox = await pauseButton.boundingBox()
   expect(pauseBox.width).toBe(44)
   expect(pauseBox.height).toBe(44)
-  expect(pauseBox.x).toBeGreaterThanOrEqual(awayBox.x + awayBox.width)
   expect(
     await pauseButton.evaluate((el) => ({
       background: getComputedStyle(el).backgroundColor,

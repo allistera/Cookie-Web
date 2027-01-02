@@ -71,8 +71,24 @@ test('Today opens a personal briefing for real leave dates with source links and
       },
     }),
   )
+  await page.addInitScript(() => {
+    if (!localStorage.getItem('cookie:away-presence')) {
+      localStorage.setItem(
+        'cookie:away-presence',
+        JSON.stringify({
+          'auth0|e2e-user': { lastActiveAt: '2026-07-13T18:00:00.000Z', awaySince: null },
+        }),
+      )
+    }
+  })
   await page.goto('/today')
-  await page.getByRole('link', { name: 'Catch up on time away' }).click()
+  const awayLink = page.getByRole('link', { name: 'Catch up on time away' })
+  await expect(awayLink).toBeVisible()
+  expect(await awayLink.evaluate((el) => getComputedStyle(el).textDecorationLine)).toBe('none')
+  const pauseBox = await page.getByRole('button', { name: 'Pause inbox' }).boundingBox()
+  const awayBox = await awayLink.boundingBox()
+  expect(pauseBox.x).toBeGreaterThanOrEqual(awayBox.x + awayBox.width)
+  await awayLink.click()
   await expect(page).toHaveURL(/\/today\/away$/)
   const briefing = page.locator('.brief')
   const heading = briefing.getByRole('heading', { level: 1 })
@@ -112,6 +128,9 @@ test('Today opens a personal briefing for real leave dates with source links and
   await briefing.getByRole('button', { name: 'Show briefing' }).click()
   await expect(heading).toContainText("You're all caught up.")
   expect(requests.at(-1)).toEqual(['2026-07-12', '2026-07-13'])
+
+  await page.goto('/today')
+  await expect(page.getByRole('link', { name: 'Catch up on time away' })).toHaveCount(0)
 })
 
 test('briefing handles a failed timeline, missing leave and incomplete results', async ({
