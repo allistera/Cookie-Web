@@ -1,0 +1,470 @@
+.task-board {
+  display: flex;
+  gap: 16px;
+  overflow-x: auto;
+  padding-bottom: 16px;
+}
+.task-column {
+  flex: 1 0 240px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-card);
+}
+.task-column-title span {
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+.task-column .task-row {
+  padding: 12px 0;
+  gap: 8px;
+}
+.task-column .task-content {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .task-column {
+    flex-basis: 210px;
+  }
+}
+
+/* Upcoming: a day per section in the list, a day per column on the board.
+   The day under a dragged task is outlined rather than filled, so nothing
+   shifts while the pointer moves. */
+.task-day:not(.task-column) {
+  margin-top: 20px;
+}
+.task-day:not(.task-column) .task-column-title {
+  margin-bottom: 4px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border-color);
+}
+.task-day.drop-day {
+  border-radius: var(--radius-control);
+  outline: 2px dashed var(--accent-color, #4f7c6b);
+  outline-offset: 4px;
+}
+.task-column.task-day.drop-day {
+  outline-offset: -2px;
+}
+/* The grip hangs in the list's gutter; a column has none to spare. */
+.task-column .task-grip {
+  margin-left: -6px;
+  margin-right: -4px;
+}
+
+.tasks-empty:not(.empty-state) {
+  margin: 0;
+  padding: 10px 0;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+.task-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.task-row {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.task-row.blocked .task-open,
+.task-row.blocked .task-check {
+  opacity: 0.7;
+}
+
+.task-blocked {
+  flex: 0 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 45%;
+  padding: 1px 6px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.task-blocked:hover {
+  color: var(--text-primary);
+  text-decoration: underline;
+}
+
+.task-blocked:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.task-blocked .material-symbols-outlined {
+  flex: 0 0 auto;
+  font-size: 15px;
+}
+
+.task-blocked-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.task-row.dragging {
+  opacity: 0.5;
+}
+
+.task-row.selected {
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+/* A divider: the grip, then a rule where a task's circle and title would be,
+   its heading on the rule's midpoint and the delete at the right end. */
+.task-row.task-divider {
+  position: relative;
+  align-items: center;
+  padding: 12px 0;
+  border-bottom: none;
+}
+
+.divider-text,
+.divider-text-input {
+  flex: 0 1 auto;
+  max-width: 60%;
+  margin: 0 4px;
+  padding: 1px 10px;
+  border: none;
+  border-radius: 999px;
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.3px;
+  text-align: center;
+}
+
+.divider-text {
+  cursor: text;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.divider-text:hover,
+.divider-text:focus-visible {
+  color: var(--text-primary);
+}
+
+/* The "Add text" prompt stays out of the line until the pointer rests on
+   the row, so an empty divider reads as one unbroken rule. */
+.divider-text-empty {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  font-style: italic;
+  font-weight: 400;
+  opacity: 0;
+  transition: opacity var(--transition-fast) ease;
+}
+
+.task-divider:hover .divider-text-empty,
+.divider-text-empty:focus-visible {
+  opacity: 1;
+}
+
+.divider-text-input {
+  min-width: 140px;
+  outline: 1px solid var(--border-color);
+}
+
+.divider-line {
+  flex: 1;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--text-secondary);
+  opacity: 0.5;
+  transition: opacity var(--transition-fast) ease;
+}
+
+.task-divider:hover .divider-line {
+  opacity: 1;
+}
+
+.divider-delete {
+  flex: 0 0 auto;
+  margin-left: 8px;
+  display: flex;
+  align-items: center;
+  padding: 2px;
+  border: 1px solid var(--border-color);
+  border-radius: 50%;
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--transition-fast) ease;
+}
+
+.task-divider:hover .divider-delete,
+.divider-delete:focus-visible {
+  opacity: 1;
+}
+
+.divider-delete:hover {
+  color: var(--text-primary);
+}
+
+.divider-delete .material-symbols-outlined {
+  font-size: 16px;
+}
+
+/* The line under a row, made hoverable: a 14px band straddling the border
+   above it (the negative margins pull it over the neighbouring rows, and
+   the z-index paints it above them). On the band the line darkens and a
+   plus appears at its midpoint. */
+.task-insert {
+  position: relative;
+  z-index: 1;
+  height: 14px;
+  margin: -7px 0;
+}
+
+.task-insert::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 6px;
+  height: 2px;
+  background: var(--accent);
+  opacity: 0;
+  transition: opacity var(--transition-fast) ease;
+}
+
+.task-insert-btn {
+  position: absolute;
+  /* Above the line, which is drawn after it. */
+  z-index: 1;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  padding: 1px;
+  border: none;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--transition-fast) ease;
+}
+
+/* Keyboard focus reveals it too — but only focus-visible, or the plus would
+   stay lit after a click, which leaves the button focused. */
+.task-insert:hover::after,
+.task-insert:hover .task-insert-btn,
+.task-insert:has(.task-insert-btn:focus-visible)::after,
+.task-insert-btn:focus-visible {
+  opacity: 1;
+}
+
+.task-insert-btn .material-symbols-outlined {
+  font-size: 16px;
+}
+
+@media (hover: none) {
+  /* Without a pointer to rest on the line, the plus has to be visible. */
+  .task-insert-btn,
+  .divider-delete {
+    opacity: 1;
+  }
+}
+
+/* Sits in the gutter left of the row (the view's side padding), revealed on
+   hover like the delete control, and always present for keyboard and touch.
+   The margins cancel its width and the row gap so the circle stays put. */
+.task-grip {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  width: 20px;
+  margin: 1px -8px 0 -24px;
+  padding: 2px 0;
+  border: none;
+  background: none;
+  color: var(--text-secondary);
+  cursor: grab;
+  opacity: 0;
+  transition: opacity var(--transition-fast) ease;
+}
+
+.task-row:hover .task-grip,
+.task-grip:focus-visible {
+  opacity: 1;
+}
+
+.task-grip:active {
+  cursor: grabbing;
+}
+
+.task-grip .material-symbols-outlined {
+  font-size: 18px;
+}
+
+@media (hover: none) {
+  .task-grip {
+    opacity: 1;
+  }
+}
+
+/* The insertion line: drawn inside the row's edge so it never shifts layout
+   while the pointer moves. */
+.task-row.drop-before {
+  box-shadow: inset 0 2px 0 0 var(--accent-color, #4f7c6b);
+}
+
+.task-row.drop-after {
+  box-shadow: inset 0 -2px 0 0 var(--accent-color, #4f7c6b);
+}
+
+/* Revealed on hover, but always present for keyboard and touch: a control
+   that only exists on hover cannot be reached without a pointer. */
+.task-delete {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  /* The row is top-aligned, so this sits level with the circle and the first
+     line of the title rather than drifting down beside a long description. */
+  margin-top: 1px;
+  padding: 2px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--transition-fast) ease;
+}
+
+.task-row:hover .task-delete,
+.task-delete:focus-visible {
+  opacity: 1;
+}
+
+.task-delete:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.task-delete .material-symbols-outlined {
+  font-size: 18px;
+}
+
+@media (hover: none) {
+  /* No hover to reveal it on a touch screen. */
+  .task-delete {
+    opacity: 1;
+  }
+}
+
+.task-open {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.task-due.overdue {
+  color: var(--danger);
+}
+
+.task-due,
+.task-home {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.task-labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 4px;
+}
+
+.task-label {
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+}
+
+.task-column-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  border-radius: 50%;
+  vertical-align: middle;
+}
+
+.task-check {
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  flex: 0 0 auto;
+  border: 1.5px solid var(--text-secondary);
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+
+.task-check:hover {
+  border-color: var(--text-primary);
+}
+
+/* Todoist's colours, shared with the detail panel's flags (features/tasks/taskPriority).
+   P4 keeps the plain circle. */
+.task-check.priority-1 {
+  border-color: var(--priority-1);
+  background: color-mix(in srgb, var(--priority-1) 12%, transparent);
+}
+
+.task-check.priority-2 {
+  border-color: var(--priority-2);
+  background: color-mix(in srgb, var(--priority-2) 12%, transparent);
+}
+
+.task-check.priority-3 {
+  border-color: var(--priority-3);
+  background: color-mix(in srgb, var(--priority-3) 12%, transparent);
+}
+
+.task-content {
+  font-size: 14px;
+}
+
+.task-description {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
