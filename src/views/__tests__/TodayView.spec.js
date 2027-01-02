@@ -5,6 +5,11 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 
 import TodayView from '../TodayView.vue'
 import { resetTodayCalendarEventsForTests } from '../../composables/useTodayCalendarEvents'
+import {
+  acknowledgeAway,
+  clearAwayPresence,
+  recordActivity,
+} from '../../features/mail/awayPresence'
 import { useInboxStore } from '../../stores/inbox'
 import { useTaskItemsStore } from '../../stores/taskItems'
 import { useToastStore } from '../../stores/toasts'
@@ -102,6 +107,8 @@ describe('TodayView live state', () => {
   afterEach(() => {
     wrapper?.unmount()
     wrapper = null
+    clearAwayPresence('user-1')
+    localStorage.clear()
     resetTodayCalendarEventsForTests()
     vi.useRealTimers()
     vi.unstubAllGlobals()
@@ -253,5 +260,31 @@ describe('TodayView live state', () => {
       'Commitments',
     ])
     expect(links[1].attributes('href')).toBe('/mail/inbox?filter=screening')
+  })
+
+  it('shows Catch up on time away only after returning from 12 or more hours away', async () => {
+    const start = Date.parse('2026-07-13T18:00:00Z')
+    inbox.setComposeOwner('user-1')
+    recordActivity('user-1', start)
+    await renderToday({ tasks: [], digest: null, live: { codes: [], mail: [] } })
+
+    expect(wrapper.find('a[href="/today/away"]').exists()).toBe(false)
+
+    // Under 12 hours away stays hidden.
+    recordActivity('user-1', start + 11 * 60 * 60 * 1000)
+    await flushPromises()
+    expect(wrapper.find('a[href="/today/away"]').exists()).toBe(false)
+
+    // 12+ hours after the previous activity shows the link.
+    recordActivity('user-1', start + 23 * 60 * 60 * 1000)
+    await flushPromises()
+    const awayLink = wrapper.find('a[href="/today/away"]')
+    expect(awayLink.exists()).toBe(true)
+    expect(awayLink.text()).toBe('Catch up on time away')
+
+    // Acknowledging the away period hides it again.
+    acknowledgeAway('user-1', start + 23 * 60 * 60 * 1000)
+    await flushPromises()
+    expect(wrapper.find('a[href="/today/away"]').exists()).toBe(false)
   })
 })

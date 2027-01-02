@@ -10,6 +10,7 @@ import { useBucketsStore } from './stores/buckets'
 import { useContactInsightsStore } from './stores/contactInsights'
 import { clearOfflineData, setOfflineOwner } from './lib/offlineCache'
 import { drainDraftRecoveryWrites } from './features/mail/draftRecovery'
+import { clearAwayPresence, recordActivity } from './features/mail/awayPresence'
 import { installOutboxSync, outboxPending, refreshOutboxPending, syncOutbox } from './lib/outbox'
 import { isOnline } from './lib/connectivity'
 import { clearCachedMail } from './lib/serviceWorker'
@@ -349,6 +350,7 @@ async function handleLogout() {
     .catch(() => {})
   savedViewsStore.setOwner(null)
   outOfOfficeStore.setOwner(null)
+  clearAwayPresence(owner)
   sendersStore.setOwner(null)
   bucketsStore.setOwner(null)
   contactInsightsStore.setOwner?.(null)
@@ -404,6 +406,13 @@ function landsOnInboxList() {
   )
 }
 
+function isWindowActive() {
+  return (
+    document.visibilityState !== 'hidden' &&
+    globalThis.__cookieDesktop?.isWindowVisible?.() !== false
+  )
+}
+
 // Bootstrap the unread badge and Realtime identity after authentication. The
 // full mailbox page is deferred until the user enters Inbox.
 watch(
@@ -421,6 +430,7 @@ watch(
     bucketsStore.setOwner(sub)
     contactInsightsStore.setOwner?.(sub)
     if (sub) {
+      if (isWindowActive()) recordActivity(sub)
       if (activeApp.value === 'email') {
         store.loadComposePreferences()
         savedViewsStore.load()
@@ -444,22 +454,33 @@ watch(
 // focus listener refreshes then, so no separate visibilitychange handler.
 let outOfOfficePoll
 const OUT_OF_OFFICE_FOCUS_STALE_MS = 30_000
+const trackActivity = () => {
+  if (!isWindowActive()) return
+  recordActivity(store.composeOwnerSub)
+}
 const refreshOutOfOffice = () =>
   outOfOfficeStore.load({ force: true, maxAgeMs: OUT_OF_OFFICE_FOCUS_STALE_MS })
 const pollOutOfOffice = () => {
-  if (document.visibilityState !== 'visible') return
-  if (globalThis.__cookieDesktop?.isWindowVisible?.() === false) return
+  if (!isWindowActive()) return
   outOfOfficeStore.load({ force: true })
 }
 onMounted(() => {
   outOfOfficePoll = setInterval(pollOutOfOffice, 60_000)
   window.addEventListener('focus', refreshOutOfOffice)
   window.addEventListener('focus', expireBucket)
+  window.addEventListener('focus', trackActivity)
+  document.addEventListener('visibilitychange', trackActivity)
+  window.addEventListener('pointerdown', trackActivity, { passive: true })
+  window.addEventListener('keydown', trackActivity, { passive: true })
 })
 onUnmounted(() => {
   clearInterval(outOfOfficePoll)
   window.removeEventListener('focus', refreshOutOfOffice)
   window.removeEventListener('focus', expireBucket)
+  window.removeEventListener('focus', trackActivity)
+  document.removeEventListener('visibilitychange', trackActivity)
+  window.removeEventListener('pointerdown', trackActivity)
+  window.removeEventListener('keydown', trackActivity)
 })
 
 watch(

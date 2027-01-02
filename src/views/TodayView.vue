@@ -6,6 +6,7 @@ import { browserTimeZone } from '../composables/useCalendars'
 import { useDatedCommitments } from '../composables/useDatedCommitments'
 import { useTodayCalendarEvents } from '../composables/useTodayCalendarEvents'
 import { useVisibleInterval } from '../composables/useVisibleInterval'
+import { awaySinceOf } from '../features/mail/awayPresence'
 import { pauseInbox, resumeInbox } from '../features/mail/inboxPause'
 import {
   attentionHeading,
@@ -354,6 +355,7 @@ async function remind(row) {
 }
 
 const inboxPaused = computed(() => inbox.inboxPause !== null)
+const showCatchUp = computed(() => awaySinceOf(inbox.composeOwnerSub) !== null)
 const newSendersCount = computed(() => (inboxPaused.value ? 0 : inbox.screeningCount))
 
 function togglePause() {
@@ -385,7 +387,7 @@ async function draft(row) {
         <div class="date-row">
           <time class="today-date" :datetime="day">{{ date.format(now) }}</time>
           <div class="date-actions">
-            <RouterLink to="/today/away">Catch up on time away</RouterLink>
+            <RouterLink v-if="showCatchUp" to="/today/away">Catch up on time away</RouterLink>
             <button
               type="button"
               class="pause-button"
